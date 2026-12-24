@@ -33,6 +33,12 @@ struct SourceLayout {
         return c
     }
 
+    /// The editor's frame for a line of text that should sit in `text`.
+    func frame(aroundText text: CGRect) -> CGRect {
+        let line = ceil(NSLayoutManager().defaultLineHeight(for: config.font))
+        return CGRect(x: text.minX, y: text.midY, width: text.width, height: 0).insetBy(dx: -(config.horizontalInset + 5), dy: -(line / 2 + Space.sm))
+    }
+
     var isFolded: Bool { !isOneLine && !isExpanded }
 
     /// Height of the text itself, as laid out: a line for folded data, otherwise what it needs up to a limit.

@@ -117,7 +117,8 @@ private struct SourceEditor: View {
     var body: some View {
         let layout = SourceLayout(model: model)
         let visible = frame != nil && layout.isVisible
-        let place = frame ?? SourceFrame.home(in: window)
+        // The home screen says where the first letter goes; the editor keeps some room of its own around the text.
+        let place = frame.map { model.screen == .home ? layout.frame(aroundText: $0) : $0 } ?? SourceFrame.home(in: window)
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
                    error: layout.isDocument ? model.error : nil, config: layout.config, controller: controller)
             .accessibilityLabel("Smart Box text")

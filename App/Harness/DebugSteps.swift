@@ -19,11 +19,13 @@ import BitlatheUI
 @MainActor
 enum DebugSteps {
     static func start(_ app: AppModel) {
-        guard StorePaths.isHarnessLaunch, let b64 = UserDefaults.standard.string(forKey: "BLSteps64"),
+        guard StorePaths.isHarnessLaunch else { return }
+        // Every picture shows the window as it looks in use, not greyed out behind another app.
+        Task { try? await Task.sleep(for: .milliseconds(600)); HarnessFocus.start() }
+        guard let b64 = UserDefaults.standard.string(forKey: "BLSteps64"),
               let data = Data(base64Encoded: b64), let script = String(data: data, encoding: .utf8) else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(1200))
-            HarnessFocus.start()
             for line in script.split(separator: "\n").map(String.init) {
                 let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 let value = parts.count > 1 ? parts[1].replacingOccurrences(of: "\\n", with: "\n") : ""

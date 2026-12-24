@@ -23,12 +23,14 @@ enum DebugSteps {
               let data = Data(base64Encoded: b64), let script = String(data: data, encoding: .utf8) else { return }
         Task {
             try? await Task.sleep(for: .milliseconds(1200))
-            NSApp.activate(ignoringOtherApps: true)
+            HarnessFocus.start()
             for line in script.split(separator: "\n").map(String.init) {
                 let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 let value = parts.count > 1 ? parts[1].replacingOccurrences(of: "\\n", with: "\n") : ""
+                HarnessFocus.update()
                 await run(parts[0].trimmingCharacters(in: .whitespaces), value, app)
                 try? await Task.sleep(for: .milliseconds(250))
+                HarnessFocus.update()
             }
         }
     }
@@ -37,7 +39,7 @@ enum DebugSteps {
         switch step {
         case "clip": Clipboard.copy(value, toast: nil)
         case "paste": app.smartBox.paste(value)
-        case "type": for c in value { key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(12)) }
+        case "type": for c in value { HarnessFocus.update(); key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(12)) }
         case "key": await combo(value)
         case "tool": app.open(toolID: value)
         case "input": app.currentSession?.inputText = value

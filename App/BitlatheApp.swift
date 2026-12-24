@@ -20,7 +20,7 @@ struct BitlatheApp: App {
                 .scratchpadDebugLaunch()
         }
         .defaultSize(width: 1280, height: 820)
-        .commands { BitlatheCommands(model: model) }
+        .commands { BitlatheCommands(shared: model) }
         // scratchpad: Window menu entry + Scratchpad commands
         .commands { ScratchpadCommands() }
 
@@ -50,6 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWindow.allowsAutomaticWindowTabbing = true
         AppearanceController.apply(Settings.shared.appearance)
         MenuBarController.shared.start() // menubar:
+        MenuRefresh.start()
         ServiceProvider.register() // url-scheme: Services menu
     }
 
@@ -60,8 +61,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        if !flag { for w in sender.windows { w.makeKeyAndOrderFront(nil) } }
-        return true
+        guard !flag else { return true }
+        // Only the main window: the app also owns hidden panels and the status item's window, which must stay hidden.
+        MenuBarController.shared.showMainWindow()
+        return false
     }
 }
 

@@ -292,7 +292,7 @@ final class SmartBoxTests: XCTestCase {
     }
 
     func testTheModelIsOnlyAskedAboutRequestsInWords() throws {
-        let q = try advisorQuery("what is 1700000000 in tokyo time")
+        let q = try advisorQuery("roughly when did the timestamp 1700000000 happen for folks in tokyo")
         XCTAssertTrue(q.shortlist.contains("time.unix"), q.shortlist.joined(separator: ", "))
         XCTAssertLessThanOrEqual(q.shortlist.count, 14)
         XCTAssertTrue(q.instructions.contains("time.unix:"))
@@ -308,7 +308,7 @@ final class SmartBoxTests: XCTestCase {
     }
 
     func testModelRepliesAreChecked() async throws {
-        let q = try advisorQuery("what is 1700000000 in tokyo time")
+        let q = try advisorQuery("roughly when did the timestamp 1700000000 happen for folks in tokyo")
         let pick = try XCTUnwrap(SmartBox.Advisor.action(fromReply: "TOOL: time.unix timeZone=Asia/Tokyo\nINPUT: 1700000000", query: q, tools: tools))
         XCTAssertEqual(pick.tool.id, "time.unix")
         XCTAssertEqual(pick.inputOverride, "1700000000")

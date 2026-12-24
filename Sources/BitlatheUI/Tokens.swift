@@ -31,6 +31,13 @@ public enum Layout {
     public static let inspectorIdeal: CGFloat = 300
     public static let inspectorMax: CGFloat = 380
     public static let minWindow = CGSize(width: 900, height: 600)
+    /// The header row of a card (its label, its actions).
+    public static let cardHeader: CGFloat = 44
+    /// The space between source and result, which holds the direction control.
+    public static let gutter: CGFloat = 36
+    /// Facts and rows stop growing here, so a value never drifts away from its label in a big window.
+    public static let readable: CGFloat = 860
+    public static let optionsColumn: CGFloat = 288
 }
 
 public enum Motion {
@@ -50,6 +57,22 @@ public enum Typography {
     public static let body: Font = .body
     public static let caption: Font = .caption
     public static let captionMono: Font = .system(size: 11, design: .monospaced)
+    /// The name of what a result is ("YAML", "SHA-256"), at the top of its card.
+    public static let resultTitle: Font = .title3.weight(.semibold)
+    /// The name of what went in: quieter than the result's.
+    public static let sourceTitle: Font = .callout.weight(.medium)
+    /// A short answer shown large (one timestamp, one colour, one encoded word).
+    public static let hero: Font = .system(size: 22, design: .monospaced)
+
+    /// A few short values in a list: as large as lets the longest stay on one line of `width`. The code face when there
+    /// are many of them, or they are long.
+    @MainActor
+    public static func values(longest: Int, count: Int, width: CGFloat) -> Font {
+        guard count <= 8, longest <= 72 else { return mono }
+        let advance = 0.62      // a monospaced letter's width for each point of its size, with a little to spare
+        let size = [22.0, 18, 15].first { CGFloat(Double(longest) * advance * $0) <= width }
+        return size.map { .system(size: $0, design: .monospaced) } ?? mono
+    }
 
     @MainActor
     public static var mono: Font {
@@ -93,9 +116,62 @@ public enum Palette {
         a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.135, alpha: 1) : NSColor(white: 0.955, alpha: 1)
     })
 
+    /// Behind the cards of a tool screen.
+    public static let window = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.112, alpha: 1) : NSColor(white: 0.957, alpha: 1)
+    })
+    /// The one line around a result card: just enough of an edge to lift it off the window.
+    public static let edge = Color(nsColor: NSColor(name: nil) { a in
+        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.09) : NSColor(white: 0, alpha: 0.09)
+    })
+    public static let shadow = Color.black.opacity(0.10)
+
     @MainActor
     public static var accent: Color {
         Settings.shared.useAppAccent ? appAccentLight : .accentColor
+    }
+}
+
+// MARK: - Surfaces
+
+/// The three levels of a tool screen. The source sits below the window, the result above it, so which is which is
+/// clear before a word is read. Both take their tint from the editor theme.
+public enum Surface: Sendable, Hashable {
+    /// The editor theme's own background, for editors that are not in a card.
+    case plain
+    /// What went in: recessed and quieter.
+    case source
+    /// What came out: raised and brighter.
+    case result
+
+    public func background(_ theme: EditorTheme, dark: Bool) -> UInt32 {
+        let base = dark ? theme.dark.background : theme.light.background
+        return switch self {
+        case .plain: base
+        case .source: base.mixed(with: 0x000000, dark ? 0.36 : 0.072)
+        case .result: dark ? base.mixed(with: 0xFFFFFF, 0.05) : base
+        }
+    }
+
+    /// The same colour for SwiftUI, following the chosen editor theme and the appearance.
+    @MainActor
+    public var color: Color {
+        let theme = EditorTheme.named(Settings.shared.editorTheme)
+        let light = background(theme, dark: false), dark = background(theme, dark: true)
+        return Color(nsColor: NSColor(name: nil) { a in
+            NSColor(hex: a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)
+        })
+    }
+}
+
+public extension UInt32 {
+    /// This RGB colour with `amount` (0 to 1) of another mixed in.
+    func mixed(with other: UInt32, _ amount: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let a = Double((self >> shift) & 0xFF), b = Double((other >> shift) & 0xFF)
+            return UInt32((a + (b - a) * amount).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
     }
 }
 
@@ -125,8 +201,9 @@ public struct EditorTheme: Identifiable, Sendable, Hashable {
 
     public static let all: [EditorTheme] = [
         EditorTheme(id: "bitlathe", name: "Bitlathe",
-                    light: .init(background: 0xFFFFFF, text: 0x1D1D1F, keyword: 0xA626A4, string: 0x50A14F, number: 0x986801, comment: 0xA0A1A7, key: 0x4078F2, punctuation: 0x383A42, tag: 0xE45649, attribute: 0x986801, currentLine: 0xF5F7FA, gutter: 0xFAFAFA, gutterText: 0x9D9D9D),
-                    dark: .init(background: 0x1E1E22, text: 0xE6E6E6, keyword: 0xC678DD, string: 0x98C379, number: 0xD19A66, comment: 0x6B6F76, key: 0x61AFEF, punctuation: 0xABB2BF, tag: 0xE06C75, attribute: 0xD19A66, currentLine: 0x26262B, gutter: 0x1B1B1F, gutterText: 0x5C5F66)),
+                    // Every code colour reaches 4.5:1 on the source and the result surface, in light and dark (SurfaceTests).
+                    light: .init(background: 0xFFFFFF, text: 0x1D1D1F, keyword: 0xA626A4, string: 0x2E7833, number: 0x8A5A00, comment: 0x686A72, key: 0x2A5FD0, punctuation: 0x383A42, tag: 0xBE3427, attribute: 0x8A5A00, currentLine: 0xF5F7FA, gutter: 0xFAFAFA, gutterText: 0x8A8A8E),
+                    dark: .init(background: 0x1E1E22, text: 0xE6E6E6, keyword: 0xC678DD, string: 0x98C379, number: 0xD19A66, comment: 0x92979F, key: 0x61AFEF, punctuation: 0xABB2BF, tag: 0xE8808A, attribute: 0xD19A66, currentLine: 0x26262B, gutter: 0x1B1B1F, gutterText: 0x7A7D85)),
         EditorTheme(id: "paper", name: "Paper",
                     light: .init(background: 0xFDFBF7, text: 0x2B2B2B, keyword: 0x8F3F71, string: 0x79740E, number: 0xB57614, comment: 0x928374, key: 0x076678, punctuation: 0x3C3836, tag: 0x9D0006, attribute: 0xAF3A03, currentLine: 0xF5F1E8, gutter: 0xF7F3EA, gutterText: 0xA89984),
                     dark: .init(background: 0x282828, text: 0xEBDBB2, keyword: 0xD3869B, string: 0xB8BB26, number: 0xFABD2F, comment: 0x928374, key: 0x83A598, punctuation: 0xD5C4A1, tag: 0xFB4934, attribute: 0xFE8019, currentLine: 0x32302F, gutter: 0x242424, gutterText: 0x7C6F64)),

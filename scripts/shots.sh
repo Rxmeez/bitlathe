@@ -35,9 +35,7 @@ fi
 
 trim() { print -rn -- "${${1##[[:space:]]#}%%[[:space:]]#}" }
 
-# Key presses only reach the frontmost app, so scripted pictures take turns, over every checkout on this Mac.
-FOCUS=/tmp/bitlathe-focus.lock
-focused_shot() {
+shot() {
   for _ in {1..600}; do mkdir "$FOCUS" 2>/dev/null && break; sleep 0.25; done
   shot "$@"; rmdir "$FOCUS" 2>/dev/null || true
 }
@@ -72,7 +70,6 @@ while IFS='|' read -r name look what extra || [[ -n "$name" ]]; do
   name="$(trim "$name")"; look="$(trim "$look")"; what="$(trim "$what")"; extra="$(trim "${extra:-}")"
   [[ -z "$name" || "$name" == \#* ]] && continue
   while (( ${#jobstates} >= ${JOBS:-4} )); do sleep 0.1; done
-  if [[ "$what" == steps:* ]]; then focused_shot "$name" "$look" "$what" "$extra" < /dev/null &
-  else shot "$name" "$look" "$what" "$extra" < /dev/null & fi
+  shot "$name" "$look" "$what" "$extra" < /dev/null &
 done < "${2:-/dev/stdin}"
 wait

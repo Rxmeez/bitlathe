@@ -37,18 +37,21 @@ public struct Highlighter: Sendable {
         case .json:
             out = [
                 rule("\"(?:[^\"\\\\]|\\\\.)*\"\\s*(?=:)", .key),
-                rule("\"(?:[^\"\\\\]|\\\\.)*\"", .string),
-                rule("-?\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b", .number),
-                rule("\\b(?:true|false|null)\\b", .keyword),
-                rule("[{}\\[\\]:,]", .punctuation),
-                rule("//[^\\n]*|/\\*[\\s\\S]*?\\*/", .comment),
+                // Later rules paint over earlier ones, so a string must not claim the keys, nor a number the digits in a string.
+                rule("\"(?:[^\"\\\\]|\\\\.)*\"\\s*:|(\"(?:[^\"\\\\]|\\\\.)*\")", .string, group: 1),
+                rule("\"(?:[^\"\\\\]|\\\\.)*\"|(-?\\b\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?\\b)", .number, group: 1),
+                rule("\"(?:[^\"\\\\]|\\\\.)*\"|(\\b(?:true|false|null)\\b)", .keyword, group: 1),
+                rule("\"(?:[^\"\\\\]|\\\\.)*\"|([{}\\[\\]:,])", .punctuation, group: 1),
+                rule("\"(?:[^\"\\\\]|\\\\.)*\"|(//[^\\n]*|/\\*[\\s\\S]*?\\*/)", .comment, group: 1),
             ]
         case .yaml:
             out = [
                 rule("^\\s*-?\\s*[A-Za-z0-9_.\\-\"' ]+?(?=\\s*:(?:\\s|$))", .key, options: .anchorsMatchLines),
                 rule("\"(?:[^\"\\\\]|\\\\.)*\"|'(?:[^']|'')*'", .string),
-                rule("\\b-?\\d+(?:\\.\\d+)?\\b", .number),
-                rule("\\b(?:true|false|null|yes|no|~)\\b", .keyword),
+                // A number is a whole value: "User 1" and "0 3 * * *" are text.
+                rule("(?<=[:,-] |\\[)-?\\d+(?:\\.\\d+)?(?=\\s*(?:[,\\]#]|$))", .number, options: .anchorsMatchLines),
+                // Not inside a string, which is matched first and has nothing in group 1.
+                rule("\"(?:[^\"\\\\]|\\\\.)*\"|(\\b(?:true|false|null|yes|no|~)\\b)", .keyword, group: 1),
                 rule("#[^\\n]*", .comment),
                 rule("^---|^\\.\\.\\.", .punctuation, options: .anchorsMatchLines),
             ]

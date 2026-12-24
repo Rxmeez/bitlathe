@@ -53,7 +53,7 @@ extension SmartBox {
         default: break
         }
         if a.tool.category == .format, a.tool.id != "text.lines" {
-            let name = Intent.shortName(a.tool)
+            let name = a.tool.name.replacingOccurrences(of: " Formatter", with: "")   // "JSON Formatter" → "JSON"
             switch mode {
             case "minify": return "Minified \(name)"
             case "validate": return "Checked \(name)"

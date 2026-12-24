@@ -36,7 +36,8 @@ Quick Panel) `panel`.
 | `resultTitle` | `.title3.weight(.semibold)` | the name of a result, empty states |
 | `headline` | `.headline` | tool name, section titles in inspector/settings |
 | `sourceTitle` | `.callout.weight(.medium)` | the name of a source |
-| `hero` | 22 pt medium monospaced | one short answer shown large |
+| `hero` | 22 pt monospaced | one short answer shown large |
+| `values(longest:count:width:)` | 22, 18 or 15 pt monospaced | a few short answers, as large as fits on a line |
 | `body` | `.body` | descriptions, option labels, values that are words |
 | `caption` | `.caption` secondary | hints |
 | `mono` | 13 pt monospaced | editors, values that are code (zoomable) |
@@ -97,8 +98,9 @@ cards. Register it with `ownsCopy: true` when it has a Copy button; otherwise
 the header shows one.
 
 ## Components (BitlatheUI)
-* `ToolHeader`: symbol, name, favourite, more. The summary is its tooltip and
-  the empty state's second line.
+* `ToolHeader`: symbol, summary, favourite, more. The tool's name is in the
+  window's title ("Home › JSON Formatter"), so no screen repeats it, and an
+  empty state does not repeat the summary.
 * `OptionBar`: up to four options in one row, as many as fit whole; the rest are
   in "More options".
 * `SurfaceCard`, `CardHeader`: a card on one of the two surfaces, and its top

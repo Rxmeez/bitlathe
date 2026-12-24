@@ -158,6 +158,7 @@ public struct OutputContent: View {
 /// what is shown and copied. Empty when there are none, or when every one is already on screen with its own copy button.
 public struct ResultVariants: View {
     @Bindable var session: ToolSession
+    @Environment(\.compactHeader) private var compact
     public init(session: ToolSession) { self.session = session }
 
     public var body: some View {
@@ -166,10 +167,12 @@ public struct ResultVariants: View {
             let picker = Picker("Show", selection: Binding(get: { session.selectedFacet ?? "" }, set: { session.selectedFacet = $0.isEmpty ? nil : $0 })) {
                 ForEach(titles, id: \.tag) { Text($0.title).tag($0.tag) }
             }
-            .labelsHidden().fixedSize()
+            .labelsHidden()
             .help("Choose what to show and copy")
             .accessibilityLabel("Show")
-            if titles.count == 2 { picker.pickerStyle(.segmented) } else { picker.pickerStyle(.menu) }
+            // In a narrow header the choice shortens rather than the title beside it.
+            if titles.count == 2, !compact { picker.pickerStyle(.segmented).fixedSize() }
+            else { picker.pickerStyle(.menu).fixedSize(horizontal: !compact, vertical: true).frame(maxWidth: compact ? Layout.gutter * 3 : nil) }
         }
     }
 

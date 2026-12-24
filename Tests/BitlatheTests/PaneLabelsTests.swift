@@ -201,6 +201,17 @@ final class ToolSessionBehaviourTests: XCTestCase {
         XCTAssertNil(s.error)
     }
 
+    func testAnIDThatIsGivenIsReadUnderItsOwnName() async throws {
+        let s = try session("id.generate", input: "0192f3a4-9b2c-7d3e-8f10-1a2b3c4d5e6f")
+        try await wait("the details") { s.output != nil }
+        XCTAssertEqual(s.layout, .field)
+        XCTAssertEqual(s.labels.source, "ID")
+        s.setOption("mode", .string("generate"))
+        XCTAssertEqual(s.inputText, "")
+        try await wait("new IDs") { s.outputText.split(separator: "\n").count == 5 }
+        XCTAssertEqual(s.layout, .generator)
+    }
+
     func testAnErrorSettlesBeforeItShowsAndNothingStaleIsCopied() async throws {
         let s = try session("json.format", input: #"{"a":1}"#)
         try await wait("the result") { s.output != nil }

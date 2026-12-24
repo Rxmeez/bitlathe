@@ -34,8 +34,8 @@ public struct ToolScreen: View {
     }
 }
 
-/// One quiet row: the tool's name (its description is the tooltip) and the two things that are about the tool rather
-/// than its result.
+/// One quiet row: what the tool does (its name is in the window's title already) and the two things that are about the
+/// tool rather than its result.
 public struct ToolHeader: View {
     @Bindable var session: ToolSession
     @State private var isFavourite = false
@@ -49,10 +49,8 @@ public struct ToolHeader: View {
                 .foregroundStyle(Palette.subtle)
                 .frame(width: Space.xl)
                 .accessibilityHidden(true)
-            Text(session.tool.name).font(Typography.headline).lineLimit(1)
+            Text(session.tool.summary).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
                 .help(session.tool.summary)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint(session.tool.summary)
             Spacer(minLength: Space.md)
             if session.isRunning {
                 ProgressView().controlSize(.small)

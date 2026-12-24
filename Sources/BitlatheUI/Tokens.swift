@@ -62,7 +62,17 @@ public enum Typography {
     /// The name of what went in: quieter than the result's.
     public static let sourceTitle: Font = .callout.weight(.medium)
     /// A short answer shown large (one timestamp, one colour, one encoded word).
-    public static let hero: Font = .system(size: 22, weight: .medium, design: .monospaced)
+    public static let hero: Font = .system(size: 22, design: .monospaced)
+
+    /// A few short values in a list: as large as lets the longest stay on one line of `width`. The code face when there
+    /// are many of them, or they are long.
+    @MainActor
+    public static func values(longest: Int, count: Int, width: CGFloat) -> Font {
+        guard count <= 8, longest <= 72 else { return mono }
+        let advance = 0.62      // a monospaced letter's width for each point of its size, with a little to spare
+        let size = [22.0, 18, 15].first { CGFloat(Double(longest) * advance * $0) <= width }
+        return size.map { .system(size: $0, design: .monospaced) } ?? mono
+    }
 
     @MainActor
     public static var mono: Font {

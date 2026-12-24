@@ -113,23 +113,28 @@ struct InspectorOptionRow: View {
                     .toggleStyle(.switch)
                     .controlSize(.small)
             case .picker(let choices), .segmented(let choices):
-                HStack {
-                    Text(field.label)
-                    Spacer(minLength: Space.sm)
-                    Picker(field.label, selection: string) { ForEach(choices) { Text($0.label).tag($0.value) } }
-                        .labelsHidden()
-                        .pickerStyle(.menu)
-                        .fixedSize()
+                let picker = Picker(field.label, selection: string) { ForEach(choices) { Text($0.label).tag($0.value) } }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                // Label beside the control, or above it where the column is too narrow for both.
+                ViewThatFits(in: .horizontal) {
+                    beside { picker.fixedSize() }
+                    VStack(alignment: .leading, spacing: Space.xs) {
+                        Text(field.label)
+                        picker.frame(maxWidth: .infinity, alignment: .leading)
+                    }
                 }
             case .stepper(let lo, let hi, let step):
-                HStack {
-                    Text(field.label)
-                    Spacer(minLength: Space.sm)
+                let number = HStack {
                     TextField("", value: int, format: .number)
                         .textFieldStyle(.roundedBorder)
                         .multilineTextAlignment(.trailing)
                         .frame(width: 64)
                     Stepper("", value: int, in: lo...hi, step: step).labelsHidden()
+                }
+                ViewThatFits(in: .horizontal) {
+                    beside { number }
+                    VStack(alignment: .leading, spacing: Space.xs) { Text(field.label); number }
                 }
             case .slider(let lo, let hi):
                 VStack(alignment: .leading, spacing: Space.xs) {
@@ -159,6 +164,14 @@ struct InspectorOptionRow: View {
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)
         .help(field.help ?? field.label)
+    }
+
+    private func beside<C: View>(@ViewBuilder _ control: () -> C) -> some View {
+        HStack {
+            Text(field.label).lineLimit(1).fixedSize()
+            Spacer(minLength: Space.sm)
+            control()
+        }
     }
 
     private func stacked<C: View>(@ViewBuilder _ control: () -> C) -> some View {

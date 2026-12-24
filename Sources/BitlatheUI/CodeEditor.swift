@@ -429,6 +429,7 @@ public struct CodeEditor: NSViewRepresentable {
             tv.backgroundColor = NSColor(hex: colors.background)
             tv.enclosingScrollView?.backgroundColor = tv.backgroundColor
             tv.insertionPointColor = NSColor(hex: colors.text)
+            tv.typingAttributes[.foregroundColor] = NSColor(hex: colors.text)
             tv.currentLineColor = NSColor(hex: colors.currentLine)
             ruler?.update(font: parent.config.font, colors: colors)
             highlightNow()

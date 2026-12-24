@@ -270,7 +270,7 @@ struct CSVTableView: View {
                         CodeEditor(text: $session.inputText, language: .plain, isEditable: true, error: session.settledError,
                                    config: EditorConfig.current.on(.source), selection: $session.selection, onDrop: { session.load(urls: $0) })
                         if session.inputText.isEmpty {
-                            EmptyState(symbol: session.tool.symbol, title: "Paste or type CSV", detail: session.tool.summary, samples: session.tool.samples,
+                            EmptyState(symbol: session.tool.symbol, title: "Paste or type CSV", samples: session.tool.samples,
                                        onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
                         }
                     }

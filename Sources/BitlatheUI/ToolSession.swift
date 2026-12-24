@@ -128,6 +128,7 @@ public final class ToolSession: Identifiable {
         runTask?.cancel()
         runGeneration += 1
         let generation = runGeneration
+        readGivenID()
         let payload = inputPayload
         guard !payload.isEmpty || runsWithoutInput else {
             output = nil
@@ -176,6 +177,17 @@ public final class ToolSession: Identifiable {
                 self.setError(e)
             }
         }
+    }
+
+    /// The ID generator reads an ID it is given whatever its mode says. The mode follows, so the screen shows the ID and
+    /// calls the answer what it is.
+    private func readGivenID() {
+        let id = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard tool.id == "id.generate", option("mode").stringValue == "generate", id.count >= 20, !id.contains("\n"),
+              !["uuid5", "uuid3"].contains(option("kind").stringValue) else { return }
+        isBatching = true
+        options["mode"] = .string("decode")
+        isBatching = false
     }
 
     private func setError(_ new: ToolError?) {
@@ -386,7 +398,15 @@ public final class ToolSession: Identifiable {
         }
     }
 
-    public func setOption(_ key: String, _ value: OptionValue) { options[key] = value }
+    public func setOption(_ key: String, _ value: OptionValue) {
+        // Back to making IDs: the one that was being read is done with.
+        if tool.id == "id.generate", key == "mode", value.stringValue == "generate", !inputText.isEmpty {
+            isBatching = true
+            inputText = ""
+            isBatching = false
+        }
+        options[key] = value
+    }
     public func option(_ key: String) -> OptionValue { options[key] ?? tool.optionFields.first { $0.key == key }?.defaultValue ?? .string("") }
 }
 

@@ -88,11 +88,7 @@ struct ConversionScreen: View {
         }
         .overlay(alignment: .top) {
             if isField, !showsResult, session.inputPayload.isEmpty {
-                VStack(spacing: Space.lg) {
-                    Text(session.tool.summary).font(.body).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true).frame(maxWidth: Layout.inspectorMax * 1.4)
-                    SampleChips(samples: session.tool.samples) { session.useSample($0) }
-                }
+                SampleChips(samples: session.tool.samples) { session.useSample($0) }
                 .padding(.top, sourceHeight + Space.xxxl)
                 .padding(.horizontal, Space.xl)
                 .transition(.opacity)
@@ -288,7 +284,7 @@ public struct DocumentScreen<Alternate: View>: View {
             CodeEditor(text: $session.inputText, language: session.inputLanguage, isEditable: true, error: session.settledError,
                        config: EditorConfig.current.on(.source), selection: $session.selection, onDrop: { session.load(urls: $0) }, controller: editor)
             if session.inputText.isEmpty {
-                EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.labels.source)", detail: session.tool.summary, samples: session.tool.samples,
+                EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.labels.source)", samples: session.tool.samples,
                            onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
             }
             if let notice = session.inputNotice { InputNotice(text: notice).padding(Space.sm) }

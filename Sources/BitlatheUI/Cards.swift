@@ -251,7 +251,7 @@ public struct SourceCard: View {
                            config: config, selection: $session.selection, onDrop: { session.load(urls: $0) },
                            controller: controller, onHeight: onHeight)
                 if !isField, session.inputPayload.isEmpty {
-                    EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.labels.source)", detail: session.tool.summary, samples: session.tool.samples,
+                    EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.labels.source)", samples: session.tool.samples,
                                onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
                 }
                 if let notice = session.inputNotice { InputNotice(text: notice).padding(Space.sm) }

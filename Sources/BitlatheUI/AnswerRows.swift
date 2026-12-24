@@ -17,6 +17,7 @@ public struct AnswerRow: Identifiable, Equatable, Sendable {
 public struct AnswerRows: View {
     let rows: [AnswerRow]
     @State private var labelWidth: CGFloat = 0
+    @State private var width: CGFloat = 0
     public init(_ rows: [AnswerRow]) { self.rows = rows }
 
     /// The rows a result is best shown as, or nil when it is a text, a document or a single value.
@@ -42,10 +43,18 @@ public struct AnswerRows: View {
 
     public var body: some View {
         HuggingScroll(count: rows.count, width: .infinity) {
-            ForEach(rows) { AnswerRowView(row: $0, labelWidth: labelWidth) }
+            ForEach(rows) { AnswerRowView(row: $0, labelWidth: labelWidth, font: font) }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .onAppear { labelWidth = Self.width(of: rows) }
         .onChange(of: rows) { labelWidth = Self.width(of: rows) }
+    }
+
+    /// Values on their own are the answer, so they are as large as fits. Beside labels they are a table to look things up in.
+    private var font: Font {
+        guard rows.allSatisfy({ $0.label == nil }) else { return Typography.mono }
+        let room = width - Space.sm * 4 - Space.lg - Space.xl
+        return Typography.values(longest: rows.map(\.value.count).max() ?? 0, count: rows.count, width: room)
     }
 
     /// Labels share one column, as wide as the longest of them. Measured rather than laid out, as the rows are lazy.
@@ -59,6 +68,7 @@ public struct AnswerRows: View {
 private struct AnswerRowView: View {
     let row: AnswerRow
     let labelWidth: CGFloat
+    let font: Font
     @State private var hovering = false
     @State private var copied = false
 
@@ -69,7 +79,7 @@ private struct AnswerRowView: View {
                     Text(label).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
                         .frame(width: labelWidth, alignment: .leading)
                 }
-                Text(row.value).font(Typography.mono).foregroundStyle(.primary)
+                Text(row.value).font(font).foregroundStyle(.primary)
                     .lineLimit(3).truncationMode(.middle).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Image(systemName: copied ? "checkmark" : "doc.on.doc")

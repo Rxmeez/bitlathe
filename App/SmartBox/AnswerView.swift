@@ -49,7 +49,7 @@ private struct AnswerBody: View {
             VStack(spacing: 0) {
                 let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
                 if !warnings.isEmpty { WarningNote(messages: warnings).frame(width: width).padding(.bottom, Space.md) }
-                switch AnswerShape.of(output, tool: session.tool, facet: session.selectedFacet) {
+                switch AnswerShape.of(output, tool: session.tool, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
                     ValuesView(model: model, values: values, facts: output.metadata, tool: session.tool).frame(width: width)
                 case .facts(let headline):
@@ -211,9 +211,10 @@ private struct OpenToolInvitation: View {
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if action.secondaryInput == nil { Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: Space.md) {
-                Button("Open \(action.tool.name)", action: open).buttonStyle(.borderedProminent).controlSize(.large)
+                Button(action.secondaryInput == nil ? "Open \(action.tool.name)" : "Show the comparison", action: open)
+                    .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
                 Keycap("↩")
             }
         }

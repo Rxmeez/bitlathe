@@ -32,6 +32,8 @@ public enum SmartBox {
         public var headline: String? = nil
         /// Second text for tools that take two (comparing): "compare A with B" fills both sides.
         public var secondaryInput: String? = nil
+        /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".
+        public var answerFact: String? = nil
 
         /// The answer is the same document, tidied: show it once, in place of the source, not underneath it.
         public var formatsInPlace: Bool { tool.category == .format && then == nil && inputOverride == nil && !opensTool }
@@ -301,7 +303,8 @@ public enum SmartBox {
     /// After the first step ran: if its output is itself structured data (Base64 that hides JSON), returns a
     /// chained action that runs both. `nil` when the output is not worth a second step.
     public static func chain(after action: Action, output: String, tools: [AnyTool]) -> Action? {
-        guard action.then == nil, !action.opensTool, !output.isEmpty, output.utf8.count < DetectionEngine.maxInputBytes else { return nil }
+        // Someone who asked for YAML has YAML: tidying what was asked for is a step nobody mentioned.
+        guard action.then == nil, !action.opensTool, action.tool.category != .convert, !output.isEmpty, output.utf8.count < DetectionEngine.maxInputBytes else { return nil }
         // "[]" or "{}" is valid JSON with nothing in it: formatting it adds a step and shows nothing.
         guard output.trimmingCharacters(in: .whitespacesAndNewlines).count > 2 else { return nil }
         let structured: Set<String> = ["json.format", "yaml.format", "xml.format", "toml.format"]

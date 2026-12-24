@@ -17,11 +17,14 @@ public enum JSONRepair {
         }
     }
 
-    /// Returns nil when the text is not JSON-shaped (does not start with `{` or `[`), needed no repair, or could not
-    /// be brought to valid JSON.
+    /// Returns nil when the text is not JSON-shaped (does not start with `{`, `[` or a `"key":`), needed no repair, or
+    /// could not be brought to valid JSON.
     public static func repair(_ text: String) -> Result? {
-        let scalars = Array(text.unicodeScalars)
+        // A piece copied out of the middle of an object (`"name": "x", "age": 3`): give it its braces back.
+        let isPiece = text.range(of: #"^\s*"(?:[^"\\\n]|\\.)*"\s*:"#, options: .regularExpression) != nil
+        let scalars = Array((isPiece ? "{" + text + "\n}" : text).unicodeScalars)
         var machine = Machine(scalars)
+        if isPiece { machine.note(.braces) }
         guard machine.run() else { return nil }
         // One value per line (JSON Lines, a log): each is read in turn and they are joined into an array, rather
         // than keeping the first and dropping the rest.
@@ -50,7 +53,7 @@ public enum JSONRepair {
     // MARK: - Implementation
 
     private enum Fix: String, CaseIterable {
-        case joined, comma, trailingComma, closed, quotes, key, literal, string, colon, missingValue, comment, extra, bare
+        case joined, braces, comma, trailingComma, closed, quotes, key, literal, string, colon, missingValue, comment, extra, bare
     }
 
     private enum Expect { case key, colon, value, valueOrEnd, commaOrEnd, keyOrEnd }
@@ -81,6 +84,7 @@ public enum JSONRepair {
                 guard let c = counts[f] else { return nil }
                 switch f {
                 case .joined: return "joined \(c) values into one array"
+                case .braces: return "added the outer braces"
                 case .comma: return n(c, "added 1 missing comma", "added # missing commas")
                 case .trailingComma: return n(c, "removed 1 stray comma", "removed # stray commas")
                 case .closed: return n(c, "closed 1 bracket", "closed # brackets")

@@ -72,6 +72,9 @@ public struct BinaryDecodeTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
+        // Four digits such as 9105 are a number; and a digest is not a message, whatever its first byte says.
+        let digits = s.filter { !$0.isWhitespace }
+        guard digits.count >= 8, digits.contains(where: \.isLetter), ![32, 40, 64, 128].contains(digits.count) else { return nil }
         guard Detect.isHex(s, minLength: 4), let d = Data(hex: s), let first = d.first else { return nil }
         if (first >= 0x80 && first <= 0x8F) || first == 0xDE || first == 0xDF || (first >= 0x90 && first <= 0x9F) {
             if let v = try? MessagePack.decode(d), v.count > 0 { return DetectionScore(0.75, "MessagePack bytes", options: ["format": .string("msgpack")]) }

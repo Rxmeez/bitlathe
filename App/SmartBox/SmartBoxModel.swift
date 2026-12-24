@@ -478,8 +478,8 @@ final class SmartBoxModel {
             app.open(toolID: step.tool.id, input: first.outputText, options: step.options)
             return
         }
-        if let second = action.secondaryInput { app.session(for: action.tool).secondaryText = second }
-        app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), options: action.options)
+        app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
+                 options: action.options)
     }
 
     func clear() {

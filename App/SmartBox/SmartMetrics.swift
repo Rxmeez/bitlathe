@@ -5,7 +5,6 @@ import BitlatheUI
 /// Sizes that only the Smart Box uses. Spacing, corners and colours come from the shared tokens.
 enum SmartMetrics {
     static let maxActionsWithShortcuts = 6
-    static let emptyWidth: CGFloat = 620
     /// Answers you read rather than scroll (values, facts, choices) sit in a centred column, so a big window does not
     /// strand the title at one edge and Copy at the other.
     static let columnWidth: CGFloat = 860

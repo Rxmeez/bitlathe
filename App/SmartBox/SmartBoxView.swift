@@ -2,13 +2,6 @@ import SwiftUI
 import BitlatheCore
 import BitlatheUI
 
-/// Where the source text is drawn. Whichever screen is up publishes the frame it keeps free for the text, and the one
-/// editor moves there. To let the home screen place it too, make this a typealias of its key.
-struct SourceFrameKey: PreferenceKey {
-    static let defaultValue: Anchor<CGRect>? = nil
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
-}
-
 /// The field drawn around that text. It is one shape, drawn behind every screen, so that it travels with the text.
 struct SourceFieldKey: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil
@@ -30,6 +23,17 @@ struct SmartBoxView: View {
                 switch model.screen {
                 case .home:
                     HomeEmptyState(model: model, minHeight: geo.size.height) { editor.focus() }
+                        // The travelling field starts from the home screen's own, wherever that is.
+                        .backgroundPreferenceValue(HomeFieldFrameKey.self) { text in
+                            GeometryReader { proxy in
+                                if let text {
+                                    let rect = SourceLayout(model: model).frame(aroundText: proxy[text])
+                                    Color.clear.frame(width: rect.width, height: rect.height)
+                                        .anchorPreference(key: SourceFieldKey.self, value: .bounds) { $0 }
+                                        .offset(x: rect.minX, y: rect.minY)
+                                }
+                            }
+                        }
                         .transition(.opacity)
                 case .waiting:
                     SourceSlot(model: model, available: geo.size)
@@ -44,16 +48,16 @@ struct SmartBoxView: View {
             .backgroundPreferenceValue(SourceFieldKey.self) { field in
                 GeometryReader { proxy in
                     // At home the field is drawn by the home screen; this one waits in the same place, unseen.
-                    let rect = field.map { proxy[$0] } ?? SourceFrame.home(in: proxy.size)
+                    let rect = field.map { proxy[$0] } ?? .zero
                     RoundedRectangle(cornerRadius: Radius.large, style: .continuous).fill(Palette.raised)
                         .frame(width: rect.width, height: rect.height)
-                        .opacity(field == nil ? 0 : 1)
+                        .opacity(field == nil || model.screen == .home ? 0 : 1)
                         .offset(x: rect.minX, y: rect.minY)
                 }
             }
             // One editor for the whole life of the screen, over whatever is showing: the caret, the undo history and
             // the keys being typed all survive the move from the middle of the window to the top.
-            .overlayPreferenceValue(SourceFrameKey.self) { anchor in
+            .overlayPreferenceValue(HomeFieldFrameKey.self) { anchor in
                 GeometryReader { proxy in
                     SourceEditor(model: model, controller: editor, frame: anchor.map { proxy[$0] }, window: proxy.size)
                 }
@@ -99,13 +103,6 @@ struct SmartBoxView: View {
     }
 }
 
-/// Where the text waits when no screen says.
-enum SourceFrame {
-    static func home(in window: CGSize) -> CGRect {
-        CGRect(x: (window.width - SmartMetrics.emptyWidth) / 2, y: window.height * 0.4, width: SmartMetrics.emptyWidth, height: SmartMetrics.fieldHeight)
-    }
-}
-
 /// The editor, moved to the frame the screen keeps for it. Without a frame (a formatted document fills the window) it
 /// stays put, unseen but still holding the keyboard, so typing goes on working.
 private struct SourceEditor: View {
@@ -118,7 +115,8 @@ private struct SourceEditor: View {
         let layout = SourceLayout(model: model)
         let visible = frame != nil && layout.isVisible
         // The home screen says where the first letter goes; the editor keeps some room of its own around the text.
-        let place = frame.map { model.screen == .home ? layout.frame(aroundText: $0) : $0 } ?? SourceFrame.home(in: window)
+        let place = frame.map { model.screen == .home ? layout.frame(aroundText: $0) : $0 } 
+            ?? CGRect(x: 0, y: 0, width: window.width, height: SmartMetrics.fieldHeight)
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
                    error: layout.isDocument ? model.error : nil, config: layout.config, controller: controller)
             .accessibilityLabel("Smart Box text")

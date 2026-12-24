@@ -179,8 +179,8 @@ struct QuickPanelView: View {
         return HStack(spacing: Space.sm) {
             Image(systemName: r.tool.symbol).font(.title3).foregroundStyle(Palette.accent).frame(width: 24)
             VStack(alignment: .leading, spacing: 0) {
-                Text([r.title, r.detail].compactMap { $0 }.joined(separator: " · ")).font(.headline).lineLimit(1)
-                Text(r.learned > 0 ? "Your usual for this kind of data" : r.reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(r.headline ?? [r.title, r.detail].compactMap { $0 }.joined(separator: ", ")).font(.headline).lineLimit(1)
+                Text(r.learned > 0 ? "What you usually do with this" : r.reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             if model.isSensitive {
@@ -208,7 +208,7 @@ struct QuickPanelView: View {
             } else if let c = model.computed, !c.rows.isEmpty {
                 facts(c.rows)
             } else if model.computed != nil {
-                Text("No text output. Open in Bitlathe to see the result.").font(.callout).foregroundStyle(.secondary)
+                Text("This one is not text. Open it in Bitlathe to see it.").font(.callout).foregroundStyle(.secondary)
             } else {
                 Text(" ").font(Typography.captionMono)
             }
@@ -255,7 +255,7 @@ struct QuickPanelView: View {
                     HStack(spacing: Space.xs) {
                         Image(systemName: alt.action.tool.symbol).font(.caption2)
                         Text(alt.action.title).lineLimit(1)
-                        Text("⌘\(slot + 1)").foregroundStyle(.tertiary)
+                        Text("⌘\(slot + 1)").foregroundStyle(Palette.subtle)
                     }
                     .font(.caption)
                     .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
@@ -273,22 +273,31 @@ struct QuickPanelView: View {
             Button("Open in Bitlathe", action: openInApp).controlSize(.regular)
             Spacer()
             Button(action: copy) {
-                Label("Copy", systemImage: "doc.on.doc")
+                HStack(spacing: Space.sm) {
+                    Label("Copy", systemImage: "doc.on.doc")
+                    Text("↩").opacity(0.8).accessibilityHidden(true)
+                }
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.regular)
             .disabled((model.computed?.copyText ?? "").isEmpty)
-            .help("Copy result (Return)")
+            .help("Copy the answer (Return)")
         }
     }
 
     private var empty: some View {
-        VStack(spacing: Space.sm) {
-            Image(systemName: "doc.on.clipboard").font(.largeTitle).foregroundStyle(.secondary)
-            Text(model.clipboardText.isEmpty ? "The clipboard is empty" : "Nothing recognised on the clipboard").font(.headline)
-            Text("Copy some JSON, a JWT, a timestamp, a colour, or an instruction such as “sha256 hello”, then open this panel again.")
+        let hasText = !model.clipboardText.trimmed().isEmpty
+        return VStack(spacing: Space.sm) {
+            Image(systemName: "doc.on.clipboard").font(.title).foregroundStyle(Palette.subtle).accessibilityHidden(true)
+            Text(hasText ? "Not sure what this is" : "The clipboard is empty").font(.headline)
+            Text(hasText ? "It is text, but not a format Bitlathe knows. The box can still count, change or compare it."
+                         : "Copy some JSON, a token, a timestamp or a colour, or a request such as “sha256 hello”.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Button("Open Bitlathe", action: openInApp).padding(.top, Space.xs)
+            Button(hasText ? "Put it in the box" : "Open Bitlathe") {
+                if hasText { AppModel.shared.goHome(); AppModel.shared.smartBox.paste(model.clipboardText) }
+                openInApp()
+            }
+            .padding(.top, Space.xs)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, Space.md)

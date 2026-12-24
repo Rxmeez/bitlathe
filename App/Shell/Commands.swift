@@ -22,25 +22,35 @@ struct BitlatheCommands: Commands {
             Button("New Pipeline") { model.pipelines.create() }.keyboardShortcut("n", modifiers: [.command, .option])
             Button("Import Pipeline…") { model.pipelines.importPipeline() }
         }
+        CommandMenu("Go") {
+            Button("Home") { model.homeCommand() }.keyboardShortcut("h", modifiers: [.command, .shift]) // smartbox:
+            Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(!model.canGoBack)
+            Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
+            Divider()
+            Button("Search or Ask…") { search() }.keyboardShortcut("k")
+            Button("Open Clipboard in the Box") { model.openClipboardInBox() }.keyboardShortcut("d", modifiers: [.command, .shift])
+        }
+        // At home these act on the answer; in a tool, on its result.
         CommandMenu("Tool") {
-            Button("Command Palette…") { if let scratchpad { scratchpad.openPicker() } else { model.togglePalette() } }.keyboardShortcut("k")
-            Button("Go to Tool or Action…") { if let scratchpad { scratchpad.openPicker() } else { model.togglePalette() } }.keyboardShortcut("p", modifiers: [.command, .shift])
+            Button(atHome ? "Copy Answer" : "Copy Result") { if let smartBox { smartBox.copy() } else { session?.copyOutput() } }
+                .keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!hasResult)
+            Button(atHome ? "Replace Clipboard with Answer" : "Replace Clipboard with Result") { session?.replaceClipboardWithOutput() }
+                .keyboardShortcut("v", modifiers: [.command, .shift]).disabled(!hasResult)
+            Button(atHome ? "Use Answer as Input" : "Swap Input and Output") { if let smartBox { smartBox.replace() } else { session?.swapInputOutput() } }
+                .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!hasResult)
+            Button("Clear") { if let smartBox { smartBox.clear() } else { session?.clear() } }
+                .keyboardShortcut(.delete, modifiers: .command).disabled(atHome ? smartBox?.text.isEmpty == true : session?.holdsWork != true)
             Divider()
-            Button("Copy Output") { if let smartBox { smartBox.copy() } else { session?.copyOutput() } }.keyboardShortcut("c", modifiers: [.command, .shift]).disabled(session?.output == nil)
-            Button("Replace Clipboard with Output") { session?.replaceClipboardWithOutput() }.keyboardShortcut("v", modifiers: [.command, .shift]).disabled(session?.output == nil)
-            Button("Swap Input and Output") { if let smartBox { smartBox.replace() } else { session?.swapInputOutput() } }.keyboardShortcut("s", modifiers: [.command, .shift]).disabled(session?.output == nil)
-            Button("Clear") { if let smartBox { smartBox.clear() } else { session?.clear() } }.keyboardShortcut(.delete, modifiers: .command)
+            Button("Open File…") { openFile() }.keyboardShortcut("o").disabled(session == nil && smartBox == nil)
+            Button(atHome ? "Save Answer…" : "Save Result…") { session?.saveOutput() }.keyboardShortcut("s").disabled(!hasResult)
             Divider()
-            Button("Open File…") { session?.openFile() }.keyboardShortcut("o")
-            Button("Save Output…") { session?.saveOutput() }.keyboardShortcut("s")
-            Divider()
-            Button("Run Again") { session?.run() }.keyboardShortcut("r")
-            Button("Toggle Layout") { session?.orientation = session?.orientation == .horizontal ? .vertical : .horizontal }.keyboardShortcut("l", modifiers: [.command, .option])
-            Button("Detect Clipboard Now") { if let s = Clipboard.string { model.detect(s) } }.keyboardShortcut("d", modifiers: [.command, .shift])
+            Button("Run Again") { session?.run() }.keyboardShortcut("r").disabled(session == nil)
+            Button("Toggle Layout") { session?.orientation = session?.orientation == .horizontal ? .vertical : .horizontal }
+                .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session == nil || atHome)
         }
         CommandGroup(after: .sidebar) {
-            Button("Home") { model.goHome() }.keyboardShortcut("h", modifiers: [.command, .shift]) // smartbox:
-            Button("Toggle Inspector") { model.showInspector.toggle() }.keyboardShortcut("i", modifiers: [.command, .option])
+            Button(model.showInspector ? "Hide Options and History" : "Show Options and History") { model.showInspector.toggle() }
+                .keyboardShortcut("i", modifiers: [.command, .option]).disabled(!model.inspectable)
             Divider()
             Button("Zoom In") { Settings.shared.zoomIn() }.keyboardShortcut("+")
             Button("Zoom Out") { Settings.shared.zoomOut() }.keyboardShortcut("-")
@@ -49,6 +59,24 @@ struct BitlatheCommands: Commands {
         CommandGroup(replacing: .help) {
             Button("Show Welcome…") { OnboardingController.shared.isPresented = true } // onboarding
             Button("Bitlathe Help") { if let u = URL(string: "https://github.com/bitlathe/bitlathe#readme") { NSWorkspace.shared.open(u) } }
+        }
+    }
+
+    private var atHome: Bool { smartBox != nil }
+    private var hasResult: Bool { smartBox.map(\.canAccept) ?? (session?.output != nil) }
+
+    private func search() {
+        if let scratchpad { scratchpad.openPicker() } else { model.togglePalette() }
+    }
+
+    /// At home the file goes in the box, which works out what it is.
+    private func openFile() {
+        guard let smartBox else { session?.openFile(); return }
+        guard let url = FilePanels.open().first else { return }
+        if let text = try? String(contentsOf: url, encoding: .utf8) {
+            smartBox.paste(text)
+        } else {
+            ToastCenter.shared.show("\(url.lastPathComponent) is not a text file", symbol: "doc.questionmark")
         }
     }
 }

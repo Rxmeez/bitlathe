@@ -11,6 +11,11 @@ import BitlatheUI
 ///     tool:<id>         open a tool                                       input:<text>   the open tool's input
 ///     second:<text>     the open tool's second input                      choose:<n>     Smart Box action n (from 1)
 ///     home, clear, palette, wait:<ms>                                     log:<path>     append the state as one JSON line
+///     back, forward, sidebar, inspector                                   size:<w>x<h>   resize the window, in points
+///     close, reopen     the main window                                   quickpanel     open the Quick Panel; prints its window number
+///     seed:recents      example history for the home page (also the launch argument `-BLSeedRecents YES`); seed:none empties it
+///     menu:<title>      print a menu's items, shortcuts and whether they are on
+///     refocus           look at the clipboard as if the app had just come forward
 @MainActor
 enum DebugSteps {
     static func start(_ app: AppModel) {
@@ -33,7 +38,7 @@ enum DebugSteps {
         case "clip": Clipboard.copy(value, toast: nil)
         case "paste": app.smartBox.paste(value)
         case "type": for c in value { key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(12)) }
-        case "key": combo(value)
+        case "key": await combo(value)
         case "tool": app.open(toolID: value)
         case "input": app.currentSession?.inputText = value
         case "second": app.currentSession?.secondaryText = value
@@ -41,6 +46,28 @@ enum DebugSteps {
         case "home": app.goHome()
         case "clear": if app.isHome { app.smartBox.clear() } else { app.currentSession?.clear() }
         case "palette": app.togglePalette()
+        case "back": app.goBack()
+        case "forward": app.goForward()
+        case "inspector": app.showInspector.toggle()
+        case "sidebar": NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
+        case "refocus": app.detectClipboardIfNeeded()
+        case "size":
+            let sides = value.lowercased().split(separator: "x").compactMap { Double($0) }
+            guard sides.count == 2, let window = mainWindow else { return }
+            let screen = window.screen?.visibleFrame ?? .zero
+            window.setFrame(NSRect(x: screen.minX, y: max(screen.maxY - sides[1], screen.minY), width: sides[0], height: sides[1]), display: true)
+        case "close": mainWindow?.performClose(nil)
+        case "reopen": MenuBarController.shared.showMainWindow()
+        case "quickpanel":
+            MenuBarController.shared.togglePanel(anchoredToStatusItem: false)
+            try? await Task.sleep(for: .milliseconds(400))
+            if let panel = NSApp.windows.first(where: { $0 is QuickNSPanel }) { say("quickpanel window \(panel.windowNumber)") }
+        case "menu":
+            MenuRefresh.refresh()
+            for item in NSApp.mainMenu?.item(withTitle: value)?.submenu?.items ?? [] where !item.isSeparatorItem {
+                say("\(item.title) [\(item.keyEquivalentModifierMask.rawValue >> 17) \(item.keyEquivalent.unicodeScalars.map { $0.value < 33 ? "U+\($0.value)" : String($0) }.joined())] \(item.isEnabled ? "on" : "off")")
+            }
+        case "seed": if value == "none" { try? await DataStore.shared.clearHistory(toolID: nil, includePinned: true); await app.smartBox.refreshRecent() } else { await seedRecents(app) }
         case "wait": try? await Task.sleep(for: .milliseconds(Int(value) ?? 500))
         case "log": log(to: value, app)
         default: NSLog("DebugSteps: unknown step \(step)")
@@ -52,27 +79,75 @@ enum DebugSteps {
         let state: [String: Any] = [
             "screen": app.selectedToolID ?? "", "text": String(box.text.prefix(200)), "format": box.analysis?.formatName ?? "",
             "action": box.current?.key ?? "", "result": String(box.resultText.prefix(400)), "clipboard": String((Clipboard.string ?? "").prefix(400)),
+            "focus": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "palette": app.showPalette,
+            "canGoBack": app.canGoBack, "canGoForward": app.canGoForward, "recents": box.recent.count, "offer": app.clipboardOffer?.title ?? "",
             "actions": box.analysis?.actions.map(\.title) ?? [], "toolInput": String((app.currentSession?.inputText ?? "").prefix(200)),
         ]
         // The app is sandboxed: a bare name lands in its temporary folder, printed to the console.
         let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : FileManager.default.temporaryDirectory.appendingPathComponent(path)
         guard let line = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
-        FileHandle.standardOutput.write(line + Data("\n".utf8))
+        say(String(decoding: line, as: UTF8.self))
         if !path.isEmpty { try? line.write(to: url) }
+    }
+
+    private static func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }
+
+    private static var mainWindow: NSWindow? {
+        NSApp.windows.filter { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }.max { $0.frame.width < $1.frame.width }
+    }
+
+    /// A believable history for the home page and the palette, secret included. Harness launches only: their database is
+    /// a throwaway, so the person's own history is never touched.
+    static func seedRecents(_ app: AppModel) async {
+        guard StorePaths.isHarnessLaunch else { return }
+        try? await DataStore.shared.clearHistory(toolID: nil, includePinned: true)
+        let items: [(String, String)] = [
+            ("url.parse", "https://shop.example.com/products/42?color=blue&utm_source=newsletter&utm_campaign=autumn"),
+            ("curl.to-code", "curl https://api.example.com/v1/items -H 'Authorization: Bearer 4f9c2e7ab01d4c55a1'"),
+            ("time.unix", "1700000000"),
+            ("json.format", "{\n  \"name\": \"Bitlathe\",\n  \"version\": \"1.0\",\n  \"tags\": [\"mac\", \"dev\"],\n  \"nested\": {\"ok\": true}\n}"),
+        ]
+        for item in items {
+            try? await DataStore.shared.addHistory(toolID: item.0, input: item.1, options: [:])
+            try? await Task.sleep(for: .milliseconds(5))   // ordered by time
+        }
+        await app.smartBox.refreshRecent()
     }
 
     private static let named: [String: (String, UInt16)] = [
         "return": ("\r", 36), "esc": ("\u{1b}", 53), "tab": ("\t", 48), "delete": ("\u{7f}", 51), "space": (" ", 49),
         "up": ("\u{F700}", 126), "down": ("\u{F701}", 125), "left": ("\u{F702}", 123), "right": ("\u{F703}", 124),
+        "[": ("[", 33), "]": ("]", 30),
     ]
 
-    private static func combo(_ s: String) {
+    /// AppKit matches shortcuts by key code and layout, so a letter needs the code of its key.
+    private static let letterCodes: [String: UInt16] = [
+        "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11, "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17,
+        "1": 18, "2": 19, "3": 20, "4": 21, "6": 22, "5": 23, "9": 25, "7": 26, "8": 28, "0": 29, "o": 31, "u": 32, "i": 34, "p": 35, "l": 37, "j": 38,
+        "k": 40, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47,
+    ]
+
+    private static func combo(_ s: String) async {
         var parts = s.lowercased().split(separator: "+").map { $0.trimmingCharacters(in: .whitespaces) }
         guard let last = parts.popLast() else { return }
         var flags: NSEvent.ModifierFlags = []
         for p in parts { switch p { case "cmd": flags.insert(.command); case "shift": flags.insert(.shift); case "opt": flags.insert(.option); case "ctrl": flags.insert(.control); default: break } }
-        let (chars, code) = named[last] ?? (last, 0)
-        key(chars, code: code, flags: flags)
+        let (chars, code) = named[last] ?? (last, letterCodes[last] ?? 0)
+        // On a keyboard the modifiers go down first, as an event of their own, and the app may act on it.
+        if !flags.isEmpty, let window = NSApp.keyWindow,
+           let down = NSEvent.keyEvent(with: .flagsChanged, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                                       windowNumber: window.windowNumber, context: nil, characters: "", charactersIgnoringModifiers: "",
+                                       isARepeat: false, keyCode: 55) {
+            NSApp.postEvent(down, atStart: false)
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        // Made from a hardware-style event: which characters ⇧⌘C carries is the system's business, and menus depend on it.
+        guard flags.contains(.command) else { key(chars, code: code, flags: flags); return }
+        for isDown in [true, false] {
+            guard let hardware = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown) else { continue }
+            hardware.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
+            if let event = NSEvent(cgEvent: hardware) { NSApp.postEvent(event, atStart: false) }
+        }
     }
 
     private static func key(_ chars: String, code: UInt16, flags: NSEvent.ModifierFlags) {

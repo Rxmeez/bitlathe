@@ -70,7 +70,7 @@ struct SourceSlot: View {
                 let height = layout.height(of: model.text, width: geo.size.width, limit: available.height * SmartMetrics.maxSourceShare)
                 Color.clear
                     .frame(height: height)
-                    .anchorPreference(key: SourceFrameKey.self, value: .bounds) { $0 }
+                    .anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 }
                     .padding(.bottom, layout.isFolded ? Space.sm : 0)
                     .frame(maxHeight: .infinity)
             }

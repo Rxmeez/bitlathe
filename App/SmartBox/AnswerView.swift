@@ -74,7 +74,7 @@ private struct AnswerBody: View {
 
 /// The one editor moves in here to show the document as it was pasted.
 private struct OriginalSlot: View {
-    var body: some View { Color.clear.anchorPreference(key: SourceFrameKey.self, value: .bounds) { $0 } }
+    var body: some View { Color.clear.anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 } }
 }
 
 /// Long results in the shared result view, without the strip of trivia under formatted text.

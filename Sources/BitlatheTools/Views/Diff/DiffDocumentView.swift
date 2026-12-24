@@ -1,0 +1,539 @@
+import AppKit
+import SwiftUI
+import BitlatheCore
+import BitlatheUI
+
+/// Draws the rows of a comparison and handles the mouse and keyboard in them.
+final class DiffDocumentView: NSView {
+    struct Mark { var rect: NSRect; var removes: Bool; var adds: Bool }
+    private struct Spot: Equatable { var row: Int; var offset: Int }
+
+    var actions = DiffCanvasActions()
+    /// Called when anything the change map shows has moved.
+    var changed: () -> Void = {}
+    var currentBlock: Int? { didSet { if currentBlock != oldValue { needsDisplay = true; changed() } } }
+
+    private var report: DiffReport?
+    private var rows: DiffLayout = DiffLayout()
+    private var unified = false
+    private var context: Int?
+    private var expanded: Set<Int> = []
+    private var config: EditorConfig?
+    private var measure = DiffMeasure(font: .monospacedSystemFont(ofSize: 13, weight: .regular), width: 400, tabWidth: 4)
+    private var numberFont = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
+    private var numberWidth: CGFloat = 0
+    private var lineHeight: CGFloat = 18
+    /// Top of each row, and the end of the last one.
+    private var tops: [CGFloat] = [0]
+    private var laidOutWidth: CGFloat = 0
+    private var shown: [Int: DiffShownLine] = [:]
+    private(set) var blockMarks: [Mark] = []
+    private(set) var contentHeight: CGFloat = 0
+
+    private var selectionSide = DiffSide.original
+    private var anchor: Spot?
+    private var head: Spot?
+    private var hoverFold: Int?
+    private var rowElements: [NSAccessibilityElement]?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var isOpaque: Bool { true }
+
+    // MARK: Content
+
+    func show(_ report: DiffReport, unified: Bool, context: Int?, expanded: Set<Int>, config: EditorConfig) {
+        guard report.id != self.report?.id || unified != self.unified || context != self.context || expanded != self.expanded || config != self.config else { return }
+        let sameTexts = report.left == self.report?.left && report.right == self.report?.right
+        if !(sameTexts && unified == self.unified) { anchor = nil; head = nil }
+        self.report = report; self.unified = unified; self.context = context; self.expanded = expanded; self.config = config
+        rows = DiffLayout.build(report.model, unified: unified, context: context, expanded: expanded)
+        if !sameTexts || head.map({ $0.row >= rows.rows.count }) == true { anchor = nil; head = nil }
+        laidOutWidth = 0
+        fit(enclosingScrollView?.contentView.bounds.size ?? bounds.size)
+    }
+
+    /// Lays the rows out for a width. Keeps the row at the top of the window where it is, so resizing does not lose the place.
+    func fit(_ size: NSSize) {
+        guard let config, let report, size.width > 1 else { return }
+        if size.width != laidOutWidth {
+            let clip = enclosingScrollView?.contentView
+            let topRow = laidOutWidth > 0 ? row(atY: clip?.bounds.minY ?? 0) : nil
+            let into = topRow.map { (clip?.bounds.minY ?? 0) - tops[$0] } ?? 0
+            laidOutWidth = size.width
+            let font = config.font
+            numberFont = .monospacedDigitSystemFont(ofSize: max(9, font.pointSize - 2), weight: .regular)
+            let digits = max(2, String(max(report.model.leftCount, report.model.rightCount)).count)
+            numberWidth = CGFloat(digits) * ("0" as NSString).size(withAttributes: [.font: numberFont]).width
+            measure = DiffMeasure(font: font, width: 100, tabWidth: config.tabWidth)
+            measure = DiffMeasure(font: font, width: textWidth, tabWidth: config.tabWidth)
+            lineHeight = (font.ascender - font.descender + font.leading).rounded(.up) + Space.xs
+            shown = [:]
+            var y = Space.sm
+            tops = []
+            tops.reserveCapacity(rows.rows.count + 1)
+            for r in rows.rows {
+                tops.append(y)
+                if r.isFold { y += foldHeight; continue }
+                var n = 1
+                if let c = r.left { n = max(n, DiffShownLine.height(of: c, measure)) }
+                if let c = r.right, !(unified && r.kind == .equal && c.text == r.left?.text) { n = max(n, DiffShownLine.height(of: c, measure)) }
+                y += CGFloat(n) * lineHeight
+            }
+            tops.append(y)
+            contentHeight = y + Space.sm + (report.footnote == nil ? 0 : foldHeight)
+            blockMarks = rows.blocks.map { b in
+                Mark(rect: NSRect(x: 0, y: tops[b.lowerBound], width: size.width, height: tops[b.upperBound] - tops[b.lowerBound]),
+                     removes: rows.rows[b].contains { $0.left != nil }, adds: rows.rows[b].contains { $0.right != nil })
+            }
+            rowElements = nil
+            setFrameSize(NSSize(width: size.width, height: max(contentHeight, size.height)))
+            if let topRow, topRow < rows.rows.count { scroll(toY: tops[topRow] + into, animated: false) }
+        } else if frame.height != max(contentHeight, size.height) {
+            setFrameSize(NSSize(width: size.width, height: max(contentHeight, size.height)))
+        }
+        needsDisplay = true
+        changed()
+    }
+
+    // MARK: Geometry
+
+    private let barWidth: CGFloat = 3
+    private var foldHeight: CGFloat { lineHeight + Space.sm }
+    private var sideWidth: CGFloat { unified ? laidOutWidth : ((laidOutWidth - 1) / 2).rounded(.down) }
+    private func sideX(_ s: DiffSide) -> CGFloat { unified || s == .original ? 0 : sideWidth + 1 }
+    private var gutter: CGFloat { barWidth + Space.sm + (unified ? 2 * numberWidth + Space.sm : numberWidth) + Space.sm + measure.charWidth + Space.sm }
+    private var textWidth: CGFloat { max(40, sideWidth - gutter - Space.sm) }
+
+    private func row(atY y: CGFloat) -> Int? {
+        guard !rows.rows.isEmpty else { return nil }
+        var lo = 0, hi = rows.rows.count - 1
+        while lo < hi {
+            let mid = (lo + hi + 1) / 2
+            if tops[mid] <= y { lo = mid } else { hi = mid - 1 }
+        }
+        return lo
+    }
+
+    private func cell(_ row: Int, _ side: DiffSide) -> DiffCell? {
+        let r = rows.rows[row]
+        return unified ? (r.right ?? r.left) : (side == .original ? r.left : r.right)
+    }
+
+    private func line(_ row: Int, _ side: DiffSide) -> DiffShownLine? {
+        guard let c = cell(row, side) else { return nil }
+        let key = row * 2 + (unified ? 0 : side.rawValue)
+        if let s = shown[key] { return s }
+        if shown.count > 2_000 { shown.removeAll(keepingCapacity: true) }
+        let s = DiffShownLine(c, measure)
+        shown[key] = s
+        return s
+    }
+
+    func topLine(_ side: DiffSide) -> Int {
+        guard let clip = enclosingScrollView?.contentView, let first = row(atY: clip.bounds.minY + Space.sm) else { return 1 }
+        if clip.bounds.minY <= Space.sm { return 1 }
+        return rows.rows[first...].lazy.compactMap { side == .original ? $0.left?.no : $0.right?.no }.first ?? 1
+    }
+
+    // MARK: Scrolling
+
+    func scroll(toY y: CGFloat, animated: Bool) {
+        guard let scroll = enclosingScrollView else { return }
+        let clip = scroll.contentView
+        let to = NSPoint(x: 0, y: min(max(0, y), max(0, frame.height - clip.bounds.height)))
+        // Motion.animation() is nil when the person asked for less movement.
+        if animated, Motion.animation() != nil {
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = Motion.normal
+                clip.animator().setBoundsOrigin(to)
+            }
+        } else { clip.setBoundsOrigin(to) }
+        scroll.reflectScrolledClipView(clip)
+    }
+
+    func reveal(_ block: Int) {
+        guard blockMarks.indices.contains(block), let clip = enclosingScrollView?.contentView else { return }
+        let r = blockMarks[block].rect
+        // A third of the way down, with some lines before it for context; a change taller than the window starts at the top.
+        let above = max(lineHeight * 2, (clip.bounds.height - r.height) / 3)
+        scroll(toY: r.minY - above, animated: true)
+    }
+
+    // MARK: Drawing
+
+    private struct Colours {
+        let background, text, quiet, danger, success, accent, filler, separator, fold, selection: NSColor
+        @MainActor init(_ config: EditorConfig, dark: Bool, active: Bool) {
+            let c = dark ? config.theme.dark : config.theme.light
+            background = NSColor(hex: c.background); text = NSColor(hex: c.text)
+            quiet = NSColor(Palette.subtle); danger = NSColor(Palette.danger); success = NSColor(Palette.success)
+            accent = NSColor(Palette.accent)
+            filler = NSColor.labelColor.withAlphaComponent(dark ? 0.08 : 0.07)
+            separator = NSColor(Palette.separator)
+            fold = NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04)
+            selection = active ? .selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor
+        }
+    }
+
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); needsDisplay = true; changed() }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let config else { return }
+        let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        let c = Colours(config, dark: dark, active: window?.firstResponder === self)
+        c.background.setFill()
+        dirtyRect.fill()
+        guard !rows.rows.isEmpty, let first = row(atY: dirtyRect.minY) else { return }
+        var i = first
+        while i < rows.rows.count, tops[i] < dirtyRect.maxY {
+            let r = rows.rows[i]
+            let box = NSRect(x: 0, y: tops[i], width: laidOutWidth, height: tops[i + 1] - tops[i])
+            if case .fold(_, let count) = r.kind { drawFold(count, box, hover: hoverFold == i, c) }
+            else if unified { drawSide(i, .original, box, c, dirtyRect) }
+            else {
+                for s in DiffSide.allCases { drawSide(i, s, NSRect(x: sideX(s), y: box.minY, width: sideWidth, height: box.height), c, dirtyRect) }
+            }
+            i += 1
+        }
+        if !unified {
+            c.separator.setFill()
+            NSRect(x: sideWidth, y: dirtyRect.minY, width: 1, height: dirtyRect.height).fill()
+        }
+        if let note = report?.footnote, let end = tops.last {
+            let s = NSAttributedString(string: note, attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1), .foregroundColor: c.quiet])
+            let size = s.size()
+            let at = NSPoint(x: gutter, y: end + (foldHeight + Space.sm - size.height) / 2)
+            c.background.setFill()
+            NSRect(x: at.x, y: at.y, width: size.width + Space.sm, height: size.height).fill()   // a long one crosses the divider
+            s.draw(at: at)
+        }
+        if let b = currentBlock, blockMarks.indices.contains(b) {
+            // An outline as well as a colour, so the change you are on is plain without telling the tints apart.
+            c.accent.setStroke()
+            let ring = NSBezierPath(roundedRect: blockMarks[b].rect.insetBy(dx: 1, dy: 0), xRadius: Space.xs, yRadius: Space.xs)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+    }
+
+    private func drawFold(_ count: Int, _ box: NSRect, hover: Bool, _ c: Colours) {
+        let band = box.insetBy(dx: 0, dy: Space.xxs)
+        c.background.setFill(); box.fill()
+        (hover ? c.accent.withAlphaComponent(0.14) : c.fold).setFill()
+        band.fill()
+        let label = "\(hover ? "Show " : "")\(count.formatted()) unchanged lines"
+        let text = NSAttributedString(string: label, attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1), .foregroundColor: hover ? NSColor.labelColor : c.quiet])
+        let size = text.size()
+        let icon = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 9, weight: .medium).applying(.init(paletteColors: [hover ? .labelColor : c.quiet])))
+        // Lines up with the text of the first side.
+        let x = gutter
+        text.draw(at: NSPoint(x: x, y: band.midY - size.height / 2))
+        if let icon {
+            icon.draw(in: NSRect(x: x - Space.sm - icon.size.width, y: band.midY - icon.size.height / 2, width: icon.size.width, height: icon.size.height),
+                      from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
+        }
+    }
+
+    private func drawSide(_ i: Int, _ side: DiffSide, _ box: NSRect, _ c: Colours, _ dirty: NSRect) {
+        let r = rows.rows[i]
+        guard let cell = cell(i, side), let line = line(i, side) else { drawFiller(box, c); return }
+        let isOld = unified ? r.kind == .removed : side == .original
+        let isChange = r.block != nil
+        // Signs are text and use the text-safe colours; behind text the clearer system hues stay fresh at low strength.
+        let tint = isOld ? c.danger : c.success
+        let wash: NSColor = isOld ? .systemRed : .systemGreen
+        if isChange {
+            wash.withAlphaComponent(0.12).setFill(); box.fill()
+            tint.withAlphaComponent(0.85).setFill(); NSRect(x: box.minX, y: box.minY, width: barWidth, height: box.height).fill()
+        }
+        // Gutter: line number, then a sign, so the kind of change does not hang on its colour.
+        let numberTop = box.minY + (lineHeight - (numberFont.ascender - numberFont.descender)) / 2
+        func number(_ n: Int?, right: CGFloat) {
+            guard let n else { return }
+            let s = NSAttributedString(string: String(n), attributes: [.font: numberFont, .foregroundColor: c.quiet])
+            s.draw(at: NSPoint(x: right - s.size().width, y: numberTop))
+        }
+        var x = box.minX + barWidth + Space.sm + numberWidth
+        if unified { number(r.left?.no, right: x); x += Space.sm + numberWidth; number(r.right?.no, right: x) } else { number(cell.no, right: x) }
+        let textTop = Space.xxs
+        if isChange {
+            NSAttributedString(string: isOld ? "−" : "+", attributes: [.font: measure.font, .foregroundColor: tint]).draw(at: NSPoint(x: x + Space.sm, y: box.minY + textTop))
+        }
+        let left = box.minX + gutter
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let picked = selection(in: i, side: side, line)
+        let firstVisual = max(0, Int((dirty.minY - box.minY) / lineHeight))
+        for v in firstVisual..<max(firstVisual, line.starts.count) {
+            let y = box.minY + CGFloat(v) * lineHeight
+            if y > dirty.maxY { break }
+            let range = line.range(of: v)
+            func rect(_ r: NSRange) -> NSRect? {
+                guard let part = r.intersection(range), part.length > 0 else { return nil }
+                let x0 = line.x(of: part.location, visual: v, measure), x1 = line.x(of: NSMaxRange(part), visual: v, measure)
+                return NSRect(x: left + x0, y: y, width: x1 - x0, height: lineHeight)
+            }
+            for m in line.marks {
+                guard let box = rect(m) else { continue }
+                wash.withAlphaComponent(0.32).setFill()
+                NSBezierPath(roundedRect: box.insetBy(dx: -0.5, dy: 1), xRadius: 3, yRadius: 3).fill()
+            }
+            if let picked {
+                if let box = rect(picked) { c.selection.setFill(); box.fill() }
+                // A picked line end shows as a sliver, so empty lines are seen to be part of the selection.
+                if v == line.starts.count - 1, NSMaxRange(picked) > line.length {
+                    c.selection.setFill()
+                    NSRect(x: left + line.x(of: line.length, visual: v, measure), y: y, width: measure.charWidth / 2, height: lineHeight).fill()
+                }
+            }
+            guard range.length > 0 else { continue }
+            let s = NSMutableAttributedString(string: line.text.substring(with: range), attributes: [.font: measure.font, .foregroundColor: c.text])
+            for g in line.ghosts {
+                if let part = g.intersection(range), part.length > 0 {
+                    s.addAttribute(.foregroundColor, value: c.quiet, range: NSRange(location: part.location - range.location, length: part.length))
+                }
+            }
+            ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
+            ctx.textPosition = CGPoint(x: left, y: y + textTop + measure.font.ascender)
+            CTLineDraw(CTLineCreateWithAttributedString(s), ctx)
+        }
+    }
+
+    /// "Nothing here": faint diagonal lines, which no real line has. They run on from row to row.
+    private func drawFiller(_ box: NSRect, _ c: Colours) {
+        NSGraphicsContext.saveGraphicsState()
+        box.clip()
+        c.filler.setStroke()
+        let path = NSBezierPath()
+        let step = Space.sm
+        var d = ((box.minX + box.minY) / step).rounded(.down) * step
+        while d < box.maxX + box.maxY {
+            path.move(to: NSPoint(x: d - box.minY, y: box.minY))
+            path.line(to: NSPoint(x: d - box.maxY, y: box.maxY))
+            d += step
+        }
+        path.lineWidth = 1
+        path.stroke()
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    // MARK: Selection
+
+    private var ordered: (Spot, Spot)? {
+        guard let a = anchor, let h = head, a != h else { return nil }
+        return (a.row, a.offset) < (h.row, h.offset) ? (a, h) : (h, a)
+    }
+
+    /// The selected part of one row. One longer than the line when the line end is selected too.
+    private func selection(in row: Int, side: DiffSide, _ line: DiffShownLine) -> NSRange? {
+        guard let (a, b) = ordered, unified || side == selectionSide, row >= a.row, row <= b.row else { return nil }
+        let from = row == a.row ? a.offset : 0, to = row == b.row ? b.offset : line.length + 1
+        return to > from ? NSRange(location: from, length: to - from) : nil
+    }
+
+    var selectedText: String? {
+        guard let (a, b) = ordered else { return nil }
+        var out: [String] = []
+        for i in a.row...b.row {
+            if case .fold(let part, let count) = rows.rows[i].kind {
+                // The hidden lines are part of the text, so they are part of what is copied.
+                guard case .equal(let lines)? = report?.model.parts[part] else { continue }
+                let head = part == 0 ? 0 : (context ?? 0)
+                out += lines[head..<(head + count)].compactMap { selectionSide == .original && !unified ? $0.left?.text : $0.right?.text }
+                continue
+            }
+            guard let cell = cell(i, selectionSide), let line = line(i, selectionSide) else { continue }
+            let units = Array(cell.text.utf16)
+            let from = i == a.row ? line.original(a.offset) : 0
+            let to = i == b.row ? line.original(min(b.offset, line.length)) : units.count
+            out.append(from < to ? String(decoding: units[from..<min(to, units.count)], as: UTF16.self) : "")
+        }
+        return out.joined(separator: "\n")
+    }
+
+    private func spot(_ p: NSPoint) -> Spot? {
+        guard var i = row(atY: p.y) else { return nil }
+        if p.y >= tops[rows.rows.count] { i = rows.rows.count - 1 }
+        guard let line = line(i, selectionSide) else { return Spot(row: i, offset: 0) }
+        if p.y >= tops[i + 1] { return Spot(row: i, offset: line.length) }
+        let v = min(max(0, Int((p.y - tops[i]) / lineHeight)), line.starts.count - 1)
+        return Spot(row: i, offset: line.offset(atX: p.x - sideX(selectionSide) - gutter, visual: v, measure))
+    }
+
+    // MARK: Mouse
+
+    private func side(_ p: NSPoint) -> DiffSide { !unified && p.x > sideWidth ? .changed : .original }
+
+    private func rowHit(_ p: NSPoint) -> Int? {
+        guard let i = row(atY: p.y), p.y >= tops[i], p.y < tops[i + 1] else { return nil }
+        return i
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let p = convert(event.locationInWindow, from: nil)
+        if let i = rowHit(p), case .fold(let part, _) = rows.rows[i].kind { hoverFold = nil; actions.expand(part); return }
+        if event.clickCount == 2, let i = rowHit(p) {
+            let r = rows.rows[i]
+            let s: DiffSide = unified ? (r.right == nil ? .original : .changed) : side(p)
+            if let c = s == .original ? r.left : r.right { actions.edit(s, c.no) }
+            return
+        }
+        if event.modifierFlags.contains(.shift), anchor != nil { head = spot(p); needsDisplay = true; return }
+        selectionSide = side(p)
+        anchor = spot(p); head = anchor
+        needsDisplay = true
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard anchor != nil else { return }
+        autoscroll(with: event)
+        head = spot(convert(event.locationInWindow, from: nil))
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard ordered == nil, event.clickCount == 1, let i = rowHit(convert(event.locationInWindow, from: nil)), let b = rows.rows[i].block else { return }
+        actions.select(b)
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+    }
+    override func mouseMoved(with event: NSEvent) {
+        let p = convert(event.locationInWindow, from: nil)
+        let i = rowHit(p)
+        let fold = i.flatMap { rows.rows[$0].isFold ? $0 : nil }
+        if fold != hoverFold { hoverFold = fold; needsDisplay = true }
+        if fold != nil { NSCursor.pointingHand.set() }
+        else if i != nil, p.x - sideX(side(p)) > gutter { NSCursor.iBeam.set() } else { NSCursor.arrow.set() }
+    }
+    override func mouseExited(with event: NSEvent) {
+        NSCursor.arrow.set()
+        if hoverFold != nil { hoverFold = nil; needsDisplay = true }
+    }
+
+    // MARK: Keyboard and menu
+
+    override func becomeFirstResponder() -> Bool { needsDisplay = true; return true }
+    override func resignFirstResponder() -> Bool { needsDisplay = true; return true }
+
+    override func keyDown(with event: NSEvent) {
+        guard let clip = enclosingScrollView?.contentView, event.modifierFlags.isDisjoint(with: [.command, .option, .control]) else { return super.keyDown(with: event) }
+        let y = clip.bounds.minY, page = clip.bounds.height - lineHeight * 2
+        switch event.specialKey {
+        case .upArrow?: scroll(toY: y - lineHeight * 2, animated: false)
+        case .downArrow?: scroll(toY: y + lineHeight * 2, animated: false)
+        case .pageUp?: scroll(toY: y - page, animated: true)
+        case .pageDown?: scroll(toY: y + page, animated: true)
+        case .home?: scroll(toY: 0, animated: true)
+        case .end?: scroll(toY: contentHeight, animated: true)
+        default:
+            if event.charactersIgnoringModifiers == " " { scroll(toY: y + (event.modifierFlags.contains(.shift) ? -page : page), animated: true) } else { super.keyDown(with: event) }
+        }
+    }
+
+    /// With nothing selected, Copy copies the answer: the patch.
+    @objc func copy(_ sender: Any?) {
+        if let s = selectedText { Clipboard.copy(s) } else { actions.copyPatch() }
+    }
+
+    override func selectAll(_ sender: Any?) {
+        guard !rows.rows.isEmpty else { return }
+        let last = rows.rows.count - 1
+        anchor = Spot(row: 0, offset: 0)
+        head = Spot(row: last, offset: line(last, selectionSide)?.length ?? 0)
+        needsDisplay = true
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        let p = convert(event.locationInWindow, from: nil)
+        guard let i = rowHit(p), !rows.rows[i].isFold else { return nil }
+        let r = rows.rows[i]
+        let s: DiffSide = unified ? (r.right == nil ? .original : .changed) : side(p)
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        if selectedText != nil { menu.addItem(DiffMenuItem("Copy selection") { [weak self] in self?.copy(nil) }) }
+        if let c = s == .original ? r.left : r.right {
+            menu.addItem(DiffMenuItem("Copy line \(c.no)") { Clipboard.copy(c.text) })
+            menu.addItem(DiffMenuItem("Edit \(s.title.lowercased()) here") { [weak self] in self?.actions.edit(s, c.no) })
+            menu.addItem(.separator())
+        }
+        menu.addItem(DiffMenuItem("Copy \(s.title.lowercased())") { [weak self] in self?.actions.copySide(s) })
+        menu.addItem(DiffMenuItem("Copy patch") { [weak self] in self?.actions.copyPatch() })
+        return menu
+    }
+
+    // MARK: Accessibility: a list with one element per row
+
+    override func isAccessibilityElement() -> Bool { true }
+    override func accessibilityRole() -> NSAccessibility.Role? { .list }
+    override func accessibilityLabel() -> String? { "Comparison, \(report.map(DiffWording.summary) ?? "")" }
+    override func accessibilityChildren() -> [Any]? {
+        if let rowElements { return rowElements }
+        let made = rows.rows.indices.map { DiffRowElement(self, row: $0, label: spoken(rows.rows[$0]), part: rows.rows[$0].kind) }
+        rowElements = made
+        return made
+    }
+
+    fileprivate func screenRect(ofRow i: Int) -> NSRect {
+        guard i + 1 < tops.count else { return .zero }
+        return NSAccessibility.screenRect(fromView: self, rect: NSRect(x: 0, y: tops[i], width: laidOutWidth, height: tops[i + 1] - tops[i]))
+    }
+
+    private func spoken(_ r: DiffRow) -> String {
+        func say(_ c: DiffCell?) -> String { c.map { $0.text.trimmingCharacters(in: .whitespaces).isEmpty ? "blank" : $0.text } ?? "" }
+        switch r.kind {
+        case .fold(_, let n): return "Show \(n) unchanged lines"
+        case .equal: return "Line \(r.right?.no ?? 0): \(say(r.right))"
+        case .edited, .replaced: return "Changed, line \(r.left?.no ?? 0): \(say(r.left)). Now line \(r.right?.no ?? 0): \(say(r.right))"
+        case .removed: return "Removed, line \(r.left?.no ?? 0): \(say(r.left))"
+        case .added: return "Added, line \(r.right?.no ?? 0): \(say(r.right))"
+        }
+    }
+}
+
+private final class DiffRowElement: NSAccessibilityElement {
+    private weak var owner: DiffDocumentView?
+    private let row: Int
+    private let kind: DiffRow.Kind
+
+    @MainActor
+    init(_ owner: DiffDocumentView, row: Int, label: String, part: DiffRow.Kind) {
+        self.owner = owner
+        self.row = row
+        kind = part
+        super.init()
+        setAccessibilityParent(owner)
+        setAccessibilityLabel(label)
+        if case .fold = part { setAccessibilityRole(.button) } else { setAccessibilityRole(.staticText) }
+    }
+
+    // AppKit asks on the main thread, but the class is not marked as belonging to it.
+    override func accessibilityFrame() -> NSRect {
+        let (view, row) = (owner, row)
+        return MainActor.assumeIsolated { view?.screenRect(ofRow: row) ?? .zero }
+    }
+    override func accessibilityPerformPress() -> Bool {
+        guard case .fold(let part, _) = kind else { return false }
+        let view = owner
+        MainActor.assumeIsolated { view?.actions.expand(part) }
+        return true
+    }
+}
+
+/// A menu item that runs a closure.
+private final class DiffMenuItem: NSMenuItem {
+    private let run: () -> Void
+    init(_ title: String, _ run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
+        target = self
+    }
+    @available(*, unavailable)
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    @objc private func fire() { run() }
+}

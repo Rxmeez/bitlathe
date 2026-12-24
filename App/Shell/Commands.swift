@@ -2,8 +2,20 @@ import SwiftUI
 import BitlatheCore
 import BitlatheUI
 
+struct AppModelFocusKey: FocusedValueKey { typealias Value = AppModel }
+
+extension FocusedValues {
+    var appModel: AppModel? {
+        get { self[AppModelFocusKey.self] }
+        set { self[AppModelFocusKey.self] = newValue }
+    }
+}
+
 struct BitlatheCommands: Commands {
-    let model: AppModel
+    let shared: AppModel
+    /// The window in front has its own model when it was opened with "Open in new window".
+    @FocusedValue(\.appModel) private var focused
+    private var model: AppModel { focused ?? shared }
     @FocusedValue(\.toolSession) private var session
     @FocusedValue(\.scratchpad) private var scratchpad // scratchpad: ⌘K / ⌘⇧P open the tool picker there
     @FocusedValue(\.smartBox) private var smartBox // smartbox: Copy/Clear/Swap act on the box when it is in front

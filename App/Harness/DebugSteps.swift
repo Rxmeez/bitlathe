@@ -142,7 +142,7 @@ enum DebugSteps {
             try? await Task.sleep(for: .milliseconds(40))
         }
         // Made from a hardware-style event: which characters ⇧⌘C carries is the system's business, and menus depend on it.
-        guard flags.contains(.command) else { key(chars, code: code, flags: flags); return }
+        guard !flags.isEmpty else { key(chars, code: code, flags: flags); return }
         for isDown in [true, false] {
             guard let hardware = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown) else { continue }
             hardware.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))

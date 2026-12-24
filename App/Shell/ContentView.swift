@@ -23,6 +23,7 @@ struct ContentView: View {
         .modifier(HideToolbarTitle())
         .toolbar { toolbar }
         .background(escape)
+        .focusedSceneValue(\.appModel, model)
         .overlay { CommandPaletteOverlay() }
         // onboarding: welcome sheet (first launch, or Help > Show Welcome)
         .sheet(isPresented: $onboarding.isPresented) {
@@ -89,23 +90,11 @@ struct ContentView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.editorBackground)
         .animation(Motion.animation(Motion.fast), value: model.selectedToolID)
-        .inspector(isPresented: inspectorShown) {
-            if let session = model.currentSession, !model.isHome {
-                InspectorView(session: session, initialTab: model.debugInspectorTab)
-                    .id(session.id)
-                    .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
-            }
-        }
-    }
-
-    /// Outside the screens, so moving between two tools leaves it standing. Home has none, and closing it on the way
-    /// there must not be remembered as the person's choice.
-    private var inspectorShown: Binding<Bool> {
-        Binding(get: { model.showInspector && model.inspectable }, set: { if model.inspectable { model.showInspector = $0 } })
     }
 
     @ViewBuilder
     private var screen: some View {
+        @Bindable var model = model
         if model.isHome {
             SmartBoxView(model: model.smartBox) // smartbox: home
         } else if model.selectedToolID == ClipboardMonitor.sidebarID, model.settings.clipboardHistoryEnabled {
@@ -116,6 +105,12 @@ struct ContentView: View {
             ToolScreen(session: session)
                 .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
                 .modifier(EmptyMeansHome(session: session))
+                // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out
+                // between home and a tool, and drag the arriving screen sideways.
+                .inspector(isPresented: $model.showInspector) {
+                    InspectorView(session: session, initialTab: model.debugInspectorTab)
+                        .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
+                }
         } else {
             ContentUnavailableView {
                 Label("This tool is no longer here", systemImage: "wrench.and.screwdriver")

@@ -123,7 +123,7 @@ private struct DetectionDemoPage: View {
         let demo = demos[index]
         VStack(spacing: Space.xl) {
             PageHeader(symbol: nil, title: "Paste anything, or just ask",
-                       subtitle: "Bitlathe works out what it is and shows the answer. Nothing to pick, nothing to set up.")
+                       subtitle: "Bitlathe works out what it is and shows the answer.")
             VStack(alignment: .leading, spacing: Space.md) {
                 Text(demo.text)
                     .font(Typography.captionMono)

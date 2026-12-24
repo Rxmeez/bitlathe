@@ -89,7 +89,8 @@ struct CommandPalette: View {
             hints(flat)
         }
         .frame(width: PaletteMetrics.width)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+        // Solid, not a material: over the dimmed window a material turns a muddy grey in light mode.
+        .background(Palette.chrome, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.separator))
         .shadow(color: .black.opacity(PaletteMetrics.shadow), radius: Space.xl, y: Space.md)
         .background(quickPickButtons(flat))
@@ -123,10 +124,14 @@ struct CommandPalette: View {
                 .foregroundStyle(Palette.subtle)
                 .frame(width: PaletteMetrics.iconWidth)
                 .accessibilityHidden(true)
-            TextField("Find a tool, or say what you want", text: $query, prompt: Text("Find a tool, or say what you want").foregroundStyle(Palette.subtle))
+            TextField("", text: $query)
                 .textFieldStyle(.plain)
                 .focused($fieldFocused)
                 .accessibilityLabel("Find a tool, or say what you want")
+                // Drawn here, because the system's own prompt is too faint to read (about 2:1).
+                .background(alignment: .leading) {
+                    if query.isEmpty { Text("Find a tool, or say what you want").foregroundStyle(Palette.subtle).accessibilityHidden(true) }
+                }
                 .onSubmit { runSelected() }
                 .onKeyPress(.downArrow) { move(1); return .handled }
                 .onKeyPress(.upArrow) { move(-1); return .handled }
@@ -189,7 +194,7 @@ struct CommandPalette: View {
     /// What Return does to the selected row, in words.
     private func hints(_ flat: [PaletteItem]) -> some View {
         HStack(spacing: Space.lg) {
-            hint("↩", flat.indices.contains(selection) && flat[selection].id.hasPrefix("ask:") ? "Show the answer" : "Open")
+            hint("↩", flat.indices.contains(selection) && flat[selection].id.hasPrefix("ask:") && flat[selection].id != "ask:box" ? "Show the answer" : "Open")
             hint("↑↓", "Move")
             hint("esc", "Close")
             Spacer()
@@ -301,7 +306,7 @@ struct CommandPalette: View {
     }
 
     private func boxItem(_ q: String) -> PaletteItem {
-        PaletteItem(id: "ask:box", title: "See what the box makes of “\(q)”", symbol: "text.cursor") { [model] in
+        PaletteItem(id: "ask:box", title: "Put “\(q)” in the box", symbol: "text.cursor") { [model] in
             model.goHome()
             model.smartBox.paste(q)
         }

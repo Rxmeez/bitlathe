@@ -1,0 +1,133 @@
+import SwiftUI
+import AppKit
+import BitlatheCore
+import BitlatheUI
+
+/// How the source is drawn in the current state: a request is one prominent line, data is a recessed strip that opens
+/// when it is edited, and a document that is formatted in place takes the body when its original is asked for.
+@MainActor
+struct SourceLayout {
+    let isOneLine: Bool
+    let isExpanded: Bool
+    /// The original fills the body instead of the formatted document.
+    let isDocument: Bool
+    let isVisible: Bool
+
+    init(model: SmartBoxModel) {
+        // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
+        isOneLine = !model.text.utf8.contains(10) && model.text.utf8.count <= (model.isTyped ? 400 : 90)
+        isExpanded = model.isEditingSource
+        isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.error != nil)
+        isVisible = !(model.screen == .answer && model.showsInPlace) || isDocument
+    }
+
+    var config: EditorConfig {
+        var c = EditorConfig.current
+        if isDocument { return c }
+        // A plain field, not a code editor: no gutter, no band on the current line.
+        c.lineNumbers = false
+        c.highlightCurrentLine = false
+        c.wrap = true
+        c.horizontalInset = Space.md
+        if isOneLine { c.fontSize = max(SmartMetrics.requestFontSize, c.fontSize) }
+        return c
+    }
+
+    var isFolded: Bool { !isOneLine && !isExpanded }
+
+    /// Height of the text itself, as laid out: a line for folded data, otherwise what it needs up to a limit.
+    func height(of text: String, width: CGFloat, limit: CGFloat) -> CGFloat {
+        let font = config.font
+        let line = ceil(NSLayoutManager().defaultLineHeight(for: font))
+        let inset = Space.sm * 2
+        // Exactly the first line: the space under it would show the top of the second.
+        if isFolded { return line + Space.sm }
+        // Enough of a long text to know it reaches the limit.
+        let sample = String(text.prefix(8000)) as NSString
+        let bounds = sample.boundingRect(with: CGSize(width: max(width - (config.horizontalInset + 5) * 2, 80), height: .greatestFiniteMagnitude),
+                                         options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+        let lines = max(1, (bounds.height / line).rounded(.up)) + (text.hasSuffix("\n") ? 1 : 0)
+        return min(max(lines * line + inset, line + inset), max(limit, line + inset))
+    }
+}
+
+/// The strip at the top that shows the source: the field from the home screen, risen to make room for the answer.
+struct SourceSlot: View {
+    let model: SmartBoxModel
+    let available: CGSize
+
+    var body: some View {
+        let layout = SourceLayout(model: model)
+        let isLong = !layout.isOneLine
+        HStack(alignment: isLong && layout.isExpanded ? .top : .center, spacing: Space.sm) {
+            GeometryReader { geo in
+                let height = layout.height(of: model.text, width: geo.size.width, limit: available.height * SmartMetrics.maxSourceShare)
+                Color.clear
+                    .frame(height: height)
+                    .anchorPreference(key: SourceFrameKey.self, value: .bounds) { $0 }
+                    .padding(.bottom, layout.isFolded ? Space.sm : 0)
+                    .frame(maxHeight: .infinity)
+            }
+            if isLong { SourceToggle(model: model, lines: lineCount) }
+        }
+        .padding(.trailing, isLong ? Space.sm : 0)
+        .frame(height: slotHeight(layout))
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .frame(maxWidth: AnswerColumn.width(model: model, available: available.width))
+        .padding(.top, Space.md)
+        .frame(maxWidth: .infinity)
+    }
+
+    private func slotHeight(_ layout: SourceLayout) -> CGFloat {
+        let width = AnswerColumn.width(model: model, available: available.width)
+        let text = layout.height(of: model.text, width: width, limit: available.height * SmartMetrics.maxSourceShare)
+        return max(SmartMetrics.fieldHeight, text + Space.xs * 2)
+    }
+
+    private var lineCount: Int { model.text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 } - (model.text.hasSuffix("\n") ? 1 : 0) }
+}
+
+private struct SourceToggle: View {
+    let model: SmartBoxModel
+    let lines: Int
+    @State private var hovering = false
+
+    var body: some View {
+        Button { model.toggleSource() } label: {
+            HStack(spacing: Space.sm) {
+                Text(lines == 1 ? "\(model.text.count.formatted()) characters" : "\(lines.formatted()) lines").foregroundStyle(.secondary)
+                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(model.isEditingSource ? 180 : 0))
+                Keycap("⌘E")
+            }
+            .font(.caption)
+            .monospacedDigit()
+            .padding(.horizontal, Space.sm)
+            .frame(height: SmartMetrics.iconButton)
+            .background(hovering ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.top, model.isEditingSource ? Space.sm : 0)
+        .onHover { hovering = $0 }
+        .help(model.isEditingSource ? "Fold the text away (⌘E)" : "Show and edit the whole text (⌘E)")
+        .accessibilityLabel(model.isEditingSource ? "Fold the text away" : "Show the whole text")
+    }
+}
+
+/// The width everything on the screen lines up with.
+@MainActor
+enum AnswerColumn {
+    static func width(model: SmartBoxModel, available: CGFloat) -> CGFloat {
+        let full = max(available - Space.xl * 2, 1)
+        return isWide(model) ? full : min(full, SmartMetrics.columnWidth)
+    }
+
+    /// Pasted data whose answer is a document gets the whole window. A typed request keeps the column it was typed in,
+    /// whatever its answer is, so the line being typed never slides sideways.
+    static func isWide(_ model: SmartBoxModel) -> Bool {
+        guard model.screen == .answer, !model.isTyped, model.analysis?.kind != .command, let shown = model.shown else { return false }
+        guard let result = shown.result, let output = result.output else { return model.showsInPlace }
+        return AnswerShape.of(output, tool: result.tool, facet: result.selectedFacet) == .document
+    }
+}

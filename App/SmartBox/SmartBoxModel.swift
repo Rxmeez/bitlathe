@@ -4,17 +4,29 @@ import Observation
 import BitlatheCore
 import BitlatheUI
 
-/// State behind the Smart Box home screen: the text in the box, what it was recognised as, the ranked actions, and
-/// the tool session that runs the chosen action. Accepting a result (copy, replace, open) teaches the ranking.
+/// State behind the Smart Box: the text in the box, what it was recognised as, the ranked actions, and the tool
+/// session that runs the chosen action. Accepting a result (copy, replace, open) teaches the ranking.
 @MainActor
 @Observable
 final class SmartBoxModel {
-    /// The box. Every change re-analyses after a short pause.
+    /// What the window shows. `waiting` is the short, calm moment while someone is still typing: the field is up, and
+    /// nothing is claimed about the text yet.
+    enum Screen: Equatable { case home, waiting, answer, unsure }
+
+    /// The answer on screen. It changes only when the next one has something to show, so switching between answers
+    /// never passes through an empty pane.
+    struct Shown {
+        let action: SmartBox.Action
+        let session: ToolSession?
+        let chain: ToolSession?
+        var result: ToolSession? { chain ?? session }
+    }
+
+    /// The box. Every change re-analyses; typing waits a little longer than pasting.
     var text = "" {
         didSet {
             guard text != oldValue else { return }
-            if text != replacedText { replacedFrom = nil }
-            scheduleAnalysis()
+            textChanged(from: oldValue)
         }
     }
     private(set) var analysis: SmartBox.Analysis?
@@ -25,121 +37,278 @@ final class SmartBoxModel {
     private(set) var session: ToolSession?
     /// Second step of a chained action; its input is the first step's output.
     private(set) var chainSession: ToolSession?
+    private(set) var shown: Shown?
     private(set) var learned: SmartBox.Learned = [:]
     private(set) var recent: [HistoryEntry] = []
     /// Text before the last Replace, for Undo.
     private(set) var replacedFrom: String?
     private var replacedText: String?
 
+    // MARK: State of the screen
+
     /// True while the on-device model is being asked which tool a request in words means.
     private(set) var isAskingModel = false
+    /// The highlighted row on the "not sure" screen.
+    private(set) var highlighted = 0
+    /// The person said the guess was wrong, so the choices show even though there is an answer.
+    private(set) var isReconsidering = false
+    /// The person is working on the source, so it is shown in full. Pasting folds it away again.
+    private(set) var isEditingSource = false
+    /// The text was typed into an empty box rather than pasted: it stays in view above its answer as it grows.
+    private(set) var isTyped = false
+    /// The filter under a JSON result is open.
+    var showsFilter = false
+    /// What was just copied, for the tick on the button that did it. -1 is the whole answer, otherwise a row.
+    private(set) var copiedRow: Int?
+    static let wholeAnswer = -1
+
+    /// Replaces the editor's text as one step that ⌘Z can undo. Set by the view while there is an editor.
+    @ObservationIgnored var replaceInEditor: ((String) -> Bool)?
 
     weak var app: AppModel?
-    private var analyseTask: Task<Void, Never>?
-    private var adviseTask: Task<Void, Never>?
+    @ObservationIgnored private var analyseTask: Task<Void, Never>?
+    @ObservationIgnored private var adviseTask: Task<Void, Never>?
+    @ObservationIgnored private var revealTask: Task<Void, Never>?
+    @ObservationIgnored private var copiedTask: Task<Void, Never>?
+    /// The text `analysis` is about. Behind `text` while a change is being looked at.
+    @ObservationIgnored private var analysedText = ""
+    /// Runs each session had finished when it was given its latest input: a result is current once there are more.
+    @ObservationIgnored private var awaited: [ObjectIdentifier: Int] = [:]
+    /// ⌘↩ pressed before the answer to the latest text was in: done as soon as it is.
+    @ObservationIgnored private var pending: Accept?
+    @ObservationIgnored private var arrivesByPaste = false
+    @ObservationIgnored private var modelIsReady = false
+    @ObservationIgnored private var movedHighlight = false
+    /// The model's own pick is showing as the answer.
+    private var showsModelPick = false
+
+    private enum Accept { case copy, replace, open }
 
     var current: SmartBox.Action? {
         guard let a = analysis, a.actions.indices.contains(selected) else { return nil }
         return a.actions[selected]
     }
+
+    var screen: Screen {
+        if isEmpty { return .home }
+        guard let analysis else { return .waiting }
+        if isReconsidering || (analysis.certainty == .unsure && !userChose && !showsModelPick) { return .unsure }
+        return shown == nil ? .waiting : .answer
+    }
+
+    /// Worth a quiet "Not right?": a guess of ours, or of the on-device model, that the person has not confirmed.
+    var isGuess: Bool { !userChose && (showsModelPick || analysis?.certainty == .likely) }
+
+    /// The answer is the source itself, tidied, and the source came in one piece: show the document once.
+    var showsInPlace: Bool { !isTyped && shown?.action.formatsInPlace == true }
+
     /// The session whose output is the final result (the second step for chains).
     var resultSession: ToolSession? { chainSession ?? session }
-    var resultText: String { resultSession?.outputText.nonEmpty ?? metadataText ?? "" }
-    var canAccept: Bool { !resultText.isEmpty }
-    var isEmpty: Bool { text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-    var error: ToolError? { session?.error ?? chainSession?.error }
-
-    /// Facts-only results (number bases, a parsed URL) copy as "Label: value" lines.
-    private var metadataText: String? {
-        guard let rows = resultSession?.output?.metadata, !rows.isEmpty else { return nil }
-        return rows.map { "\($0.label): \($0.value)" }.joined(separator: "\n")
+    var resultText: String { resultSession.map(AnswerShape.copyText) ?? "" }
+    private var resultImage: ToolPayload? {
+        guard case .image(let data, let format)? = resultSession?.currentOutputPayload, format != .svg, error == nil else { return nil }
+        return .image(data, format)
     }
+    var canAccept: Bool { screen == .answer && error == nil && (!resultText.isEmpty || resultImage != nil) }
+    /// Stops at the first visible character: this is asked on every redraw, and the box may hold megabytes.
+    var isEmpty: Bool { !text.contains { !$0.isWhitespace } }
+    var error: ToolError? { session?.error ?? chainSession?.error }
 
     init() {
         Task { await reloadMemory() }
+        // Asking starts a process, so find out before it is needed: the "not sure" screen then knows from its first
+        // frame whether to keep a place for the model's suggestion.
+        Task { [weak self] in
+            let ready = await ModelAdvisor.status() == .available
+            self?.modelIsReady = ready
+        }
+    }
+
+    // MARK: Text
+
+    private func textChanged(from old: String) {
+        if text != replacedText { replacedFrom = nil }
+        pending = nil
+        let pasted = arrivesByPaste
+        arrivesByPaste = false
+        let change = abs(text.utf8.count - old.utf8.count)
+        let wasEmpty = !old.contains { !$0.isWhitespace }
+        // Text that appears all at once in an empty box (a paste from the menu, a drop, undoing a clear) is a paste.
+        let arrived = pasted || (wasEmpty && change > 4)
+        if arrived {
+            isTyped = false
+            isEditingSource = false
+        } else if change <= 4 {
+            if wasEmpty { isTyped = true }
+            isEditingSource = true
+        }
+        scheduleAnalysis(typing: !arrived && change <= 4)
+    }
+
+    /// Puts text in the box through the editor when there is one, so ⌘Z brings back what was there.
+    private func setText(_ new: String) {
+        guard new != text else { return }
+        arrivesByPaste = true
+        if replaceInEditor?(new) != true { text = new }
+        arrivesByPaste = false
     }
 
     // MARK: Analysis
 
-    private func scheduleAnalysis() {
+    private func scheduleAnalysis(typing: Bool = false) {
         analyseTask?.cancel()
         adviseTask?.cancel()
-        isAskingModel = false
         let snapshot = text
-        if snapshot.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            analysis = nil; selected = 0; userChose = false; session = nil; chainSession = nil
+        if isEmpty {
+            reset()
             return
         }
         let tools = ToolRegistry.shared.tools
         let ignoring = Set(Settings.shared.detectionIgnoreList)
         let learned = self.learned
         analyseTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(60))
+            if typing { try? await Task.sleep(for: .milliseconds(60)) }
             guard !Task.isCancelled else { return }
             let result = await Task.detached(priority: .userInitiated) {
                 SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
             }.value
             guard !Task.isCancelled, let self, self.text == snapshot else { return }
-            self.apply(result)
+            if typing, let pause = self.pause(before: result) {
+                try? await Task.sleep(for: pause)
+                guard !Task.isCancelled, self.text == snapshot else { return }
+            }
+            self.apply(result, of: snapshot)
         }
     }
 
-    private func apply(_ result: SmartBox.Analysis?) {
+    /// Half a request often looks like something else ("3" on the way to "3 uuid v7" is a number, "sha" is a word).
+    /// While someone types, a change of mind waits for a pause; until then the screen keeps what it had.
+    private func pause(before result: SmartBox.Analysis?) -> Duration? {
+        guard let result, result.formatKey != analysis?.formatKey else { return nil }
+        switch result.kind {
+        case .command: return nil
+        case .data: return .milliseconds(240)
+        case .words: return screen == .unsure ? nil : .milliseconds(420)
+        }
+    }
+
+    private func reset() {
+        analysis = nil; analysedText = ""; selected = 0; userChose = false
+        session = nil; chainSession = nil; shown = nil; awaited = [:]
+        revealTask?.cancel()
+        isAskingModel = false; pending = nil
+        isReconsidering = false; isEditingSource = false; isTyped = false; showsModelPick = false
+        showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
+    }
+
+    private func apply(_ result: SmartBox.Analysis?, of snapshot: String) {
         let previousKey = current?.key
         let previousFormat = analysis?.formatKey
         analysis = result
-        guard let result else { session = nil; chainSession = nil; return }
-        if result.formatKey != previousFormat { userChose = false }
+        analysedText = snapshot
+        showsModelPick = false
+        guard let result else { dropSessions(); return }
+        if result.formatKey != previousFormat { userChose = false; isReconsidering = false; highlighted = 0; movedHighlight = false }
+        highlighted = min(highlighted, max(0, result.actions.count - 1))
         if userChose, let key = previousKey, let i = result.actions.firstIndex(where: { $0.key == key }) {
             selected = i
         } else {
             selected = 0
         }
-        runCurrent(keepSession: current?.key == previousKey)
-        askModel(about: result)
+        if result.certainty == .unsure, !userChose {
+            dropSessions()       // nothing is run, or remembered, on a guess
+            pending = nil
+            askModel(about: result)
+        } else {
+            isAskingModel = false
+            runCurrent(keepSession: current?.key == previousKey)
+        }
     }
 
-    /// A request in words that the rules did not understand: after a pause in typing, the on-device model (when
-    /// there is one, and the setting is on) names the tool. Its pick is checked, then offered first.
+    private func dropSessions() {
+        session = nil; chainSession = nil; shown = nil; awaited = [:]
+        revealTask?.cancel()
+    }
+
+    /// A request in words that the rules did not understand: the on-device model (when there is one, and the setting
+    /// is on) names the tool. Its pick is checked. If it can run, it becomes the answer, marked as a guess; if it only
+    /// opens a tool, it takes the place kept for it at the top of the choices.
     private func askModel(about result: SmartBox.Analysis) {
         adviseTask?.cancel()
         isAskingModel = false
         let snapshot = text
-        guard Settings.shared.useOnDeviceModel,
+        guard modelIsReady, Settings.shared.useOnDeviceModel,
               let query = SmartBox.Advisor.query(for: snapshot, analysis: result, tools: ToolRegistry.shared.tools) else { return }
+        isAskingModel = true
         adviseTask = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(450))
-            guard !Task.isCancelled, await ModelAdvisor.status() == .available, let self, self.text == snapshot else { return }
-            self.isAskingModel = true
+            // One more moment, so a pause in the middle of a sentence does not start a process.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
             let reply = await ModelAdvisor.ask(query)
-            guard !Task.isCancelled, self.text == snapshot else { return }
-            self.isAskingModel = false
-            guard let reply, var pick = SmartBox.Advisor.action(fromReply: reply, query: query, tools: ToolRegistry.shared.tools),
-                  var a = self.analysis, a.formatKey == result.formatKey else { return }
-            pick.learned = self.learned[a.formatKey]?[pick.key] ?? 0
-            let chosen = self.current?.key
-            a.actions.removeAll { $0.key == pick.key }
-            a.actions.insert(pick, at: 0)
-            self.analysis = a
-            if self.userChose, let chosen, let i = a.actions.firstIndex(where: { $0.key == chosen }) {
-                self.selected = i            // the person already picked something: the suggestion only joins the row
-            } else {
-                self.selected = 0
-                self.runCurrent(keepSession: false)
-            }
+            guard !Task.isCancelled, let self, self.text == snapshot else { return }
+            withAnimation(Motion.animation(Motion.normal)) { self.modelReplied(reply, to: query, about: result) }
+        }
+    }
+
+    private func modelReplied(_ reply: String?, to query: SmartBox.Advisor.Query, about result: SmartBox.Analysis) {
+        isAskingModel = false
+        guard let reply, var pick = SmartBox.Advisor.action(fromReply: reply, query: query, tools: ToolRegistry.shared.tools),
+              var a = analysis, a.formatKey == result.formatKey else { return }
+        pick.learned = learned[a.formatKey]?[pick.key] ?? 0
+        let chosen = current?.key
+        let pointedAt = a.actions.indices.contains(highlighted) ? a.actions[highlighted].key : nil
+        a.actions.removeAll { $0.key == pick.key }
+        a.actions.insert(pick, at: 0)
+        analysis = a
+        func index(of key: String?) -> Int { a.actions.firstIndex { $0.key == key } ?? 0 }
+        if userChose {
+            selected = index(of: chosen)         // already decided: the suggestion only joins the row
+        } else {
+            selected = 0
+            highlighted = movedHighlight ? index(of: pointedAt) : 0
+            guard !movedHighlight, !pick.opensTool else { return }
+            showsModelPick = true
+            runCurrent(keepSession: false)
         }
     }
 
     func choose(_ index: Int) {
-        guard let a = analysis, a.actions.indices.contains(index), index != selected else { return }
+        guard let a = analysis, a.actions.indices.contains(index) else { return }
+        let onChoices = screen == .unsure
+        guard index != selected || onChoices else { return }
+        adviseTask?.cancel()
+        isAskingModel = false
         selected = index
         userChose = true
+        isReconsidering = false
+        // From the choices, one key is enough: a tool that needs its own screen opens at once.
+        if onChoices, a.actions[index].opensTool { runCurrent(keepSession: false); openTool(); return }
+        if session != nil, shown?.action.key == a.actions[index].key { return }
         runCurrent(keepSession: false)
     }
 
+    func moveHighlight(_ step: Int) {
+        guard let count = analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).count, count > 0 else { return }
+        movedHighlight = true
+        highlighted = min(max(highlighted + step, 0), count - 1)
+    }
+
+    func highlight(_ index: Int) { highlighted = index }
+
+    /// "Not right?": back to the choices for this text.
+    func reconsider() {
+        highlighted = 0
+        movedHighlight = true
+        isReconsidering = true
+    }
+
     private func runCurrent(keepSession: Bool) {
-        guard let action = current else { session = nil; chainSession = nil; return }
-        if action.opensTool { session = nil; chainSession = nil; return }
+        guard let action = current else { dropSessions(); return }
+        if action.opensTool {
+            dropSessions()
+            shown = Shown(action: action, session: nil, chain: nil)
+            return
+        }
         let input = action.inputOverride ?? text
         if keepSession, let s = session, s.tool.id == action.tool.id {
             // Different data (a paste over the old text, not an edit to it): a filter written for the old data
@@ -148,43 +317,82 @@ final class SmartBoxModel {
             if !filtered.isEmpty, abs(input.count - s.inputText.count) > max(16, s.inputText.count / 5) {
                 filtered.forEach { $0.setOption("query", .string("")) }
             }
-            s.inputText = input              // same action, new text: the session debounces and re-runs
+            feed(s, input)              // same action, new text: the session debounces and re-runs
         } else {
             let s = ToolSession(tool: action.tool, input: input, options: action.options)
+            if let second = action.secondaryInput { s.secondaryText = second }
             session = s
-            observe(s)
+            awaited = [:]
+            follow(s)
         }
         if let step = action.then, let first = session {
-            if chainSession?.tool.id != step.tool.id {
-                chainSession = ToolSession(tool: step.tool, input: first.outputText, options: step.options)
-                chainSession?.recordsHistory = false
-            } else {
-                chainSession?.inputText = first.outputText
-            }
+            if chainSession?.tool.id != step.tool.id { startChain(step, input: first.outputText) } else { feed(chainSession, first.outputText) }
         } else {
             chainSession = nil
         }
+        settle()
+        // A slow tool: after a moment the screen moves on and says it is working.
+        revealTask?.cancel()
+        revealTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard !Task.isCancelled else { return }
+            self?.settle(evenIfRunning: true)
+        }
     }
 
-    /// Follows the first step's output: feeds a chain's second step, and offers a chain when the output is itself data.
-    private func observe(_ s: ToolSession) {
-        withObservationTracking { _ = s.output } onChange: { [weak self, weak s] in
+    private func feed(_ s: ToolSession?, _ input: String) {
+        guard let s, s.inputText != input else { return }
+        awaited[ObjectIdentifier(s)] = s.runCount
+        s.inputText = input
+    }
+
+    private func startChain(_ step: SmartBox.Step, input: String) {
+        let s = ToolSession(tool: step.tool, input: input, options: step.options)
+        s.recordsHistory = false
+        chainSession = s
+        follow(s)
+    }
+
+    /// Follows a step's output: feeds a chain's second step, offers a chain when the output is itself data, and puts
+    /// the answer on screen once it is whole.
+    private func follow(_ s: ToolSession) {
+        withObservationTracking { _ = s.output; _ = s.error; _ = s.runCount } onChange: { [weak self, weak s] in
             Task { @MainActor in
-                guard let self, let s, self.session === s else { return }
-                self.firstStepChanged(s)
-                self.observe(s)
+                guard let self, let s, self.session === s || self.chainSession === s else { return }
+                if self.session === s { self.firstStepChanged(s) }
+                self.settle()
+                self.follow(s)
             }
+        }
+    }
+
+    private func hasFinished(_ s: ToolSession) -> Bool { s.runCount > (awaited[ObjectIdentifier(s)] ?? 0) }
+
+    /// The result on hand answers the text in the box.
+    private var isCurrent: Bool {
+        guard analysedText == text, let session, hasFinished(session) else { return false }
+        return session.error != nil || chainSession.map(hasFinished) ?? true
+    }
+
+    private func settle(evenIfRunning: Bool = false) {
+        guard let action = current, let session, evenIfRunning || isCurrent else { return }
+        if shown?.session !== session || shown?.chain !== chainSession || shown?.action.key != action.key {
+            withAnimation(Motion.animation()) { shown = Shown(action: action, session: session, chain: chainSession) }
+        }
+        if isCurrent, let waiting = pending {
+            pending = nil
+            perform(waiting)
         }
     }
 
     private func firstStepChanged(_ s: ToolSession) {
-        guard let action = current, var a = analysis else { return }
+        guard let action = current, var a = analysis, hasFinished(s) else { return }
         if action.then != nil {
-            chainSession?.inputText = s.outputText
+            feed(chainSession, s.outputText)
             return
         }
         // Base64 that hides JSON and the like: put "decode → format" first unless the person prefers otherwise.
-        guard !userChose, selected == 0,
+        guard !userChose, !showsModelPick, selected == 0,
               var chain = SmartBox.chain(after: action, output: s.outputText, tools: ToolRegistry.shared.tools),
               !a.actions.contains(where: { $0.key == chain.key }) else { return }
         let counts = learned[a.formatKey] ?? [:]
@@ -197,55 +405,102 @@ final class SmartBoxModel {
         a.actions.insert(chain, at: 0)
         analysis = a
         selected = 0
-        if let step = chain.then {
-            chainSession = ToolSession(tool: step.tool, input: s.outputText, options: step.options)
-            chainSession?.recordsHistory = false
-        }
+        if let step = chain.then { startChain(step, input: s.outputText) }
     }
 
     // MARK: Accepting a result
 
-    func copy() {
-        guard canAccept else { return }
-        Clipboard.copy(resultText)
+    /// Copies the answer. Pressed before the answer to the latest text is in, it waits for that one, so a quick
+    /// ⌘↩ never copies the result of half a request.
+    func copy() { accept(.copy) }
+
+    /// Makes the answer the new text in the box.
+    func replace() { accept(.replace) }
+
+    func openTool() {
+        // Opening does not need the result, only for the choice to be about this text.
+        if analysedText == text { perform(.open) } else { accept(.open) }
+    }
+
+    private func accept(_ what: Accept) {
+        guard !isEmpty else { return }
+        if isCurrent || (analysedText == text && session == nil) { perform(what) } else { pending = what }
+    }
+
+    private func perform(_ what: Accept) {
+        switch what {
+        case .copy:
+            guard canAccept else { return }
+            if let image = resultImage { Clipboard.copy(image, toast: nil) } else { Clipboard.copy(resultText, toast: nil) }
+            markCopied(Self.wholeAnswer)
+            learn()
+        case .replace:
+            guard canAccept, !resultText.isEmpty else { return }
+            learn()
+            let previous = text, result = resultText
+            userChose = false
+            replacedText = result
+            setText(result)
+            replacedFrom = previous
+            ToastCenter.shared.show("The result is now the text. ⌘Z undoes it", symbol: "arrow.uturn.backward")
+        case .open: openCurrent()
+        }
+    }
+
+    /// One value out of several.
+    func copyValue(_ value: String, row: Int) {
+        Clipboard.copy(value, toast: nil)
+        markCopied(row)
         learn()
     }
 
-    func replace() {
-        guard canAccept else { return }
-        learn()
-        replacedFrom = text
-        replacedText = resultText
-        userChose = false
-        text = resultText
-        ToastCenter.shared.show("Replaced. Undo is next to the result.", symbol: "arrow.uturn.backward")
+    private func markCopied(_ row: Int) {
+        copiedRow = row
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
+        copiedTask?.cancel()
+        copiedTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1500))
+            guard !Task.isCancelled else { return }
+            self?.copiedRow = nil
+        }
     }
 
     func undoReplace() {
         guard let previous = replacedFrom else { return }
         replacedFrom = nil
-        text = previous
+        setText(previous)
     }
 
-    func openTool() {
+    private func openCurrent() {
         guard let action = current, let app else { return }
         learn()
         if let step = action.then, let first = session {
             app.open(toolID: step.tool.id, input: first.outputText, options: step.options)
-        } else {
-            app.open(toolID: action.tool.id, input: action.opensTool ? nil : (action.inputOverride ?? text), options: action.options)
+            return
         }
+        if let second = action.secondaryInput { app.session(for: action.tool).secondaryText = second }
+        app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), options: action.options)
     }
 
     func clear() {
-        text = ""
+        setText("")
         Task { await refreshRecent() }
     }
 
     func paste(_ s: String) {
         userChose = false
-        text = s
+        isReconsidering = false
+        setText(s)
     }
+
+    /// Shows the source in full, to read or change it, or folds it away again.
+    func toggleSource() {
+        guard screen != .home else { return }
+        if shown?.action.formatsInPlace == true { isTyped = false }
+        isEditingSource.toggle()
+    }
+
+    func editSource() { if !isEmpty { isEditingSource = true } }
 
     /// Counts the accepted action for this kind of data, so it ranks higher next time.
     private func learn() {
@@ -309,10 +564,6 @@ final class SmartBoxModel {
         guard let a = analysis, a.kind == .data, let tool = a.actions.first?.tool else { return .plain }
         return tool.io.inputLanguage
     }
-}
-
-private extension String {
-    var nonEmpty: String? { isEmpty ? nil : self }
 }
 
 // MARK: - Focus plumbing (menu commands act on the Smart Box when it is in front)

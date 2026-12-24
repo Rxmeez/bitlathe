@@ -18,11 +18,10 @@ struct Paste {
 enum PasteCorpus {
     static let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkFkYSIsImlhdCI6MTUxNjIzOTAyMn0.dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"
 
-    static var all: [Paste] { json + jsonWrapped + yamlEnv + tables + http + logs + sql + code + markup + tokens + urls + encodings + hashesIDs + times + small + colours + devText + prose }
+    static var all: [Paste] { json + jsonWrapped + yamlEnv + tables + http + logs + sql + code + markup + tokens + urls + encodings + hashesIDs + times + small + colours + devText + prose + labelledDigests }
 
-    /// Read as the instruction "sha256: <text>" before the data is looked at (SmartBoxIntent.swift). Kept here, and
-    /// reported, until the instruction parser leaves digests alone.
-    static let waitingForIntents: [Paste] = [
+    /// A digest or key fingerprint with its label is not a request to hash the text after the colon.
+    static let labelledDigests: [Paste] = [
         Paste("unsure", "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"),
         Paste("unsure", "SHA256:nThbg6kXUpJWGl7E1IGOCspRomTxdCARLviKw6E5SY8"),
     ]
@@ -686,11 +685,6 @@ final class PasteCorpusTests: XCTestCase {
         print("PASTE CORPUS \(label): \(total - misses.count) of \(total) right, \(strong.count) confidently wrong")
         listed.forEach { print("  MISS " + $0) }
         XCTAssertTrue(misses.isEmpty, "\(misses.count) misses (\(strong.count) confident):\n" + listed.joined(separator: "\n"), file: file, line: line)
-    }
-
-    /// Reported rather than required: another file decides these. Fails once they work, so the list gets emptied.
-    func testDigestsReadAsInstructionsAreAKnownGap() {
-        XCTExpectFailure("SmartBoxIntent reads \"sha256:<digest>\" as a request to hash the digest", strict: false) { check("waiting", PasteCorpus.waitingForIntents) }
     }
 
     func testTheCorpusIsLargeEnough() {

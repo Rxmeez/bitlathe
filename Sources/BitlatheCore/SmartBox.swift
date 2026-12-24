@@ -32,6 +32,8 @@ public enum SmartBox {
         public var headline: String? = nil
         /// Second text for tools that take two (comparing): "compare A with B" fills both sides.
         public var secondaryInput: String? = nil
+        /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".
+        public var answerFact: String? = nil
 
         /// The answer is the same document, tidied: show it once, in place of the source, not underneath it.
         public var formatsInPlace: Bool { tool.category == .format && then == nil && inputOverride == nil && !opensTool }

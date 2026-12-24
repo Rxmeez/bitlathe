@@ -69,7 +69,7 @@ public struct SQLFormatTool: DevTool {
         func has(_ p: String) -> Bool { text.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
         if let r = text.range(of: "^explain\\s+(analyze\\s+|query\\s+plan\\s+|\\([^)]*\\)\\s*)?", options: [.regularExpression, .caseInsensitive]) { text.removeSubrange(r) }
         let name = "[\\w.`\"\\[\\]$#@]+"
-        let article = "(the|a|an|my|your|our|his|her|their|this|that|these|those|all|each|every)\\b"
+        let article = "(the|a|an|my|your|our|his|her|their|this|that|these|those|all|each|every)\\b(?=\\s+(?!from\\b|as\\b)\\w)"      // "select a, b" names a column
         let isStatement: Bool
         if has("^select\\b") {
             let columns = "^select\\s+((distinct|all)\\s+|top\\s*\\(?\\d+\\)?\\s+)*(\\*|\\(|'|-?\\d|@|:|case\\s+when\\b|\(name)\\s*(,|\\(|::|\\|\\||[-+*/]|$|;|(as|from)\\s))"

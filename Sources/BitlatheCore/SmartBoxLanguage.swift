@@ -13,6 +13,14 @@ extension SmartBox {
 
     /// Everything the box understands as a request: a command, or an instruction with its data. Both nil for data and prose.
     static func request(in text: String, tools: [String: AnyTool]) -> (command: Command?, intent: Intent?) {
+        // Said on their own these are data: "sha256:ba78…" is a digest with its label and "SHA256:nThb…" a key's
+        // fingerprint, not text to hash; "10:30" may be a time, a duration or a score.
+        if text.utf8.count <= 200, text.contains(":"), !text.contains("\n") {
+            switch Detect.shape(text) {
+            case .digest, .keyFingerprint: return (nil, nil)
+            default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
+            }
+        }
         guard let sentence = Sentence(text) else { return (nil, nil) }
         if let command = Command.parse(sentence, tools: tools) { return (command, nil) }
         return (nil, Intent.parse(sentence, tools: tools))

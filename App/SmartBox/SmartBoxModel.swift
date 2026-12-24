@@ -104,7 +104,7 @@ final class SmartBoxModel {
 
     /// The session whose output is the final result (the second step for chains).
     var resultSession: ToolSession? { chainSession ?? session }
-    var resultText: String { resultSession.map(AnswerShape.copyText) ?? "" }
+    var resultText: String { resultSession.map { AnswerShape.copyText($0, wants: current?.answerFact) } ?? "" }
     private var resultImage: ToolPayload? {
         guard case .image(let data, let format)? = resultSession?.currentOutputPayload, format != .svg, error == nil else { return nil }
         return .image(data, format)

@@ -866,7 +866,9 @@ extension SmartBox.Kit {
         let mark = [2: "0b", 8: "0o", 16: "0x"][into] ?? ""
         let answer = (negative ? "-" : "") + (into == 10 ? value.formatted(.number.locale(Locale(identifier: "en_GB"))) : mark + String(value, radix: into).uppercased())
         let headline = answer.count <= 28 ? "\(literal) in \(names[into] ?? "base \(into)") is \(answer)" : "\(literal) in \(names[into] ?? "base \(into)")"
-        return command("base", action("number.base", options, input: literal, title: "Number bases", headline: headline, reason: "In every base"), exact: true)
+        var found = action("number.base", options, input: literal, title: "Number bases", headline: headline, reason: "In every base")
+        found?.answerFact = [2: "Binary", 8: "Octal", 10: "Decimal", 16: "Hex", 32: "Base 32", 36: "Base 36"][into]
+        return command("base", found, exact: true)
     }
 
     // MARK: Colours

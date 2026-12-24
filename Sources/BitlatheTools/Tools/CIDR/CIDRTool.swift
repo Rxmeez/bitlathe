@@ -184,9 +184,9 @@ public struct CIDRTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.range(of: "^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$", options: .regularExpression) != nil { return DetectionScore(0.95, "IPv4 CIDR block") }
-        if s.range(of: "^(\\d{1,3}\\.){3}\\d{1,3}$", options: .regularExpression) != nil, (try? parseIPv4(s)) != nil { return DetectionScore(0.6, "IPv4 address") }
-        if s.range(of: "^[0-9a-fA-F:]+(/\\d{1,3})?$", options: .regularExpression) != nil, s.contains("::") || s.filter({ $0 == ":" }).count == 7 { return DetectionScore(0.8, "IPv6 address") }
+        if s.range(of: "^(\\d{1,3}\\.){3}\\d{1,3}/\\d{1,2}$", options: .regularExpression) != nil, (try? parseIPv4(String(s.prefix { $0 != "/" }))) != nil { return DetectionScore(0.95, "IPv4 CIDR block") }
+        if s.range(of: "^(\\d{1,3}\\.){3}\\d{1,3}$", options: .regularExpression) != nil, (try? parseIPv4(s)) != nil { return DetectionScore(0.85, "IPv4 address") }
+        if s.range(of: "^[0-9a-fA-F:]+(/\\d{1,3})?$", options: .regularExpression) != nil, s.count > 2, s.contains("::") || s.filter({ $0 == ":" }).count == 7 { return DetectionScore(0.85, "IPv6 address") }
         return nil
     }
 }

@@ -170,16 +170,30 @@ public struct UnixTimeTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s), s.count <= 40 else { return nil }
-        if s.range(of: "^\\d{9,19}$", options: .regularExpression) != nil, let v = Double(s) {
-            if v >= 1e8 && v < 1e11 { return DetectionScore(0.85, "Unix timestamp (seconds)") }
-            if v >= 1e11 && v < 1e14 { return DetectionScore(0.85, "Unix timestamp (milliseconds)") }
-            if v >= 1e14 && v < 1e17 { return DetectionScore(0.7, "Unix timestamp (microseconds)") }
-            if v >= 1e17 { return DetectionScore(0.7, "Unix timestamp (nanoseconds)") }
+        if s.contains("\n") {
+            // One timestamp a line; the tool converts each.
+            let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+            return lines.count <= 1000 && lines.allSatisfy({ (detect($0)?.confidence ?? 0) >= 0.8 }) ? DetectionScore(0.85, "Timestamps") : nil
         }
-        if s.range(of: "^\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}", options: .regularExpression) != nil { return DetectionScore(0.85, "ISO 8601 date") }
-        if s.range(of: "^\\d{4}-\\d{2}-\\d{2}$", options: .regularExpression) != nil { return DetectionScore(0.6, "Date") }
-        if s.range(of: "^[A-Z][a-z]{2}, \\d{1,2} [A-Z][a-z]{2} \\d{4}", options: .regularExpression) != nil { return DetectionScore(0.85, "RFC 2822 date") }
+        guard s.count <= 40 else { return nil }
+        if s.range(of: "^[1-9]\\d{8,18}(\\.\\d{1,9})?$", options: .regularExpression) != nil, let v = Double(s) {
+            // Between 2001 and 2050 in one unit or another. Outside that a long number is an account, a card or an id.
+            let usual = 978_307_200.0..<2_524_608_000.0
+            if usual.contains(v) { return DetectionScore(0.88, "Unix timestamp (seconds)") }
+            guard !s.contains(".") else { return nil }
+            if usual.contains(v / 1e3) { return DetectionScore(0.88, "Unix timestamp (milliseconds)") }
+            if usual.contains(v / 1e6) { return DetectionScore(0.85, "Unix timestamp (microseconds)") }
+            if usual.contains(v / 1e9) { return DetectionScore(0.85, "Unix timestamp (nanoseconds)") }
+            return v >= 1e8 && v < 1e9 ? DetectionScore(0.5, "Unix timestamp (seconds)") : nil
+        }
+        let day = "\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])"
+        if s.range(of: "^\(day)[T ]([01]\\d|2[0-3]):[0-5]\\d(:[0-6]\\d([.,]\\d+)?)?\\s?(Z|UTC|GMT|[+-]\\d{2}:?(\\d{2})?)?$", options: .regularExpression) != nil { return DetectionScore(0.95, "ISO 8601 date") }
+        if s.range(of: "^\\d{8}T\\d{6}Z$", options: .regularExpression) != nil { return DetectionScore(0.92, "ISO 8601 date") }
+        if s.range(of: "^\(day)$", options: .regularExpression) != nil { return DetectionScore(0.88, "Date") }
+        if s.range(of: "^\\d{4}/\\d{2}/\\d{2}$|^\\d{2}/\\d{2}/\\d{4}$", options: .regularExpression) != nil, parse(s) != nil { return DetectionScore(0.7, "Date") }
+        if s.range(of: "^[A-Z][a-z]{2}, \\d{1,2} [A-Z][a-z]{2} \\d{4}", options: .regularExpression) != nil { return DetectionScore(0.95, "RFC 2822 date") }
+        // What `date` prints.
+        if s.range(of: "^[A-Z][a-z]{2} [A-Z][a-z]{2} [ \\d]\\d \\d{2}:\\d{2}:\\d{2} ([A-Z]{3,4} )?\\d{4}$", options: .regularExpression) != nil { return DetectionScore(0.92, "RFC 2822 date") }
         return nil
     }
 }

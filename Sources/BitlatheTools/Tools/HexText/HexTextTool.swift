@@ -92,13 +92,18 @@ public struct HexTextTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
+        guard s.count >= 8, s.count < 16 * 1024 else { return nil }
         let compact = s.replacingOccurrences(of: "[\\s:,]|0x|\\\\x", with: "", options: .regularExpression)
-        guard compact.count >= 8 else { return nil }
-        if compact.range(of: "^[01]+$", options: .regularExpression) != nil, compact.count % 8 == 0, s.contains(" ") { return DetectionScore(0.7, "Binary bytes", options: ["mode": .string("decode"), "format": .string("binary")]) }
-        if s.contains(" ") || s.contains(":") || s.contains("\\x"), compact.range(of: "^[0-9a-fA-F]+$", options: .regularExpression) != nil, compact.count % 2 == 0, compact.count < 2000,
-           let d = Data(hex: compact), String(data: d, encoding: .utf8)?.allSatisfy({ !$0.isASCII || $0.isLetter || $0.isNumber || $0.isPunctuation || $0.isWhitespace || $0.isSymbol }) == true {
-            return DetectionScore(0.6, "Hex bytes", options: ["mode": .string("decode")])
-        }
-        return nil
+        guard compact.count >= 8, compact.count < 4000, compact.count % 2 == 0 else { return nil }
+        if compact.range(of: "^[01]+$", options: .regularExpression) != nil, compact.count % 8 == 0, s.contains(" ") { return DetectionScore(0.85, "Binary bytes", options: ["mode": .string("decode"), "format": .string("binary")]) }
+        guard compact.range(of: "^[0-9a-fA-F]+$", options: .regularExpression) != nil, let d = Data(hex: compact), let text = String(data: d, encoding: .utf8),
+              text.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F || $0 == "\n" || $0 == "\r" || $0 == "\t" }) else { return nil }
+        // Written as bytes: \x48, 0x48 0x65, or pairs with something between them.
+        if s.contains("\\x") || s.matches(of: /0x[0-9A-Fa-f]{2}\b/).count >= 3 { return DetectionScore(0.88, "Hex bytes", options: ["mode": .string("decode")]) }
+        let spaced = s.range(of: "^[0-9a-fA-F]{2}([ :,\\n]+[0-9a-fA-F]{2})+$", options: .regularExpression) != nil
+        // "20 30 40 50" is a row of numbers, and 4242424242424242 one long one. Letters say hex.
+        guard compact.contains(where: \.isLetter) else { return spaced && d.count >= 8 ? DetectionScore(0.55, "Hex bytes", options: ["mode": .string("decode")]) : nil }
+        return spaced || s.contains(" ") ? DetectionScore(0.8, "Hex bytes", options: ["mode": .string("decode")])
+            : d.count >= 5 && text.allSatisfy(\.isASCII) ? DetectionScore(0.75, "Hex bytes", options: ["mode": .string("decode")]) : nil
     }
 }

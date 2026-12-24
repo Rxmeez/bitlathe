@@ -61,9 +61,36 @@ public struct SQLFormatTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.range(of: "^\\s*(select|insert\\s+into|update|delete\\s+from|create\\s+(table|index|view|or\\s+replace)|alter\\s+table|drop\\s+table|with\\s+\\w+\\s+as|merge\\s+into)\\b", options: [.regularExpression, .caseInsensitive]) != nil {
-            return DetectionScore(0.9, "SQL statement")
+        // Every SQL verb is also an English one ("select the best option", "update the readme"), so the verb alone says
+        // nothing: what follows has to have the shape of a statement.
+        var text = String(s.prefix(4096))
+        while let r = text.range(of: "^\\s*(--[^\\n]*(\\n|$)|/\\*[\\s\\S]*?\\*/)", options: .regularExpression) { text.removeSubrange(r) }
+        text = text.trimmed()
+        func has(_ p: String) -> Bool { text.range(of: p, options: [.regularExpression, .caseInsensitive]) != nil }
+        if let r = text.range(of: "^explain\\s+(analyze\\s+|query\\s+plan\\s+|\\([^)]*\\)\\s*)?", options: [.regularExpression, .caseInsensitive]) { text.removeSubrange(r) }
+        let name = "[\\w.`\"\\[\\]$#@]+"
+        let article = "(the|a|an|my|your|our|his|her|their|this|that|these|those|all|each|every)\\b"
+        let isStatement: Bool
+        if has("^select\\b") {
+            let columns = "^select\\s+((distinct|all)\\s+|top\\s*\\(?\\d+\\)?\\s+)*(\\*|\\(|'|-?\\d|@|:|case\\s+when\\b|\(name)\\s*(,|\\(|::|\\|\\||[-+*/]|$|;|(as|from)\\s))"
+            let loud = text.hasPrefix("SELECT ") && text.contains(" FROM ")
+            isStatement = (has(columns) || has("^select\\s+(distinct\\s+)?(\\*|\\(|'|-?\\d)") || loud) && !has("^select\\s+\(article)") && (!has("\\bfrom\\s+\(article)") || loud) && (has("\\bfrom\\b|\\(|\\d|'") )
+        } else {
+            isStatement = has("^insert\\s+(ignore\\s+|overwrite\\s+)?into\\s+\(name)\\s*(\\(|values\\b|select\\b|default\\b)")
+                || has("^update\\s+(only\\s+)?\(name)(\\s+(as\\s+)?\\w+)?\\s+set\\s+\(name)\\s*=")
+                || ((has("^delete\\s+from\\s+\(name)\\s*(;|where\\b|using\\b)") || text.hasPrefix("DELETE FROM ")) && !has("^delete\\s+from\\s+\(article)"))
+                || has("^create\\s+((or\\s+replace|temp(orary)?|unique|materialized|global|local|clustered|nonclustered|external|virtual)\\s+)*(table|index|view|function|procedure|trigger|schema|database|type|extension|sequence|role|user|policy)\\s+(concurrently\\s+)?(if\\s+not\\s+exists\\s+)?\(name)\\s*(\\(|as\\b|on\\b|;|$|using\\b|before\\b|after\\b|with\\b)")
+                || has("^alter\\s+(table|index|view|database|role|type|sequence)\\s+(if\\s+exists\\s+)?(only\\s+)?\(name)\\s+(add|drop|alter|modify|rename|change|owner|set|enable|disable|attach|validate|to)\\b")
+                || has("^drop\\s+(table|index|view|database|schema|function|trigger|type|role|sequence|column)\\s+(if\\s+exists\\s+)?\(name)\\s*(,|;|$|cascade\\b|restrict\\b)")
+                || has("^truncate\\s+(table\\s+)?\(name)\\s*(;|$|cascade\\b|restart\\b)")
+                || has("^with\\s+(recursive\\s+)?\(name)\\s*(\\([^)]*\\)\\s*)?as\\s+((not\\s+)?materialized\\s+)?\\(")
+                || has("^merge\\s+(into\\s+)?\(name)[\\s\\S]*\\busing\\b") || has("^(grant|revoke)\\s+[\\w, ]+\\s+on\\s+[\\s\\S]+\\s+(to|from)\\s+")
+                || has("^(begin|start\\s+transaction)\\s*;") || has("^pragma\\s+\\w+\\s*[;=(]")
         }
-        return nil
+        guard isStatement else { return nil }
+        // Standard SQL cannot read [names] or ::casts, so the answer would be an error about correct SQL.
+        if has("(^|[\\s.,(])\\[[a-z_][\\w $]*\\]") { return DetectionScore(0.92, "SQL statement", options: ["dialect": .string("tsql")]) }
+        if has("[\\w)'\"\\]]::[a-z]") || has("\\$\\$|->>|@>") { return DetectionScore(0.92, "SQL statement", options: ["dialect": .string("postgresql")]) }
+        return DetectionScore(0.92, "SQL statement")
     }
 }

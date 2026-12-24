@@ -165,7 +165,8 @@ public struct QRCodeTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.hasPrefix("WIFI:T:") || s.hasPrefix("otpauth://") { return DetectionScore(0.8, "QR payload") }
+        if s.hasPrefix("WIFI:"), s.contains("S:") { return DetectionScore(0.95, "Wi-Fi login") }
+        if s.hasPrefix("otpauth://") { return DetectionScore(0.95, "Two-factor setup link") }
         return nil
     }
 }

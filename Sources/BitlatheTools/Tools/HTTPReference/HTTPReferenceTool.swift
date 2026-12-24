@@ -139,7 +139,10 @@ public struct HTTPReferenceTool: DevTool {
         guard s.utf8.count <= 64 else { return nil }
         let lowered = s.lowercased()
         if s.range(of: "^[1-5]\\d\\d$", options: .regularExpression) != nil, statuses.contains(where: { $0.name == s }) { return DetectionScore(0.6, "HTTP status code") }
-        if headers.contains(where: { $0.name.lowercased() == lowered }) { return DetectionScore(0.7, "HTTP header name") }
+        // "404 Not Found"
+        if statuses.contains(where: { lowered == "\($0.name) \($0.title)".lowercased() }) { return DetectionScore(0.95, "HTTP status code") }
+        // "Date" or "Via" on their own are words; "Cache-Control" is not.
+        if headers.contains(where: { $0.name.lowercased() == lowered }) { return DetectionScore(s.contains("-") ? 0.9 : 0.45, "HTTP header name") }
         return nil
     }
 }

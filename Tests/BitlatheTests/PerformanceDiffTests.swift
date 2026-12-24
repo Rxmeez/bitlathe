@@ -93,4 +93,28 @@ final class PerformanceDiffTests: XCTestCase {
         XCTAssertLessThan(elapsed, .seconds(2), "diff took \(elapsed)")
         print("PERF diff 10k x 10k fully different: \(elapsed)")
     }
+
+    func testComparisonModelForFiveThousandLinesIsFast() {
+        let (a, b) = scatteredFixture(lines: 5_000, edits: 500)
+        let start = ContinuousClock.now
+        let r = DiffComputer.compute(DiffSettings(a: a.joined(separator: "\n"), b: b.joined(separator: "\n")))
+        let elapsed = ContinuousClock.now - start
+        XCTAssertEqual(r.model.blockCount, 500)
+        XCTAssertLessThan(elapsed, .seconds(1), "model took \(elapsed)")
+        print("PERF comparison model, 5k lines with 500 edits: \(elapsed)")
+    }
+
+    @MainActor
+    func testLayingOutFiveThousandWrappedRowsIsFast() {
+        let line = "  let value = compute(first, second, third) // a comment long enough to wrap in a column of a window that is not very wide at all"
+        let a = (0..<5_000).map { "\($0)\(line)" }.joined(separator: "\n")
+        let r = DiffComputer.compute(DiffSettings(a: a, b: a.replacingOccurrences(of: "99  let", with: "99  var")))
+        let v = DiffDocumentView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
+        v.show(r, unified: false, context: nil, expanded: [], config: .current)
+        let start = ContinuousClock.now
+        for w in stride(from: 700.0, to: 1200, by: 50) { v.fit(NSSize(width: w, height: 600)) }
+        let each = (ContinuousClock.now - start) / 10
+        XCTAssertLessThan(each, .milliseconds(100), "one resize step took \(each)")
+        print("PERF comparison layout, 5k wrapped rows, per width: \(each)")
+    }
 }

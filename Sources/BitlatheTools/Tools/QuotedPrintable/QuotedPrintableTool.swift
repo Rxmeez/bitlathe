@@ -70,8 +70,10 @@ public struct QuotedPrintableTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.contains("=?UTF-8?Q?") || s.contains("=?utf-8?q?") || s.contains("=?UTF-8?B?") { return DetectionScore(0.9, "MIME encoded-word", options: ["mode": .string("decode")]) }
+        if s.range(of: "=\\?[\\w-]+\\?[QqBb]\\?[^?\\s]*\\?=", options: .regularExpression) != nil { return DetectionScore(0.9, "MIME encoded-word", options: ["mode": .string("decode")]) }
+        // status=200 took=12 looks like it as well, so there must be an accented letter (=C3=A9), an escaped "=" or a soft line break.
         let n = s.matches(of: /=[0-9A-F]{2}/).count
-        return n >= 3 && !s.contains("%") ? DetectionScore(0.6, "Quoted-printable", options: ["mode": .string("decode")]) : nil
+        guard n >= 2, !s.contains("%"), s.range(of: "=[C-F][0-9A-F]=[89AB][0-9A-F]|=3D|=\\r?\\n", options: .regularExpression) != nil else { return nil }
+        return DetectionScore(n >= 3 ? 0.75 : 0.65, "Quoted-printable", options: ["mode": .string("decode")])
     }
 }

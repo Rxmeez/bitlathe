@@ -45,8 +45,13 @@ public struct HTMLEntitiesTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        let n = s.matches(of: /&(#\d+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]{1,31});/).count
-        return n >= 2 ? DetectionScore(min(0.5 + Double(n) * 0.08, 0.85), "HTML entities", options: ["mode": .string("decode")]) : nil
+        // In a page the entities are part of the page.
+        guard !s.hasPrefix("<") else { return nil }
+        let found = s.prefix(16 * 1024).matches(of: /&(#\d+|#x[0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]{1,31});/)
+        guard let first = found.first else { return nil }
+        // One is enough when it is one everybody knows.
+        if found.count == 1, !["amp", "lt", "gt", "quot", "nbsp", "copy", "apos", "euro", "pound", "hellip", "mdash", "ndash"].contains(String(first.1)), !first.1.hasPrefix("#") { return nil }
+        return DetectionScore(min(0.55 + Double(found.count) * 0.08, 0.88), "HTML entities", options: ["mode": .string("decode")])
     }
 }
 

@@ -36,7 +36,7 @@ public struct Base32Tool: DevTool {
     }
     public static func detect(_ s: String) -> DetectionScore? {
         let t = s.filter { !$0.isWhitespace }
-        guard t.count >= 16, t.range(of: "^[A-Z2-7]+=*$", options: .regularExpression) != nil, t.count % 8 == 0 || t.hasSuffix("=") else { return nil }
+        guard t.count >= 16, t.range(of: "^[A-Z2-7]+=*$", options: .regularExpression) != nil, t.count % 8 == 0 || t.hasSuffix("="), t.contains(where: \.isLetter) else { return nil }
         return DetectionScore(0.6, "Base32 text", options: ["mode": .string("decode")])
     }
 }
@@ -89,6 +89,8 @@ public struct Base58Tool: DevTool {
     }
     public static func detect(_ s: String) -> DetectionScore? {
         guard s.count >= 20, s.count <= 120, Detect.isSingleLine(s), s.range(of: "^[1-9A-HJ-NP-Za-km-z]+$", options: .regularExpression) != nil else { return nil }
+        // Hex digits only: a hash. One kind of letter only: a word, or somebody leaning on the keyboard.
+        guard !Detect.isHex(s), s.contains(where: \.isUppercase), s.contains(where: \.isLowercase), s.contains(where: \.isNumber) else { return nil }
         if s.hasPrefix("1") || s.hasPrefix("3") || s.hasPrefix("Qm") || s.hasPrefix("bc1") == false && s.count >= 32 { return DetectionScore(0.45, "Base58 string", options: ["mode": .string("decode")]) }
         return nil
     }

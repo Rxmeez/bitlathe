@@ -14,7 +14,10 @@ for _ in {1..2400}; do
   for n in 1 2 3; do mkdir "/tmp/bitlathe-build-slot-$n" 2>/dev/null && SLOT="/tmp/bitlathe-build-slot-$n" && break 2; done
   sleep 0.5
 done
-swift build --build-tests 2>&1 | grep -E "error:|warning: unre|Compiling|Build complete" | tail -20
+if ! swift build --build-tests > "$OUT/build" 2>&1; then
+  echo "The tests do not compile:"; grep -E "^/.*error:|^error:" "$OUT/build" | sort -u | head -20 || tail -20 "$OUT/build"
+  exit 1
+fi
 BUNDLE="$(swift build --show-bin-path)/BitlathePackageTests.xctest"
 
 ALL=(${(f)"$(grep -hoE "^(final )?class [A-Za-z0-9_]+ *: *XCTestCase" -r Tests | sed -E 's/^(final )?class ([A-Za-z0-9_]+).*/\2/' | sort -u | grep -E "$PATTERN" || true)"})

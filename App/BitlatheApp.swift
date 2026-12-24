@@ -20,7 +20,7 @@ struct BitlatheApp: App {
                 .scratchpadDebugLaunch()
         }
         .defaultSize(width: 1280, height: 820)
-        .commands { BitlatheCommands(model: model) }
+        .commands { BitlatheCommands(shared: model) }
         // scratchpad: Window menu entry + Scratchpad commands
         .commands { ScratchpadCommands() }
 

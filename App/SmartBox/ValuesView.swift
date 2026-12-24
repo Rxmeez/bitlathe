@@ -112,13 +112,15 @@ struct FactsView: View {
 
     var body: some View {
         // The scroll bar belongs at the window's edge, the text in the column.
+        // Placed from the full width, so a scroll bar that takes up room does not push the text out of line with its title.
+        GeometryReader { geo in
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 if let headline {
                     HStack(spacing: Space.lg) {
                         if let colour = FactRow.swatch(headline) { SwatchDot(color: colour, size: SmartMetrics.swatch) }
                         Text(headline)
-                            .font(.system(size: ValuesView.fontSize(for: [headline]), weight: .regular, design: .monospaced))
+                            .font(.system(size: ValuesView.fontSize(for: [headline]), weight: .regular, design: isWords(headline) ? .default : .monospaced))
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -135,10 +137,15 @@ struct FactsView: View {
             }
             .frame(width: width, alignment: .leading)
             .padding(.bottom, Space.xl)
-            .frame(maxWidth: .infinity)
+            .padding(.leading, max(0, (geo.size.width - width) / 2))
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollBounceBehavior(.basedOnSize)
+        }
     }
+
+    /// "Friday, 25 December 2026 at 08:25" is read, not compared digit by digit: no monospaced type.
+    private func isWords(_ headline: String) -> Bool { rows.first { $0.value == headline }.map { $0.style != .mono } ?? false }
 }
 
 struct FactRow: View {

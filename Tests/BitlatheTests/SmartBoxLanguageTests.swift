@@ -370,4 +370,11 @@ final class SmartBoxLanguageTests: XCTestCase {
         print("suggestions: \(s) ms")
         XCTAssertLessThan(s, 5)
     }
+
+    /// The tool returns every base; the answer is the one that was asked for.
+    func testNumberBaseRequestsNameTheFactAskedFor() throws {
+        for (text, fact) in [("255 in hex", "Hex"), ("0xff to decimal", "Decimal"), ("10 in binary", "Binary")] {
+            XCTAssertEqual(try XCTUnwrap(SmartBox.analyse(text, tools: tools)).actions.first?.answerFact, fact, text)
+        }
+    }
 }

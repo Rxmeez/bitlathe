@@ -84,6 +84,8 @@ public extension Detect {
                                   "referer", "allow", "age", "expires", "pragma", "range", "upgrade", "subject", "to", "from", "cc"]
         let named = lines.filter { line in
             let name = line.prefix { $0 != ":" }
+            // "to: json" in small letters is a setting; the same words with a capital head an email.
+            if ["to", "from", "cc", "subject", "date", "range", "age", "location"].contains(name) { return false }
             return known.contains(name.lowercased()) || (name.contains("-") && name.first?.isUppercase == true)
         }.count
         return hasStatus || named * 2 > lines.count

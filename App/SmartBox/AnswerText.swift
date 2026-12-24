@@ -145,7 +145,10 @@ enum AnswerShape: Equatable {
     private static let maxValues = 24
     private static let maxValueLength = 240
 
-    static func of(_ output: ToolOutput, tool: AnyTool, facet: String?) -> AnswerShape {
+    static func of(_ output: ToolOutput, tool: AnyTool, facet: String?, wants fact: String? = nil) -> AnswerShape {
+        // A moment in time is answered in words a person reads; the machine formats are in the rows below.
+        let fact = fact ?? (tool.id == "time.unix" ? "Local (" : nil)
+        if facet == nil, let fact, let row = output.metadata.first(where: { $0.label == fact || (fact.hasSuffix("(") && $0.label.hasPrefix(fact)) }) { return .facts(headline: row.value) }
         guard facet == nil, ResultViewRegistry.builder(for: tool.id) == nil else { return .document }
         switch output.payload {
         case .none: return output.metadata.isEmpty ? .document : .facts(headline: nil)
@@ -184,11 +187,11 @@ enum AnswerShape: Equatable {
     }
 
     /// What Copy puts on the clipboard: what the screen shows as the answer.
-    static func copyText(_ session: ToolSession) -> String {
+    static func copyText(_ session: ToolSession, wants fact: String? = nil) -> String {
         guard session.error == nil, let output = session.output else { return "" }
         let facts = output.metadata.filter { !$0.value.isEmpty }
             .map { "\($0.label.trimmingCharacters(in: .whitespaces)): \($0.value)" }.joined(separator: "\n")
-        if case .facts(let headline) = of(output, tool: session.tool, facet: session.selectedFacet) {
+        if case .facts(let headline) = of(output, tool: session.tool, facet: session.selectedFacet, wants: fact) {
             if let headline { return headline }
             if repeatsInput.contains(session.tool.id) { return facts }
         }

@@ -75,7 +75,7 @@ extension SmartBox {
             guard readsAsRequest(request, body: body) else { return nil }
             // A weak guess ("could be a file name") does not outweigh a sentence that reads as a request. Nor does a
             // fair one, when it is about a sentence with data under it: such a mixture is not one thing.
-            guard analysis.kind == .words || analysis.confidence < (body.isEmpty ? 0.7 : 0.9) else { return nil }
+            guard analysis.kind == .words || analysis.confidence < (body.isEmpty ? 0.7 : 0.9) || overlooked(firstLine, body: body, by: analysis) else { return nil }
             guard !looksSecret(request), !looksSecret(withoutTokens(body)) else { return nil }
             guard !analysis.isSensitive || withoutTokens(trimmed) != trimmed else { return nil }
 
@@ -101,6 +101,13 @@ extension SmartBox {
             else if !material.hasData { prompt += "\n(The request came without any data.)" }
             return Query(kind: .request, text: trimmed, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
                          schema: json(schema), followUps: json(followUps), found: found, named: named)
+        }
+
+        /// The rules lifted the data out of the text and answered for that, and the line above it asks for something:
+        /// "my cluster wants yaml not this", over JSON. Formatting the JSON is not what was asked.
+        private static func overlooked(_ line: String, body: String, by analysis: Analysis) -> Bool {
+            guard !body.isEmpty, !line.hasSuffix(":"), analysis.kind == .data, analysis.actions.first?.inputOverride != nil else { return false }
+            return line.split(separator: " ").count >= 3 && !Set(tokens(line)).isDisjoint(with: askingWords)
         }
 
         static let requestInstructions = """
@@ -150,7 +157,7 @@ extension SmartBox {
             guard query.kind == .request, let picked = Reply(reply), query.shortlist.contains(picked.tool),
                   let tool = tools.first(where: { $0.id == picked.tool }) else { return nil }
             // What the request says outright beats what the model made of it.
-            var options = accepted(picked.options, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
+            let options = accepted(picked.options, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
 
             // The data is the person's own text or nothing: a model may not supply it.
             var material = query.found[tool.id]
@@ -160,7 +167,7 @@ extension SmartBox {
             func make(input: String?, opens: Bool) -> Action {
                 Action(key: opens ? "open:" + tool.id : key(tool.id, options), tool: tool, options: options, then: nil, inputOverride: input,
                        opensTool: opens, title: tool.name, detail: opens ? "Open" : modeLabel(tool, options), reason: reason, confidence: 0.9, learned: 0,
-                       headline: opens ? nil : headline(tool, options), secondaryInput: opens ? nil : material?.second)
+                       headline: opens ? nil : headline(tool, options, input: input), secondaryInput: opens ? nil : material?.second)
             }
             if tool.io.input == .none { return make(input: "", opens: false) }
             if tool.id == "id.generate", options["mode"]?.stringValue != "decode" {
@@ -266,6 +273,8 @@ extension SmartBox {
         /// request (`query` is for those: ask it first), is a word or two, or looks like a secret.
         public static func identifyQuery(for text: String, analysis: Analysis, tools: [AnyTool]) -> Query? {
             guard analysis.certainty != .sure, analysis.kind != .command, !analysis.isSensitive else { return nil }
+            // The rules can name the kind of some texts ("Stack trace"). That is known, and a guess would only blur it.
+            guard ["Plain text", "A list"].contains(analysis.facts.first ?? "Plain text") else { return nil }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.count >= 6, trimmed.utf8.count <= 1_000_000, withoutTokens(trimmed) == trimmed, !looksSecret(trimmed) else { return nil }
             let usable = candidates(in: tools).filter { $0.io.input == .text }

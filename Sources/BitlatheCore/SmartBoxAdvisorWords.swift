@@ -111,7 +111,7 @@ extension SmartBox.Advisor {
         "id.generate": Entry(about: "make unique ids (UUID, ULID, Nano ID, ObjectId), or decode one", words: "uuid guid ulid nanoid objectid id ids identifier unique primary key database row generate new random", phrases: ["unique id", "primary key"], means: ["kind=uuid7": "time sort sorted sortable ordered order chronological", "kind=objectid": "mongo mongodb", "kind=ulid": "ulids", "mode=decode": "decode inspect"], headline: "{kind}"),
         "hash.generate": Entry(about: "hash or checksum of text: MD5, SHA-256, BLAKE3, CRC32", words: "hash md5 sha sha1 sha256 sha512 sha3 blake2 blake3 crc32 hmac digest checksum fingerprint sum", takesWords: true, headline: "Hash"),
         "password.hash": Entry(about: "hash a password for storage with bcrypt, scrypt or Argon2", words: "bcrypt scrypt argon2 argon2id password store storing storage database hash salt verify", takesWords: true, headline: "Password hash"),
-        "random.string": Entry(about: "make a new random password, passphrase, PIN, API key, token or secret", words: "random password passphrase pin secret token api key generate new strong secure login wifi account credential code digit unguessable guess", phrases: ["api key", "session secret", "signing secret"], means: ["kind=passphrase": "remember memorable memorise memorize passphrase", "kind=pin": "pin", "kind=base64url": "urlsafe"], asks: ["kind"], headline: "Random {kind}"),
+        "random.string": Entry(about: "make a new random password, passphrase, PIN, API key, token or secret", words: "random password passphrase pin secret token api key generate new strong secure login wifi account credential code digit unguessable guess", phrases: ["api key", "session secret", "signing secret"], means: ["kind=passphrase": "remember memorable memorise memorize passphrase", "kind=pin": "pin", "kind=alnum": "key token credential", "kind=base64url": "urlsafe"], asks: ["kind"], headline: "Random {kind}"),
         "lorem.ipsum": Entry(about: "make placeholder paragraphs, sentences or words (lorem ipsum)", words: "lorem ipsum placeholder dummy filler fill latin paragraph sentence word mockup layout copy", means: ["unit=sentences": "sentence sentences", "unit=words": "word words"], headline: "Placeholder text"),
         "qr.code": Entry(about: "a QR code people can scan, for a link or text", words: "qr code scan scannable phone camera poster link wifi barcode square", takesWords: true, headline: "QR code"),
         "barcode": Entry(about: "a product or shipping barcode (EAN, UPC, Code 128)", words: "barcode ean upc code128 product label shop scan isbn", means: ["symbology=ean13": "ean isbn", "symbology=upca": "upc"], takesWords: true, headline: "Barcode"),
@@ -125,7 +125,12 @@ extension SmartBox.Advisor {
     ]
 
     /// The title over the answer; nil leaves it to the screen.
-    static func headline(_ tool: AnyTool, _ options: OptionValues) -> String? {
+    static func headline(_ tool: AnyTool, _ options: OptionValues, input: String? = nil) -> String? {
+        // "YAML ⇄ JSON" works both ways: say which way it went.
+        let sides = tool.name.components(separatedBy: " ⇄ ")
+        if let input, sides.count == 2, let other = sides.first(where: { $0 != "JSON" }), sides.contains("JSON") {
+            return "Converted to " + (Detect.looksLikeJSON(input.trimmingCharacters(in: .whitespacesAndNewlines)) ? other : "JSON")
+        }
         guard var line = vocabulary[tool.id]?.headline else { return nil }
         while let open = line.firstIndex(of: "{"), let close = line[open...].firstIndex(of: "}") {
             let name = String(line[line.index(after: open)..<close])

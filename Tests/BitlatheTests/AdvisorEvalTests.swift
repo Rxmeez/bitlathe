@@ -23,7 +23,7 @@ final class AdvisorEvalTests: XCTestCase {
     func testAdvisorEval() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["BL_ADVISOR_EVAL"], let corpusPath = env["BL_ADVISOR_CORPUS"] else { throw XCTSkip("set BL_ADVISOR_EVAL (scripts/eval-advisor.sh)") }
-        let only = env["BL_ADVISOR_SET"] ?? "", quiet = env["BL_ADVISOR_QUIET"] == "1", dry = env["BL_ADVISOR_DRY"] == "1"
+        let only = env["BL_ADVISOR_SET"] ?? "", quiet = env["BL_ADVISOR_QUIET"] == "1", dry = env["BL_ADVISOR_DRY"] == "1", everything = env["BL_ADVISOR_ALL"] == "1"
         let tools = ToolCatalog.all
         let helper = SmartBox.Advisor.Helper(executable: URL(fileURLWithPath: path))
         if !dry { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
@@ -31,19 +31,23 @@ final class AdvisorEvalTests: XCTestCase {
 
         for set in ["tune", "held", "what"] where only.isEmpty || only == set {
             let cases = try Self.corpus(corpusPath).filter { $0.set == set }
-            var toolRight = 0, allRight = 0, listed = 0, wanted = 0, byRules = 0, rulesRight = 0
+            var toolRight = 0, allRight = 0, listed = 0, wanted = 0, byRules = 0, rulesRight = 0, asked = 0
             for c in cases {
+                let name = c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)
                 let real = SmartBox.analyse(c.text, tools: tools)
-                if set != "what", c.tools != ["none"], let real, SmartBox.Advisor.query(for: c.text, analysis: real, tools: tools) == nil {
+                // As in the app: the model is only asked when the rules are not sure, or passed over a request above data.
+                if set != "what", let real, real.certainty != .unsure, !everything,
+                   real.kind == .command || SmartBox.Advisor.query(for: c.text, analysis: real, tools: tools) == nil {
                     byRules += 1
-                    if let id = real.actions.first?.tool.id, c.tools.contains(id) { rulesRight += 1 } else { lines.append("\(set) RULES SAY   \(c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)): \(real.actions.first?.tool.id ?? "-") (\(real.formatName), \(real.confidence))") }
+                    let id = real.actions.first?.tool.id ?? "none"
+                    if c.tools.contains(id) { rulesRight += 1 } else { lines.append("\(set) RULES SAY  \(name): \(id) (\(real.formatName), \(real.confidence)), wanted \(c.tools.joined(separator: "/"))") }
+                    continue
                 }
-                // The model is scored on every line, also those the rules answer first in the app.
+                asked += 1
                 let start = ContinuousClock.now
                 let query = set == "what" ? SmartBox.Advisor.identifyQuery(for: c.text, analysis: .notUnderstood, tools: tools)
-                                          : SmartBox.Advisor.query(for: c.text, analysis: .notUnderstood, tools: tools)
+                                          : SmartBox.Advisor.query(for: c.text, analysis: everything ? .notUnderstood : real ?? .notUnderstood, tools: tools)
                 building.append(seconds(start))
-                let name = c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)
                 guard let query else {
                     if c.tools == ["none"] { toolRight += 1; allRight += 1 } else { wanted += 1; lines.append("\(set) NOT ASKED  \(name)") }
                     continue
@@ -60,9 +64,9 @@ final class AdvisorEvalTests: XCTestCase {
                 if dry { continue }
                 // People pause between questions; back to back, each would also wait for the next session to warm up.
                 if let pause = env["BL_ADVISOR_PAUSE"].flatMap(Int.init) { try await Task.sleep(for: .milliseconds(pause)) }
-                let asked = ContinuousClock.now
+                let sent = ContinuousClock.now
                 let outcome = await helper.ask(query, timeout: 20)
-                times.append(seconds(asked))
+                times.append(seconds(sent))
                 if env["BL_ADVISOR_TRACE"] == "1", !quiet { print("EVAL   \(name) → \(outcome)"); fflush(stdout) }
                 guard case .reply(let reply) = outcome else { lines.append("\(set) NO REPLY   \(name): \(outcome)"); continue }
                 if set == "what" {
@@ -90,9 +94,9 @@ final class AdvisorEvalTests: XCTestCase {
                 }
                 if wrong.isEmpty { allRight += 1 } else { lines.append("\(set) DETAILS    \(name): \(id) \(wrong.joined(separator: ", "))   \(reply)") }
             }
-            let n = cases.count
+            let n = asked
             lines.append("== \(set): shortlist recall \(listed)/\(wanted)" + (dry ? "" : ", right tool \(toolRight)/\(n) (\(percent(toolRight, n))), and right options and data \(allRight)/\(n) (\(percent(allRight, n)))")
-                         + (set == "what" ? "" : "; in the app the rules answer \(byRules) of them first, \(rulesRight) rightly"))
+                         + (set == "what" ? "" : "; of \(cases.count) lines the rules answer \(byRules), \(rulesRight) rightly" + (dry ? "" : "; rules and model together \(rulesRight + toolRight)/\(cases.count) (\(percent(rulesRight + toolRight, cases.count)))")))
         }
         if !dry { await helper.stop() }
         let shown = quiet ? lines.filter { $0.hasPrefix("==") } : lines

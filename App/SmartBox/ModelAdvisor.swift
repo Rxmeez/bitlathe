@@ -66,11 +66,11 @@ enum ModelAdvisor {
     /// The model's reply to a query, or nil when there is no usable model or it failed. Never throws: a missing
     /// suggestion is not an error the person needs to hear about. Cancelling the calling task stops the model.
     @MainActor
-    static func ask(_ query: SmartBox.Advisor.Query) async -> String? {
+    static func ask(_ query: SmartBox.Advisor.Query, timeout: TimeInterval = 8) async -> String? {
         // The status is not asked first: that is a process of its own, and the running helper says the same thing.
         if let c = cached, c.status != .available, Date().timeIntervalSince(c.at) < 60 { return nil }
         guard let shared else { return nil }
-        switch await shared.ask(query) {
+        switch await shared.ask(query, timeout: timeout) {
         case .reply(let text): return text
         case .unavailable(let why):
             cached = (.unavailable(why), Date())

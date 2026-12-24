@@ -5,6 +5,7 @@
 #   scripts/eval-advisor.sh            everything, with the failures listed
 #   scripts/eval-advisor.sh tune       one set (tune, held or what)
 #   QUIET=1 scripts/eval-advisor.sh held   only the scores, to keep the held-out set unseen
+#   ALL=1 scripts/eval-advisor.sh      ask the model about every line, also those the rules answer first in the app
 #   DRY=1 scripts/eval-advisor.sh      only the shortlist; no model, a few seconds
 # ADVISOR=path uses that helper instead of building one from Sources/BitlatheAdvisor.
 set -euo pipefail
@@ -24,5 +25,5 @@ fi
 swift build --build-tests 2>&1 | grep -E "error:|Build complete" || true
 BUNDLE="$(swift build --show-bin-path)/BitlathePackageTests.xctest"
 release_build_slot
-BL_ADVISOR_EVAL="${ADVISOR:-/nonexistent}" BL_ADVISOR_CORPUS="$PWD/scripts/advisor-corpus.txt" BL_ADVISOR_SET="$SET" BL_ADVISOR_QUIET="${QUIET:-0}" BL_ADVISOR_DRY="${DRY:-0}" \
+BL_ADVISOR_EVAL="${ADVISOR:-/nonexistent}" BL_ADVISOR_CORPUS="$PWD/scripts/advisor-corpus.txt" BL_ADVISOR_SET="$SET" BL_ADVISOR_QUIET="${QUIET:-0}" BL_ADVISOR_DRY="${DRY:-0}" BL_ADVISOR_ALL="${ALL:-0}" \
   xcrun xctest -XCTest BitlatheTests.AdvisorEvalTests "$BUNDLE" 2>&1 | grep -E "^EVAL|error:" | sed 's/^EVAL //'

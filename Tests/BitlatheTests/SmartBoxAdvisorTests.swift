@@ -36,6 +36,9 @@ final class SmartBoxAdvisorTests: XCTestCase {
         let text = "I need a swift model for this\n{\"id\":1,\"name\":\"Ada\"}"
         let mistaken = SmartBox.Analysis(kind: .data, formatKey: "css.format", formatName: "CSS rules", confidence: 0.75, actions: [], isSensitive: false)
         XCTAssertNotNil(Advisor.query(for: text, analysis: mistaken, tools: tools))
+        // The rules lift the JSON out and are sure of that; the words above it were passed over.
+        XCTAssertNotNil(Advisor.query(for: "my cluster wants yaml not this\n{\"replicas\":3}", analysis: try analyse("my cluster wants yaml not this\n{\"replicas\":3}"), tools: tools))
+        XCTAssertNil(Advisor.query(for: "Response body:\n{\"replicas\":3}", analysis: try analyse("Response body:\n{\"replicas\":3}"), tools: tools), "a label asks for nothing")
         let certain = SmartBox.Analysis(kind: .data, formatKey: "yaml.format", formatName: "YAML", confidence: 0.95, actions: [], isSensitive: false)
         XCTAssertNil(Advisor.query(for: text, analysis: certain, tools: tools))
     }
@@ -160,6 +163,11 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertTrue(action.options.isEmpty || action.options == ["unit": .string("ms")])
     }
 
+    func testConvertersSayWhichWayTheyWent() throws {
+        XCTAssertEqual(try XCTUnwrap(pick(#"{"tool":"convert.yaml-json"}"#, forced("my cluster wants yaml not this\n{\"replicas\":3}"))).headline, "Converted to YAML")
+        XCTAssertEqual(try XCTUnwrap(pick(#"{"tool":"convert.yaml-json"}"#, forced("can I have this without the yaml\nname: web\nport: 80"))).headline, "Converted to JSON")
+    }
+
     func testGeneratorsNeedNoData() async throws {
         let key = try XCTUnwrap(pick(#"{"tool":"random.string","kind":"hex"}"#, forced("give me something I can use as an api key")))
         XCTAssertFalse(key.opensTool)
@@ -191,6 +199,8 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertNil(identify(#"{"label":"Product label","tools":["shell.exec"]}"#))
         XCTAssertNil(identify("Product label"))
         XCTAssertNil(Advisor.identifyQuery(for: #"{"a":1}"#, analysis: try analyse(#"{"a":1}"#), tools: tools), "recognised")
+        let trace = "Exception in thread \"main\" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)"
+        XCTAssertNil(Advisor.identifyQuery(for: trace, analysis: try analyse(trace), tools: tools), "the rules already know it is a stack trace")
         XCTAssertNil(Advisor.identifyQuery(for: "abc", analysis: .notUnderstood, tools: tools), "too short to say")
     }
 

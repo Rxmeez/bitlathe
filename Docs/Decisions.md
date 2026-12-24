@@ -51,3 +51,13 @@ Format: date · decision · why · consequences.
   only a tool id from that list, option values that tool declares, and input that is a verbatim part of the
   person's text. Text that looks like a secret is never sent. Consequences: the App Store target, which does not
   embed helpers, has no model; when Xcode is upgraded the helper could be folded into the app.
+- **2026-12-24 · The model helper stays running, and answers in a fixed shape.** `bl-advisor --serve` reads one JSON request per line and
+  keeps a session with the instructions already read; starting a process per question cost about a second, more when cold.
+  `SmartBox.Advisor.Helper` owns it: it restarts one that died, passes on cancellation, gives up after a timeout, and the helper ends
+  when its stdin closes, its parent exits, or after five idle minutes. Replies use guided generation (`DynamicGenerationSchema`): first only a tool
+  id from a shortlist of 8, then, in the same session, a second small question for the few tools whose options no rule could settle. Asking
+  for tool and options together was slower and less accurate, because reading the options of every listed tool is most of the time. Data, time zones, counts and named options are
+  found by code in the person's text; where the model must point at words, the schema only allows words that are there. A
+  JSON Web Token in the text is replaced by a placeholder before anything is sent, other secrets stop the question, and recognised data is named, not quoted.
+  Quality is measured, not assumed: `scripts/eval-advisor.sh` runs `scripts/advisor-corpus.txt` through the real code and model, with a held-out part.
+  Consequences: a new tool needs an entry in `SmartBoxAdvisorWords.swift` (a test says so); a change to instructions or words needs a run of the eval.

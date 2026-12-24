@@ -56,7 +56,7 @@ struct BitlatheCommands: Commands {
             Button("Open File…") { openFile() }.keyboardShortcut("o").disabled(session == nil && smartBox == nil)
             Button(atHome ? "Save Answer…" : "Save Result…") { session?.saveOutput() }.keyboardShortcut("s").disabled(!hasResult)
             Divider()
-            Button("Run Again") { session?.run() }.keyboardShortcut("r").disabled(session == nil)
+            Button("Run Again") { session?.again() }.keyboardShortcut("r").disabled(session == nil)
             Button("Toggle Layout") { session?.orientation = session?.orientation == .horizontal ? .vertical : .horizontal }
                 .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session == nil || atHome)
         }
@@ -75,7 +75,7 @@ struct BitlatheCommands: Commands {
     }
 
     private var atHome: Bool { smartBox != nil }
-    private var hasResult: Bool { smartBox.map(\.canAccept) ?? (session?.output != nil) }
+    private var hasResult: Bool { smartBox.map(\.canAccept) ?? (session?.copyPayload != nil) }
 
     private func search() {
         if let scratchpad { scratchpad.openPicker() } else { model.togglePalette() }

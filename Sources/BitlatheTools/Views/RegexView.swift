@@ -2,15 +2,15 @@ import SwiftUI
 import BitlatheCore
 import BitlatheUI
 
-/// Custom body for the RegExp Tester: pattern bar, live-highlighted test string, and a tabbed results panel.
+/// The RegExp Tester: the pattern on top, the text it runs on with its matches marked, and what it found.
 struct RegexView: View {
     @Bindable var session: ToolSession
-    @State private var orientation: SplitOrientation = .vertical
+    @State private var editor = EditorController()
     @State private var tab: Tab = .matches
     @State private var result: RegexTool.Result?
 
     enum Tab: String, CaseIterable, Identifiable {
-        case matches = "Matches", replace = "Replace", explain = "Explain", cheat = "Cheat Sheet"
+        case matches = "Matches", replace = "Replace", explain = "Explain", cheat = "Syntax"
         var id: String { rawValue }
     }
 
@@ -29,13 +29,13 @@ struct RegexView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(spacing: Space.md) {
             patternBar
-            Divider()
-            SplitPane(orientation: $orientation, initialRatio: 0.52, minFirst: 240) {
-                testPane
-            } second: {
-                resultsPane
+                .padding(.horizontal, Space.lg)
+            SourceResultLayout(session: session, stacked: session.orientation == .vertical, showsResult: true, initialRatio: 0.5) {
+                testCard
+            } result: {
+                resultsCard
             }
         }
         .task(id: session.runCount) { recompute() }
@@ -53,51 +53,42 @@ struct RegexView: View {
     // MARK: Pattern bar
 
     private var patternBar: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            HStack(spacing: Space.sm) {
-                Text("/").font(.system(.title2, design: .monospaced)).foregroundStyle(.tertiary)
-                TextField("pattern", text: pattern)
-                    .textFieldStyle(.plain)
-                    .font(.system(.title3, design: .monospaced))
-                    .autocorrectionDisabled()
-                    .accessibilityLabel("Regular expression pattern")
-                Text("/").font(.system(.title2, design: .monospaced)).foregroundStyle(.tertiary)
-                Text(flags).font(.system(.title3, design: .monospaced)).foregroundStyle(Color.accentColor)
-                    .frame(minWidth: Space.lg)
-            }
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.sm)
-            .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.medium))
-            .overlay(RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(session.error != nil ? Palette.danger.opacity(0.7) : Palette.separator))
-
-            HStack(spacing: Space.sm) {
-                ForEach(Self.flagInfo, id: \.0) { f in
-                    flagChip(f.0, help: f.1)
+        SurfaceCard(.source) {
+            VStack(alignment: .leading, spacing: 0) {
+                CardHeader("Pattern", surface: .source) {
+                    ForEach(Self.flagInfo, id: \.0) { f in flagChip(f.0, help: f.1) }
+                    Picker("Engine", selection: engine) {
+                        Text("ICU").tag("icu")
+                        Text("JavaScript").tag("js")
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                    .padding(.leading, Space.sm)
+                    .help("Regex engine: ICU (as in Swift and close to PCRE) or JavaScript")
+                    .accessibilityLabel("Regex engine")
                 }
-                Spacer(minLength: Space.md)
-                Picker("Engine", selection: engine) {
-                    Text("ICU").tag("icu")
-                    Text("JS").tag("js")
+                HStack(spacing: Space.xs) {
+                    Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+                    TextField("Pattern", text: pattern, prompt: Text("(\\w+)@(\\w+)\\.com"))
+                        .textFieldStyle(.plain)
+                        .autocorrectionDisabled()
+                        .accessibilityLabel("Regular expression pattern")
+                    Text("/" + flags).foregroundStyle(Palette.subtle).accessibilityHidden(true)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 110)
-                .help("Regex engine: ICU (PCRE-like) or JavaScript")
-                if let r = result, session.error == nil {
-                    StatusBadge("\(r.matches.count) \(r.matches.count == 1 ? "match" : "matches")", r.matches.isEmpty ? .neutral : .success)
-                }
-            }
-            if let e = session.error {
-                HStack(alignment: .firstTextBaseline, spacing: Space.xs) {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                    Text(e.message + (e.hint.map { " — \($0)" } ?? ""))
-                        .textSelection(.enabled)
-                }
-                .font(.callout)
-                .foregroundStyle(Palette.danger)
+                .font(.system(.title3, design: .monospaced))
+                .padding(.horizontal, Space.lg)
+                .padding(.bottom, Space.lg)
             }
         }
-        .padding(Space.md)
+        // An error is about the pattern, so it hangs from the pattern, over what is below rather than pushing it down.
+        .overlay(alignment: .bottom) {
+            if let error = session.settledError {
+                ErrorNote(error: error, session: session)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .alignmentGuide(.bottom) { $0[.top] - Space.xs }
+            }
+        }
+        .zIndex(1)
     }
 
     private func flagChip(_ flag: String, help: String) -> some View {
@@ -108,8 +99,9 @@ struct RegexView: View {
             Text(flag)
                 .font(.system(.callout, design: .monospaced).weight(.medium))
                 .frame(width: Space.xl, height: Space.xl)
-                .background(on ? Color.accentColor : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small))
-                .foregroundStyle(on ? Color.white : Color.primary)
+                .background(on ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(on ? .clear : Palette.edge))
+                .foregroundStyle(on ? Color.primary : Palette.subtle)
         }
         .buttonStyle(.plain)
         .help(help)
@@ -124,55 +116,86 @@ struct RegexView: View {
         session.setOption("flags", .string(Self.flagInfo.map(\.0).filter { set.contains(Character($0)) }.joined()))
     }
 
-    // MARK: Test string
+    // MARK: Test text
 
-    private var testPane: some View {
-        VStack(spacing: 0) {
-            paneTitle("Test String")
-            CodeEditor(text: $session.inputText, language: .plain, placeholder: "Type or paste text to test against",
-                       annotations: session.error == nil ? (session.output?.annotations ?? []) : [],
-                       config: EditorConfig.current, selection: $session.selection)
+    private var testCard: some View {
+        SurfaceCard(.source) {
+            VStack(spacing: 0) {
+                CardHeader("Test text", surface: .source) {
+                    if !session.inputText.isEmpty {
+                        Button { session.clear(); editor.focus() } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(Palette.subtle).help("Clear (⌘⌫)").accessibilityLabel("Clear")
+                    }
+                }
+                ZStack {
+                    CodeEditor(text: $session.inputText, language: .plain,
+                               annotations: session.error == nil ? (session.output?.annotations ?? []) : [],
+                               config: EditorConfig.current.on(.source), selection: $session.selection,
+                               onDrop: { session.load(urls: $0) }, controller: editor)
+                    if session.inputText.isEmpty {
+                        EmptyState(symbol: session.tool.symbol, title: "Paste or type text to test", samples: session.tool.samples,
+                                   onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
+                    }
+                }
+            }
         }
-    }
-
-    private func paneTitle(_ s: String) -> some View {
-        Text(s.uppercased())
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.xs + 1)
-            .background(Palette.paneTitle)
     }
 
     // MARK: Results
 
-    private var resultsPane: some View {
-        VStack(spacing: 0) {
-            Picker("Panel", selection: $tab) {
+    private var resultsCard: some View {
+        SurfaceCard(.result) {
+            VStack(spacing: 0) {
+                CardHeader(title, surface: .result) {
+                    TabPicker(tab: $tab)
+                    CopyAnswerButton(session: session) { copy() }
+                }
+                Group {
+                    switch tab {
+                    case .matches: matchesTab
+                    case .replace: replaceTab
+                    case .explain: explainTab
+                    case .cheat: cheatTab
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .opacity(session.settledError == nil || tab == .cheat ? 1 : 0.35)
+            }
+        }
+    }
+
+    private struct TabPicker: View {
+        @Binding var tab: Tab
+        @Environment(\.compactHeader) private var compact
+        var body: some View {
+            let picker = Picker("Show", selection: $tab) {
                 ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .padding(Space.sm)
-            Divider()
-            Group {
-                switch tab {
-                case .matches: matchesTab
-                case .replace: replaceTab
-                case .explain: explainTab
-                case .cheat: cheatTab
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .labelsHidden().fixedSize()
+            if compact { picker.pickerStyle(.menu) } else { picker.pickerStyle(.segmented) }
         }
-        .background(Palette.chrome)
+    }
+
+    private var title: String {
+        switch tab {
+        case .matches:
+            guard let r = result, session.settledError == nil, !session.option("pattern").stringValue.isEmpty else { return "Matches" }
+            return r.matches.isEmpty ? "No matches" : "\(r.matches.count.formatted()) match\(r.matches.count == 1 ? "" : "es")"
+        case .replace: return "Replaced"
+        case .explain: return "Explained"
+        case .cheat: return "Syntax"
+        }
+    }
+
+    private func copy() {
+        guard let r = result else { return }
+        if tab == .replace, let replaced = r.replaced { Clipboard.copy(replaced) } else { Clipboard.copy(r.matches.map(\.text).joined(separator: "\n")) }
     }
 
     private func placeholder(_ symbol: String, _ text: String) -> some View {
         VStack(spacing: Space.sm) {
-            Image(systemName: symbol).font(.largeTitle).foregroundStyle(.tertiary)
-            Text(text).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Image(systemName: symbol).font(.title).foregroundStyle(Palette.subtle).accessibilityHidden(true)
+            Text(text).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(Space.lg)
@@ -180,15 +203,15 @@ struct RegexView: View {
 
     private var matchesTab: some View {
         Group {
-            if let r = result, session.error == nil {
+            if let r = result {
                 if r.matches.isEmpty {
-                    placeholder("magnifyingglass", session.inputText.isEmpty ? "Enter some text to test" : "No matches")
+                    placeholder("magnifyingglass", session.option("pattern").stringValue.isEmpty ? "Type a pattern to see what it finds" : (session.inputText.isEmpty ? "Add some text to test the pattern on" : "Nothing in the text matches"))
                 } else {
                     let groupCount = r.matches.map(\.groups.count).max() ?? 0
                     ScrollView(.vertical) {
                         Grid(alignment: .topLeading, horizontalSpacing: Space.lg, verticalSpacing: Space.sm) {
                             GridRow {
-                                headerCell("#"); headerCell("Match"); headerCell("Pos")
+                                headerCell("#"); headerCell("Match"); headerCell("Position")
                                 ForEach(0..<groupCount, id: \.self) { i in
                                     headerCell(groupTitle(r, i))
                                 }
@@ -206,12 +229,14 @@ struct RegexView: View {
                                 }
                             }
                         }
-                        .font(Typography.captionMono)
-                        .padding(Space.md)
+                        .font(Typography.mono)
+                        .padding(.horizontal, Space.lg)
+                        .padding(.bottom, Space.lg)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             } else {
-                placeholder("exclamationmark.triangle", session.error?.message ?? "Enter a pattern")
+                placeholder("magnifyingglass", "Type a pattern to see what it finds")
             }
         }
     }
@@ -222,7 +247,7 @@ struct RegexView: View {
     }
 
     private func headerCell(_ s: String) -> some View {
-        Text(s).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        Text(s).font(.callout).foregroundStyle(Palette.subtle)
     }
 
     private func cell(_ s: String, color: Color) -> some View {
@@ -233,54 +258,41 @@ struct RegexView: View {
     }
 
     private var replaceTab: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            Text("Replace with").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            TextField("$1 or ${name}", text: replacement)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(.body, design: .monospaced))
-            HStack {
-                Text("Result").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                Spacer()
-                CopyButton("Copy") { result?.replaced }
+        VStack(alignment: .leading, spacing: Space.md) {
+            HStack(spacing: Space.sm) {
+                Text("Replace with").font(.callout).foregroundStyle(Palette.subtle)
+                TextField("Replacement", text: replacement, prompt: Text("$1 or ${name}"))
+                    .textFieldStyle(.roundedBorder)
+                    .font(Typography.mono)
             }
-            .padding(.top, Space.sm)
-            ScrollView {
-                Group {
-                    if session.error != nil {
-                        Text("Fix the pattern to see the result").foregroundStyle(.secondary)
-                    } else if let r = result?.replaced {
-                        Text(r).textSelection(.enabled)
-                    } else {
-                        Text("Enter a replacement to preview the result").foregroundStyle(.secondary)
-                    }
-                }
-                .font(.system(.body, design: .monospaced))
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(Space.sm)
+            .padding(.horizontal, Space.lg)
+            if let replaced = result?.replaced {
+                CodeEditor(text: .constant(replaced), isEditable: false, config: EditorConfig.current.on(.result))
+            } else {
+                placeholder("arrow.2.squarepath", "Type a replacement to see the result")
             }
-            .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.small))
         }
-        .padding(Space.md)
     }
 
     private var explainTab: some View {
         let lines = RegexExplainer.explain(session.option("pattern").stringValue)
         return Group {
             if lines.isEmpty {
-                placeholder("text.magnifyingglass", "Enter a pattern to see a plain-English explanation")
+                placeholder("text.magnifyingglass", "Type a pattern to have it explained")
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                             let indent = line.prefix { $0 == " " }.count
                             Text(line.trimmingCharacters(in: .whitespaces))
-                                .font(Typography.captionMono)
+                                .font(Typography.mono)
                                 .textSelection(.enabled)
                                 .padding(.leading, CGFloat(indent / 2) * Space.lg)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding(Space.md)
+                    .padding(.horizontal, Space.lg)
+                    .padding(.bottom, Space.lg)
                 }
             }
         }
@@ -291,13 +303,13 @@ struct RegexView: View {
             VStack(alignment: .leading, spacing: Space.md) {
                 ForEach(Array(RegexExplainer.cheatSheet.enumerated()), id: \.offset) { _, section in
                     VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(section.0.uppercased()).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(section.0).font(.callout).foregroundStyle(Palette.subtle)
                         ForEach(Array(section.1.enumerated()), id: \.offset) { _, entry in
                             Button { insert(entry.0, section: section.0) } label: {
                                 HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-                                    Text(entry.0).font(Typography.captionMono).foregroundStyle(Color.accentColor)
-                                        .frame(width: 120, alignment: .leading)
-                                    Text(entry.1).font(.callout).foregroundStyle(.primary)
+                                    Text(entry.0).font(Typography.mono)
+                                        .frame(width: Layout.sidebarMin * 0.6, alignment: .leading)
+                                    Text(entry.1).font(.callout).foregroundStyle(Palette.subtle)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                                 .padding(.vertical, Space.xxs)
@@ -309,7 +321,8 @@ struct RegexView: View {
                     }
                 }
             }
-            .padding(Space.md)
+            .padding(.horizontal, Space.lg)
+            .padding(.bottom, Space.lg)
         }
     }
 

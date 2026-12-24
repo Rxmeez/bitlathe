@@ -214,94 +214,27 @@ final class JSONTreeModel {
 
 // MARK: - Views
 
-private enum OutputMode: Hashable { case text, tree }
-
+/// The formatter's own screen, with the document as a tree as a third way to see it.
 struct JSONFormatterView: View {
     @Bindable var session: ToolSession
-    @State private var mode: OutputMode = .text
-
     var body: some View {
-        let config = EditorConfig.current
-        VStack(spacing: 0) {
-            OptionBar(session: session)
-            SplitPane(orientation: $session.orientation) {
-                InputPane(session: session, config: config)
-            } second: {
-                JSONOutputPane(session: session, config: config, mode: $mode)
-            }
-        }
+        DocumentScreen(session: session, alternateTitle: "Tree") { JSONTreeFace(session: session) }
     }
 }
 
-private struct JSONOutputPane: View {
+private struct JSONTreeFace: View {
     @Bindable var session: ToolSession
-    let config: EditorConfig
-    @Binding var mode: OutputMode
     @State private var model = JSONTreeModel()
     @State private var parseError: String?
 
     private struct ParseKey: Hashable {
         let text: String
         let mode: String
-        let active: Bool
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            PaneTitle(title: "Output") {
-                HStack(spacing: Space.sm) {
-                    if mode == .tree, model.root != nil {
-                        Button { model.expandAll() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
-                            .help("Expand all").accessibilityLabel("Expand all")
-                        Button { model.collapseAll() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
-                            .help("Collapse all").accessibilityLabel("Collapse all")
-                    }
-                    Picker("View", selection: $mode) {
-                        Text("Text").tag(OutputMode.text)
-                        Text("Tree").tag(OutputMode.tree)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
-                    .disabled(session.output == nil)
-                    CopyButton(text: { session.outputText }).labelStyle(.iconOnly)
-                        .disabled(session.output == nil)
-                }
-                .buttonStyle(.borderless)
-                .controlSize(.small)
-            }
-            if let error = session.error { ErrorBanner(error, onFix: { session.setOption($0.option, $0.value) }) }
-            if let out = session.output {
-                WarningBanner(out.warnings)
-                switch mode {
-                case .text:
-                    CodeEditor(text: .constant(session.outputText), language: session.outputLanguage, isEditable: false,
-                               annotations: out.annotations.filter { $0.target == .output }, config: config)
-                case .tree:
-                    JSONTreePane(model: model, parseError: parseError)
-                }
-                if !out.metadata.isEmpty {
-                    Divider()
-                    if MetadataStrip.fits(out.metadata) {
-                        MetadataStrip(rows: out.metadata)
-                    } else {
-                        KeyValueList(out.metadata).frame(maxHeight: 220)
-                    }
-                }
-            } else if session.error == nil {
-                VStack(spacing: Space.sm) {
-                    Spacer()
-                    Image(systemName: session.isRunning ? "hourglass" : "arrow.right.circle")
-                        .font(.system(size: 28, weight: .light)).foregroundStyle(.quaternary)
-                    Text("Results appear here as you type").font(.callout).foregroundStyle(Palette.subtle)
-                    Spacer()
-                }
-                .frame(maxWidth: .infinity).background(Palette.editorBackground)
-            } else {
-                Spacer().frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.editorBackground)
-            }
-        }
-        .task(id: ParseKey(text: session.outputText, mode: inputMode, active: mode == .tree && session.output != nil)) {
-            await reparse()
-        }
+        JSONTreePane(model: model, parseError: parseError)
+            .task(id: ParseKey(text: session.outputText, mode: inputMode)) { await reparse() }
     }
 
     private var inputMode: String {
@@ -310,7 +243,7 @@ private struct JSONOutputPane: View {
     }
 
     private func reparse() async {
-        guard mode == .tree, session.output != nil else { return }
+        guard session.output != nil else { return }
         let text = session.outputText
         let opts = JSONFormatTool.parserOptions(inputMode)
         let result: Result<JSONValue, ToolError> = await Task.detached(priority: .userInitiated) {
@@ -336,29 +269,33 @@ private struct JSONTreePane: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Filter keys and values", text: $model.query)
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+                TextField("Find a key or value", text: $model.query)
                     .textFieldStyle(.plain)
                 if model.isFiltering {
                     Text("\(model.matchCount) match\(model.matchCount == 1 ? "" : "es")")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle)
                     Button { model.query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.tertiary).accessibilityLabel("Clear filter")
+                        .buttonStyle(.plain).foregroundStyle(Palette.subtle).accessibilityLabel("Clear")
                 }
+                Button { model.expandAll() } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
+                    .help("Open every level").accessibilityLabel("Open every level")
+                Button { model.collapseAll() } label: { Image(systemName: "arrow.down.right.and.arrow.up.left") }
+                    .help("Close every level").accessibilityLabel("Close every level")
             }
-            .padding(.horizontal, Space.md).padding(.vertical, Space.xs + 1)
-            .background(Palette.chrome)
-            .overlay(alignment: .bottom) { Divider() }
+            .buttonStyle(.borderless)
+            .font(.callout)
+            .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
 
             if let parseError {
                 Text(parseError).font(.callout).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.editorBackground)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.root == nil {
                 ProgressView().controlSize(.small)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.editorBackground)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.rows.isEmpty {
                 Text("No matches").font(.callout).foregroundStyle(Palette.subtle)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.editorBackground)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 ScrollView(.vertical) {
                     LazyVStack(spacing: 0) {
@@ -369,20 +306,19 @@ private struct JSONTreePane: View {
                     }
                     .padding(.vertical, Space.xs)
                 }
-                .background(Palette.editorBackground)
+                
             }
             if let sel = model.selectedNode {
-                Divider()
                 HStack(spacing: Space.sm) {
                     Text(sel.path).font(Typography.captionMono).foregroundStyle(.secondary)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
-                    Button("Copy Path") { Clipboard.copy(sel.path, toast: "Path copied") }
-                    Button("Copy Value") { Clipboard.copy(JSONSerializer.string(sel.value), toast: "Value copied") }
+                    Button("Copy path") { Clipboard.copy(sel.path, toast: "Path copied") }
+                    Button("Copy value") { Clipboard.copy(JSONSerializer.string(sel.value), toast: "Value copied") }
                 }
                 .controlSize(.small)
-                .padding(.horizontal, Space.md).padding(.vertical, Space.xs + 1)
-                .background(Palette.chrome)
+                .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
+                .overlay(alignment: .top) { Rectangle().fill(Palette.edge).frame(height: 1) }
             }
         }
     }
@@ -424,7 +360,7 @@ private struct JSONTreeRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.leading, Space.sm + CGFloat(node.depth) * indent)
+        .padding(.leading, Space.md + CGFloat(node.depth) * indent)
         .padding(.trailing, Space.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
@@ -436,13 +372,13 @@ private struct JSONTreeRow: View {
         .onTapGesture(count: 2) { model.toggle(node) }
         .onTapGesture { model.select(node) }
         .contextMenu {
-            Button("Copy Path", systemImage: "link") { Clipboard.copy(node.path, toast: "Path copied") }
-            Button("Copy Value", systemImage: "doc.on.doc") { Clipboard.copy(JSONSerializer.string(node.value), toast: "Value copied") }
-            if let l = node.label { Button("Copy Key", systemImage: "textformat") { Clipboard.copy(l, toast: "Key copied") } }
+            Button("Copy path", systemImage: "link") { Clipboard.copy(node.path, toast: "Path copied") }
+            Button("Copy value", systemImage: "doc.on.doc") { Clipboard.copy(JSONSerializer.string(node.value), toast: "Value copied") }
+            if let l = node.label { Button("Copy key", systemImage: "textformat") { Clipboard.copy(l, toast: "Key copied") } }
             if node.isContainer {
                 Divider()
                 Button(node.expanded ? "Collapse" : "Expand") { model.toggle(node) }
-                Button("Expand All Below") { model.expand(subtreeOf: node) }
+                Button("Expand all below") { model.expand(subtreeOf: node) }
             }
         }
         .accessibilityElement(children: .combine)
@@ -458,10 +394,10 @@ private struct JSONTreeRow: View {
 
     private var valueColor: Color {
         switch node.value {
-        case .string: .green
-        case .number: .orange
+        case .string: Palette.success
+        case .number: Palette.warning
         case .bool: .purple
-        default: .secondary
+        default: Palette.subtle
         }
     }
 }
@@ -491,8 +427,8 @@ private struct TypeBadge: View {
         switch value {
         case .null: .gray
         case .bool: .purple
-        case .number: .orange
-        case .string: .green
+        case .number: Palette.warning
+        case .string: Palette.success
         case .array: .blue
         case .object: .teal
         }
@@ -502,6 +438,6 @@ private struct TypeBadge: View {
 @MainActor
 enum JSONTreeViewRegistration {
     static func register() {
-        ToolViewRegistry.register(JSONFormatTool.id) { session in AnyView(JSONFormatterView(session: session)) }
+        ToolViewRegistry.register(JSONFormatTool.id, ownsCopy: true) { session in AnyView(JSONFormatterView(session: session)) }
     }
 }

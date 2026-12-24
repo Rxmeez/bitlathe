@@ -9,22 +9,29 @@ public final class ToolSession: Identifiable {
     public let id = UUID()
     public private(set) var tool: AnyTool
 
-    public var inputText = "" { didSet { if inputText != oldValue { inputPayloadOverride = nil; scheduleRun() } } }
+    public var inputText = "" { didSet { if inputText != oldValue { inputPayloadOverride = nil; if !isBatching { scheduleRun() } } } }
     public var secondaryText = "" { didSet { if secondaryText != oldValue { scheduleRun() } } }
     /// Non-text input (image, binary, file). Set by drops/opens; cleared when text is edited.
     public var inputPayloadOverride: ToolPayload? { didSet { if inputPayloadOverride != oldValue { scheduleRun(immediate: true) } } }
     public var inputFileName: String?
     /// Inline message shown in the input pane when a drop or open could not be used.
     public var inputNotice: String?
-    public var options: OptionValues { didSet { if options != oldValue { scheduleRun(immediate: true) } } }
+    public var options: OptionValues { didSet { if options != oldValue, !isBatching { scheduleRun(immediate: true) } } }
     public var selection = NSRange(location: 0, length: 0)
 
     public private(set) var output: ToolOutput?
     public private(set) var error: ToolError?
+    /// The error once it has stood for a moment. Half-typed text is nearly always wrong, so screens show this one:
+    /// nothing blinks between keystrokes, and it goes the instant the text is right.
+    public private(set) var settledError: ToolError?
+    private var settleTask: Task<Void, Never>?
+    public static let settleDelay: Duration = .milliseconds(400)
     public private(set) var isRunning = false
     public private(set) var lastDuration: Duration = .zero
     public private(set) var runCount = 0
     public var selectedFacet: String?
+    /// The `selectedFacet` that means "as text", for results that show as a list of facts unless asked.
+    public static let asText = "JSON"
     public var orientation: SplitOrientation {
         didSet { Settings.shared.setSplitOrientation(orientation, for: tool.id) }
     }
@@ -33,6 +40,8 @@ public final class ToolSession: Identifiable {
     /// Hook for the app shell: "use output in another tool".
     public var openInTool: ((String, String) -> Void)?
 
+    /// True while several inputs change as one step, so the tool runs once with all of them rather than once with half.
+    private var isBatching = false
     private var runTask: Task<Void, Never>?
     /// Bumped by every run and every cancel so a stale "slow run" timer can never show the indicator again.
     private var runGeneration = 0
@@ -45,18 +54,24 @@ public final class ToolSession: Identifiable {
     public init(tool: AnyTool, input: String = "", options: OptionValues = [:]) {
         self.tool = tool
         self.options = tool.optionFields.defaults.merging(options) { _, new in new }
-        self.orientation = Settings.shared.storedSplitOrientation(for: tool.id) ?? (Self.prefersCompactInput(tool) ? .vertical : .horizontal)
+        self.orientation = Settings.shared.storedSplitOrientation(for: tool.id) ?? (Self.stacks(tool) ? .vertical : .horizontal)
         if !input.isEmpty {
             self.inputText = input
             scheduleRun(immediate: true)
-        } else if tool.io.input == .none {
+        } else if runsWithoutInput {
             scheduleRun(immediate: true)
         }
     }
 
+    /// Whether the source goes above the result until the person says otherwise: it is a line, or the result is wide.
+    private static func stacks(_ tool: AnyTool) -> Bool {
+        if case .field = ToolLayout.of(tool, options: ["mode": .string("decode")]) { return true }
+        return prefersCompactInput(tool) || tool.id == "regex.test"
+    }
+
     /// Tools whose inputs are a single short line (a timestamp, a colour, a CIDR block) get a short input strip
     /// above a tall output instead of a half-empty side-by-side split.
-    public static func prefersCompactInput(_ tool: AnyTool) -> Bool {
+    public nonisolated static func prefersCompactInput(_ tool: AnyTool) -> Bool {
         guard tool.io.input == .text, !tool.io.dualInput, !tool.samples.isEmpty else { return false }
         return tool.samples.allSatisfy { !$0.input.contains("\n") && $0.input.count <= 120 }
     }
@@ -70,7 +85,18 @@ public final class ToolSession: Identifiable {
 
     public var hasInput: Bool { !inputPayload.isEmpty || tool.io.input == .none }
 
-    public var inputLanguage: CodeLanguage { tool.io.inputLanguage }
+    /// Some tools have an answer before anything is typed: generators, and a few whose input is optional.
+    public var runsWithoutInput: Bool { ToolLayout.runsWithoutInput(tool, options: options) }
+    public var layout: ToolLayout { ToolLayout.of(tool, options: options) }
+    public var labels: PaneLabels { PaneLabels(self) }
+
+    /// What the source is written in. Tools that read two languages do not say which, but their labels know.
+    public var inputLanguage: CodeLanguage {
+        guard tool.io.inputLanguage == .plain else { return tool.io.inputLanguage }
+        let name = labels.source
+        if name == "Manifests" || name == "Workflow" { return .yaml }
+        return CodeLanguage.allCases.first { $0.displayName == name } ?? .plain
+    }
     public var outputLanguage: CodeLanguage { output?.language ?? tool.io.outputLanguage }
 
     public var outputText: String {
@@ -103,9 +129,9 @@ public final class ToolSession: Identifiable {
         runGeneration += 1
         let generation = runGeneration
         let payload = inputPayload
-        guard !payload.isEmpty || tool.io.input == .none else {
+        guard !payload.isEmpty || runsWithoutInput else {
             output = nil
-            error = nil
+            setError(nil)
             isRunning = false
             return
         }
@@ -136,18 +162,33 @@ public final class ToolSession: Identifiable {
             guard !Task.isCancelled, let self, self.runGeneration == generation else { return }
             self.lastDuration = clock.now - start
             self.isRunning = false
-            self.runCount += 1
+            // Counted last: whoever watches the count finds the result already in place.
+            defer { self.runCount += 1 }
             switch result {
             case .success(let out):
                 withAnimation(Motion.animation()) {
                     self.output = out
-                    self.error = nil
+                    self.setError(nil)
                 }
-                if let f = self.selectedFacet, !out.facets.contains(where: { $0.title == f }) { self.selectedFacet = nil }
+                if let f = self.selectedFacet, f != Self.asText, !out.facets.contains(where: { $0.title == f }) { self.selectedFacet = nil }
                 self.recordHistory(input: input)
             case .failure(let e):
-                withAnimation(Motion.animation()) { self.error = e }
+                self.setError(e)
             }
+        }
+    }
+
+    private func setError(_ new: ToolError?) {
+        settleTask?.cancel()
+        error = new
+        guard let new, settledError == nil else {
+            withAnimation(Motion.animation()) { settledError = new }
+            return
+        }
+        settleTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.settleDelay)
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.animation(Motion.normal)) { self?.settledError = new }
         }
     }
 
@@ -185,8 +226,13 @@ public final class ToolSession: Identifiable {
     }
 
     public func useSample(_ s: ToolSample) {
+        isBatching = true
         for (k, v) in s.options { options[k] = v }
+        inputNotice = nil
+        inputFileName = nil
         inputText = s.input
+        isBatching = false
+        scheduleRun(immediate: true)
     }
 
     public func clear() {
@@ -196,23 +242,53 @@ public final class ToolSession: Identifiable {
         inputPayloadOverride = nil
         inputFileName = nil
         output = nil
-        error = nil
+        setError(nil)
+        if runsWithoutInput { scheduleRun(immediate: true) }
+    }
+
+    /// What Copy puts on the clipboard. Tools that answer with a list of facts have no text of their own, so it is the
+    /// value shown large at the top. Nil while there is an error: the last good result belongs to other text.
+    public var copyPayload: ToolPayload? {
+        guard error == nil, let output, let payload = currentOutputPayload else { return nil }
+        if !payload.isEmpty { return payload }
+        // A screen of the tool's own does not show that value, so there an empty result is nothing to copy.
+        guard ToolViewRegistry.builder(for: tool.id) == nil else { return nil }
+        return output.headline.map(ToolPayload.text)
     }
 
     public func copyOutput() {
-        guard let p = currentOutputPayload, !p.isEmpty else { return }
+        guard let p = copyPayload else { return }
         Clipboard.copy(p)
     }
 
     public func replaceClipboardWithOutput() {
-        guard let p = currentOutputPayload, !p.isEmpty else { return }
+        guard let p = copyPayload else { return }
         Clipboard.copy(p, toast: "Clipboard replaced")
     }
 
+    /// Puts the result back in as the source. A tool that works both ways turns round at the same time, so the text
+    /// you started with comes back out.
     public func swapInputOutput() {
-        guard let p = currentOutputPayload else { return }
-        if case .text(let t) = p { inputText = t } else { setInput(p, name: nil) }
-        output = nil
+        guard error == nil, let p = currentOutputPayload, !p.isEmpty else { return }
+        let reversal = labels.reversal ?? [:]
+        if case .text(let t) = p {
+            isBatching = true
+            for (key, value) in reversal { options[key] = value }
+            selectedFacet = nil
+            inputNotice = nil
+            inputFileName = nil
+            inputText = t
+            isBatching = false
+            scheduleRun(immediate: true)
+        } else {
+            setInput(p, name: nil)
+            output = nil
+        }
+    }
+
+    /// Runs again for a new result. With a fixed seed the same text would come back, so the seed moves on instead.
+    public func again() {
+        if let seed = options["seed"]?.intValue, seed != 0 { setOption("seed", .int(seed % 99_999 + 1)) } else { run() }
     }
 
     public func setInput(_ payload: ToolPayload, name: String?) {
@@ -280,7 +356,7 @@ public final class ToolSession: Identifiable {
     }
 
     public func saveOutput() {
-        guard let p = currentOutputPayload, let data = p.data else { return }
+        guard let p = copyPayload, let data = p.data else { return }
         let ext: String = switch p {
         case .image(_, let f): f.fileExtension
         case .text: Self.fileExtension(for: outputLanguage)
@@ -312,4 +388,18 @@ public final class ToolSession: Identifiable {
 
     public func setOption(_ key: String, _ value: OptionValue) { options[key] = value }
     public func option(_ key: String) -> OptionValue { options[key] ?? tool.optionFields.first { $0.key == key }?.defaultValue ?? .string("") }
+}
+
+extension ToolOutput {
+    /// The one value worth showing large (and copying) when a tool answers with facts rather than text.
+    public var headline: String? {
+        if !text.isEmpty { return text }
+        if let first = facets.first?.payload.text, !first.isEmpty { return first }
+        return metadata.first { !$0.value.isEmpty && !$0.isHeading }?.value
+    }
+}
+
+extension MetaRow {
+    /// Tools write a section heading as a row with no value and a label like "── Palette".
+    public var isHeading: Bool { value.isEmpty && label.hasPrefix("──") }
 }

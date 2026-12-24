@@ -33,18 +33,58 @@ public struct InspectorOptions: View {
         if !fields.isEmpty {
             VStack(alignment: .leading, spacing: Space.sm) {
                 Text(title).font(Typography.headline)
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(fields.enumerated()), id: \.element.id) { i, f in
-                        InspectorOptionRow(field: f, session: session)
-                            .padding(.horizontal, Space.md)
-                            .padding(.vertical, Space.sm + 2)
-                        if i < fields.count - 1 { Divider().padding(.leading, Space.md) }
-                    }
-                }
-                .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).strokeBorder(Palette.separator.opacity(0.6)))
+                OptionRows(fields: fields, session: session)
+                    .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).strokeBorder(Palette.edge))
             }
         }
+    }
+}
+
+/// Options one under another, label left and control right.
+struct OptionRows: View {
+    let fields: [OptionField]
+    @Bindable var session: ToolSession
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(fields) { f in
+                InspectorOptionRow(field: f, session: session)
+                    .padding(.horizontal, Space.md)
+                    .padding(.vertical, Space.sm)
+            }
+        }
+    }
+}
+
+/// A generator's options, in the place where other tools have their source.
+struct OptionsColumn: View {
+    @Bindable var session: ToolSession
+    @State private var showsAdvanced = false
+
+    var body: some View {
+        let fields = session.tool.optionFields.filter { f in f.isVisible(among: session.tool.optionFields) { session.option($0).stringValue } }
+        let advanced = fields.filter(\.advanced)
+        VStack(spacing: 0) {
+            CardHeader("Options", surface: .source)
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    OptionRows(fields: fields.filter { !$0.advanced }, session: session)
+                    if !advanced.isEmpty {
+                        Button { withAnimation(Motion.animation(Motion.normal)) { showsAdvanced.toggle() } } label: {
+                            Label(showsAdvanced ? "Fewer options" : "More options", systemImage: showsAdvanced ? "chevron.up" : "chevron.down")
+                                .font(.callout)
+                        }
+                        .buttonStyle(.borderless).foregroundStyle(Palette.subtle)
+                        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+                        if showsAdvanced { OptionRows(fields: advanced, session: session) }
+                    }
+                }
+                .padding(.horizontal, Space.xs)
+                .padding(.bottom, Space.md)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+        .frame(maxHeight: .infinity, alignment: .top)
     }
 }
 
@@ -125,7 +165,7 @@ struct InspectorOptionRow: View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text(field.label)
             control().frame(maxWidth: .infinity, alignment: .leading)
-            if let help = field.help { Text(help).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            if let help = field.help { Text(help).font(.caption).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true) }
         }
     }
 }

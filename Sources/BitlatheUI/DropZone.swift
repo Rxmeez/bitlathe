@@ -61,7 +61,7 @@ struct DropZone: View {
 
     var body: some View {
         ZStack {
-            Palette.editorBackground
+            Color.clear
             VStack(spacing: Space.lg) {
                 Image(systemName: symbol)
                     .font(.system(size: 40, weight: .light))
@@ -78,14 +78,7 @@ struct DropZone: View {
                 }
                 .controlSize(.regular)
                 .fixedSize()
-                if !session.tool.samples.isEmpty {
-                    FlowLayout(spacing: Space.sm, rowSpacing: Space.sm) {
-                        ForEach(session.tool.samples.prefix(3)) { s in
-                            Chip(s.title, symbol: "sparkle") { session.useSample(s) }.fixedSize()
-                        }
-                    }
-                    .frame(maxWidth: 360)
-                }
+                SampleChips(samples: session.tool.samples) { session.useSample($0) }
                 if let notice = session.inputNotice {
                     InputNotice(text: notice)
                 }
@@ -101,7 +94,8 @@ struct DropZone: View {
                     .strokeBorder(isTargeted ? Palette.accent : Palette.separator,
                                   style: StrokeStyle(lineWidth: isTargeted ? 2 : 1.5, dash: [7, 5]))
             }
-            .padding(Space.lg)
+            .padding(.horizontal, Space.lg)
+            .padding(.bottom, Space.lg)
         }
         .animation(Motion.animation(), value: isTargeted)
         .inputDropTarget(session, isTargeted: $isTargeted)
@@ -142,13 +136,10 @@ struct LoadedImageInput: View {
                 }
                 Spacer(minLength: Space.sm)
                 Button("Replace…") { session.openFile() }.fixedSize()
-                Button("Remove", role: .destructive) { session.clear() }.fixedSize()
             }
             .controlSize(.small)
-            .padding(.horizontal, Space.md)
-            .frame(height: 42)
-            .background(Palette.chrome)
-            .overlay(alignment: .bottom) { Divider() }
+            .padding(.horizontal, Space.lg)
+            .padding(.bottom, Space.sm)
             if let notice = session.inputNotice {
                 InputNotice(text: notice).padding(Space.sm)
             }
@@ -190,7 +181,7 @@ struct FileCard: View {
     var body: some View {
         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .localizedTypeDescriptionKey])
         ZStack {
-            Palette.editorBackground
+            Color.clear
             VStack(spacing: Space.lg) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
                     .resizable().interpolation(.high)
@@ -210,10 +201,7 @@ struct FileCard: View {
                         Label("Reveal in Finder", systemImage: "folder")
                     }
                     if let session {
-                        HStack(spacing: Space.sm) {
-                            Button("Replace…") { session.openFile() }
-                            Button("Remove", role: .destructive) { session.clear() }
-                        }
+                        Button("Replace…") { session.openFile() }
                     }
                 }
                 .controlSize(.regular)
@@ -267,7 +255,7 @@ struct BinaryOutputCard: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack {
-                Palette.editorBackground
+                Color.clear
                 VStack(spacing: Space.lg) {
                     Image(nsImage: icon).resizable().interpolation(.high).frame(width: 64, height: 64).accessibilityHidden(true)
                     VStack(spacing: Space.xs) {
@@ -286,7 +274,6 @@ struct BinaryOutputCard: View {
                 .padding(Space.xl)
             }
             .frame(maxHeight: showHex ? 230 : .infinity)
-            Divider()
             VStack(spacing: 0) {
                 DisclosureGroup(isExpanded: $showHex) {
                     CodeEditor(text: .constant(HexDump.dump(data.prefix(64 * 1024))), language: .hex, isEditable: false, config: config)
@@ -300,7 +287,6 @@ struct BinaryOutputCard: View {
                 if showHex { Spacer(minLength: 0) }
             }
             .frame(maxHeight: showHex ? .infinity : nil, alignment: .top)
-            .background(Palette.paneTitle)
         }
     }
 

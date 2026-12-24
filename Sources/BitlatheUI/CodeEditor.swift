@@ -14,6 +14,17 @@ public struct EditorConfig: Equatable {
     public var highlightCurrentLine: Bool
     /// Space left of the text when there is no line-number gutter. The Smart Box widens it to line up with its chrome.
     public var horizontalInset: CGFloat = Space.sm
+    /// Space above the first line and below the last.
+    public var verticalInset: CGFloat = Space.sm
+    /// Which level of the screen the editor sits on. It paints itself in that surface's colour, gutter included.
+    public var surface: Surface = .plain
+
+    /// This configuration for an editor on another surface.
+    public func on(_ surface: Surface) -> EditorConfig {
+        var c = self
+        c.surface = surface
+        return c
+    }
 
     @MainActor
     public static var current: EditorConfig {
@@ -26,6 +37,11 @@ public struct EditorConfig: Equatable {
     public var font: NSFont {
         NSFont(name: fontName, size: fontSize) ?? .monospacedSystemFont(ofSize: fontSize, weight: .regular)
     }
+}
+
+extension EnvironmentValues {
+    /// What ⌘C does in an editor with nothing selected: copy the whole answer. Set by the screen around the editors.
+    @Entry public var copyAnswer: (@MainActor () -> Void)?
 }
 
 /// Bitlathe's code editor: NSTextView + line-number ruler + regex highlighting + error underlines + find bar.
@@ -42,10 +58,13 @@ public struct CodeEditor: NSViewRepresentable {
     public var onDrop: (([URL]) -> Void)?
     /// scratchpad: optional handle for multi-selection access and grouped in-place edits.
     public var controller: EditorController?
+    /// Told how tall the text is whenever that changes, for editors that grow with what is in them.
+    public var onHeight: ((CGFloat) -> Void)?
 
     public init(text: Binding<String>, language: CodeLanguage = .plain, isEditable: Bool = true, placeholder: String = "",
                 error: ToolError? = nil, annotations: [Annotation] = [], config: EditorConfig, selection: Binding<NSRange>? = nil,
-                onPaste: ((String) -> Void)? = nil, onDrop: (([URL]) -> Void)? = nil, controller: EditorController? = nil) {
+                onPaste: ((String) -> Void)? = nil, onDrop: (([URL]) -> Void)? = nil, controller: EditorController? = nil,
+                onHeight: ((CGFloat) -> Void)? = nil) {
         _text = text
         self.language = language
         self.isEditable = isEditable
@@ -57,6 +76,7 @@ public struct CodeEditor: NSViewRepresentable {
         self.onPaste = onPaste
         self.onDrop = onDrop
         self.controller = controller
+        self.onHeight = onHeight
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -73,6 +93,7 @@ public struct CodeEditor: NSViewRepresentable {
         let storage = NSTextStorage()
         let layout = NSLayoutManager()
         layout.allowsNonContiguousLayout = true
+        layout.delegate = context.coordinator
         storage.addLayoutManager(layout)
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
@@ -93,7 +114,7 @@ public struct CodeEditor: NSViewRepresentable {
         tv.isGrammarCheckingEnabled = false
         tv.smartInsertDeleteEnabled = false
         tv.importsGraphics = false
-        tv.textContainerInset = CGSize(width: config.lineNumbers ? Space.sm : config.horizontalInset, height: Space.sm)
+        tv.textContainerInset = CGSize(width: config.lineNumbers ? Space.xs : config.horizontalInset, height: config.verticalInset)
         tv.minSize = .zero
         tv.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         tv.isVerticallyResizable = true
@@ -108,6 +129,7 @@ public struct CodeEditor: NSViewRepresentable {
         scroll.rulersVisible = config.lineNumbers
 
         context.coordinator.textView = tv
+        context.coordinator.copyAnswer = context.environment.copyAnswer
         controller?.textView = tv
         context.coordinator.ruler = ruler
         context.coordinator.apply(self, initial: true)
@@ -124,19 +146,28 @@ public struct CodeEditor: NSViewRepresentable {
 
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
+        context.coordinator.copyAnswer = context.environment.copyAnswer
+        controller?.textView = context.coordinator.textView
         context.coordinator.apply(self, initial: false)
         scroll.rulersVisible = config.lineNumbers
     }
 
     @MainActor
-    public final class Coordinator: NSObject, NSTextViewDelegate {
+    public final class Coordinator: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         var parent: CodeEditor
+        var copyAnswer: (@MainActor () -> Void)?
+        /// How far text moves up to sit in the middle of its taller line.
+        nonisolated(unsafe) private var baselineLift: CGFloat = 0
+        private var lastHeight: CGFloat = 0
         weak var textView: EditorTextView?
         weak var ruler: LineNumberRulerView?
         private var lastConfig: EditorConfig?
         private var lastLanguage: CodeLanguage?
         private var isUpdating = false
         private var lastAnnouncedError: String?
+        /// What the selection binding last held when looked at, and what it was last given from here.
+        private var seenSelection: NSRange?
+        private var sentSelection: NSRange?
         private var highlightWork: DispatchWorkItem?
 
         init(_ parent: CodeEditor) { self.parent = parent }
@@ -144,7 +175,16 @@ public struct CodeEditor: NSViewRepresentable {
         var isDark: Bool {
             textView?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         }
-        var colors: EditorTheme.Colors { isDark ? parent.config.theme.dark : parent.config.theme.light }
+        /// The theme's colours, moved onto the surface the editor sits on.
+        var colors: EditorTheme.Colors {
+            let theme = parent.config.theme, dark = isDark
+            var c = dark ? theme.dark : theme.light
+            guard parent.config.surface != .plain else { return c }
+            c.background = parent.config.surface.background(theme, dark: dark)
+            c.gutter = c.background
+            c.currentLine = c.background.mixed(with: c.text, dark ? 0.05 : 0.035)
+            return c
+        }
 
         func apply(_ p: CodeEditor, initial: Bool) {
             guard let tv = textView else { return }
@@ -169,30 +209,61 @@ public struct CodeEditor: NSViewRepresentable {
                 tv.layoutManager?.showsInvisibleCharacters = p.config.invisibles
                 tv.defaultParagraphStyle = Self.paragraphStyle(font: p.config.font, tabWidth: p.config.tabWidth)
                 tv.typingAttributes = [.font: p.config.font, .foregroundColor: NSColor(hex: colors.text), .paragraphStyle: tv.defaultParagraphStyle!]
+                let font = p.config.font
+                baselineLift = (Self.lineHeight(font) - tv.layoutManager!.defaultLineHeight(for: font)) / 2
+                tv.textContainerInset = CGSize(width: p.config.lineNumbers ? Space.xs : p.config.horizontalInset, height: p.config.verticalInset)
                 setWrap(p.config.wrap, tv)
                 ruler?.update(font: p.config.font, colors: colors)
                 lastConfig = p.config
             }
 
             if tv.string != p.text {
-                let sel = tv.selectedRange()
+                // Text that arrives from outside (a paste, a sample, the result put back in) leaves the caret at its end,
+                // ready to go on typing. An edit made elsewhere keeps the caret where it was.
+                let old = tv.selectedRange(), oldLen = (tv.string as NSString).length
+                let wasAtEnd = old.location >= oldLen || abs((p.text as NSString).length - oldLen) > 1
                 tv.textStorage?.setAttributedString(NSAttributedString(string: p.text, attributes: tv.typingAttributes))
                 ruler?.invalidateLineIndex()
                 if p.config.wrap, let clip = tv.enclosingScrollView?.contentView, clip.bounds.origin.x != -clip.contentInsets.left {
                     clip.scroll(to: NSPoint(x: -clip.contentInsets.left, y: clip.bounds.origin.y))
                 }
                 let newLen = (p.text as NSString).length
-                tv.setSelectedRange(NSRange(location: min(sel.location, newLen), length: 0))
+                let caret = NSRange(location: p.isEditable ? (wasAtEnd ? newLen : min(old.location, newLen)) : 0, length: 0)
+                tv.setSelectedRange(caret)
                 highlightNow()
+                measure()
+                // Read from the top, even with the caret waiting at the end.
+                if p.isEditable { staysAtTopUntil = Date(timeIntervalSinceNow: 0.8); toTop() }
+                lastLanguage = p.language
+                sentSelection = caret
+                if let selection = p.selection { DispatchQueue.main.async { selection.wrappedValue = caret } }
+                applyAnnotations(p)
+                ruler?.needsDisplay = true
+                return
             } else if configChanged || lastLanguage != p.language || initial {
                 highlightNow()
             }
             lastLanguage = p.language
-            if let sel = p.selection?.wrappedValue, sel != tv.selectedRange(), NSMaxRange(sel) <= (tv.string as NSString).length {
-                tv.setSelectedRange(sel)
+            if configChanged || initial { measure() }
+            // Only a selection somebody else asked for. The binding is a step behind while text is being inserted, and
+            // taking its old value then would throw the caret back to where it was before a paste.
+            if let sel = p.selection?.wrappedValue {
+                let asked = sel != seenSelection && sel != sentSelection
+                seenSelection = sel
+                if asked, sel != tv.selectedRange(), NSMaxRange(sel) <= (tv.string as NSString).length { tv.setSelectedRange(sel) }
             }
             applyAnnotations(p)
             ruler?.needsDisplay = true
+        }
+
+        /// A new text is read from its start. The panes settle and the keyboard arrives just after it does, and either
+        /// would scroll to the caret at the end, so for a moment the editor goes back to the top.
+        private var staysAtTopUntil = Date.distantPast
+        private func toTop() {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, Date.now < staysAtTopUntil, let tv = textView, tv.visibleRect.minY > 0.5 else { return }
+                tv.scroll(.zero)
+            }
         }
 
         static func paragraphStyle(font: NSFont, tabWidth: Int) -> NSParagraphStyle {
@@ -201,17 +272,50 @@ public struct CodeEditor: NSViewRepresentable {
             ps.defaultTabInterval = charWidth * CGFloat(tabWidth)
             ps.tabStops = []
             ps.lineBreakMode = .byWordWrapping
+            // Room to read: lines a little over one and a half times the type size. The layout manager's delegate
+            // centres the text in the line, which a paragraph style alone cannot (it adds the space on top).
+            ps.minimumLineHeight = lineHeight(font)
+            ps.maximumLineHeight = ps.minimumLineHeight
             return ps
+        }
+
+        static func lineHeight(_ font: NSFont) -> CGFloat { (font.pointSize * 1.54).rounded() }
+
+        public nonisolated func layoutManager(_ layoutManager: NSLayoutManager, shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+                                              lineFragmentUsedRect: UnsafeMutablePointer<NSRect>, baselineOffset: UnsafeMutablePointer<CGFloat>,
+                                              in textContainer: NSTextContainer, forGlyphRange glyphRange: NSRange) -> Bool {
+            baselineOffset.pointee -= baselineLift
+            return true
+        }
+
+        /// Reports the height of the text to whoever asked. Long text is not laid out just to be measured: an editor
+        /// that grows stops growing well before that.
+        func measure() {
+            guard let onHeight = parent.onHeight, let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer, tv.frame.width > 1 else { return }
+            let length = (tv.string as NSString).length
+            var height = Self.lineHeight(parent.config.font)
+            if length > 20_000 { height = 10_000 } else if length > 0 {
+                lm.ensureLayout(for: tc)
+                height = max(height, lm.usedRect(for: tc).height)
+            }
+            height += tv.textContainerInset.height * 2
+            guard abs(height - lastHeight) > 0.5 else { return }
+            lastHeight = height
+            DispatchQueue.main.async { onHeight(height) }
         }
 
         /// Keep a wrapping text view exactly as wide as the visible text area and scrolled fully left.
         /// On macOS 14+ the scroll view makes room for the line-number ruler with a content inset, so "fully left"
         /// is x = -contentInsets.left (not 0); forcing 0 slides the first columns underneath the ruler.
         @objc func clipFrameChanged(_ note: Notification) {
+            if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
             let insets = clip.contentInsets
             let width = clip.bounds.width - insets.left - insets.right
-            if width > 0, abs(tv.frame.width - width) > 0.5 { tv.setFrameSize(NSSize(width: width, height: tv.frame.height)) }
+            if width > 0, abs(tv.frame.width - width) > 0.5 {
+                tv.setFrameSize(NSSize(width: width, height: tv.frame.height))
+                measure()
+            }
             let minX = -insets.left
             if abs(clip.bounds.origin.x - minX) > 0.5 {
                 clip.scroll(to: NSPoint(x: minX, y: clip.bounds.origin.y))
@@ -278,30 +382,19 @@ public struct CodeEditor: NSViewRepresentable {
             for a in p.annotations where NSMaxRange(NSRange(a.range)) <= len {
                 let r = NSRange(a.range)
                 let color: NSColor = switch a.style {
-                case .match: NSColor.systemYellow.withAlphaComponent(0.35)
-                case .group: NSColor.systemBlue.withAlphaComponent(0.25)
-                case .error: NSColor.systemRed.withAlphaComponent(0.25)
-                case .warning: NSColor.systemOrange.withAlphaComponent(0.25)
-                case .added: NSColor.systemGreen.withAlphaComponent(0.25)
-                case .removed: NSColor.systemRed.withAlphaComponent(0.2)
-                case .info: NSColor.systemTeal.withAlphaComponent(0.2)
+                case .match: NSColor.systemYellow.withAlphaComponent(0.28)
+                case .group: NSColor.systemBlue.withAlphaComponent(0.20)
+                case .error: NSColor.systemRed.withAlphaComponent(0.22)
+                case .warning: NSColor.systemOrange.withAlphaComponent(0.22)
+                case .added: NSColor.systemGreen.withAlphaComponent(0.22)
+                case .removed: NSColor.systemRed.withAlphaComponent(0.18)
+                case .info: NSColor.systemTeal.withAlphaComponent(0.18)
                 }
                 lm.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: r)
                 if let tip = a.tooltip { lm.addTemporaryAttribute(.toolTip, value: tip, forCharacterRange: r) }
             }
             if let e = p.error {
-                var range: NSRange?
-                if let r = e.range, NSMaxRange(NSRange(r)) <= len { range = NSRange(r) }
-                else if let line = e.line {
-                    let start = tv.string.utf16Offset(line: line, column: 1)
-                    let end = tv.string.utf16Offset(line: line + 1, column: 1)
-                    if let col = e.column, col > 0 {
-                        let loc = min(start + col - 1, max(len - 1, 0))
-                        range = NSRange(location: loc, length: min(max(1, end - loc - 1), len - loc))
-                    } else {
-                        range = NSRange(location: start, length: max(0, min(end - start - 1, len - start)))
-                    }
-                }
+                let range = CodeEditor.range(of: e, in: tv.string)
                 if let range, range.length > 0, range.location < len {
                     lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue, forCharacterRange: range)
                     lm.addTemporaryAttribute(.underlineColor, value: NSColor.systemRed, forCharacterRange: range)
@@ -314,14 +407,19 @@ public struct CodeEditor: NSViewRepresentable {
 
         public func textDidChange(_ notification: Notification) {
             guard !isUpdating, let tv = textView else { return }
+            staysAtTopUntil = .distantPast
             ruler?.invalidateLineIndex()
+            measure()
             parent.text = tv.string
             scheduleHighlight()
         }
 
         public func textViewDidChangeSelection(_ notification: Notification) {
             guard let tv = textView else { return }
-            parent.selection?.wrappedValue = tv.selectedRange()
+            if let selection = parent.selection {
+                sentSelection = tv.selectedRange()
+                selection.wrappedValue = tv.selectedRange()
+            }
             parent.controller?.onSelectionChange?(tv.selectedRanges.map(\.rangeValue).sorted { $0.location < $1.location })
             if tv.highlightCurrentLine { tv.needsDisplay = true }
         }
@@ -335,6 +433,22 @@ public struct CodeEditor: NSViewRepresentable {
             ruler?.update(font: parent.config.font, colors: colors)
             highlightNow()
         }
+    }
+}
+
+extension CodeEditor {
+    /// The text an error is about: its own range, or from its line and column to the end of that line.
+    static func range(of error: ToolError, in text: String) -> NSRange? {
+        let length = (text as NSString).length
+        if let r = error.range, r.upperBound <= length { return NSRange(r) }
+        guard let line = error.line else { return nil }
+        let start = text.utf16Offset(line: line, column: 1)
+        let end = text.utf16Offset(line: line + 1, column: 1)
+        guard let column = error.column, column > 0 else {
+            return NSRange(location: start, length: max(0, min(end - start - 1, length - start)))
+        }
+        let location = min(start + column - 1, max(length - 1, 0))
+        return NSRange(location: location, length: min(max(1, end - location - 1), length - location))
     }
 }
 
@@ -359,7 +473,7 @@ public final class EditorTextView: NSTextView {
             let charIndex = min(sel.location, max((string as NSString).length - 1, 0))
             var lineRect: NSRect
             if (string as NSString).length == 0 {
-                lineRect = NSRect(x: 0, y: textContainerInset.height, width: bounds.width, height: font?.boundingRectForFont.height ?? 16)
+                lineRect = NSRect(x: 0, y: textContainerInset.height, width: bounds.width, height: CodeEditor.Coordinator.lineHeight(font ?? .systemFont(ofSize: 13)))
             } else {
                 let glyph = lm.glyphIndexForCharacter(at: charIndex)
                 lineRect = lm.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
@@ -377,7 +491,9 @@ public final class EditorTextView: NSTextView {
         super.draw(dirtyRect)
         if string.isEmpty, !placeholder.isEmpty {
             let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.placeholderTextColor]
-            let origin = NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height)
+            let size = (placeholder as NSString).size(withAttributes: attrs)
+            let lineHeight = CodeEditor.Coordinator.lineHeight(font ?? .systemFont(ofSize: 13))
+            let origin = NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height + (lineHeight - size.height) / 2)
             (placeholder as NSString).draw(at: origin, withAttributes: attrs)
         }
     }
@@ -393,10 +509,17 @@ public final class EditorTextView: NSTextView {
     }
 
     override public func paste(_ sender: Any?) {
-        if let s = NSPasteboard.general.string(forType: .string), let onPaste = coordinator?.parent.onPaste {
-            onPaste(s)
-        }
-        pasteAsPlainText(sender)
+        let string = Clipboard.string
+        if let string, let onPaste = coordinator?.parent.onPaste { onPaste(string) }
+        guard isEditable else { return }
+        // Screenshot launches have their own clipboard, which the system's paste knows nothing about.
+        if StorePaths.isHarnessLaunch, let string { insertText(string, replacementRange: selectedRange()) } else { pasteAsPlainText(sender) }
+    }
+
+    /// ⌘C with nothing selected would do nothing at all. In a tool it copies the answer.
+    override public func copy(_ sender: Any?) {
+        if selectedRanges.allSatisfy({ $0.rangeValue.length == 0 }), let copyAnswer = coordinator?.copyAnswer { copyAnswer(); return }
+        if StorePaths.isHarnessLaunch { Clipboard.copy((string as NSString).substring(with: selectedRange()), toast: nil) } else { super.copy(sender) }
     }
 
     override public func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
@@ -494,13 +617,11 @@ public final class LineNumberRulerView: NSRulerView {
         return lo
     }
 
-    /// Draw our own background and a hairline separator; NSRulerView's default border is too heavy.
+    /// Only our own background: the numbers are quieter than the text, which is separation enough without a line.
     override public func draw(_ dirtyRect: NSRect) {
         background.setFill()
         bounds.fill()
         drawHashMarksAndLabels(in: dirtyRect)
-        NSColor.separatorColor.withAlphaComponent(0.4).setFill()
-        NSRect(x: bounds.maxX - 1, y: bounds.minY, width: 1, height: bounds.height).fill()
     }
 
     override public func drawHashMarksAndLabels(in rect: NSRect) {
@@ -531,8 +652,7 @@ public final class LineNumberRulerView: NSRulerView {
             if start >= length {
                 // Empty trailing line.
                 let extra = lm.extraLineFragmentRect
-                if extra.height > 0 { draw(line + 1, at: extra.minY, height: extra.height) }
-                else if length == 0 { draw(1, at: 0, height: font.boundingRectForFont.height + 4) }
+                if extra.height > 0, length > 0 { draw(line + 1, at: extra.minY, height: extra.height) }
                 break
             }
             let glyph = lm.glyphIndexForCharacter(at: start)

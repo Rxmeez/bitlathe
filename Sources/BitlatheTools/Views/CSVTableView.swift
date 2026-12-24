@@ -225,33 +225,12 @@ struct CSVTableView: View {
     var body: some View {
         VStack(spacing: 0) {
             OptionBar(session: session)
-            inputArea
-            if model.table != nil {
-                toolbar
-                Divider()
-                HStack(spacing: 0) {
-                    CSVNSTable(model: model,
-                               onSort: { model.sort = $0 },
-                               onCopy: { Clipboard.copy($0, toast: $1) })
-                    if showStats {
-                        Divider()
-                        CSVStatsPanel(stats: model.stats, rowCount: model.rowCount)
-                            .frame(width: Layout.inspectorIdeal)
-                    }
-                }
-                .overlay {
-                    if model.isWorking {
-                        ProgressView().controlSize(.small).padding(Space.md)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.medium))
-                    }
-                }
-            } else if session.inputText.trimmed().isEmpty {
-                EmptyState(symbol: session.tool.symbol, title: "Paste or drop CSV or TSV data, or open a file",
-                           samples: session.tool.samples, onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
-            } else {
-                Spacer()
+            VStack(spacing: Space.md) {
+                sourceCard
+                if model.table != nil { tableCard }
             }
-            if let error = session.error { ErrorBanner(error) }
+            .padding(.horizontal, Space.lg)
+            .padding(.bottom, Space.lg)
         }
         .onAppear {
             reload(immediate: true)
@@ -269,50 +248,74 @@ struct CSVTableView: View {
                    header: session.option("header").boolValue, immediate: immediate)
     }
 
-    // MARK: Input
+    // MARK: Source
 
-    @ViewBuilder var inputArea: some View {
-        if editorCollapsed && model.table != nil {
-            HStack(spacing: Space.sm) {
-                Image(systemName: "doc.plaintext").foregroundStyle(.secondary)
-                Text(summary).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                Spacer()
-                Button("Paste", systemImage: "doc.on.clipboard") { session.pasteFromClipboard() }
-                Button("Open…", systemImage: "folder") { session.openFile() }
-                Button("Edit Input", systemImage: "chevron.down") { editorCollapsed = false }
-            }
-            .buttonStyle(.borderless)
-            .labelStyle(.titleAndIcon)
-            .controlSize(.small)
-            .padding(.horizontal, Space.lg)
-            .frame(height: Layout.optionBarHeight)
-            .background(Palette.paneTitle)
-            .overlay(alignment: .bottom) { Divider() }
-            .onDrop(of: [.fileURL], isTargeted: nil) { providers in dropFiles(providers) }
-        } else if model.table != nil || !session.inputText.isEmpty {
+    /// The table is the thing to look at, so once there is one the text it came from folds away to a line.
+    @ViewBuilder var sourceCard: some View {
+        let folded = editorCollapsed && model.table != nil
+        SurfaceCard(.source) {
             VStack(spacing: 0) {
-                CodeEditor(text: $session.inputText, language: .plain, isEditable: true, placeholder: "Paste CSV or TSV here",
-                           error: session.error, config: EditorConfig.current, selection: $session.selection,
-                           onDrop: { session.load(urls: $0) })
-                    .frame(height: 150)
-                HStack {
-                    Spacer()
-                    Button("Collapse", systemImage: "chevron.up") { editorCollapsed = true }
-                        .buttonStyle(.borderless).controlSize(.small).disabled(model.table == nil)
+                CardHeader("CSV", detail: folded ? summary : nil, surface: .source) {
+                    if model.table != nil {
+                        Button(folded ? "Edit" : "Done") { withAnimation(Motion.animation(Motion.normal)) { editorCollapsed.toggle() } }
+                            .help(folded ? "Edit the text the table comes from" : "Fold the text away")
+                    }
+                    if !session.inputText.isEmpty {
+                        Button { session.clear() } label: { Image(systemName: "xmark.circle.fill") }
+                            .buttonStyle(.plain).foregroundStyle(Palette.subtle).help("Clear (⌘⌫)").accessibilityLabel("Clear")
+                    }
                 }
-                .padding(.horizontal, Space.lg)
-                .padding(.vertical, Space.xs)
-                .background(Palette.paneTitle)
-                .overlay(alignment: .bottom) { Divider() }
+                if !folded {
+                    ZStack {
+                        CodeEditor(text: $session.inputText, language: .plain, isEditable: true, error: session.settledError,
+                                   config: EditorConfig.current.on(.source), selection: $session.selection, onDrop: { session.load(urls: $0) })
+                        if session.inputText.isEmpty {
+                            EmptyState(symbol: session.tool.symbol, title: "Paste or type CSV", detail: session.tool.summary, samples: session.tool.samples,
+                                       onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
+                        }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if let error = session.settledError { ErrorNote(error: error, session: session) }
+                    }
+                }
+            }
+        }
+        .frame(maxHeight: folded ? Layout.cardHeader : (model.table != nil ? Layout.sidebarMin : .infinity), alignment: .top)
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in dropFiles(providers) }
+    }
+
+    // MARK: Table
+
+    var tableCard: some View {
+        SurfaceCard(.result) {
+            VStack(spacing: 0) {
+                toolbar
+                Rectangle().fill(Palette.edge).frame(height: 1)
+                HStack(spacing: 0) {
+                    CSVNSTable(model: model,
+                               onSort: { model.sort = $0 },
+                               onCopy: { Clipboard.copy($0, toast: $1) })
+                    if showStats {
+                        Rectangle().fill(Palette.edge).frame(width: 1)
+                        CSVStatsPanel(stats: model.stats, rowCount: model.rowCount)
+                            .frame(width: Layout.inspectorIdeal)
+                    }
+                }
+                .overlay {
+                    if model.isWorking {
+                        ProgressView().controlSize(.small).padding(Space.md)
+                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.medium))
+                    }
+                }
             }
         }
     }
 
     var summary: String {
         guard let t = model.table else { return "" }
-        let delim = t.delimiter == "\t" ? "tab" : String(t.delimiter)
+        let delim = ["\t": "tabs", ",": "commas", ";": "semicolons", "|": "pipes"][t.delimiter] ?? String(t.delimiter)
         let name = session.inputFileName.map { "\($0) · " } ?? ""
-        return "\(name)\(t.rows.count.formatted()) rows × \(t.header.count) columns · delimiter \(delim)"
+        return "\(name)\(t.rows.count.formatted()) rows × \(t.header.count) columns, separated by \(delim)"
     }
 
     func dropFiles(_ providers: [NSItemProvider]) -> Bool {
@@ -330,43 +333,50 @@ struct CSVTableView: View {
     // MARK: Toolbar
 
     var toolbar: some View {
-        HStack(spacing: Space.md) {
+        CardHeader("Table", surface: .result) {
+            // Beside the filter rather than in the header's facts: those come and go with the room, and the field would
+            // lose the keyboard with them.
+            Text(count).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
             HStack(spacing: Space.xs) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.tertiary).imageScale(.small)
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).imageScale(.small).accessibilityHidden(true)
                 TextField("", text: $model.filter, prompt: Text("Filter, or column:value"))
                     .textFieldStyle(.plain)
                     .font(.callout)
+                    .accessibilityLabel("Filter the rows")
                 if !model.filter.isEmpty {
                     Button { model.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.tertiary)
-                        .accessibilityLabel("Clear filter")
+                        .buttonStyle(.plain).foregroundStyle(Palette.subtle)
+                        .accessibilityLabel("Clear the filter")
                 }
             }
             .padding(.horizontal, Space.sm)
-            .padding(.vertical, Space.xs + 1)
-            .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small))
-            .frame(maxWidth: 320)
+            .padding(.vertical, Space.xs)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .frame(width: Layout.sidebarMin)
 
-            Text("\(model.order.count.formatted()) of \(model.rowCount.formatted()) rows")
-                .font(.callout.monospacedDigit())
-                .foregroundStyle(.secondary)
-            Spacer()
-            Toggle(isOn: $showStats) { Label("Column Stats", systemImage: "chart.bar.doc.horizontal") }
+            Toggle(isOn: $showStats) { Label("Column statistics", systemImage: "chart.bar.doc.horizontal") }
+                .labelStyle(.iconOnly)
                 .toggleStyle(.button)
-                .controlSize(.small)
-                .help("Show column statistics")
+                .buttonStyle(.borderless)
+                .help("Statistics for each column")
             Menu {
+                Button("Copy as JSON") { Clipboard.copy(model.text(for: model.visibleRows, as: .json)) }
+                Divider()
                 Button("Export as CSV…") { export(.csv) }
                 Button("Export as JSON…") { export(.json) }
-            } label: { Label("Export", systemImage: "square.and.arrow.up") }
+            } label: { Image(systemName: "square.and.arrow.up") }
                 .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
                 .fixedSize()
-                .controlSize(.small)
-                .help("Export the filtered and sorted rows")
+                .help("Copy or export the rows you see")
+                .accessibilityLabel("Export")
+            CopyAnswerButton(session: session, title: "Copy CSV") { Clipboard.copy(model.text(for: model.visibleRows, as: .csv)) }
         }
-        .padding(.horizontal, Space.lg)
-        .padding(.vertical, Space.sm)
-        .background(Palette.chrome)
+    }
+
+    private var count: String {
+        let total = model.rowCount
+        return model.order.count == total ? "\(total.formatted()) row\(total == 1 ? "" : "s")" : "\(model.order.count.formatted()) of \(total.formatted()) rows"
     }
 
     func export(_ format: CSVExportFormat) {
@@ -388,23 +398,22 @@ struct CSVStatsPanel: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("Column Stats").font(.headline)
+                Text("Columns").font(.headline)
                 Spacer()
                 Text("\(stats.count) columns").font(.caption).foregroundStyle(.secondary)
             }
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.sm)
-            Divider()
             ScrollView {
                 LazyVStack(spacing: Space.sm) {
                     ForEach(Array(stats.enumerated()), id: \.offset) { _, s in
                         StatCard(stats: s, rowCount: rowCount)
                     }
                 }
-                .padding(Space.md)
+                .padding(.horizontal, Space.md)
+                .padding(.bottom, Space.md)
             }
         }
-        .background(Palette.paneTitle)
     }
 }
 
@@ -455,8 +464,7 @@ private struct StatCard: View {
             }
         }
         .padding(Space.md)
-        .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium))
-        .overlay(RoundedRectangle(cornerRadius: Radius.medium).stroke(Palette.separator.opacity(0.6), lineWidth: 0.5))
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
     }
 
     @ViewBuilder func row(_ label: String, _ value: String?) -> some View {
@@ -490,6 +498,12 @@ private final class CSVNSTableView: NSTableView {
         return menuProvider?()
     }
     @objc func copy(_ sender: Any?) { copyHandler?() }
+    /// Lines between rows, not down the empty part of the table.
+    override func drawGrid(inClipRect clipRect: NSRect) {
+        guard numberOfRows > 0 else { return }
+        let rows = NSRect(x: 0, y: 0, width: bounds.width, height: rect(ofRow: numberOfRows - 1).maxY)
+        super.drawGrid(inClipRect: clipRect.intersection(rows))
+    }
 }
 
 private final class CSVCellView: NSTableCellView {
@@ -502,8 +516,8 @@ private final class CSVCellView: NSTableCellView {
         addSubview(label)
         textField = label
         NSLayoutConstraint.activate([
-            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Space.sm),
-            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Space.sm),
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: Space.xxs),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Space.xxs),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
     }
@@ -522,7 +536,11 @@ struct CSVNSTable: NSViewRepresentable {
         let header = CSVHeaderView()
         tv.headerView = header
         tv.style = .fullWidth
-        tv.usesAlternatingRowBackgroundColors = true
+        // On the result card's own colour, with hairlines rather than stripes.
+        tv.backgroundColor = .clear
+        tv.usesAlternatingRowBackgroundColors = false
+        tv.gridStyleMask = .solidHorizontalGridLineMask
+        tv.gridColor = NSColor(Palette.edge)
         tv.allowsMultipleSelection = true
         tv.allowsColumnReordering = true
         tv.allowsColumnResizing = true

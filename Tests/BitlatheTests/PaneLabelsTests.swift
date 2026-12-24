@@ -1,0 +1,231 @@
+import XCTest
+@testable import BitlatheCore
+@testable import BitlatheTools
+@testable import BitlatheUI
+
+final class PaneLabelsTests: XCTestCase {
+    private func labels(_ id: String, _ options: OptionValues = [:], output: ToolOutput? = nil) throws -> PaneLabels {
+        let tool = try XCTUnwrap(ToolCatalog.all.first { $0.id == id }, id)
+        return PaneLabels(tool: tool, options: tool.optionFields.defaults.merging(options) { _, new in new }, output: output)
+    }
+
+    private func assert(_ id: String, _ source: String, _ result: String, _ options: OptionValues = [:], output: ToolOutput? = nil, line: UInt = #line) throws {
+        let l = try labels(id, options, output: output)
+        XCTAssertEqual(l.source, source, id, line: line)
+        XCTAssertEqual(l.result, result, id, line: line)
+    }
+
+    func testNames() throws {
+        try assert("json.format", "JSON", "Formatted JSON")
+        try assert("json.format", "JSON", "Minified JSON", ["mode": .string("minify")])
+        try assert("scss.format", "SCSS", "Formatted SCSS")
+        try assert("text.lines", "Lines", "Unique lines", ["operation": .string("dedupe")])
+        try assert("base64.text", "Text", "Base64")
+        try assert("base64.text", "Base64", "Text", ["mode": .string("decode")])
+        try assert("hash.generate", "Text", "SHA-256", ["algorithm": .string("sha256")])
+        try assert("jwt.debug", "Token", "Decoded")
+        try assert("jwt.debug", "Claims", "Signed token", ["mode": .string("sign")])
+        try assert("curl.to-code", "cURL", "Swift URLSession")
+        try assert("compress.text", "Text", "Gzip")
+    }
+
+    func testDirectionComesFromTheChoiceOrTheResult() throws {
+        try assert("convert.yaml-json", "YAML or JSON", "Result")
+        try assert("convert.yaml-json", "YAML", "JSON", output: ToolOutput(text: "{}", language: .json))
+        try assert("convert.yaml-json", "JSON", "YAML", output: ToolOutput(text: "a: 1", language: .yaml))
+        try assert("convert.yaml-json", "JSON", "YAML", ["direction": .string("json2yaml")])
+        try assert("convert.json-query", "JSON", "Query string", output: ToolOutput(text: "a=1"))
+    }
+
+    func testEveryToolSaysWhatItsSidesAre() {
+        for tool in ToolCatalog.all {
+            let l = PaneLabels(tool: tool, options: tool.optionFields.defaults)
+            XCTAssertFalse(l.source.isEmpty || l.result.isEmpty, tool.id)
+            XCTAssertNotEqual(l.source, l.result, tool.id)
+            XCTAssertFalse(["Input", "Output", "Source", "Plain text"].contains(l.source), "\(tool.id) has no name for its source")
+            // Two-way tools do not know which way they are going until there is something to go on.
+            if l.reversal == nil { XCTAssertFalse(["Input", "Output", "Result", "Plain text"].contains(l.result), "\(tool.id) has no name for its result") }
+        }
+    }
+
+    func testUnknownToolsFallBack() {
+        let script = AnyTool(id: "script.x", name: "Mine", summary: "", category: .scripting, symbol: "terminal", kind: .script) { i, _ in ToolOutput(text: i.text) }
+        XCTAssertEqual(PaneLabels(tool: script, options: [:]), PaneLabels(source: "Source", result: "Result"))
+    }
+
+    /// Turning a conversion round has to work, and come back to what it started from.
+    func testEveryReversalRuns() async throws {
+        var turned = 0
+        for tool in ToolCatalog.all where tool.io.input == .text && tool.io.output == .text {
+            for sample in tool.samples {
+                var options = tool.optionFields.defaults.merging(sample.options) { _, new in new }
+                if tool.id == "aes.gcm" { options["passphrase"] = .string("open sesame") }
+                // Some samples are broken on purpose, to show what an error looks like.
+                guard let out = try? await tool.run(ToolInput(text: sample.input), options: options) else { continue }
+                let before = PaneLabels(tool: tool, options: options, input: sample.input, output: out)
+                guard let reversal = before.reversal else { continue }
+                let back = options.merging(reversal) { _, new in new }
+                do {
+                    let again = try await tool.run(ToolInput(text: out.text), options: back)
+                    let after = PaneLabels(tool: tool, options: back, input: out.text, output: again)
+                    XCTAssertEqual(after.result, before.source, "\(tool.id) / \(sample.title)")
+                    turned += 1
+                } catch { XCTFail("\(tool.id) / \(sample.title) does not turn round: \(error)") }
+            }
+        }
+        XCTAssertGreaterThan(turned, 30)
+    }
+}
+
+@MainActor
+final class ToolLayoutTests: XCTestCase {
+    private func tool(_ id: String) throws -> AnyTool { try XCTUnwrap(ToolCatalog.all.first { $0.id == id }, id) }
+
+    func testLayouts() throws {
+        for id in ["json.format", "sql.format", "js.format", "text.lines"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .document, id) }
+        for id in ["time.unix", "color.convert", "cidr.calc", "url.parse", "text.case", "base64.text", "qr.code"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .field, id) }
+        for id in ["convert.yaml-json", "jwt.debug", "cert.x509", "image.convert"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .convert, id) }
+        for id in ["random.string", "key.generate", "fake.data", "id.generate"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .generator, id) }
+        XCTAssertEqual(ToolLayout.of(try tool("id.generate"), options: ["mode": .string("decode")]), .field)
+    }
+
+    func testToolsThatSayTheyNeedNoInputRunWithoutAny() async throws {
+        for tool in ToolCatalog.all where ToolLayout.runsWithoutInput(tool) {
+            let out = try await tool.run(ToolInput(.none), options: tool.optionFields.defaults)
+            XCTAssertFalse(out.payload.isEmpty, tool.id)
+        }
+    }
+
+    func testShortAnswersBecomeRows() async throws {
+        let ids = try await tool("id.generate").run(ToolInput(.none), options: ["count": .int(3)])
+        XCTAssertEqual(AnswerRows.rows(for: ids, tool: try tool("id.generate"))?.count, 3)
+        let cases = try await tool("text.case").run(ToolInput(text: "user id"), options: [:])
+        let rows = try XCTUnwrap(AnswerRows.rows(for: cases, tool: try tool("text.case")))
+        XCTAssertEqual(rows.first, AnswerRow(id: 0, label: "camelCase", value: "userId"))
+        let hashes = try await tool("hash.generate").run(ToolInput(text: "a"), options: [:])
+        XCTAssertEqual(AnswerRows.rows(for: hashes, tool: try tool("hash.generate"))?.first?.label, "MD5")
+        let runs = try await tool("cron.parse").run(ToolInput(text: "*/15 * * * *"), options: ["count": .int(12)])
+        XCTAssertEqual(AnswerRows.rows(for: runs, tool: try tool("cron.parse"))?.map(\.label), (1...12).map { "\($0)" })
+        // Documents stay documents.
+        let key = try await tool("key.generate").run(ToolInput(.none), options: [:])
+        XCTAssertNil(AnswerRows.rows(for: key, tool: try tool("key.generate")))
+        let ignore = try await tool("gitignore.build").run(ToolInput(text: "node"), options: [:])
+        XCTAssertNil(AnswerRows.rows(for: ignore, tool: try tool("gitignore.build")))
+    }
+}
+
+/// Text that is not readable is not a style choice: every colour of the default editor theme reaches 4.5:1 on both
+/// cards, and the result is always the brighter one.
+final class SurfaceTests: XCTestCase {
+    private func luminance(_ c: UInt32) -> Double {
+        let v = [16, 8, 0].map { shift -> Double in
+            let x = Double((c >> UInt32(shift)) & 0xFF) / 255
+            return x <= 0.03928 ? x / 12.92 : pow((x + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]
+    }
+    private func contrast(_ a: UInt32, _ b: UInt32) -> Double {
+        let l = [luminance(a), luminance(b)].sorted()
+        return (l[1] + 0.05) / (l[0] + 0.05)
+    }
+
+    func testCodeIsReadableOnBothSurfaces() {
+        let theme = EditorTheme.named("bitlathe")
+        for dark in [false, true] {
+            let c = dark ? theme.dark : theme.light
+            for surface in [Surface.source, .result] {
+                let back = surface.background(theme, dark: dark)
+                for (name, colour) in [("text", c.text), ("keyword", c.keyword), ("string", c.string), ("number", c.number), ("comment", c.comment),
+                                       ("key", c.key), ("punctuation", c.punctuation), ("tag", c.tag), ("attribute", c.attribute)] {
+                    XCTAssertGreaterThanOrEqual(contrast(colour, back), 4.5, "\(name) on \(surface), dark: \(dark)")
+                }
+            }
+        }
+    }
+
+    func testTheResultIsAlwaysTheBrighterCard() {
+        for theme in EditorTheme.all {
+            for dark in [false, true] {
+                XCTAssertGreaterThan(luminance(Surface.result.background(theme, dark: dark)), luminance(Surface.source.background(theme, dark: dark)), theme.name)
+            }
+        }
+    }
+}
+
+final class SyntaxColourTests: XCTestCase {
+    /// The colour of the first character of `needle` in `text`.
+    private func colour(_ needle: String, in text: String, _ language: CodeLanguage) -> UInt32? {
+        let s = NSMutableAttributedString(string: text)
+        Highlighter.highlight(s, language: language, colors: EditorTheme.named("bitlathe").light)
+        let at = (text as NSString).range(of: needle).location
+        let c = (s.attribute(.foregroundColor, at: at, effectiveRange: nil) as? NSColor)?.usingColorSpace(.sRGB)
+        return c.map { UInt32(($0.redComponent * 255).rounded()) << 16 | UInt32(($0.greenComponent * 255).rounded()) << 8 | UInt32(($0.blueComponent * 255).rounded()) }
+    }
+
+    func testStringsKeepTheirColourWhateverIsInThem() {
+        let c = EditorTheme.named("bitlathe").light
+        let json = #"{"name": "User 7 is true, //x", "n": 42, "ok": true}"#
+        XCTAssertEqual(colour("name", in: json, .json), c.key)
+        XCTAssertEqual(colour("User", in: json, .json), c.string)
+        XCTAssertEqual(colour("7", in: json, .json), c.string)
+        XCTAssertEqual(colour("//x", in: json, .json), c.string)
+        XCTAssertEqual(colour("42", in: json, .json), c.number)
+        XCTAssertEqual(colour("true}", in: json, .json), c.keyword)
+        let yaml = "cron: \"0 3 * * *\"\nname: User 7\nport: 80\nlist: [18, 20]\n"
+        XCTAssertEqual(colour("0 3", in: yaml, .yaml), c.string)
+        XCTAssertEqual(colour("7", in: yaml, .yaml), c.text)
+        for n in ["80", "18", "20"] { XCTAssertEqual(colour(n, in: yaml, .yaml), c.number, n) }
+    }
+}
+
+@MainActor
+final class ToolSessionBehaviourTests: XCTestCase {
+    private func session(_ id: String, input: String = "", options: OptionValues = [:]) throws -> ToolSession {
+        let s = ToolSession(tool: try XCTUnwrap(ToolCatalog.all.first { $0.id == id }), input: input, options: options)
+        s.recordsHistory = false
+        return s
+    }
+    private func wait(_ what: String, _ done: () -> Bool) async throws {
+        for _ in 0..<200 { if done() { return }; try await Task.sleep(for: .milliseconds(20)) }
+        XCTFail("Timed out waiting for \(what)")
+    }
+
+    func testTurningRoundGivesBackTheSource() async throws {
+        let s = try session("base64.text", input: "Hello")
+        try await wait("the result") { s.output != nil }
+        XCTAssertEqual(s.outputText, "SGVsbG8=")
+        s.swapInputOutput()
+        XCTAssertEqual(s.inputText, "SGVsbG8=")
+        XCTAssertEqual(s.option("mode").stringValue, "decode")
+        try await wait("the text again") { s.outputText == "Hello" }
+        XCTAssertNil(s.error)
+    }
+
+    func testAnErrorSettlesBeforeItShowsAndNothingStaleIsCopied() async throws {
+        let s = try session("json.format", input: #"{"a":1}"#)
+        try await wait("the result") { s.output != nil }
+        XCTAssertNotNil(s.copyPayload)
+        s.inputText = #"{"a":"#
+        try await wait("the error") { s.error != nil }
+        XCTAssertNil(s.settledError, "not between keystrokes")
+        XCTAssertNil(s.copyPayload, "the last good result is not the answer to this text")
+        try await wait("the error to settle") { s.settledError != nil }
+        s.inputText = #"{"a":2}"#
+        try await wait("the fix") { s.error == nil }
+        XCTAssertNil(s.settledError)
+    }
+
+    func testFactsHaveSomethingToCopy() async throws {
+        let s = try session("time.unix", input: "1700000000")
+        try await wait("the result") { s.output != nil }
+        XCTAssertEqual(s.copyPayload, .text("2023-11-14T22:13:20Z"))
+    }
+
+    func testAgainMovesAFixedSeedOn() async throws {
+        let s = try session("fake.data")
+        try await wait("the data") { s.output != nil }
+        let first = s.outputText
+        s.again()
+        try await wait("other data") { s.outputText != first }
+    }
+}

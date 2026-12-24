@@ -4,6 +4,7 @@
 #
 # set: "tune" lines may be looked at while working on the instructions and word lists. "held" lines are the honest score:
 # do not read their failures and then adjust for them; if you must, move them to "tune" and write new ones.
+# "blind" lines were written last and scored once, with nothing adjusted afterwards.
 # Data is only checked when given. "open" means there is no data, so the tool should only be offered.
 
 # --- tune: time, tokens, network
@@ -146,3 +147,37 @@ what | string.inspect,text.lines,text.case,regex.test | | | 1. e4 e5 2. Nf3 Nc6 
 what | string.inspect,text.lines,text.case | | | 14 Harbour Street\nWhitby\nYO21 3PU
 what | string.inspect,text.lines,regex.test | | |  src/app.js   | 12 ++++++------\n src/index.js |  3 +++\n 2 files changed, 9 insertions(+), 6 deletions(-)
 what | string.inspect,text.lines,text.case,hash.generate | | | ISBN 978-0-13-468599-1
+
+# --- tune: found while trying the app
+tune | qr.code | | example.com | I want something people can scan to open example.com
+
+# --- blind
+blind | qr.code | | shop.example.org/menu | put shop.example.org/menu on a sticker that phones can read
+blind | time.unix | | 1718000000 | when on earth was 1718000000
+blind | cron.parse | | 15 3 * * 1 | how often does 15 3 * * 1 fire
+blind | cidr.calc | | 172.16.0.0/20 | how many machines fit in 172.16.0.0/20
+blind | base64.text | | aGVsbG8gd29ybGQ= | someone sent me aGVsbG8gd29ybGQ= and I cannot read it
+blind | hash.generate | | quarterly-report | I need a fingerprint of "quarterly-report" to compare later
+blind | id.generate | | | I need five unique identifiers for my test rows
+blind | random.string | | | think up a strong login secret for me
+blind | text.case | | user profile image | turn "user profile image" into something python would accept as a variable
+blind | convert.units | | | my oven is in fahrenheit and the recipe says 180 celsius
+blind | convert.bytesize | | | how many megabytes is 734003200 bytes really
+blind | number.base | | 48879 | what does 48879 look like to a computer in hex
+blind | chmod.calc | | 640 | who can read a file with mode 640
+blind | http.reference | | 429 | the server keeps answering 429, why
+blind | color.convert | | #ff8800 | my designer needs #ff8800 as hue and saturation
+blind | semver.compare | | | does 2.10.0 come after 2.9.3
+blind | lorem.ipsum | | | fill my mockup with a couple of dummy paragraphs
+blind | text.lines | | | get rid of the repeats here\npear\napple\npear\nplum
+blind | text.lines | | | put these in alphabetical order please\npear\napple\nplum
+blind | sql.format | | | this query is an unreadable mess\nselect a,b from t left join u on t.id=u.id where a>1 order by b
+blind | convert.json-csv | | | my boss only opens spreadsheets\n[{"name":"Ada","age":36},{"name":"Bob","age":41}]
+blind | json.to-code | | | I want kotlin classes for this\n{"id":1,"email":"a@example.com"}
+blind | convert.yaml-json | | | the api will not take yaml, fix that\nname: web\nport: 80
+blind | url.parse | | | split this link into its parts https://example.com/a?b=1&c=2
+blind | none | | | what should I cook tonight
+blind | none | | | write an email to my landlord about the heating
+blind | none | | | who won the football yesterday
+blind | none | | | remind me to call mum at six
+blind | none | | | is it going to rain in leeds

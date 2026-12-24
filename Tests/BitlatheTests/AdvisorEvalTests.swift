@@ -29,7 +29,7 @@ final class AdvisorEvalTests: XCTestCase {
         if !dry { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
         var times: [Double] = [], building: [Double] = [], lines: [String] = []
 
-        for set in ["tune", "held", "what"] where only.isEmpty || only == set {
+        for set in ["tune", "held", "blind", "what"] where only.isEmpty || only == set {
             let cases = try Self.corpus(corpusPath).filter { $0.set == set }
             var toolRight = 0, allRight = 0, listed = 0, wanted = 0, byRules = 0, rulesRight = 0, asked = 0
             for c in cases {

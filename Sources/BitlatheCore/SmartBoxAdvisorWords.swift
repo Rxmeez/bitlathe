@@ -224,6 +224,8 @@ extension SmartBox.Advisor {
             Look(pattern: "<svg.*</svg>", tools: ["svg.optimize", "svg.to-css", "svg.to-code"]),
             Look(pattern: "<[A-Za-z!/].*>", tools: ["html.format", "xml.format", "html.to-jsx", "html.entities", "html.preview", "convert.markdown-html"]),
             Look(pattern: "\\b[a-z][a-z0-9+.-]*://[^\\s\"'“”]+", tools: ["url.parse", "url.encode", "qr.code"]),
+            // A web address without its scheme ("example.com/menu"), but not the end of an email address or a file name.
+            Look(pattern: "(?<![\\w@./-])(?:[a-z0-9-]+\\.)+(?:com|org|net|edu|gov|io|dev|app|ai|co|me|info|eu|uk|de|fr|nl|ca|au)(?![\\w@.-]\\w)(?:/[^\\s\"'“”]*)?", tools: ["qr.code"]),
             Look(pattern: "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b", tools: ["id.generate"]),
             Look(pattern: "(?<![\\w*])(?:[\\d*?/,-]+\\s+){4}[\\d*?/,A-Z-]+(?![\\w.])", tools: ["cron.parse"]),
             Look(pattern: "\\b\\d{1,3}(?:\\.\\d{1,3}){3}/\\d{1,2}\\b|\\b[0-9a-fA-F:]*::[0-9a-fA-F:]*/\\d{1,3}", tools: ["cidr.calc"]),

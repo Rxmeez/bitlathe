@@ -321,7 +321,7 @@ final class SmartBoxModel {
         } else {
             selected = 0
             highlighted = movedHighlight ? index(of: pointedAt) : 0
-            guard !movedHighlight, !pick.opensTool || a.certainty != .unsure else { return true }
+            guard a.certainty != .unsure || (!movedHighlight && !pick.opensTool) else { return true }
             showsModelPick = true
             runCurrent(keepSession: false)
         }

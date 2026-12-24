@@ -9,6 +9,12 @@ struct SourceFrameKey: PreferenceKey {
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
+/// The field drawn around that text. It is one shape, drawn behind every screen, so that it travels with the text.
+struct SourceFieldKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
+}
+
 /// Bitlathe's home: one box. Paste or type anything; it is recognised and the answer takes the screen, with the
 /// source small above it. When it is not recognised the screen asks, rather than guessing.
 struct SmartBoxView: View {
@@ -35,6 +41,16 @@ struct SmartBoxView: View {
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .top)
+            .backgroundPreferenceValue(SourceFieldKey.self) { field in
+                GeometryReader { proxy in
+                    // At home the field is drawn by the home screen; this one waits in the same place, unseen.
+                    let rect = field.map { proxy[$0] } ?? SourceFrame.home(in: proxy.size)
+                    RoundedRectangle(cornerRadius: Radius.large, style: .continuous).fill(Palette.raised)
+                        .frame(width: rect.width, height: rect.height)
+                        .opacity(field == nil ? 0 : 1)
+                        .offset(x: rect.minX, y: rect.minY)
+                }
+            }
             // One editor for the whole life of the screen, over whatever is showing: the caret, the undo history and
             // the keys being typed all survive the move from the middle of the window to the top.
             .overlayPreferenceValue(SourceFrameKey.self) { anchor in
@@ -43,7 +59,8 @@ struct SmartBoxView: View {
                 }
             }
             .animation(Motion.animation(Motion.normal), value: model.screen)
-            .animation(Motion.animation(Motion.normal), value: model.isEditingSource)
+            // The original and the formatted text lie on top of each other: swapped, not blended.
+            .animation(model.showsInPlace ? nil : Motion.animation(Motion.normal), value: model.isEditingSource)
         }
         .background(surface)
         .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor), source: source))
@@ -60,6 +77,7 @@ struct SmartBoxView: View {
             DispatchQueue.main.async { editor.focus() }
         }
         .onChange(of: SourceLayout(model: model).isFolded, initial: true) { _, folded in source.staysAtTop = folded }
+        .onChange(of: model.isEditingSource && !SourceLayout(model: model).isOneLine, initial: true) { _, scrolls in source.hasScroller = scrolls }
         .onDisappear { model.replaceInEditor = nil }
         .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } }
     }
@@ -81,6 +99,13 @@ struct SmartBoxView: View {
     }
 }
 
+/// Where the text waits when no screen says.
+enum SourceFrame {
+    static func home(in window: CGSize) -> CGRect {
+        CGRect(x: (window.width - SmartMetrics.emptyWidth) / 2, y: window.height * 0.4, width: SmartMetrics.emptyWidth, height: SmartMetrics.fieldHeight)
+    }
+}
+
 /// The editor, moved to the frame the screen keeps for it. Without a frame (a formatted document fills the window) it
 /// stays put, unseen but still holding the keyboard, so typing goes on working.
 private struct SourceEditor: View {
@@ -92,13 +117,13 @@ private struct SourceEditor: View {
     var body: some View {
         let layout = SourceLayout(model: model)
         let visible = frame != nil && layout.isVisible
-        let place = frame ?? CGRect(x: (window.width - SmartMetrics.emptyWidth) / 2, y: window.height * 0.4,
-                                    width: SmartMetrics.emptyWidth, height: SmartMetrics.fieldHeight)
+        let place = frame ?? SourceFrame.home(in: window)
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
                    error: layout.isDocument ? model.error : nil, config: layout.config, controller: controller)
             .accessibilityLabel("Smart Box text")
             .frame(width: max(place.width, 1), height: max(place.height, 1))
             .opacity(visible ? 1 : 0)
+            .animation(nil, value: visible)
             .allowsHitTesting(visible)
             .accessibilityHidden(!visible)
             .offset(x: place.minX, y: place.minY)

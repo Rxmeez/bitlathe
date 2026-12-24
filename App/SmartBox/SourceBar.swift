@@ -15,7 +15,7 @@ struct SourceLayout {
 
     init(model: SmartBoxModel) {
         // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
-        isOneLine = !model.text.utf8.contains(10) && model.text.utf8.count <= (model.isTyped ? 400 : 90)
+        isOneLine = model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
         isExpanded = model.isEditingSource
         isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.error != nil)
         isVisible = !(model.screen == .answer && model.showsInPlace) || isDocument
@@ -68,11 +68,11 @@ struct SourceSlot: View {
                     .padding(.bottom, layout.isFolded ? Space.sm : 0)
                     .frame(maxHeight: .infinity)
             }
-            if isLong { SourceToggle(model: model, lines: lineCount) }
+            if isLong { SourceToggle(model: model, size: size) }
         }
         .padding(.trailing, isLong ? Space.sm : 0)
         .frame(height: slotHeight(layout))
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .anchorPreference(key: SourceFieldKey.self, value: .bounds) { $0 }
         .frame(maxWidth: AnswerColumn.width(model: model, available: available.width))
         .padding(.top, Space.md)
         .frame(maxWidth: .infinity)
@@ -84,18 +84,24 @@ struct SourceSlot: View {
         return max(SmartMetrics.fieldHeight, text + Space.xs * 2)
     }
 
-    private var lineCount: Int { model.text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 } - (model.text.hasSuffix("\n") ? 1 : 0) }
+    private var size: String {
+        let bytes = model.text.utf8.count
+        // Counting is asked for on every redraw: past this, the size in bytes says as much.
+        if bytes > 500_000 { return ByteFormatter.string(bytes) }
+        let lines = model.text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 } - (model.text.hasSuffix("\n") ? 1 : 0)
+        return lines == 1 ? "\(model.text.count.formatted()) characters" : "\(lines.formatted()) lines"
+    }
 }
 
 private struct SourceToggle: View {
     let model: SmartBoxModel
-    let lines: Int
+    let size: String
     @State private var hovering = false
 
     var body: some View {
         Button { model.toggleSource() } label: {
             HStack(spacing: Space.sm) {
-                Text(lines == 1 ? "\(model.text.count.formatted()) characters" : "\(lines.formatted()) lines").foregroundStyle(.secondary)
+                Text(size).foregroundStyle(.secondary)
                 Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondary)
                     .rotationEffect(.degrees(model.isEditingSource ? 180 : 0))
                 Keycap("⌘E")

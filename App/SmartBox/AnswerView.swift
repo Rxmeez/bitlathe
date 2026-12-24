@@ -41,10 +41,10 @@ private struct AnswerBody: View {
                 MistakeNote(error: error, onJump: jumpToError) { shown.session?.setOption($0.option, $0.value) }
                     .frame(width: width)
                     .padding(.bottom, Space.md)
-                if model.showsInPlace { originalSlot }
+                if model.showsInPlace { OriginalSlot() }
             }
         } else if model.showsInPlace, model.isEditingSource {
-            originalSlot
+            OriginalSlot()
         } else if let session = shown.result, let output = session.output {
             VStack(spacing: 0) {
                 let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
@@ -59,6 +59,8 @@ private struct AnswerBody: View {
                 case .document:
                     DocumentView(model: model, session: session, output: output, isWide: isWide)
                         .frame(maxWidth: isWide ? .infinity : width)
+                        // Already in place behind the formatted text, so ⌘E swaps one for the other without a move.
+                        .background { if model.showsInPlace { OriginalSlot() } }
                 }
                 if QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
             }
@@ -68,11 +70,11 @@ private struct AnswerBody: View {
             Text("Nothing came out of this").foregroundStyle(Palette.subtle).padding(.top, Space.xxl)
         }
     }
+}
 
-    /// The one editor moves in here to show the document as it was pasted.
-    private var originalSlot: some View {
-        Color.clear.anchorPreference(key: SourceFrameKey.self, value: .bounds) { $0 }
-    }
+/// The one editor moves in here to show the document as it was pasted.
+private struct OriginalSlot: View {
+    var body: some View { Color.clear.anchorPreference(key: SourceFrameKey.self, value: .bounds) { $0 } }
 }
 
 /// Long results in the shared result view, without the strip of trivia under formatted text.

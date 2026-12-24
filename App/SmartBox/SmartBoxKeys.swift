@@ -191,6 +191,8 @@ struct SmartBoxEvents: NSViewRepresentable {
 final class SourceTextView {
     /// Folded, the strip shows the first line and nothing else, wherever the caret is.
     var staysAtTop = false { didSet { if staysAtTop { scrollToTop() } } }
+    /// Off for a field: the bar would flash by as the field moves and its height changes.
+    var hasScroller = false { didSet { text?.enclosingScrollView?.hasVerticalScroller = hasScroller } }
     private weak var text: EditorTextView?
     private var observer: (any NSObjectProtocol)?
 
@@ -200,6 +202,7 @@ final class SourceTextView {
         // The editor lies on a field that is drawn around it, so its own background would show as a patch.
         view.drawsBackground = false
         view.enclosingScrollView?.drawsBackground = false
+        view.enclosingScrollView?.hasVerticalScroller = hasScroller
         if let observer { NotificationCenter.default.removeObserver(observer) }
         observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.scrollToTop() }

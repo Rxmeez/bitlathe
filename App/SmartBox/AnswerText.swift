@@ -146,7 +146,9 @@ enum AnswerShape: Equatable {
     private static let maxValueLength = 240
 
     static func of(_ output: ToolOutput, tool: AnyTool, facet: String?, wants fact: String? = nil) -> AnswerShape {
-        if facet == nil, let fact, let row = output.metadata.first(where: { $0.label == fact }) { return .facts(headline: row.value) }
+        // A moment in time is answered in words a person reads; the machine formats are in the rows below.
+        let fact = fact ?? (tool.id == "time.unix" ? "Local (" : nil)
+        if facet == nil, let fact, let row = output.metadata.first(where: { $0.label == fact || (fact.hasSuffix("(") && $0.label.hasPrefix(fact)) }) { return .facts(headline: row.value) }
         guard facet == nil, ResultViewRegistry.builder(for: tool.id) == nil else { return .document }
         switch output.payload {
         case .none: return output.metadata.isEmpty ? .document : .facts(headline: nil)

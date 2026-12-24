@@ -602,7 +602,10 @@ extension SmartBox.Kit {
             place.map { ["timeZone": .string($0.zone)] } ?? [:]
         }
         func show(_ name: String, input: String, _ place: (zone: String, name: String, said: Bool)?, title: String, headline: String, reason: String) -> Command? {
-            command(name, action("time.unix", zoned(place), input: input, title: title, headline: headline, reason: reason), exact: true)
+            var found = action("time.unix", zoned(place), input: input, title: title, headline: headline, reason: reason)
+            // "how long until friday" is answered by "in 3 days", "unix time for …" by the number of seconds.
+            found?.answerFact = until != nil || since != nil ? "Relative" : unix ? "Unix seconds" : nil
+            return command(name, found, exact: true)
         }
 
         if let literal {
@@ -675,6 +678,7 @@ extension SmartBox.Kit {
         let hours = abs(date.timeIntervalSince(now)) / 3600
         var u = unit ?? (hours < 48 ? .hour : .day)
         // "0 weeks until christmas" answers nothing.
+        if hours < 1 || u == .hour && hours < 2 { u = .minute }
         if u == .weekOfYear && hours < 24 * 7 || u == .month && hours < 24 * 31 { u = .day }
         // Whole days are counted from midnight to midnight: tomorrow is one day away, whatever the time is now.
         let from = u == .day ? cal.startOfDay(for: now) : now, to = u == .day ? cal.startOfDay(for: date) : date

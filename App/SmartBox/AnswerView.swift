@@ -211,9 +211,10 @@ private struct OpenToolInvitation: View {
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if action.secondaryInput == nil { Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: Space.md) {
-                Button("Open \(action.tool.name)", action: open).buttonStyle(.borderedProminent).controlSize(.large)
+                Button(action.secondaryInput == nil ? "Open \(action.tool.name)" : "Show the comparison", action: open)
+                    .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
                 Keycap("↩")
             }
         }

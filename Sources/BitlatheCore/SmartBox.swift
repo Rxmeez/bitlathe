@@ -100,25 +100,30 @@ public enum SmartBox {
         guard !trimmed.isEmpty else { return nil }
         let byID = Dictionary(tools.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
 
-        if let command = Command.parse(trimmed, tools: byID) {
-            var a = Analysis(kind: .command, formatKey: "command:\(command.name)", formatName: "Command", confidence: 0.95,
-                             actions: command.actions, isSensitive: false)
-            a.actions = rank(a.actions, learned: learned[a.formatKey] ?? [:], tools: byID, limit: limit)
-            return a
+        // Plain English and typed commands. Someone who said exactly what they want gets it first, whatever they usually pick.
+        let request = request(in: trimmed, tools: byID)
+        if let command = request.command {
+            let key = "command:\(command.name)"
+            let counts = command.isExact ? [:] : (learned[key] ?? [:]).filter { k, _ in command.actions.contains { $0.key == k } }
+            return Analysis(kind: .command, formatKey: key, formatName: "Command", confidence: 0.95,
+                            actions: rank(command.actions, learned: counts, tools: byID, limit: limit), isSensitive: false)
         }
 
         // A typed instruction ("sha256 hello", "to yaml {…}"): do that to the rest of the text. What the data
         // itself would get (the JSON formatter for JSON) stays one key away.
-        if let intent = Intent.parse(trimmed, tools: byID) {
+        if let intent = request.intent {
             let key = "intent:\(intent.name)"
             let dataTrimmed = intent.data.trimmingCharacters(in: .whitespacesAndNewlines)
             let otherwise = plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
-            let offered = intent.actions + otherwise.filter { !$0.opensTool && $0.inputOverride == nil }.map { a in
+            let offered = intent.actions + otherwise.filter { a in
+                // The same tool again in its usual mode is only a choice for formatters ("Format" beside "Minify").
+                !a.opensTool && a.inputOverride == nil && (a.tool.category == .format || !intent.actions.contains { $0.tool.id == a.tool.id })
+            }.map { a in
                 Action(key: a.key, tool: a.tool, options: a.options, then: nil, inputOverride: intent.data, opensTool: false,
-                       title: a.title, detail: a.detail, reason: a.reason, confidence: min(a.confidence, 0.5), learned: 0)
+                       title: a.title, detail: a.detail, reason: a.reason, confidence: min(a.confidence, 0.5), learned: 0, headline: a.headline)
             }
             // Only remembered choices that are on offer: a remembered "md5" must not reappear for "sha256 …".
-            let counts = (learned[key] ?? [:]).filter { k, _ in offered.contains { $0.key == k } }
+            let counts = intent.isExact ? [:] : (learned[key] ?? [:]).filter { k, _ in offered.contains { $0.key == k } }
             return Analysis(kind: .command, formatKey: key, formatName: "Instruction", confidence: 0.97,
                             actions: rank(offered, learned: counts, tools: byID, limit: limit), isSensitive: looksSecret(intent.data))
         }
@@ -129,7 +134,7 @@ public enum SmartBox {
             let key = "intent:tool"
             let offered = [named.action] + named.otherwise.filter { !$0.opensTool && $0.inputOverride == nil && $0.key != named.action.key }.map { a in
                 Action(key: a.key, tool: a.tool, options: a.options, then: nil, inputOverride: named.data, opensTool: false,
-                       title: a.title, detail: a.detail, reason: a.reason, confidence: min(a.confidence, 0.5), learned: 0)
+                       title: a.title, detail: a.detail, reason: a.reason, confidence: min(a.confidence, 0.5), learned: 0, headline: a.headline)
             }
             let counts = (learned[key] ?? [:]).filter { k, _ in offered.contains { $0.key == k } }
             return Analysis(kind: .command, formatKey: key, formatName: "Instruction", confidence: 0.96,

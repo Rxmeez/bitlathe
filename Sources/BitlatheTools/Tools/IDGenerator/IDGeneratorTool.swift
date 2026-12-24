@@ -217,10 +217,18 @@ public struct IDGeneratorTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s) else { return nil }
-        if s.range(of: "^\\{?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\\}?$", options: .regularExpression) != nil { return DetectionScore(0.95, "UUID", options: ["mode": .string("decode")]) }
-        if s.range(of: "^[0-7][0-9A-HJKMNP-TV-Z]{25}$", options: .regularExpression) != nil { return DetectionScore(0.85, "ULID", options: ["mode": .string("decode")]) }
-        if s.range(of: "^[0-9a-f]{24}$", options: .regularExpression) != nil { return DetectionScore(0.6, "MongoDB ObjectId", options: ["mode": .string("decode")]) }
+        guard s.count >= 24, s.count < 64 * 1024 else { return nil }
+        if s.contains("\n") {
+            let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+            return lines.count <= 1000 && lines.allSatisfy({ (detect($0)?.confidence ?? 0) >= 0.8 }) ? DetectionScore(0.9, "Identifiers", options: ["mode": .string("decode")]) : nil
+        }
+        let decode: OptionValues = ["mode": .string("decode")]
+        if s.range(of: "^(urn:uuid:)?\\{?[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}\\}?$", options: .regularExpression) != nil { return DetectionScore(0.95, "UUID", options: decode) }
+        // The nil and max UUIDs, and those that ignore the version digit.
+        if s.range(of: "^(urn:uuid:)?\\{?[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\}?$", options: .regularExpression) != nil { return DetectionScore(0.9, "UUID", options: decode) }
+        if s.range(of: "^[0-7][0-9A-HJKMNP-TV-Z]{25}$", options: .regularExpression) != nil, s.contains(where: \.isLetter), Set(s).count > 6 { return DetectionScore(0.85, "ULID", options: decode) }
+        // An ObjectId starts with the second it was made; before 2009 there was no MongoDB.
+        if s.range(of: "^[0-9a-f]{24}$", options: .regularExpression) != nil, let made = UInt32(s.prefix(8), radix: 16), made > 1_230_000_000, made < 2_200_000_000 { return DetectionScore(0.8, "MongoDB ObjectId", options: decode) }
         return nil
     }
 }

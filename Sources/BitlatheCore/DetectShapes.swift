@@ -1,0 +1,314 @@
+import Foundation
+import os
+
+// MARK: - What text looks like, beyond what a tool can open
+//
+// Two uses. Detectors ask before claiming something ("is this really CSS, or a Swift struct?"), and the Smart Box says
+// what an unknown paste looks like ("Stack trace") instead of only that it does not know.
+
+public extension Detect {
+
+    /// Only the start is examined: a language or a log gives itself away in the first lines, and it bounds the cost.
+    static let shapeSample = 8 * 1024
+
+    // MARK: Programming languages without a formatter here
+
+    /// The name of a language Bitlathe has no formatter for ("Swift", "Python"). Nil for JavaScript, TypeScript, CSS and
+    /// everything else. Every bracket language looks a little like CSS or JavaScript, so those detectors ask this first.
+    static func otherLanguage(_ s: String) -> String? {
+        languageCache.withLock { cache in
+            // About ten detectors ask about the same text in a row.
+            if let cache, cache.text == s { return cache.answer }
+            let answer = findOtherLanguage(s)
+            cache = (s, answer)
+            return answer
+        }
+    }
+
+    private static let languageCache = OSAllocatedUnfairLock<(text: String, answer: String?)?>(initialState: nil)
+
+    private static func findOtherLanguage(_ text: String) -> String? {
+        guard text.contains("\n") || text.contains("{") || text.contains("(") || text.hasPrefix("#") else { return nil }
+        let s = String(text.prefix(shapeSample))
+        func has(_ p: String) -> Bool { matches(p, s) }
+        if s.hasPrefix("#!") { return has("^#![^\\n]*python") ? "Python" : has("^#![^\\n]*(node|deno|bun)") ? nil : has("^#![^\\n]*ruby") ? "Ruby" : "Shell script" }
+        if s.hasPrefix("<?php") { return "PHP" }
+        if s.hasPrefix("<") { return nil }
+        if has("(?m)^[ \\t]*#include[ \\t]*[<\"]|\\bint main[ \\t]*\\(") { return "C" }
+        if has("(?m)^package \\w+[ \\t]*$|^type \\w+ (struct|interface)[ \\t]*\\{|^func \\(\\w+ \\*?\\w+\\) |\\bfmt\\.[A-Z]\\w+\\(") { return "Go" }
+        if has("(?m)^[ \\t]*(pub )?(fn \\w+[ \\t]*[(<]|(struct|trait|mod) \\w+[^\\n;]*\\{[ \\t]*$[^;]*,[ \\t]*$)|^[ \\t]*pub (enum|mod|use|type) |^impl\\b[^\\n]*\\{|\\blet mut \\w|\\w!\\([^\\n]*\\);|^use \\w+::|\\b(Vec|Option|Result|HashMap|Box|Arc|Rc)<[\\w&<>, ]+>|: (&str|&?[iu](8|16|32|64|128|size))\\b|\\(\\|\\w+\\| ") { return "Rust" }
+        if has("(?m)^[ \\t]*(from [\\w.]+ import |(async )?def \\w+\\([^\\n]*\\)[^\\n{]*:[ \\t]*(#.*)?$|class \\w+(\\([^)\\n]*\\))?:[ \\t]*$|if __name__|(for|while|if|elif|with|try|except)\\b[^\\n{]*:[ \\t]*$|import \\w+(\\.\\w+)*( as \\w+)?[ \\t]*$)"),
+           has("(?m)^[ \\t]*(def|class|from|for|while|if|elif|with|try|except|print|return|raise)\\b|^import [a-z_.]+[ \\t]*$") { return "Python" }
+        if has("(?m)^[ \\t]*(data class \\w|(override |suspend |private )*fun [\\w<>.]+\\(|val \\w+(: [\\w<>?]+)? = )") { return "Kotlin" }
+        if !has("(?m)\\bconst \\w|;[ \\t]*$"),
+           has("(?m)^[ \\t]*(@\\w+(\\([^)\\n]*\\))? )*((public|private|internal|fileprivate|final|static|override|mutating|open|nonisolated) )*(func \\w+[^\\n]*\\{|(struct|class|enum|actor|extension|protocol) [\\w.]+[^\\n]*\\{|init\\()|^import [A-Z]\\w+[ \\t]*$|\\bguard let |\\bif let \\w+[ \\t]*[={]|(?m)^[ \\t]*(let|var) \\w+: \\[?[A-Z]") { return "Swift" }
+        if has("(?m)^[ \\t]*(import java|package [\\w.]+;)|System\\.out\\.|public static void|^[ \\t]*(public|private|protected) (static |final |abstract )*(class|enum|record|[\\w<>\\[\\]]+) \\w+[ \\t]*[({]") { return "Java" }
+        if has("(?m)^using [\\w.]+;[ \\t]*$|^namespace [\\w.]+") { return "C#" }
+        if has("(?m)^[ \\t]*end[ \\t]*$"), has("(?m)^[ \\t]*(def \\w|class [A-Z]|module [A-Z]|attr_|require )|\\bdo( \\|[^|\\n]*\\|)?[ \\t]*$") { return "Ruby" }
+        if has("(?m)^[ \\t]*(fi|done|esac)[ \\t]*$"), has("(?m)\\b(then|do)[ \\t]*$") { return "Shell script" }
+        if has("(?m)^FROM \\S+"), has("(?m)^(RUN|COPY|ADD|CMD|WORKDIR|ENTRYPOINT|EXPOSE|ENV) ") { return "Dockerfile" }
+        // YAML never indents with a tab; a Makefile always does.
+        if has("(?m)^[\\w./%$()-]+:[^=\\n]*\\n\\t\\S") { return "Makefile" }
+        if has("(?m)^(resource|variable|provider|module|data|output|terraform|locals)[ \\t]+(\"[^\"\\n]+\"[ \\t]*){0,2}\\{") { return "Terraform" }
+        if has("(?m)^[ \\t]*(server|http|events|location [^{\\n]+|upstream [\\w.-]+)[ \\t]*\\{"), has("(?m)^[ \\t]*[a-z_]+ [^:{\\n]+;[ \\t]*$") { return "nginx" }
+        if has("(?m)^syntax[ \\t]*=[ \\t]*\"proto|^[ \\t]*(message|service) \\w+[ \\t]*\\{[^}]*(= ?\\d+;|\\brpc )") { return "Protocol Buffers" }
+        return nil
+    }
+
+    // MARK: Logs, traces, headers
+
+    static func looksLikeStackTrace(_ text: String) -> Bool {
+        let s = String(text.prefix(shapeSample))
+        return matches("Traceback \\(most recent call last\\)|(?m)^[ \\t]+at [^\\n]+[:(]\\S*\\d|^[ \\t]+File \"[^\"\\n]+\", line \\d+|^goroutine \\d+ \\[|panicked at |^Exception in thread |^Caused by: ", s)
+    }
+
+    /// The start of a log line: a time, a level, or a web server's client address, with something after it.
+    static let logPrefix = "(?:\\[?\\d{4}[-/]\\d{2}[-/]\\d{2}[T ]\\d{2}:\\d{2}(?::\\d{2})?\\S*[ \\t]+\\S|[A-Z][a-z]{2} [ \\d]\\d \\d{2}:\\d{2}:\\d{2} \\S|\\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\\]?[: \\t]\\s*\\S|\\S+ \\S+ \\S+ \\[\\d{2}/[A-Z][a-z]{2}/\\d{4}:|(?:level|ts|time|lvl)=\\S+ \\w+=)"
+
+    static func looksLikeLog(_ text: String) -> Bool {
+        let lines = text.prefix(shapeSample).split(separator: "\n").prefix(12)
+        let hits = lines.filter { String($0.prefix(200)).range(of: "^" + logPrefix, options: .regularExpression) != nil }.count
+        return hits > 0 && hits * 2 >= lines.count
+    }
+
+    /// "Name: value" lines as HTTP (or e-mail) writes them, with or without the status line. YAML reads them too, but
+    /// nobody wants headers reformatted as YAML.
+    static func looksLikeHeaders(_ text: String) -> Bool {
+        let head = text.prefix(shapeSample).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")[0]
+        var lines = head.split(separator: "\n").map(String.init)
+        let hasStatus = lines.first?.hasPrefix("HTTP/") == true
+        if hasStatus { lines.removeFirst() }
+        guard lines.count >= (hasStatus ? 1 : 2) else { return false }
+        guard lines.allSatisfy({ $0.range(of: "^[A-Za-z][A-Za-z0-9-]*:[ \\t]?\\S?", options: .regularExpression) != nil }) else { return false }
+        let known: Set<String> = ["host", "accept", "server", "location", "date", "cookie", "authorization", "connection", "vary", "etag", "via", "origin",
+                                  "referer", "allow", "age", "expires", "pragma", "range", "upgrade", "subject", "to", "from", "cc"]
+        let named = lines.filter { line in
+            let name = line.prefix { $0 != ":" }
+            return known.contains(name.lowercased()) || (name.contains("-") && name.first?.isUppercase == true)
+        }.count
+        return hasStatus || named * 2 > lines.count
+    }
+
+    // MARK: Style sheets
+
+    enum StyleSheet: Sendable, Equatable { case css, scss, less }
+
+    /// Reads the text as a style sheet: selectors, then `property: value` pairs. Nil as soon as something could not be
+    /// one, so `payload: {"a":1}` or a Swift struct never passes, which a single pattern cannot promise.
+    /// `complete` is false when a block is still open at the end.
+    static func styleSheet(_ text: String) -> (kind: StyleSheet, complete: Bool)? {
+        guard text.contains("{"), text.contains(":") || text.contains("}") else { return nil }
+        let s = Array(text.unicodeScalars)
+        var i = 0, parens = 0, rules = 0, declarations = 0
+        var blocks: [Bool] = []                 // one per open block; true for an at-rule such as @media
+        var segment = String.UnicodeScalarView()
+        var scss = false, less = false
+
+        func trimmed() -> String { String(segment).trimmingCharacters(in: .whitespacesAndNewlines) }
+        /// `color: red`, `--x: 1`, `$x: 1`, `@x: 1`, `@include y`, `.mixin()`.
+        func declaration(_ d: String) -> Bool {
+            if d.isEmpty { return true }
+            if d.hasPrefix("$") { scss = true; return d.contains(":") }
+            if d.hasPrefix("@") {
+                let name = String(d.dropFirst().prefix { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" })
+                if scssRules.contains(name) { scss = true; return true }
+                if cssRules.contains(name) { return true }
+                if d.dropFirst(name.count + 1).first.map({ $0 == ":" || $0 == " " }) == true, d.contains(":") { less = true; return true }
+                return false
+            }
+            if !blocks.isEmpty, wholeMatch("\\.[\\w-]+(\\([^)]*\\))?", d) { less = true; return true }
+            guard !blocks.isEmpty, let colon = d.firstIndex(of: ":") else { return false }
+            let name = d[..<colon].trimmingCharacters(in: .whitespaces), value = d[d.index(after: colon)...].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty, wholeMatch("--[\\w-]+|-?[a-z][a-z-]*", name) else { return false }
+            if value.contains("$") { scss = true } else if value.contains("@"), !value.contains("\"") { less = true }
+            declarations += 1
+            return true
+        }
+        func selector(_ d: String) -> Bool {
+            guard !d.isEmpty, d.count < 2000 else { return false }
+            if d.hasPrefix("@") {
+                let name = String(d.dropFirst().prefix { $0.isLetter || $0 == "-" })
+                if scssRules.contains(name) { scss = true; return true }
+                return cssRules.contains(name)
+            }
+            if d.contains("&") { scss = true }
+            // Attribute parts and arguments may hold anything; what is left must be tags, classes, ids and combinators.
+            let bare = d.replacingOccurrences(of: "\\[[^\\]]*\\]|\\([^)]*\\)", with: "", options: .regularExpression)
+            guard bare.range(of: "^[\\w\\s.#:*>+~&,%\\\\-]+$", options: .regularExpression) != nil,
+                  bare.range(of: ":(\\s|$)", options: .regularExpression) == nil else { return false }
+            for word in bare.split(whereSeparator: { $0.isWhitespace || ",>+~".contains($0) }) {
+                let tag = word.prefix { $0.isLetter || $0.isNumber || $0 == "-" || $0 == "_" }
+                guard !tag.isEmpty else { continue }                    // starts with . # : * & or %
+                if word.hasSuffix("%"), tag.allSatisfy(\.isNumber) { continue }
+                guard htmlTags.contains(tag.lowercased()) || tag == "from" || tag == "to" || (tag.contains("-") && tag.first?.isLetter == true) else { return false }
+            }
+            // A rule inside a rule (not inside @media) is SCSS.
+            if blocks.last == false { scss = true }
+            return true
+        }
+
+        while i < s.count {
+            let c = s[i], next = i + 1 < s.count ? s[i + 1] : "\0"
+            if c == "/", next == "*" {
+                i += 2
+                while i + 1 < s.count, !(s[i] == "*" && s[i + 1] == "/") { i += 1 }
+                i += 2; continue
+            }
+            if c == "/", next == "/", parens == 0 {
+                while i < s.count, s[i] != "\n" { i += 1 }
+                scss = true; continue
+            }
+            if c == "\"" || c == "'" {
+                segment.append(c); i += 1
+                while i < s.count, s[i] != c { if s[i] == "\\" { i += 1 }; if s[min(i, s.count - 1)] == "\n" { return nil }; i += 1 }
+                segment.append(c); i += 1; continue
+            }
+            if c == "#", next == "{" {
+                scss = true
+                while i < s.count, s[i] != "}" { i += 1 }
+                segment.append(contentsOf: "x".unicodeScalars); i += 1; continue
+            }
+            switch c {
+            case "(": parens += 1; segment.append(c)
+            case ")": parens = max(0, parens - 1); segment.append(c)
+            case "{" where parens == 0:
+                let d = trimmed()
+                guard selector(d) else { return nil }
+                blocks.append(d.hasPrefix("@")); rules += 1; segment = .init()
+            case "}" where parens == 0:
+                guard !blocks.isEmpty, declaration(trimmed()) else { return nil }
+                blocks.removeLast(); segment = .init()
+            case ";" where parens == 0:
+                guard declaration(trimmed()) else { return nil }
+                segment = .init()
+            default: segment.append(c)
+            }
+            i += 1
+        }
+        // A long document arrives cut off, so its last piece may be half a rule.
+        let truncated = text.utf8.count >= DetectionEngine.sampleLimit - 4
+        guard rules > 0, declarations > 0 || scss || (rules > 0 && blocks.isEmpty && s.last == "}"), truncated || trimmed().isEmpty || !blocks.isEmpty else { return nil }
+        return (less ? .less : scss ? .scss : .css, blocks.isEmpty || truncated)
+    }
+
+    private static let cssRules: Set<String> = ["media", "supports", "font-face", "keyframes", "-webkit-keyframes", "-moz-keyframes", "layer", "container", "page",
+                                                "property", "import", "charset", "namespace", "tailwind", "apply", "starting-style", "scope", "theme", "utility"]
+    private static let scssRules: Set<String> = ["mixin", "include", "function", "if", "else", "each", "for", "while", "use", "forward", "extend", "return", "content"]
+    static let htmlTags: Set<String> = Set("""
+        a abbr address area article aside audio b base bdi bdo blockquote body br button canvas caption cite code col colgroup data datalist dd del details dfn dialog \
+        div dl dt em embed fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 head header hgroup hr html i iframe img input ins kbd label legend li link main map \
+        mark menu meta meter nav noscript object ol optgroup option output p param picture pre progress q rp rt ruby s samp script search section select slot small source \
+        span strong style sub summary sup svg table tbody td template textarea tfoot th thead time title tr track u ul var video wbr path circle rect g line text \
+        polygon center font tt
+        """.split(whereSeparator: \.isWhitespace).map(String.init))
+
+    // MARK: Markup
+
+    /// Well-formed XML, by the system parser (which fetches nothing). Documents that define entities are not expanded.
+    static func parsesAsXML(_ s: String) -> Bool {
+        guard s.hasPrefix("<"), s.utf8.count < DetectionEngine.sampleLimit - 4, !s.contains("<!ENTITY") else { return false }
+        let parser = XMLParser(data: Data(s.utf8))
+        parser.shouldResolveExternalEntities = false
+        return parser.parse()
+    }
+
+    /// Tags written as JavaScript: `onClick={…}`, `className=`, `<Button`.
+    static func looksLikeJSX(_ s: String) -> Bool {
+        matches("<[A-Za-z][\\w.]*(\\s[^<>]*)?\\s[\\w-]+=\\{|\\sclassName=[\"{]|^<>|<[A-Z]\\w*[^<>]*>\\s*\\{", String(s.prefix(shapeSample)))
+    }
+
+    // MARK: One-line things people paste that no tool opens
+
+    /// A plain noun for text that is recognisable but not something a tool reads ("File path", "Stack trace").
+    /// Nil: just words.
+    static func shape(_ raw: String) -> Shape? {
+        let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty else { return nil }
+        let head = String(s.prefix(shapeSample))
+        if !head.contains("\n"), head.count <= 300 {
+            if wholeMatch("-?(\\d+|\\d{1,3}([, ]\\d{3})+)(\\.\\d+)?|-?\\.\\d+", head) { return .number }
+            if wholeMatch("[-+]?[$€£¥₹]\\s?\\d[\\d,.]*\\s?[kKmMbB]?|\\d[\\d,.]*\\s?([$€£¥₹]|USD|EUR|GBP|JPY)", head) { return .money }
+            if wholeMatch("-?\\d+([.,]\\d+)?\\s?%", head) { return .percentage }
+            if wholeMatch("([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}|([0-9A-Fa-f]{4}\\.){2}[0-9A-Fa-f]{4}", head) { return .macAddress }
+            if let digest = digest(head) { return digest }
+            if wholeMatch(emailPattern, head) { return .email }
+            if wholeMatch("\\+?\\(?\\d[\\d\\s().-]{6,18}\\d", head), (7...15).contains(head.filter(\.isNumber).count), head.first == "+" || head.first == "(" || matches("\\d{3,4}[ .-]\\d{4}$", head) { return .phone }
+            if wholeMatch("(~|\\.{1,2})?/[^\\s:*?\"<>|][^:*?\"<>|\\n]*|[A-Za-z]:\\\\[^:*?\"<>|\\n]*|[\\w.@-]+(/[\\w.@ -]+)+\\.\\w{1,8}", head), !head.hasPrefix("//") { return .path }
+            if wholeMatch("[\\w.-]+@[\\w.-]+:[\\w./~-]+", head) { return .gitRemote }
+            if wholeMatch("SHA256:[A-Za-z0-9+/]{43}=?", head) { return .keyFingerprint }
+            if SmartBox.looksSecret(head), !head.contains(" ") { return .secret }
+            if wholeMatch("([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+(com|org|net|io|dev|app|co|uk|de|fr|eu|gov|edu|info|ai|me|example)", head.lowercased()) { return .domain }
+            if head.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }), !head.contains(where: { $0.isLetter || $0.isNumber }) { return .emoji }
+            if matches("^(\\$ |% )?(sudo )?(npm|npx|yarn|pnpm|git|docker|kubectl|helm|brew|pip3?|apt(-get)?|terraform|aws|gcloud|gh|cargo|ssh|scp|rsync|wget|chown|systemctl|xcodebuild|swift) [\\w./-]", head)
+                || matches("^(\\$ |% )?(sudo )?(cd|ls|rm|mv|cp|cat|echo|grep|find|make|node|python3?|go|tar|mkdir|sed|awk|kill|ps) [^.!?]*(\\s-{1,2}\\w|/|\\|)", head) { return .command }
+        }
+        if looksLikeStackTrace(head) { return .stackTrace }
+        if looksLikeLog(head) { return .log }
+        if let language = otherLanguage(s) {
+            return .code(["Shell script", "Dockerfile", "Makefile"].contains(language) ? language : language == "nginx" ? "nginx settings" : "\(language) code")
+        }
+        if looksLikeHeaders(head) { return head.lowercased().contains("subject:") ? .emailMessage : .headers }
+        let parts = s.prefix(64 * 1024).split(whereSeparator: { ",;\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if parts.count >= 2 {
+            if parts.allSatisfy({ wholeMatch(emailPattern, $0) }) { return .emailList }
+            if parts.allSatisfy({ $0.count < 2048 && matches("^https?://\\S+$", $0) }) { return .urlList }
+        }
+        if matches("(?m)^[ \\t]*\\[[^\\]\\n]+\\][ \\t]*$", head), matches("(?m)^[ \\t]*[\\w.-]+[ \\t]*=", head) { return .ini }
+        return nil
+    }
+
+    private static let emailPattern = "[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+"
+
+    /// A hash, as tools print it: bare, `sha256:…`, or followed by a file name.
+    private static func digest(_ s: String) -> Shape? {
+        guard let r = s.range(of: "^(?:(?:md5|sha-?\\d+)[:=-])?([0-9a-fA-F]+)(?:  ?\\*?[^\\s].*)?$", options: [.regularExpression, .caseInsensitive]), r.upperBound == s.endIndex else { return nil }
+        var t = s[...]
+        if let sep = t.firstIndex(where: { ":=".contains($0) }) ?? (t.lowercased().hasPrefix("sha") ? t.lastIndex(of: "-") : nil) { t = t[t.index(after: sep)...] }
+        let hex = t.prefix { $0.isHexDigit }
+        // All digits, or one digit over and over, is a number or somebody leaning on a key.
+        guard hex.contains(where: \.isLetter), hex.contains(where: \.isNumber), Set(hex).count > 4 else { return nil }
+        switch hex.count {
+        case 32: return .digest("MD5 hash")
+        case 40: return .digest("SHA-1 hash or Git commit")
+        case 56: return .digest("SHA-224 hash")
+        case 64: return .digest("SHA-256 hash")
+        case 96: return .digest("SHA-384 hash")
+        case 128: return .digest("SHA-512 hash")
+        case 7...12 where hex.count == s.count: return .digest("Short Git commit")
+        default: return nil
+        }
+    }
+
+    enum Shape: Sendable, Equatable {
+        case number, money, percentage, phone, email, emailList, urlList, path, macAddress, gitRemote, keyFingerprint, secret, domain, emoji, command
+        case stackTrace, log, headers, emailMessage, ini
+        case code(String), digest(String)
+
+        /// A noun for people.
+        public var name: String {
+            switch self {
+            case .number: "Number"
+            case .money: "Amount of money"
+            case .percentage: "Percentage"
+            case .phone: "Phone number"
+            case .email: "E-mail address"
+            case .emailList: "E-mail addresses"
+            case .urlList: "Web addresses"
+            case .path: "File path"
+            case .macAddress: "MAC address"
+            case .gitRemote: "Git remote"
+            case .keyFingerprint: "SSH key fingerprint"
+            case .secret: "Secret key"
+            case .domain: "Domain name"
+            case .emoji: "Emoji"
+            case .command: "Shell command"
+            case .stackTrace: "Stack trace"
+            case .log: "Log output"
+            case .headers: "HTTP headers"
+            case .emailMessage: "E-mail message"
+            case .ini: "INI settings"
+            case .code(let n), .digest(let n): n
+            }
+        }
+    }
+}

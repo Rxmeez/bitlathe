@@ -85,7 +85,7 @@ public struct CSVViewerTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard let csv = JSONCSVTool.detect(s), csv.confidence >= 0.65, s.split(separator: "\n").count >= 3 else { return nil }
-        return DetectionScore(0.7, "Tabular data")
+        guard let csv = JSONCSVTool.detect(s) else { return nil }
+        return DetectionScore(min(csv.confidence + 0.1, 0.95), "Tabular data")
     }
 }

@@ -98,6 +98,6 @@ public struct UnicodeEscapeTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         let n = s.matches(of: /\\u[0-9A-Fa-f]{4}|\\u\{[0-9A-Fa-f]+\}|U\+[0-9A-Fa-f]{4,6}|&#x?[0-9A-Fa-f]+;/).count
-        return n >= 1 && !s.hasPrefix("{") ? DetectionScore(min(0.5 + Double(n) * 0.1, 0.8), "Unicode escapes", options: ["mode": .string("decode")]) : nil
+        return n >= 1 && !s.hasPrefix("{") && !s.hasPrefix("[") ? DetectionScore(min(0.6 + Double(n) * 0.1, 0.88), "Unicode escapes", options: ["mode": .string("decode")]) : nil
     }
 }

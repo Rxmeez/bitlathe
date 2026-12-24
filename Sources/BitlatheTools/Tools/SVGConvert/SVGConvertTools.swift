@@ -50,7 +50,7 @@ public struct SVGToCSSTool: DevTool {
         }
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        s.hasPrefix("<svg") || (s.hasPrefix("<?xml") && s.contains("<svg")) ? DetectionScore(0.8, "SVG markup") : nil
+        s.hasPrefix("<svg") || (s.hasPrefix("<?xml") && s.contains("<svg")) ? DetectionScore(0.88, "SVG markup") : nil
     }
 }
 

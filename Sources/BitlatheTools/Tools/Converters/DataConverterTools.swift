@@ -47,7 +47,7 @@ public struct YAMLJSONTool: DevTool {
     }
     public static func detect(_ s: String) -> DetectionScore? {
         guard let y = YAMLFormatTool.detect(s), y.confidence >= 0.7 else { return nil }
-        return DetectionScore(0.6, "YAML → JSON")
+        return DetectionScore(min(0.6, y.confidence - 0.1), "YAML → JSON")
     }
 }
 
@@ -137,14 +137,41 @@ public struct JSONCSVTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         guard s.contains("\n"), !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<") else { return nil }
-        let lines = s.split(separator: "\n").prefix(20)
-        guard lines.count >= 2 else { return nil }
-        let delim = CSV.sniffDelimiter(s)
-        let counts = lines.map { $0.filter { $0 == delim }.count }
-        guard let first = counts.first, first >= 1, counts.allSatisfy({ $0 == first }) else { return nil }
-        if delim == ";" || delim == "|" { return DetectionScore(0.6, "Delimited rows") }
-        if s.contains(": ") && delim == "," { return nil }
-        return DetectionScore(0.65, "CSV rows → JSON", options: ["direction": .string("csv2json")])
+        guard Detect.otherLanguage(s) == nil, !Detect.looksLikeLog(s) else { return nil }
+        // A Markdown or psql table has a ruled line under its header.
+        guard s.range(of: "(?m)^[ \\t]*\\|?[ \\t]*:?-{3,}:?[ \\t]*[|+]", options: .regularExpression) == nil else { return nil }
+        let sample = String(s.prefix(32 * 1024))
+        guard let delim = [Character("\t"), ";", "|", ","].first(where: { d in
+            let header = sample.prefix { $0 != "\n" }
+            return header.contains(d) && (d != ";" || (header.last != ";" && !sample.contains("{")))       // a line of code ends in one
+        }) else { return nil }
+        // Count columns the way the parser does, so a comma inside quotes is not a column.
+        // "Dear Ada, thank you for your letter" has commas too: long cells after ", " are clauses.
+        let longest = delim == "," && sample.contains(", ") ? 4 : 6
+        var widths: [Int] = [], width = 1, quoted = false, cells = 0, wordy = 0, words = 1
+        for c in sample {
+            if quoted { if c == "\"" { quoted = false }; continue }
+            switch c {
+            case "\"": quoted = true
+            case delim: width += 1; cells += 1; if words > longest { wordy += 1 }; words = 1
+            case "\n", "\r\n": widths.append(width); width = 1; cells += 1; if words > longest { wordy += 1 }; words = 1
+            case " ": words += 1
+            default: break
+            }
+        }
+        // The last row may be cut off, or have lost its empty last cells to trimming.
+        let last = width
+        guard let first = widths.first, first >= 2, last >= 2, last <= first || s.utf8.count > sample.utf8.count else { return nil }
+        guard widths.allSatisfy({ $0 == first }), wordy * 5 <= cells else { return nil }
+        let rows = widths.count + 1
+        if delim == "," {
+            if last != first, rows < 4 { return nil }
+            // "Bread, milk" over two lines is a sentence; so is "key: a, b".
+            if rows < 3, sample.contains(", ") { return nil }
+            if first == 2, sample.contains(": ") { return nil }
+            if sample.contains("{") || sample.contains(";\n") { return nil }
+        }
+        return DetectionScore(rows >= 3 ? 0.8 : 0.65, "CSV rows → JSON", options: ["direction": .string("csv2json")])
     }
 }
 
@@ -396,7 +423,10 @@ public struct JSONQueryStringTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s), s.contains("="), !s.contains("://"), !s.contains(" "), s.range(of: "^[^=&?#]+=[^&]*(&[^=&]+=[^&]*)+$", options: .regularExpression) != nil else { return nil }
-        return DetectionScore(0.7, "Query string parameters")
+        guard Detect.isSingleLine(s), s.contains("="), !s.contains("://"), !s.contains(" ") else { return nil }
+        // From an address bar: "?utm_source=news&id=42".
+        let q = s.hasPrefix("?") ? String(s.dropFirst()) : s
+        guard q.range(of: "^[^=&?#]+=[^&]*(&[^=&]+=[^&]*)+$", options: .regularExpression) != nil else { return nil }
+        return DetectionScore(0.85, "Query string parameters")
     }
 }

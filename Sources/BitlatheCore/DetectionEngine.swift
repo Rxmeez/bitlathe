@@ -29,6 +29,8 @@ public enum DetectionEngine {
             sample = String(sample.utf8.prefix(sampleLimit)) ?? String(sample.prefix(sampleLimit))
             truncated = true
         }
+        // Swift counts "\r\n" as one character, which is not "\n": without this, text from Windows has no lines.
+        if sample.utf8.contains(0x0D) { sample = sample.replacingOccurrences(of: "\r\n", with: "\n") }
         let trimmed = sample.trimmingCharacters(in: .whitespacesAndNewlines)
         var results: [DetectionResult] = []
         guard !trimmed.isEmpty else {

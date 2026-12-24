@@ -82,7 +82,12 @@ public struct CaseConverterTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s), s.count < 80, s.range(of: "^[A-Za-z][A-Za-z0-9]*$", options: .regularExpression) != nil, words(s).count >= 2 else { return nil }
-        return DetectionScore(0.4, "Identifier → other cases")
+        guard Detect.isSingleLine(s), s.count < 80, s.range(of: "^[A-Za-z][A-Za-z0-9]*([_-][A-Za-z0-9]+)*$", options: .regularExpression) != nil else { return nil }
+        let parts = words(s)
+        guard parts.count >= 2 else { return nil }
+        // helloWorldFoo, user_first_name: whole words. aSdFgHjK and tokens with digits in them are not names.
+        let named = parts.filter { $0.count >= 2 && $0.allSatisfy(\.isLetter) }.count
+        guard named * 2 > parts.count, s.count >= parts.count * 3, !SmartBox.looksSecret(s) else { return DetectionScore(0.35, "Identifier → other cases") }
+        return DetectionScore(s.contains("_") || s.contains("-") ? 0.62 : 0.6, "Identifier → other cases")
     }
 }

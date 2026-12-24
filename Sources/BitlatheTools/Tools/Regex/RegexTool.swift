@@ -185,9 +185,19 @@ public struct RegexTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s), s.count < 300 else { return nil }
-        if s.hasPrefix("/"), s.range(of: "/[gimsuy]*$", options: .regularExpression) != nil, s.count > 3 { return DetectionScore(0.75, "Regex literal", options: ["pattern": .string(String(s.dropFirst().prefix { $0 != "/" }))]) }
-        if s.hasPrefix("^") || s.hasSuffix("$"), s.contains("\\") || s.contains("[") || s.contains("(") , (try? NSRegularExpression(pattern: s)) != nil { return DetectionScore(0.6, "Regular expression", options: ["pattern": .string(s)]) }
+        guard Detect.isSingleLine(s), s.count > 3, s.count < 300 else { return nil }
+        // /…/flags, where the inside has something only a pattern has: /usr/local/bin/ is a folder.
+        if let m = s.wholeMatch(of: /\/((?:[^\/\\]|\\.)+)\/([a-z]*)/), m.1.contains(where: { "\\[](){}^$*+?|".contains($0) }), (try? NSRegularExpression(pattern: String(m.1))) != nil {
+            let flags = String(m.2.filter { "gimsuy".contains($0) })
+            return DetectionScore(0.88, "Regex literal", options: ["pattern": .string(String(m.1))].merging(flags.isEmpty ? [:] : ["flags": .string(flags)]) { a, _ in a })
+        }
+        guard (try? NSRegularExpression(pattern: s)) != nil else { return nil }
+        if s.hasPrefix("^") || s.hasSuffix("$"), s.contains("\\") || s.contains("[") || s.contains("(") { return DetectionScore(0.75, "Regular expression", options: ["pattern": .string(s)]) }
+        // Character classes with a count, or a named group. C:\Users\dan and \u0041 are neither.
+        if s.range(of: "^[A-Za-z]:\\\\", options: .regularExpression) == nil,
+           s.range(of: "\\(\\?(<\\w+>|:|=|!)|(\\\\[dwsDWS]|\\[[^\\]\\s]+\\])([+*?]|\\{\\d)|^\\\\b.*\\\\b$", options: .regularExpression) != nil {
+            return DetectionScore(0.72, "Regular expression", options: ["pattern": .string(s)])
+        }
         return nil
     }
 }

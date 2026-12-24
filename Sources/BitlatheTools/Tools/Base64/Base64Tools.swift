@@ -74,17 +74,21 @@ public struct Base64TextTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         let t = s.filter { !$0.isWhitespace }
-        guard t.count >= 12, !t.contains("."), !t.hasPrefix("0x") else { return nil }
+        // Eight characters are enough with padding ("SGVsbG8="); without it that is just a word.
+        guard t.count >= 12 || (t.count >= 8 && t.hasSuffix("=")), !t.contains("."), !t.hasPrefix("0x") else { return nil }
         let isURL = t.contains("-") || t.contains("_")
         guard t.unicodeScalars.allSatisfy({ Detect.base64Chars.contains($0) || Detect.base64URLChars.contains($0) }) else { return nil }
         guard (t.count % 4 != 1), let d = Data(base64Encoded: Detect.padBase64(t.replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/"))) else { return nil }
         if s.range(of: "^[0-9]+$", options: .regularExpression) != nil { return nil }
         if s.range(of: "^[a-z]+$", options: .regularExpression) != nil || s.range(of: "^[A-Z]+$", options: .regularExpression) != nil { return nil }
         if let str = String(data: d, encoding: .utf8), !str.isEmpty, str.unicodeScalars.filter({ $0.value < 0x20 && $0 != "\n" && $0 != "\t" && $0 != "\r" }).isEmpty {
-            return DetectionScore(isURL ? 0.75 : 0.8, "Base64 text", options: ["mode": .string("decode"), "variant": .string(isURL ? "url" : "standard")])
+            // Random letters do not decode to a dozen readable characters; a handful could be luck.
+            let readable = str.unicodeScalars.filter { $0.value < 0x7F }.count
+            let sure = readable >= 12 && readable * 10 >= str.unicodeScalars.count * 8
+            return DetectionScore(sure ? 0.92 : 0.8, "Base64 text", options: ["mode": .string("decode"), "variant": .string(isURL ? "url" : "standard")])
         }
         if ImageFormat.sniff(d) != nil { return DetectionScore(0.5, "Base64 image data", options: ["mode": .string("decode")]) }
-        return t.count >= 24 && (t.hasSuffix("=") || t.count % 4 == 0) && (t.first { $0.isUppercase } != nil) && (t.first { $0.isLowercase } != nil) && (t.first { $0.isNumber } != nil)
+        return t.count >= 24 && !isURL && (t.hasSuffix("=") || t.count % 4 == 0) && (t.first { $0.isUppercase } != nil) && (t.first { $0.isLowercase } != nil) && (t.first { $0.isNumber } != nil)
             ? DetectionScore(0.4, "Possibly Base64", options: ["mode": .string("decode")]) : nil
     }
 }

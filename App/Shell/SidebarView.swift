@@ -16,8 +16,9 @@ struct SidebarView: View {
                 return id
             },
             set: { key in
+                guard let key else { return }   // the list deselects while it reloads; there is always a screen in front
                 rowKey = key
-                model.selectedToolID = key.map(ToolRow.toolID(from:))
+                model.selectedToolID = ToolRow.toolID(from: key)
             })
     }
 
@@ -55,11 +56,11 @@ struct SidebarView: View {
                 }
                 let extras = model.visibleTools.filter { $0.kind == .script } // pipelines: pipelines have their own section
                 if !extras.isEmpty {
-                    Section("Scripts & Pipelines") { ForEach(extras) { ToolRow(tool: $0) } }
+                    Section("Scripts") { ForEach(extras) { ToolRow(tool: $0) } }
                 }
             } else {
                 Section("Results") {
-                    if model.filteredTools.isEmpty { Text("No tools match “\(model.searchText)”").foregroundStyle(.secondary) }
+                    if model.filteredTools.isEmpty { Text("No tool matches “\(model.searchText)”").foregroundStyle(.secondary) }
                     ForEach(model.filteredTools) { ToolRow(tool: $0) }
                 }
             }

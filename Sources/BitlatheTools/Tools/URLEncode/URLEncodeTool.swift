@@ -63,8 +63,9 @@ public struct URLEncodeTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        let n = s.matches(of: /%[0-9A-Fa-f]{2}/).count
-        if n >= 2 { return DetectionScore(min(0.5 + Double(n) * 0.05, 0.85), "Percent-encoded text", options: ["mode": .string("decode")]) }
-        return nil
+        let n = s.prefix(16 * 1024).matches(of: /%[0-9A-Fa-f]{2}/).count
+        // One is enough in text without spaces: "hello%20world". "50% of" and "100%" have none at all.
+        guard n >= 2 || (n == 1 && !s.contains(where: \.isWhitespace)), s.removingPercentEncoding != nil || s.utf8.count > DetectionEngine.sampleLimit - 4 else { return nil }
+        return DetectionScore(min(0.6 + Double(n) * 0.05, 0.88), "Percent-encoded text", options: ["mode": .string("decode")])
     }
 }

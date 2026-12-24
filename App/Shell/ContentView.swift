@@ -19,34 +19,24 @@ struct ContentView: View {
         } detail: {
             detail
         }
-        .navigationTitle(model.isHome ? AppFlavour.displayName : (model.selectedTool?.name ?? AppFlavour.displayName))
+        .navigationTitle(model.isHome ? AppFlavour.displayName : model.placeName)
         .modifier(HideToolbarTitle())
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                if !model.isHome { // smartbox: way back to the box from any tool
-                    Button { model.goHome() } label: { Label("Home", systemImage: "house") }
-                        .help("Back to the Smart Box (⇧⌘H)")
-                }
-            }
-            ToolbarItem(placement: .automatic) { Spacer() }
-            ToolbarItem(placement: .automatic) {
-                Button { model.smartPaste() } label: { Label("Smart Paste", systemImage: "wand.and.stars") }
-                    .help("Paste into the best matching tool (⌘⌥V)")
-            }
-            ToolbarItem(placement: .automatic) {
-                if !model.isHome {
-                    Button { model.showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
-                        .help("Show options, history and docs (⌥⌘I)")
-                }
-            }
-        }
+        .toolbar { toolbar }
+        .background(escape)
+        .focusedSceneValue(\.appModel, model)
         .overlay { CommandPaletteOverlay() }
         // onboarding: welcome sheet (first launch, or Help > Show Welcome)
         .sheet(isPresented: $onboarding.isPresented) {
-            OnboardingView { onboarding.finish() }.interactiveDismissDisabled()
+            OnboardingView { onboarding.finish(); model.focusEditor() }.interactiveDismissDisabled()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             model.detectClipboardIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in model.forgetOwnCopy() }
+        .onChange(of: model.selectedToolID) {
+            // Walking down the sidebar with the arrow keys keeps the keyboard there; every other way in is to type.
+            if NSApp.keyWindow?.firstResponder is NSTableView, NSApp.currentEvent?.type == .keyDown { return }
+            model.focusEditor()
         }
         .onAppear {
             onboarding.presentIfFirstLaunch() // onboarding
@@ -55,29 +45,163 @@ struct ContentView: View {
             if UserDefaults.standard.bool(forKey: "BLSettings") { openSettings() }
             #endif
         }
+        // On closing rather than on opening, so a link or the Quick Panel can open the window straight on a tool.
+        .onDisappear { if model === AppModel.shared { model.windowClosed() } }
+    }
+
+    // MARK: Toolbar
+
+    /// Always the same items in the same places: where you are on the left, everything else on the right.
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItemGroup(placement: .navigation) {
+            Button { model.goBack() } label: { Label("Back", systemImage: "chevron.left") }
+                .help("Back (⌘[)").disabled(!model.canGoBack)
+            Button { model.goForward() } label: { Label("Forward", systemImage: "chevron.right") }
+                .help("Forward (⌘])").disabled(!model.canGoForward)
+        }
+        ToolbarItem(placement: .navigation) { PlaceTitle() }
+        ToolbarItem(placement: .automatic) { Spacer() }
+        ToolbarItem(placement: .automatic) {
+            if model.inspectable {
+                Button { model.showInspector.toggle() } label: { Label("Details", systemImage: "sidebar.trailing") }
+                    .help(model.showInspector ? "Hide options and history (⌥⌘I)" : "Show options and history (⌥⌘I)")
+            }
+        }
+        ToolbarItem(placement: .automatic) { SearchButton { model.togglePalette() } }
+    }
+
+    /// Esc goes back from any screen but home, where it belongs to the box.
+    private var escape: some View {
+        Button("Go back") { model.stepBack() }
+            .keyboardShortcut(.cancelAction)
+            .disabled(model.isHome || model.showPalette || onboarding.isPresented)
+            .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+    }
+
+    // MARK: Screens
+
+    private var detail: some View {
+        ZStack {
+            screen
+                .id(model.selectedToolID)
+                .transition(.opacity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.editorBackground)
+        .animation(Motion.animation(Motion.fast), value: model.selectedToolID)
     }
 
     @ViewBuilder
-    private var detail: some View {
+    private var screen: some View {
         @Bindable var model = model
         if model.isHome {
             SmartBoxView(model: model.smartBox) // smartbox: home
         } else if model.selectedToolID == ClipboardMonitor.sidebarID, model.settings.clipboardHistoryEnabled {
             ClipboardView() // clipboard: opt-in history destination
         } else if let tool = model.selectedTool, tool.kind == .pipeline, let editor = model.pipelines.editor(forToolID: tool.id) { // pipelines:
-            PipelineEditorView(editor: editor).id(editor.pipelineID)
+            PipelineEditorView(editor: editor)
         } else if let session = model.currentSession {
-            VStack(spacing: 0) {
-                if let report = model.detectionReport { DetectionBanner(report: report) }
-                ToolScreen(session: session)
-                    .id(session.id)
-            }
-            .inspector(isPresented: $model.showInspector) {
-                InspectorView(session: session, initialTab: model.debugInspectorTab)
-                    .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
-            }
+            ToolScreen(session: session)
+                .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
+                .modifier(EmptyMeansHome(session: session))
+                // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out
+                // between home and a tool, and drag the arriving screen sideways.
+                .inspector(isPresented: $model.showInspector) {
+                    InspectorView(session: session, initialTab: model.debugInspectorTab)
+                        .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
+                }
         } else {
-            ContentUnavailableView("Choose a tool", systemImage: "wrench.and.screwdriver", description: Text("Pick a tool from the sidebar, or paste something and Bitlathe will guess."))
+            ContentUnavailableView {
+                Label("This tool is no longer here", systemImage: "wrench.and.screwdriver")
+            } actions: {
+                Button("Go home") { model.goHome() }
+            }
+        }
+    }
+}
+
+extension AppModel {
+    /// Name of the screen in front, for the title and the menus.
+    var placeName: String {
+        if isHome { return "Home" }
+        if selectedToolID == ClipboardMonitor.sidebarID { return "Clipboard" }
+        return selectedTool?.name ?? AppFlavour.displayName
+    }
+
+    /// Screens the options and history column belongs to: tools, not home, the clipboard list or the pipeline editor.
+    var inspectable: Bool { !isHome && selectedTool.map { $0.kind != .pipeline } ?? false }
+}
+
+/// "Home › JSON Formatter": where you are, and the way home.
+private struct PlaceTitle: View {
+    @Environment(AppModel.self) private var model
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: Space.xs + Space.xxs) {
+            Button { model.homeCommand() } label: {
+                Text("Home")
+                    .foregroundStyle(model.isHome || hovering ? Color.primary : Color.secondary)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering = $0 }
+            .help("Home (⇧⌘H)")
+            if !model.isHome {
+                Image(systemName: "chevron.compact.right").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+                Text(model.placeName).fontWeight(.semibold).lineLimit(1).fixedSize()
+                    .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .font(.callout)
+        .padding(.horizontal, Space.xs)
+    }
+}
+
+/// Looks like a search field and opens the palette: every tool, every action and any request are behind it.
+private struct SearchButton: View {
+    let action: () -> Void
+    @State private var hovering = false
+    private static let width: CGFloat = 220
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Space.sm) {
+                Image(systemName: "magnifyingglass").imageScale(.small)
+                // Not a Spacer: SwiftUI takes any toolbar item holding one for a flexible space, and drops the rest.
+                Text("Search or ask").frame(maxWidth: .infinity, alignment: .leading)
+                Text("⌘K").font(.caption.weight(.medium))
+            }
+            .font(.callout)
+            .foregroundStyle(Palette.subtle)
+            .padding(.horizontal, Space.sm)
+            .frame(width: Self.width, height: Space.xl)
+            .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(Palette.separator.opacity(hovering ? 1 : 0)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .help("Find a tool or an action, or say what you want (⌘K)")
+        .accessibilityLabel("Search or ask")
+    }
+}
+
+/// When the person empties a tool there is nothing left to look at, so it goes home. Only on the change from something
+/// to nothing: a tool that opens empty stays, and so does pasting over everything, which is never empty in between.
+private struct EmptyMeansHome: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let session: ToolSession
+
+    func body(content: Content) -> some View {
+        content.onChange(of: session.holdsWork) { had, has in
+            guard had, !has, session.tool.io.input == .text else { return }
+            Task {
+                // A drop or an opened file clears the text a moment before it fills the screen again.
+                try? await Task.sleep(for: .milliseconds(60))
+                if !session.holdsWork { model.leaveEmptied(session) }
+            }
         }
     }
 }
@@ -93,33 +217,30 @@ struct HideToolbarTitle: ViewModifier {
     }
 }
 
-struct DetectionBanner: View {
+/// Over an empty tool, when something for a different tool was just copied: one line, one button, easily ignored.
+private struct ClipboardSuggestion: View {
     @Environment(AppModel.self) private var model
-    let report: DetectionReport
+    let session: ToolSession
 
     var body: some View {
-        HStack(spacing: Space.md) {
-            Image(systemName: "wand.and.stars").foregroundStyle(Palette.accent).accessibilityHidden(true)
-            if let best = report.best {
-                Text("Clipboard looks like **\(best.score.reason)**").font(.callout)
-                Chip("Open in \(best.tool.name)", symbol: best.tool.symbol) { model.applyDetection(best) }
-                if !report.alsoTry.isEmpty {
-                    Text("Also try").font(.caption).foregroundStyle(.secondary)
-                    ForEach(report.alsoTry) { r in Chip(r.tool.name, tint: .secondary) { model.applyDetection(r) } }
+        ZStack {
+            if let offer = model.toolSuggestion, !session.holdsWork {
+                HStack(spacing: Space.md) {
+                    Label(offer.title, systemImage: offer.symbol).lineLimit(1)
+                    Button("Open in \(offer.toolName)") { model.takeSuggestion() }.controlSize(.small)
+                    Button { model.dismissSuggestion() } label: { Image(systemName: "xmark").imageScale(.small).foregroundStyle(Palette.subtle) }
+                        .buttonStyle(.plain).help("Dismiss").accessibilityLabel("Dismiss suggestion")
                 }
+                .font(.callout)
+                .padding(.leading, Space.lg).padding(.trailing, Space.md).padding(.vertical, Space.sm)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(Palette.separator))
+                .shadow(color: .black.opacity(0.12), radius: Space.sm, y: Space.xxs)
+                .padding(.bottom, Layout.statusHeight + Space.lg)
+                .transition(.opacity)
             }
-            Spacer()
-            Button { model.dismissDetection() } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless)
-                .keyboardShortcut(.cancelAction)
-                .help("Dismiss (Esc) · detected in \(DurationFormatter.ms(report.duration))")
-                .accessibilityLabel("Dismiss suggestion")
         }
-        .padding(.horizontal, Space.lg)
-        .padding(.vertical, Space.sm)
-        .background(Palette.accent.opacity(0.08))
-        .overlay(alignment: .bottom) { Divider() }
-        .transition(.move(edge: .top).combined(with: .opacity))
+        .animation(Motion.animation(Motion.normal), value: model.toolSuggestion)
     }
 }
 

@@ -48,6 +48,8 @@ final class SmartBoxModel {
 
     /// True while the on-device model is being asked which tool a request in words means.
     private(set) var isAskingModel = false
+    /// What the model thinks unrecognised text is ("Server log"). A guess, and shown as one.
+    private(set) var modelLabel: String?
     /// The highlighted row on the "not sure" screen.
     private(set) var highlighted = 0
     /// The person said the guess was wrong, so the choices show even though there is an answer.
@@ -142,6 +144,8 @@ final class SmartBoxModel {
             if wasEmpty { isTyped = true }
             isEditingSource = true
         }
+        // Whatever this turns out to be, the model is ready by the time it is known. Without one this does nothing.
+        if wasEmpty, !isEmpty, modelIsReady { ModelAdvisor.prewarm() }
         scheduleAnalysis(typing: !arrived && change <= 4)
     }
 
@@ -196,7 +200,7 @@ final class SmartBoxModel {
         analysis = nil; analysedText = ""; selected = 0; userChose = false
         session = nil; chainSession = nil; shown = nil; awaited = [:]
         revealTask?.cancel()
-        isAskingModel = false; pending = nil
+        isAskingModel = false; modelLabel = nil; pending = nil
         isReconsidering = false; isEditingSource = false; isTyped = false; showsModelPick = false
         showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
     }
@@ -207,6 +211,7 @@ final class SmartBoxModel {
         analysis = result
         analysedText = snapshot
         showsModelPick = false
+        modelLabel = nil
         guard let result else { dropSessions(); return }
         if result.formatKey != previousFormat { userChose = false; isReconsidering = false; highlighted = 0; movedHighlight = false }
         highlighted = min(highlighted, max(0, result.actions.count - 1))
@@ -219,6 +224,9 @@ final class SmartBoxModel {
             dropSessions()       // nothing is run, or remembered, on a guess
             pending = nil
             askModel(about: result)
+        } else if !userChose, let query = overlookedRequest(in: snapshot, result) {
+            dropSessions()       // the source stays up; an answer to something else would only have to be taken back
+            askModelFirst(query, about: result)
         } else {
             isAskingModel = false
             runCurrent(keepSession: current?.key == previousKey)
@@ -230,30 +238,77 @@ final class SmartBoxModel {
         revealTask?.cancel()
     }
 
+    private var mayAskModel: Bool { modelIsReady && Settings.shared.useOnDeviceModel }
+
     /// A request in words that the rules did not understand: the on-device model (when there is one, and the setting
     /// is on) names the tool. Its pick is checked. If it can run, it becomes the answer, marked as a guess; if it only
     /// opens a tool, it takes the place kept for it at the top of the choices.
+    /// Pasted text that is no request, or for which the model has no tool, gets a guess at what it is instead.
     private func askModel(about result: SmartBox.Analysis) {
         adviseTask?.cancel()
         isAskingModel = false
-        let snapshot = text
-        guard modelIsReady, Settings.shared.useOnDeviceModel,
-              let query = SmartBox.Advisor.query(for: snapshot, analysis: result, tools: ToolRegistry.shared.tools) else { return }
-        isAskingModel = true
+        let snapshot = text, tools = ToolRegistry.shared.tools
+        guard mayAskModel else { return }
+        let request = SmartBox.Advisor.query(for: snapshot, analysis: result, tools: tools)
+        let identify = isTyped ? nil : SmartBox.Advisor.identifyQuery(for: snapshot, analysis: result, tools: tools)
+        guard request != nil || identify != nil else { return }
+        isAskingModel = request != nil
         adviseTask = Task { [weak self] in
-            // One more moment, so a pause in the middle of a sentence does not start a process.
+            // One more moment, so a pause in the middle of a sentence does not set the model to work.
             try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
-            let reply = await ModelAdvisor.ask(query)
-            guard !Task.isCancelled, let self, self.text == snapshot else { return }
-            withAnimation(Motion.animation(Motion.normal)) { self.modelReplied(reply, to: query, about: result) }
+            if let request {
+                let reply = await ModelAdvisor.ask(request)
+                guard !Task.isCancelled, let self, self.text == snapshot else { return }
+                let done = withAnimation(Motion.animation(Motion.normal)) { self.modelReplied(reply, to: request, about: result) }
+                if done { return }
+            }
+            guard let identify, let reply = await ModelAdvisor.ask(identify), !Task.isCancelled, let self, self.text == snapshot,
+                  let guess = SmartBox.Advisor.identification(fromReply: reply, query: identify, tools: tools) else { return }
+            withAnimation(Motion.animation(Motion.normal)) { self.modelIdentified(guess) }
         }
     }
 
-    private func modelReplied(_ reply: String?, to query: SmartBox.Advisor.Query, about result: SmartBox.Analysis) {
+    /// Data with a request above it that the rules passed over (they saw the JSON, not "my cluster wants yaml").
+    private func overlookedRequest(in snapshot: String, _ result: SmartBox.Analysis) -> SmartBox.Advisor.Query? {
+        guard mayAskModel, result.kind == .data else { return nil }
+        return SmartBox.Advisor.query(for: snapshot, analysis: result, tools: ToolRegistry.shared.tools)
+    }
+
+    /// Asks before answering. No reply in time, or no better idea, and the rules' own answer is shown.
+    private func askModelFirst(_ query: SmartBox.Advisor.Query, about result: SmartBox.Analysis) {
+        adviseTask?.cancel()
+        isAskingModel = false
+        let snapshot = text
+        adviseTask = Task { [weak self] in
+            let reply = await ModelAdvisor.ask(query, timeout: 2.5)
+            guard !Task.isCancelled, let self, self.text == snapshot, !self.userChose else { return }
+            withAnimation(Motion.animation(Motion.normal)) {
+                if !self.modelReplied(reply, to: query, about: result) { self.runCurrent(keepSession: false) }
+            }
+        }
+    }
+
+    /// Nothing on screen moves for a guess: the words by the title change, the row the model would use is highlighted
+    /// where it is, and tools that are not on offer yet join at the end.
+    private func modelIdentified(_ guess: (label: String, actions: [SmartBox.Action])) {
+        guard var a = analysis, screen == .unsure, !isReconsidering else { return }
+        modelLabel = guess.label
+        for action in guess.actions where a.actions.count < SmartMetrics.maxActionsWithShortcuts && !a.actions.contains(where: { $0.tool.id == action.tool.id }) {
+            a.actions.append(action)
+        }
+        analysis = a
+        if !movedHighlight, let best = guess.actions.first, let i = a.actions.firstIndex(where: { $0.tool.id == best.tool.id }) { highlighted = i }
+    }
+
+    /// False when the model had no usable idea.
+    @discardableResult
+    private func modelReplied(_ reply: String?, to query: SmartBox.Advisor.Query, about result: SmartBox.Analysis) -> Bool {
         isAskingModel = false
         guard let reply, var pick = SmartBox.Advisor.action(fromReply: reply, query: query, tools: ToolRegistry.shared.tools),
-              var a = analysis, a.formatKey == result.formatKey else { return }
+              var a = analysis, a.formatKey == result.formatKey else { return false }
+        // The rules had the same idea about data they are sure of: then it is their answer, not a guess.
+        if a.kind == .data, let first = a.actions.first, first.tool.id == pick.tool.id, pick.options.allSatisfy({ first.options[$0.key] == $0.value }) { return false }
         pick.learned = learned[a.formatKey]?[pick.key] ?? 0
         let chosen = current?.key
         let pointedAt = a.actions.indices.contains(highlighted) ? a.actions[highlighted].key : nil
@@ -266,10 +321,11 @@ final class SmartBoxModel {
         } else {
             selected = 0
             highlighted = movedHighlight ? index(of: pointedAt) : 0
-            guard !movedHighlight, !pick.opensTool else { return }
+            guard a.certainty != .unsure || (!movedHighlight && !pick.opensTool) else { return true }
             showsModelPick = true
             runCurrent(keepSession: false)
         }
+        return true
     }
 
     func choose(_ index: Int) {

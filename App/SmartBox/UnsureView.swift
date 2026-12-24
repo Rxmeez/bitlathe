@@ -14,7 +14,8 @@ struct UnsureView: View {
             SourceSlot(model: model, available: available)
             HStack(alignment: .firstTextBaseline, spacing: Space.md) {
                 Text(title).font(Typography.title).lineLimit(1).accessibilityAddTraits(.isHeader)
-                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
+                    .help(model.modelLabel == nil ? "" : "A guess by the model on this Mac")
                 Spacer(minLength: 0)
             }
             .frame(width: width, height: SmartMetrics.headerHeight)
@@ -55,13 +56,14 @@ struct UnsureView: View {
         if analysis.formatKey == "lines" { return "A list" }
         // One word is a thing, a few are a request, and more than that is simply text.
         let words = model.text.split(maxSplits: 16, whereSeparator: \.isWhitespace).count
-        if words > 16 || model.text.trimmingCharacters(in: .newlines).contains("\n") { return "Plain text" }
+        if words > 16 || model.text.trimmingCharacters(in: .newlines).contains("\n") { return analysis.facts.first ?? "Plain text" }
         return words > 1 || analysis.actions.first?.opensTool == true ? "Not sure what you mean" : "Not sure what this is"
     }
 
     private var detail: String {
         if model.isAskingModel { return "Asking the model on this Mac" }
         if model.isReconsidering { return "Pick what you would like instead." }
+        if let label = model.modelLabel { return "Perhaps: \(label)" }
         if model.analysis?.actions.first?.opensTool == true { return "These come closest." }
         if title.hasPrefix("Not sure") { return "Here is what works on any text." }
         return facts
@@ -74,7 +76,13 @@ enum ChoiceText {
         if action.reason == SmartBox.Advisor.reason { return "Suggested by the model on this Mac" }
         let known = ["string.inspect": "Characters, words, lines and anything invisible", "text.case": "camelCase, snake_case, Title Case and more",
                      "text.lines": "Sort, remove duplicates, trim or number", "hash.generate": "MD5, SHA-256, BLAKE3 and others",
-                     "url.encode": "Percent-encoding, for a query or a path", "base64.text": "As plain letters and digits"]
+                     "url.encode": "Percent-encoding, for a query or a path", "base64.text": "As plain letters and digits",
+                     "qr.code": "To scan with a phone", "text.backslash": "For pasting into code"]
+        // Several actions of one tool sit side by side here, so each says what it does itself.
+        if action.tool.id == "text.lines", let operation = action.options["operation"]?.stringValue {
+            let does = ["sort": "In order, A to Z", "join": "With a comma between them", "split": "At every comma or semicolon", "dedupe": "Keeps each line once"]
+            if action.reason == "Works on any text", let line = does[operation] { return line }
+        }
         if action.reason == "Works on any text" { return known[action.tool.id] ?? action.tool.summary }
         return action.reason
     }
@@ -94,7 +102,7 @@ private struct ChoiceRow: View {
                     .foregroundStyle(isHighlighted ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.secondary))
                     .frame(width: SmartMetrics.iconButton)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(AnswerText.chip(action)).fontWeight(.medium).lineLimit(1)
+                    Text(action.title == action.tool.name ? AnswerText.chip(action) : action.title).fontWeight(.medium).lineLimit(1)
                     Text(ChoiceText.explanation(action)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: Space.md)

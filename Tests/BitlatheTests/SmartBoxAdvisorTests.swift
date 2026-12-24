@@ -1,0 +1,318 @@
+import XCTest
+@testable import BitlatheCore
+@testable import BitlatheTools
+
+/// What is sent to the on-device model, and what is believed of its reply. No model runs here: replies are canned.
+final class SmartBoxAdvisorTests: XCTestCase {
+    typealias Advisor = SmartBox.Advisor
+    let tools = ToolCatalog.all
+    static let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"
+
+    func analyse(_ s: String) throws -> SmartBox.Analysis { try XCTUnwrap(SmartBox.analyse(s, tools: tools)) }
+    func query(_ text: String) throws -> Advisor.Query { try XCTUnwrap(Advisor.query(for: text, analysis: try analyse(text), tools: tools), text) }
+    /// A query whatever the rules make of the text: they learn new phrases, and these tests are about the model's part.
+    func forced(_ text: String) throws -> Advisor.Query { try XCTUnwrap(Advisor.query(for: text, analysis: .notUnderstood, tools: tools), text) }
+    func pick(_ reply: String, _ q: Advisor.Query) -> SmartBox.Action? { Advisor.action(fromReply: reply, query: q, tools: tools) }
+
+    // MARK: What is asked
+
+    func testOnlyRequestsInWordsAreAsked() throws {
+        let q = try forced("what is 1700000000 in tokyo time")
+        XCTAssertTrue(q.shortlist.contains("time.unix"), q.shortlist.joined(separator: ", "))
+        XCTAssertLessThanOrEqual(q.shortlist.count, Advisor.shortlistSize)
+        XCTAssertTrue(q.prompt.contains("time.unix:"))
+        XCTAssertLessThan(q.instructions.count + q.prompt.count, 6000, "fits a small context window")
+        func asked(_ s: String) throws -> Bool { Advisor.query(for: s, analysis: try analyse(s), tools: tools) != nil }
+        XCTAssertFalse(try asked(#"{"a":1}"#), "recognised data")
+        XCTAssertFalse(try asked("sha256 hello"), "an instruction the rules handle")
+        XCTAssertFalse(try asked("3 uuid v7"), "a command")
+        XCTAssertFalse(try asked("hello"), "one word")
+        XCTAssertFalse(try asked(String(repeating: "word ", count: 40)), "a paragraph is not a request")
+        XCTAssertFalse(try asked("2024-10-03 09:12:44 ERROR worker[17]: timeout\n2024-10-03 09:12:45 ERROR worker[17]: retry"), "a log is not a request")
+    }
+
+    func testARequestAboveDataIsNotTakenForData() throws {
+        // As one text, a sentence over JSON looks a little like CSS rules. It is still a request.
+        let text = "I need a swift model for this\n{\"id\":1,\"name\":\"Ada\"}"
+        let mistaken = SmartBox.Analysis(kind: .data, formatKey: "css.format", formatName: "CSS rules", confidence: 0.75, actions: [], isSensitive: false)
+        XCTAssertNotNil(Advisor.query(for: text, analysis: mistaken, tools: tools))
+        // The rules lift the JSON out and are sure of that; the words above it were passed over.
+        XCTAssertNotNil(Advisor.query(for: "my cluster wants yaml not this\n{\"replicas\":3}", analysis: try analyse("my cluster wants yaml not this\n{\"replicas\":3}"), tools: tools))
+        XCTAssertNil(Advisor.query(for: "Response body:\n{\"replicas\":3}", analysis: try analyse("Response body:\n{\"replicas\":3}"), tools: tools), "a label asks for nothing")
+        let certain = SmartBox.Analysis(kind: .data, formatKey: "yaml.format", formatName: "YAML", confidence: 0.95, actions: [], isSensitive: false)
+        XCTAssertNil(Advisor.query(for: text, analysis: certain, tools: tools))
+    }
+
+    func testTheInstructionsNeverChange() throws {
+        // They are read by the model ahead of time, which only helps if every query uses the same ones.
+        XCTAssertEqual(try forced("which one is newer 1.2.3 or 1.3.0").instructions, try forced("make this readable\n{\"a\":1}").instructions)
+    }
+
+    func testSecretsAreNeverSent() throws {
+        for text in ["decode this password=hunter2secret", "what is this key AKIAIOSFODNN7EXAMPLE", "check this please\napi_key = abcdef123456",
+                     "what is this\n-----BEGIN RSA PRIVATE KEY-----\nMIIE", "explain this\nAuthorization: Bearer abc.def.ghi"] {
+            XCTAssertNil(Advisor.query(for: text, analysis: .notUnderstood, tools: tools), text)
+            XCTAssertNil(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools), text)
+        }
+        // A token can be asked about, because only the fact that there is one is sent.
+        for text in ["when does this token expire\n\(Self.jwt)", "when does \(Self.jwt) expire"] {
+            let q = try forced(text)
+            XCTAssertTrue(q.shortlist.contains("jwt.debug"))
+            let sent = String(decoding: q.requestLine(id: "1"), as: UTF8.self)
+            for part in Self.jwt.split(separator: ".") { XCTAssertFalse(sent.contains(part), "part of the token was sent") }
+            XCTAssertTrue(sent.contains("JSON Web Token"))
+            XCTAssertEqual(try XCTUnwrap(pick(#"{"tool":"jwt.debug"}"#, q)).inputOverride, Self.jwt, "and the tool still gets it")
+        }
+        XCTAssertNil(Advisor.identifyQuery(for: "id \(Self.jwt) end", analysis: .notUnderstood, tools: tools))
+    }
+
+    func testRecognisedDataIsNamedNotSent() throws {
+        let q = try forced("make this easier to read\n{\"customer\":\"Ada Lovelace\",\"total\":12}")
+        XCTAssertFalse(String(decoding: q.requestLine(id: "1"), as: UTF8.self).contains("Lovelace"))
+        XCTAssertTrue(q.prompt.contains("JSON"))
+    }
+
+    func testTheSchemaOnlyAllowsTheShortlistAndRealChoices() throws {
+        let q = try forced("what does SGVsbG8gd29ybGQh say")
+        let schema = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(q.schema.utf8)) as? [String: Any])
+        func values(_ shape: [String: Any], _ name: String) -> [String]? {
+            ((shape["properties"] as? [[String: Any]])?.first { $0["name"] as? String == name }?["schema"] as? [String: Any])?["values"] as? [String]
+        }
+        XCTAssertEqual(values(schema, "tool"), q.shortlist + ["none"])
+        let more = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(q.followUps.utf8)) as? [String: [String: Any]])
+        XCTAssertTrue(Set(more.keys).isSubset(of: q.shortlist))
+        let cases = try XCTUnwrap(tools.first { $0.id == "text.case" }?.optionFields.first { $0.key == "target" })
+        guard case .picker(let choices) = cases.kind else { return XCTFail("the case converter's target is a picker") }
+        XCTAssertEqual(values(try XCTUnwrap(more["text.case"]?["schema"] as? [String: Any]), "target"), choices.map(\.value))
+        // Wherever the model may name the data, it can only point at words that are there.
+        for case let shape as [String: Any] in more.values.compactMap({ $0["schema"] }) {
+            for span in values(shape, "data") ?? [] { XCTAssertTrue(q.text.contains(span), span) }
+        }
+    }
+
+    func testOptionsNamedInTheRequestAreNotLeftToTheModel() throws {
+        func options(_ text: String, _ tool: String) throws -> OptionValues { try XCTUnwrap(pick(#"{"tool":"\#(tool)"}"#, forced(text)), text).options }
+        XCTAssertEqual(try options("what is 1700000000 in new york", "time.unix"), ["timeZone": .string("America/New_York")])
+        XCTAssertEqual(try options("1700000000 for my colleague in san francisco", "time.unix"), ["timeZone": .string("America/Los_Angeles")])
+        XCTAssertEqual(try options("when was 1700000000", "time.unix"), [:])
+        XCTAssertEqual(try options("what does SGVsbG8gd29ybGQh say", "base64.text")["mode"], .string("decode"), "the data says so")
+        XCTAssertEqual(try options("shrink this\n{ \"a\": 1 }", "json.format")["mode"], .string("minify"))
+        XCTAssertEqual(try options("a 6 digit pin for the door", "random.string"), ["kind": .string("pin"), "length": .int(6), "count": .int(1)])
+        XCTAssertEqual(try options("five passwords of 24 characters", "random.string"), ["count": .int(5), "length": .int(24)])
+        XCTAssertEqual(try options("I want the md5 of \"banana\"", "hash.generate"), ["algorithm": .string("md5")])
+    }
+
+    func testDataIsFoundWithoutTheModel() throws {
+        func input(_ text: String, _ tool: String) throws -> String? { try XCTUnwrap(pick(#"{"tool":"\#(tool)"}"#, forced(text)), text).inputOverride }
+        XCTAssertEqual(try input("is 10.0.0.5 inside 10.0.0.0/24", "cidr.calc"), "10.0.0.5 in 10.0.0.0/24")
+        XCTAssertEqual(try input("does 10.0.0.0/24 have 10.0.0.5", "cidr.calc"), "10.0.0.5 in 10.0.0.0/24")
+        XCTAssertEqual(try input("which is newer, 1.10.0 or 1.9.3?", "semver.compare"), "1.10.0\n1.9.3")
+        XCTAssertEqual(try input("when does */5 * * * * run", "cron.parse"), "*/5 * * * *")
+        XCTAssertEqual(try input("what is rgb(1, 2, 3) in hex", "color.convert"), "rgb(1, 2, 3)")
+        XCTAssertEqual(try input("what does the server mean by 418?", "http.reference"), "418")
+        let diff = try XCTUnwrap(pick(#"{"tool":"text.diff"}"#, forced("what changed between these\na: 1\na: 2")))
+        XCTAssertEqual(diff.inputOverride, "a: 1")
+        XCTAssertEqual(diff.secondaryInput, "a: 2")
+    }
+
+    // MARK: What is believed
+
+    func testRepliesAreChecked() async throws {
+        let q = try forced("what is 1700000000 in tokyo time")
+        let action = try XCTUnwrap(pick(#"{"tool":"time.unix","timeZone":"Asia/Tokyo"}"#, q))
+        XCTAssertEqual(action.tool.id, "time.unix")
+        XCTAssertEqual(action.inputOverride, "1700000000")
+        XCTAssertEqual(action.options, ["timeZone": .string("Asia/Tokyo")])
+        XCTAssertEqual(action.reason, "Picked by the on-device model")
+        XCTAssertEqual(action.headline, "Date and time in Tokyo")
+        let out = try await action.tool.run(text: try XCTUnwrap(action.inputOverride), options: action.options)
+        XCTAssertTrue(out.metadata.contains { $0.value.contains("2023") }, "the tool, not the model, produces the result")
+
+        for bad in [#"{"tool":"shell.exec"}"#, #"{"tool":"none"}"#, #"{"tool":7}"#, "{}", "", "The answer is 9am.", "TOOL: none", "TOOL: shell.exec rm=-rf\nINPUT: x"] {
+            XCTAssertNil(pick(bad, q), bad)
+        }
+        // Unknown options, values that are not on offer and invented zones are dropped, the rest kept.
+        let plain = try forced("when was 1700000000 again")
+        XCTAssertEqual(pick(#"{"tool":"time.unix","unit":"fortnights","bogus":1,"timeZone":"Mars/Olympus"}"#, plain)?.options, [:])
+        XCTAssertEqual(pick(#"{"tool":"time.unix","unit":"ms"}"#, plain)?.options, ["unit": .string("ms")])
+        XCTAssertNil(pick(#"{"tool":"time.unix"}"#, try XCTUnwrap(Advisor.identifyQuery(for: "some words nobody knows", analysis: .notUnderstood, tools: tools))), "the wrong kind of query")
+    }
+
+    func testTheModelCannotSupplyData() throws {
+        let q = try forced("camel case for user name please")
+        XCTAssertEqual(pick(#"{"tool":"text.case","target":"camel","data":"User Name"}"#, q)?.inputOverride, "user name", "the person's own characters")
+        let invented = try XCTUnwrap(pick(#"{"tool":"text.case","target":"camel","data":"something else"}"#, q))
+        XCTAssertTrue(invented.opensTool)
+        XCTAssertNil(invented.inputOverride)
+        XCTAssertNil(invented.headline)
+    }
+
+    func testToolsThatNeedMoreAreOfferedToOpen() throws {
+        let lock = try XCTUnwrap(pick(#"{"tool":"aes.gcm","data":"meet at noon"}"#, forced("lock this for me: meet at noon")))
+        XCTAssertTrue(lock.opensTool, "there is no passphrase yet")
+        XCTAssertEqual(lock.inputOverride, "meet at noon", "but the data is ready")
+        let match = try XCTUnwrap(pick(#"{"tool":"regex.test","pattern":"^\\d+$"}"#, forced("does ^\\d+$ match this\n123")))
+        XCTAssertFalse(match.opensTool)
+        XCTAssertEqual(match.options["pattern"], .string("^\\d+$"))
+    }
+
+    func testPlainTextRepliesStillWork() throws {
+        let q = try forced("when was 1700000000 again")
+        let action = try XCTUnwrap(pick("TOOL: `time.unix` unit=fortnights bogus=1 unit=ms\nINPUT: 1700000000", q))
+        XCTAssertEqual(action.inputOverride, "1700000000")
+        XCTAssertTrue(action.options.isEmpty || action.options == ["unit": .string("ms")])
+    }
+
+    func testConvertersSayWhichWayTheyWent() throws {
+        XCTAssertEqual(try XCTUnwrap(pick(#"{"tool":"convert.yaml-json"}"#, forced("my cluster wants yaml not this\n{\"replicas\":3}"))).headline, "Converted to YAML")
+        XCTAssertEqual(try XCTUnwrap(pick(#"{"tool":"convert.yaml-json"}"#, forced("can I have this without the yaml\nname: web\nport: 80"))).headline, "Converted to JSON")
+    }
+
+    func testGeneratorsNeedNoData() async throws {
+        let key = try XCTUnwrap(pick(#"{"tool":"random.string","kind":"hex"}"#, forced("give me something I can use as an api key")))
+        XCTAssertFalse(key.opensTool)
+        XCTAssertEqual(key.inputOverride, "")
+        let id = try XCTUnwrap(pick(#"{"tool":"id.generate","kind":"uuid7"}"#, forced("I need a primary key for a new row")))
+        let out = try await id.tool.run(text: try XCTUnwrap(id.inputOverride), options: id.options)
+        XCTAssertEqual(out.text.trimmingCharacters(in: .whitespacesAndNewlines).count, 36, out.text)
+    }
+
+    func testTheLinesBelowAreTheData() throws {
+        let q = try forced("turn these into a typescript interface please\nsome text that is not json at all")
+        XCTAssertEqual(pick(#"{"tool":"json.to-code"}"#, q)?.inputOverride, "some text that is not json at all")
+    }
+
+    // MARK: What is this
+
+    func testIdentifyingUnknownText() throws {
+        let text = "AB-1023-XZ / lot 77 / rev C"
+        let q = try XCTUnwrap(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools))
+        XCTAssertEqual(q.kind, .identify)
+        XCTAssertTrue(q.prompt.contains(text))
+        func identify(_ reply: String) -> (label: String, actions: [SmartBox.Action])? { Advisor.identification(fromReply: reply, query: q, tools: tools) }
+        let guess = try XCTUnwrap(identify(#"{"label":"product  label.","tools":["string.inspect","string.inspect","shell.exec","text.case"]}"#))
+        XCTAssertEqual(guess.label, "Product label")
+        XCTAssertEqual(guess.actions.map(\.tool.id), ["string.inspect", "text.case"])
+        XCTAssertNil(guess.actions.first?.inputOverride, "runs on the whole box")
+        XCTAssertNil(identify(#"{"label":"unknown text","tools":["string.inspect"]}"#), "says nothing")
+        XCTAssertNil(identify(#"{"label":"this is a very long description of the text","tools":["string.inspect"]}"#))
+        XCTAssertNil(identify(#"{"label":"Product label","tools":["shell.exec"]}"#))
+        XCTAssertNil(identify("Product label"))
+        XCTAssertNil(Advisor.identifyQuery(for: #"{"a":1}"#, analysis: try analyse(#"{"a":1}"#), tools: tools), "recognised")
+        let trace = "Exception in thread \"main\" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)"
+        XCTAssertNil(Advisor.identifyQuery(for: trace, analysis: try analyse(trace), tools: tools), "the rules already know it is a stack trace")
+        XCTAssertNil(Advisor.identifyQuery(for: "abc", analysis: .notUnderstood, tools: tools), "too short to say")
+    }
+
+    // MARK: The words
+
+    func testEveryBuiltInToolIsDescribed() {
+        let ids = Set(Advisor.candidates(in: tools).filter { $0.kind == .native }.map(\.id))
+        XCTAssertEqual(ids.subtracting(Advisor.vocabulary.keys), [], "tools without an entry in SmartBoxAdvisorWords.swift")
+        XCTAssertEqual(Set(Advisor.vocabulary.keys).subtracting(ids), [], "entries for tools that do not exist or cannot be suggested")
+        for tool in tools {
+            guard let entry = Advisor.vocabulary[tool.id] else { continue }
+            XCTAssertTrue(entry.asks.isSubset(of: tool.optionFields.map(\.key)), "\(tool.id): no such option")
+            for meant in entry.means.keys {
+                let kv = meant.split(separator: "=").map(String.init)
+                var values: [String] = []
+                switch tool.optionFields.first(where: { $0.key == kv[0] })?.kind {
+                case .segmented(let c)?, .picker(let c)?: values = c.map(\.value)
+                default: break
+                }
+                XCTAssertTrue(values.contains(kv[1]), "\(tool.id) has no \(meant)")
+            }
+            XCTAssertNotNil(Advisor.headline(tool, [:]), "\(tool.id): its headline names an option it does not have")
+        }
+    }
+
+    func testAskingIsQuick() throws {
+        // It runs between key presses.
+        let text = "what would 1700000000 look like in tokyo"
+        _ = try forced(text)
+        let start = ContinuousClock.now
+        for _ in 0..<20 { _ = try forced(text) }
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2), "20 queries")
+    }
+}
+
+extension SmartBox.Analysis {
+    /// Text the rules made nothing of.
+    static var notUnderstood: SmartBox.Analysis {
+        SmartBox.Analysis(kind: .words, formatKey: "words", formatName: "Text", confidence: 0.4, actions: [], isSensitive: false)
+    }
+}
+
+/// The long-lived helper, played by a shell script: starting, restarting, timing out, cancelling, and leaving nothing behind.
+final class SmartBoxAdvisorHelperTests: XCTestCase {
+    private var scripts: [URL] = []
+
+    override func tearDown() { scripts.forEach { try? FileManager.default.removeItem(at: $0) } }
+
+    private func helper(_ body: String, idle: Int = 30) throws -> SmartBox.Advisor.Helper {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("advisor-\(UUID().uuidString).sh")
+        try "#!/bin/bash\n\(body)\n".write(to: url, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: url.path)
+        scripts.append(url)
+        return SmartBox.Advisor.Helper(executable: url, idleSeconds: idle)
+    }
+    private func query() throws -> SmartBox.Advisor.Query {
+        try XCTUnwrap(SmartBox.Advisor.query(for: "which is newer 1.2.3 or 1.3.0", analysis: .notUnderstood, tools: ToolCatalog.all))
+    }
+    /// Answers every question with its own id.
+    private let echo = #"while read -r line; do id=$(sed -E 's/.*"id":"([0-9]+)".*/\1/' <<< "$line"); [[ "$line" == *'"id"'* ]] && echo "{\"id\":\"$id\",\"reply\":\"$id\"}"; done"#
+    private func isAlive(_ pid: Int32) -> Bool { kill(pid, 0) == 0 }
+
+    func testOneProcessAnswersEverything() async throws {
+        let h = try helper(echo), q = try query()
+        let first = await h.ask(q), pid = await h.processID
+        let second = await h.ask(q), samePid = await h.processID
+        XCTAssertEqual(first, .reply("1"))
+        XCTAssertEqual(second, .reply("2"))
+        XCTAssertEqual(pid, samePid)
+        await h.stop()
+        for _ in 0..<50 where isAlive(try XCTUnwrap(pid)) { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertFalse(isAlive(try XCTUnwrap(pid)), "it ends when its input closes")
+    }
+
+    func testAHelperThatDiedIsReplaced() async throws {
+        let h = try helper(echo), q = try query()
+        _ = await h.ask(q)
+        let running = await h.processID
+        let pid = try XCTUnwrap(running)
+        kill(pid, SIGKILL)
+        let after = await h.ask(q)
+        XCTAssertNotEqual(after, .nothing)
+        await h.stop()
+    }
+
+    func testAHelperThatKeepsDyingIsLeftAlone() async throws {
+        let h = try helper("exit 1"), q = try query()
+        for _ in 0..<4 { let r = await h.ask(q, timeout: 2); XCTAssertEqual(r, .nothing) }
+        let pid = await h.processID
+        XCTAssertNil(pid)
+    }
+
+    func testSilenceAndCancellingEndTheWait() async throws {
+        let h = try helper("cat > /dev/null"), q = try query()
+        var start = ContinuousClock.now
+        let r = await h.ask(q, timeout: 0.3)
+        XCTAssertEqual(r, .nothing)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+        start = .now
+        let task = Task { await h.ask(q, timeout: 20) }
+        try await Task.sleep(for: .milliseconds(100))
+        task.cancel()
+        let cancelled = await task.value
+        XCTAssertEqual(cancelled, .nothing)
+        XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
+        await h.stop()
+    }
+
+    func testAMissingHelperIsSilent() async throws {
+        let h = SmartBox.Advisor.Helper(executable: URL(fileURLWithPath: "/nonexistent/bl-advisor"))
+        await h.prewarm()
+        let r = await h.ask(try query())
+        XCTAssertEqual(r, .nothing)
+    }
+}

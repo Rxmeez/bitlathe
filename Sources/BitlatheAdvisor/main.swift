@@ -3,6 +3,7 @@
 // app is built with; built without it, the helper simply reports that no model is available.
 //
 //   bl-advisor --status          prints "available" (exit 0) or "unavailable: <why>" (exit 3)
+//   bl-advisor --serve           stays running: one JSON request per line on stdin, one JSON reply per line on stdout
 //   bl-advisor < query.json      {"instructions": "...", "prompt": "..."} on stdin; prints the model's reply
 //
 // It has no knowledge of Bitlathe's tools: the app builds the prompt and checks the reply (SmartBox.Advisor).
@@ -34,33 +35,23 @@ func unavailableReason() -> String? {
     #endif
 }
 
-let arguments = CommandLine.arguments.dropFirst()
-if arguments.first == "--status" {
+let usage = "usage: bl-advisor --status | bl-advisor --serve | bl-advisor < query.json"
+let arguments = Array(CommandLine.arguments.dropFirst())
+switch arguments.first {
+case "--status":
     if let why = unavailableReason() { finish(Exit.unavailable, "unavailable: \(why)") }
     finish(Exit.ok, "available")
-}
-guard arguments.isEmpty else { finish(Exit.usage, "usage: bl-advisor --status | bl-advisor < query.json", toError: true) }
-
-let input = FileHandle.standardInput.readDataToEndOfFile()
-guard let query = try? JSONSerialization.jsonObject(with: input) as? [String: Any],
-      let instructions = query["instructions"] as? String, let prompt = query["prompt"] as? String else {
-    finish(Exit.usage, "expected {\"instructions\": …, \"prompt\": …} on stdin", toError: true)
-}
-if let why = unavailableReason() { finish(Exit.unavailable, "unavailable: \(why)") }
-
-#if canImport(FoundationModels)
-if #available(macOS 26.0, *) {
-    do {
-        let session = LanguageModelSession(instructions: instructions)
-        // Routing is a lookup, not creative writing: the most likely answer, and a short one.
-        var options = GenerationOptions()
-        options.temperature = 0
-        options.maximumResponseTokens = 80
-        let response = try await session.respond(to: prompt, options: options)
-        finish(Exit.ok, response.content)
-    } catch {
+case "--serve":
+    serve()
+case nil:
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    guard let question = Question(json: input) else {
+        finish(Exit.usage, "expected {\"instructions\": …, \"prompt\": …} on stdin", toError: true)
+    }
+    if let why = unavailableReason() { finish(Exit.unavailable, "unavailable: \(why)") }
+    do { finish(Exit.ok, try await answer(question)) } catch {
         finish(Exit.failed, "model error: \(error.localizedDescription)", toError: true)
     }
+default:
+    finish(Exit.usage, usage, toError: true)
 }
-#endif
-finish(Exit.unavailable, "unavailable")

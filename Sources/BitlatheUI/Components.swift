@@ -186,7 +186,7 @@ public struct StatusBadge: View {
         }
     }
     public var body: some View {
-        Label(text, systemImage: symbol).font(.caption).foregroundStyle(color)
+        Label(text, systemImage: symbol).font(.callout).foregroundStyle(color)
     }
 }
 
@@ -201,27 +201,36 @@ public struct ErrorBanner: View {
     }
     public var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-            Image(systemName: "xmark.octagon.fill").foregroundStyle(Palette.danger)
+            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.danger).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(error.message).font(.callout).textSelection(.enabled)
-                if let hint = error.hint { Text(hint).font(.caption).foregroundStyle(.secondary) }
+                Text(error.message).font(.callout.weight(.medium)).lineLimit(4).textSelection(.enabled)
+                if let hint = error.hint { Text(hint).font(.callout).foregroundStyle(Palette.subtle).lineLimit(3) }
             }
-            Spacer()
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: Space.sm)
             if let loc = error.location {
-                Button(loc) { onJump?() }.buttonStyle(.link).font(.caption.monospacedDigit())
+                if let onJump {
+                    Button(Self.place(error) ?? loc, action: onJump).buttonStyle(.link).font(.callout.monospacedDigit()).fixedSize()
+                        .help("Show where it is")
+                } else {
+                    Text(Self.place(error) ?? loc).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
+                }
             }
             // The way past the error, one click away, rather than a sentence saying which control to change.
             if let fix = error.fix, let onFix {
-                Button(fix.label) { onFix(fix) }.controlSize(.small)
+                Button(fix.label) { onFix(fix) }.fixedSize()
                     .help(error.hint ?? fix.label)
             }
         }
         .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.sm)
-        .background(Palette.danger.opacity(0.08))
-        .overlay(alignment: .top) { Rectangle().fill(Palette.danger.opacity(0.3)).frame(height: 1) }
-        .accessibilityElement(children: .combine)
+        .padding(.vertical, Space.sm + Space.xxs)
+        .background(Palette.danger.opacity(0.09))
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("Error: \(error.description)")
+    }
+
+    private static func place(_ error: ToolError) -> String? {
+        error.line.map { line in "Line \(line)" + (error.column.map { ", column \($0)" } ?? "") }
     }
 }
 
@@ -231,31 +240,35 @@ public struct WarningBanner: View {
     public var body: some View {
         if !messages.isEmpty {
             HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    ForEach(messages, id: \.self) { Text($0).font(.caption) }
+                    ForEach(messages, id: \.self) { Text($0).font(.callout).fixedSize(horizontal: false, vertical: true) }
                 }
-                Spacer()
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.xs)
-            .background(Palette.warning.opacity(0.08))
+            .padding(.vertical, Space.sm)
+            .background(Palette.warning.opacity(0.09))
+            .accessibilityElement(children: .combine)
         }
     }
 }
 
+/// What a tool shows before it has anything to work on: what it is for, the way in, and something to try.
 public struct EmptyState: View {
     let symbol: String
     let title: String
+    let detail: String?
     let samples: [ToolSample]
     let acceptsClipboard: Bool
     let onPaste: () -> Void
     let onSample: (ToolSample) -> Void
 
-    public init(symbol: String, title: String, samples: [ToolSample], acceptsClipboard: Bool = true,
+    public init(symbol: String, title: String, detail: String? = nil, samples: [ToolSample], acceptsClipboard: Bool = true,
                 onPaste: @escaping () -> Void, onSample: @escaping (ToolSample) -> Void) {
         self.symbol = symbol
         self.title = title
+        self.detail = detail
         self.samples = samples
         self.acceptsClipboard = acceptsClipboard
         self.onPaste = onPaste
@@ -263,62 +276,114 @@ public struct EmptyState: View {
     }
 
     public var body: some View {
-        VStack(spacing: Space.lg) {
-            Image(systemName: symbol)
-                .font(.system(size: 36, weight: .light))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-            Text(title).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            if acceptsClipboard {
-                Button { onPaste() } label: { Label("Paste from clipboard", systemImage: "doc.on.clipboard") }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.regular)
-            }
-            if !samples.isEmpty {
-                VStack(spacing: Space.sm) {
-                    Text("Try a sample").font(.caption).foregroundStyle(Palette.subtle)
-                    FlowLayout(spacing: Space.sm, rowSpacing: Space.sm) {
-                        ForEach(samples.prefix(4)) { s in
-                            Chip(s.title, symbol: "sparkle") { onSample(s) }
-                                .fixedSize()
-                        }
-                    }
-                    .frame(maxWidth: 420)
+        VStack(spacing: Space.xl) {
+            VStack(spacing: Space.sm) {
+                Image(systemName: symbol)
+                    .font(.system(size: Space.xxl, weight: .light))
+                    .foregroundStyle(Palette.subtle)
+                    .frame(height: Space.xxxl)
+                    .accessibilityHidden(true)
+                Text(title).font(Typography.resultTitle).multilineTextAlignment(.center)
+                if let detail {
+                    Text(detail).font(.callout).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: Layout.inspectorMax)
                 }
             }
+            if acceptsClipboard {
+                Button { onPaste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .help("Paste from the clipboard (⌘V)")
+            }
+            SampleChips(samples: samples, onSample: onSample)
         }
-        .padding(Space.xxl)
+        .padding(Space.xl)
+        // Clicks beside the buttons fall through: as an overlay on an empty editor, they have to reach the text view
+        // so the person can start typing.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // The background must not take clicks: as an overlay on an empty editor, a click anywhere outside the
-        // buttons and chips has to reach the text view so the user can start typing.
-        .background(Palette.editorBackground.allowsHitTesting(false))
     }
 }
 
+/// "Try  JSON5 with comments · Messy object": a tool's own examples, one click away.
+public struct SampleChips: View {
+    let samples: [ToolSample]
+    let onSample: (ToolSample) -> Void
+    public init(samples: [ToolSample], onSample: @escaping (ToolSample) -> Void) {
+        self.samples = samples
+        self.onSample = onSample
+    }
+    public var body: some View {
+        if !samples.isEmpty {
+            HStack(spacing: Space.sm) {
+                Text("Try").font(.callout).foregroundStyle(Palette.subtle)
+                ForEach(samples.prefix(4)) { s in
+                    Button { onSample(s) } label: {
+                        Text(s.title).font(.callout).lineLimit(1)
+                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs + Space.xxs)
+                            .background(Palette.raised, in: Capsule())
+                            .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Use this example")
+                }
+            }
+            .fixedSize()
+        }
+    }
+}
+
+/// Facts about something, one per line: names in a quiet column, values beside them, each copied with a click.
 public struct KeyValueList: View {
     let rows: [MetaRow]
     public init(_ rows: [MetaRow]) { self.rows = rows }
 
+    @State private var wide = true
+
     public var body: some View {
-        GeometryReader { geo in
-            let wide = geo.size.width >= 460
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(rows) { row in
-                        if row.value.isEmpty, row.label.hasPrefix("──") {
-                            Text(row.label.replacingOccurrences(of: "── ", with: ""))
-                                .font(.caption.weight(.semibold)).foregroundStyle(.secondary).textCase(.uppercase)
-                                .padding(.horizontal, Space.lg).padding(.top, Space.lg).padding(.bottom, Space.xs)
-                        } else {
-                            KeyValueRow(row: row, wide: wide)
-                            Divider().padding(.leading, Space.lg)
-                        }
-                    }
+        HuggingScroll(count: rows.count) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                if row.isHeading {
+                    Text(row.label.replacingOccurrences(of: "── ", with: ""))
+                        .font(.callout.weight(.semibold))
+                        .padding(.horizontal, Space.sm).padding(.top, Space.xl).padding(.bottom, Space.xs)
+                        .accessibilityAddTraits(.isHeader)
+                } else {
+                    KeyValueRow(row: row, wide: wide)
                 }
-                .padding(.vertical, Space.xs)
             }
         }
-        .background(Palette.editorBackground)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Layout.inspectorMax } action: { wide = $0 }
+    }
+}
+
+/// Rows as tall as they need to be, that scroll once there is not room for all of them. Long lists are built lazily.
+struct HuggingScroll<Rows: View>: View {
+    let count: Int
+    /// How far a row reaches. Rows with a control at their end go all the way, to line up with the card's own.
+    var width: CGFloat = Layout.readable
+    @ViewBuilder let rows: Rows
+
+    var body: some View {
+        if count > 60 {
+            ScrollView { LazyVStack(alignment: .leading, spacing: 0) { rows }.modifier(Column(width: width)) }
+        } else {
+            ViewThatFits(in: .vertical) {
+                VStack(alignment: .leading, spacing: 0) { rows }.modifier(Column(width: width))
+                ScrollView { VStack(alignment: .leading, spacing: 0) { rows }.modifier(Column(width: width)) }
+            }
+        }
+    }
+
+    private struct Column: ViewModifier {
+        let width: CGFloat
+        func body(content: Content) -> some View {
+            content
+                .frame(maxWidth: width, alignment: .leading)
+                .padding(.horizontal, Space.sm)
+                .padding(.bottom, Space.sm)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 
@@ -333,46 +398,45 @@ struct KeyValueRow: View {
             .foregroundStyle(color)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-        let label = Text(row.label).foregroundStyle(.secondary)
+        let label = Text(row.label.trimmingCharacters(in: .whitespaces)).font(.callout).foregroundStyle(Palette.subtle)
         let swatch = KeyValueRow.colour(row.value)
         HStack(alignment: .firstTextBaseline, spacing: Space.md) {
             if wide {
-                label.font(.callout).frame(width: 170, alignment: .leading)
-                if let swatch { SwatchDot(color: swatch) }
+                label.frame(width: Layout.sidebarMin * 0.8, alignment: .leading)
+                if let swatch { SwatchDot(color: swatch).alignmentGuide(.firstTextBaseline) { $0[.bottom] - Space.xs } }
                 value
             } else {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    label.font(.caption)
+                    label
                     HStack(spacing: Space.sm) {
                         if let swatch { SwatchDot(color: swatch) }
                         value
                     }
                 }
             }
+            Spacer(minLength: 0)
             Button { Clipboard.copy(row.value) } label: { Image(systemName: "doc.on.doc") }
                 .buttonStyle(.borderless)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.subtle)
                 .opacity(hovering ? 1 : 0)
-                .help("Copy \(row.label)")
-                .accessibilityLabel("Copy \(row.label)")
+                .help("Copy \(row.label.trimmingCharacters(in: .whitespaces))")
+                .accessibilityLabel("Copy \(row.label.trimmingCharacters(in: .whitespaces))")
         }
-        .padding(.vertical, wide ? Space.sm : Space.sm - 1)
-        .padding(.horizontal, Space.lg)
+        .padding(.vertical, Space.xs + Space.xxs)
+        .padding(.horizontal, Space.sm)
         .contentShape(Rectangle())
-        .background(hovering ? Palette.raised.opacity(0.6) : .clear)
+        .background(hovering ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .onHover { hovering = $0 }
         .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.value) } }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
     }
 
     /// A value that is exactly a hex colour gets a swatch.
     static func colour(_ s: String) -> Color? {
         let t = s.trimmingCharacters(in: .whitespaces)
-        guard t.hasPrefix("#"), [4, 7, 9].contains(t.count), let v = UInt32(t.dropFirst(), radix: 16) else { return nil }
+        guard t.hasPrefix("#"), [4, 7, 9].contains(t.count), UInt32(t.dropFirst(), radix: 16) != nil else { return nil }
         let hex = t.count == 4 ? t.dropFirst().map { "\($0)\($0)" }.joined() : String(t.dropFirst())
         guard let full = UInt32(hex.prefix(6), radix: 16) else { return nil }
-        _ = v
         let a = hex.count == 8 ? Double(UInt32(hex.suffix(2), radix: 16) ?? 255) / 255 : 1
         return Color(.sRGB, red: Double((full >> 16) & 0xFF) / 255, green: Double((full >> 8) & 0xFF) / 255, blue: Double(full & 0xFF) / 255, opacity: a)
     }
@@ -382,7 +446,7 @@ struct KeyValueRow: View {
         case .success: Palette.success
         case .warning: Palette.warning
         case .danger: Palette.danger
-        case .muted: .secondary
+        case .muted: Palette.subtle
         default: .primary
         }
     }
@@ -551,13 +615,10 @@ public struct PayloadImageView: View {
                     .accessibilityLabel(actualSize ? "Fit to pane" : "Show actual size")
                 }
                 .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, Space.md)
-                .padding(.vertical, Space.xs + 1)
-                .background(Palette.paneTitle)
-                .overlay(alignment: .top) { Divider() }
+                .foregroundStyle(Palette.subtle)
+                .padding(.horizontal, Space.lg)
+                .padding(.vertical, Space.sm)
             }
-            .background(Palette.editorBackground)
         } else {
             ContentUnavailableView("Unsupported image", systemImage: "photo.badge.exclamationmark")
         }
@@ -604,9 +665,15 @@ public extension FocusedValues {
 public enum ToolViewRegistry {
     public typealias Builder = @MainActor (ToolSession) -> AnyView
     private static var builders: [String: Builder] = [:]
+    private static var copying: Set<String> = []
 
-    public static func register(_ id: String, _ builder: @escaping Builder) { builders[id] = builder }
+    /// `ownsCopy` says the view has its own Copy button beside its result, so the header does not add one.
+    public static func register(_ id: String, ownsCopy: Bool = false, _ builder: @escaping Builder) {
+        builders[id] = builder
+        if ownsCopy { copying.insert(id) } else { copying.remove(id) }
+    }
     public static func builder(for id: String) -> Builder? { builders[id] }
+    static func headerNeedsCopy(_ id: String) -> Bool { builders[id] != nil && !copying.contains(id) }
 }
 
 /// Views that draw one tool's result (a diagram rather than text), wherever results are shown: the tool's own screen,

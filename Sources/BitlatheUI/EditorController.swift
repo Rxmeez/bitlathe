@@ -1,7 +1,8 @@
 import AppKit
+import BitlatheCore
 
 /// Handle onto a `CodeEditor`'s text view for callers that need more than a text binding: multiple selections,
-/// in-place edits that undo as one step, and focus. Attach one via `CodeEditor(…, controller:)`.
+/// in-place edits that undo as one step, focus, and showing where an error is. Attach one via `CodeEditor(…, controller:)`.
 @MainActor
 public final class EditorController {
     weak var textView: EditorTextView?
@@ -26,7 +27,21 @@ public final class EditorController {
         tv.setSelectedRanges(valid.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
     }
 
+    /// Whether any text is selected. ⌘C copies the selection when there is one and the whole answer when there is not.
+    public var hasSelection: Bool { selectedRanges.contains { $0.length > 0 } }
+
+    /// Selects where an error is and scrolls to it.
+    public func reveal(_ error: ToolError) {
+        guard let tv = textView, let range = CodeEditor.range(of: error, in: tv.string) else { return }
+        tv.window?.makeFirstResponder(tv)
+        tv.setSelectedRange(range)
+        tv.scrollRangeToVisible(range)
+        tv.showFindIndicator(for: range)
+    }
+
     public func undo() { textView?.undoManager?.undo() }
+
+    var isOnScreen: Bool { textView?.window?.isVisible == true }
 
     public func focus() {
         guard let tv = textView else { return }

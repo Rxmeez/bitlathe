@@ -174,83 +174,65 @@ private struct WebPreviewScreen<Badges: View, Menus: View>: View {
     let javascript: Bool
     let appearance: String
     let exportName: String
+    let hasBadges: Bool
     @ViewBuilder var badges: Badges
     @ViewBuilder var optionMenu: Menus
 
     @State private var reloadToken = 0
+    @State private var editor = EditorController()
 
     var body: some View {
-        let config = EditorConfig.current
-        SplitPane(orientation: $session.orientation, initialRatio: 0.5, minFirst: 220) {
-            VStack(spacing: 0) {
-                PaneTitle(title: session.inputFileName ?? "Source", trailing: { EmptyView() })
-                ZStack {
-                    CodeEditor(text: $session.inputText, language: session.inputLanguage, isEditable: true, placeholder: "",
-                               error: session.error, config: config, selection: $session.selection,
-                               onDrop: { session.load(urls: $0) })
-                    if session.inputText.isEmpty {
-                        EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.inputLanguage.displayName) here",
-                                   samples: session.tool.samples, onPaste: { session.pasteFromClipboard() },
-                                   onSample: { session.useSample($0) })
-                    }
-                }
-            }
-        } second: {
-            VStack(spacing: 0) {
-                toolbar
-                Divider()
-                if let error = session.error { ErrorBanner(error) }
-                ZStack {
-                    if let document {
-                        WebPreview(html: document, javascript: javascript, appearance: appearance, reloadToken: reloadToken)
-                    } else {
-                        VStack(spacing: Space.sm) {
-                            Image(systemName: "safari").font(.system(size: 28, weight: .light)).foregroundStyle(.quaternary)
-                            Text("The live preview appears here").font(.callout).foregroundStyle(Palette.subtle)
+        SourceResultLayout(session: session, stacked: session.orientation == .vertical,
+                           showsResult: session.output != nil || session.settledError != nil, initialRatio: 0.44) {
+            SourceCard(session: session, controller: editor)
+        } result: {
+            SurfaceCard(.result) {
+                VStack(spacing: 0) {
+                    CardHeader("Preview", surface: .result) { toolbar }
+                    ZStack(alignment: .top) {
+                        if let document {
+                            WebPreview(html: document, javascript: javascript, appearance: appearance, reloadToken: reloadToken)
+                                .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                                .padding(.horizontal, Space.md)
+                                .opacity(session.settledError == nil ? 1 : 0.35)
                         }
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        if let error = session.settledError { ErrorNote(error: error, session: session, onJump: { editor.reveal($0) }) }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if hasBadges {
+                        HStack(spacing: Space.lg) { badges; Spacer(minLength: 0) }
+                            .font(.callout).lineLimit(1)
+                            .padding(.horizontal, Space.lg)
+                            .frame(height: Layout.optionBarHeight)
+                    } else { Color.clear.frame(height: Space.md) }
                 }
-                .background(Palette.editorBackground)
-                Divider()
-                HStack(spacing: Space.md) { badges; Spacer(minLength: 0) }
-                    .controlSize(.small).font(.caption).lineLimit(1)
-                    .padding(.horizontal, Space.md)
-                    .frame(height: Layout.statusHeight)
-                    .background(Palette.paneTitle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
     }
 
-    var toolbar: some View {
+    private var toolbar: some View {
         HStack(spacing: Space.sm) {
             Picker("Appearance", selection: Binding(get: { session.option("appearance").stringValue },
                                                     set: { session.setOption("appearance", .string($0)) })) {
-                Image(systemName: "circle.lefthalf.filled").tag("auto").help("Match system")
-                Image(systemName: "sun.max").tag("light").help("Light")
-                Image(systemName: "moon").tag("dark").help("Dark")
+                Image(systemName: "circle.lefthalf.filled").tag("auto").help("Match the system").accessibilityLabel("Match the system")
+                Image(systemName: "sun.max").tag("light").help("Light").accessibilityLabel("Light")
+                Image(systemName: "moon").tag("dark").help("Dark").accessibilityLabel("Dark")
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help("Preview appearance")
-            optionMenu
-            Spacer(minLength: Space.sm)
-            Button { reloadToken += 1 } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("Reload preview").disabled(document == nil)
-            Button { if let document { Clipboard.copy(document, toast: "HTML copied") } } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(.borderless).help("Copy the full standalone HTML document").disabled(document == nil)
-            Button {
-                if let document, let data = document.data(using: .utf8) {
-                    FilePanels.save(data, suggestedName: exportName, type: .html)
-                }
-            } label: { Image(systemName: "square.and.arrow.up") }
-                .buttonStyle(.borderless).help("Save the standalone HTML document").disabled(document == nil)
+            .help("Appearance of the preview")
+            Menu {
+                optionMenu
+                Divider()
+                Button("Reload", systemImage: "arrow.clockwise") { reloadToken += 1 }.disabled(document == nil)
+                Button("Save as HTML…", systemImage: "square.and.arrow.down") {
+                    if let document { FilePanels.save(Data(document.utf8), suggestedName: exportName, type: .html) }
+                }.disabled(document == nil)
+            } label: { Image(systemName: "slider.horizontal.3") }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                .help("Preview options").accessibilityLabel("Preview options")
+            CopyAnswerButton(session: session, title: "Copy HTML") { if let document { Clipboard.copy(document) } }
         }
-        .labelStyle(.titleAndIcon)
-        .controlSize(.small)
-        .font(.caption)
-        .padding(.horizontal, Space.md)
-        .frame(height: 32)
-        .background(Palette.paneTitle)
     }
 }
 
@@ -265,23 +247,17 @@ private struct HTMLPreviewView: View {
         let base = (session.inputFileName as NSString?)?.deletingPathExtension ?? "preview"
         WebPreviewScreen(session: session, document: session.output?.text, javascript: js,
                          appearance: session.option("appearance").stringValue,
-                         exportName: base + ".html") {
-            Button { session.setOption("javascript", .bool(!js)) } label: {
-                StatusBadge(js ? "JavaScript on" : "JavaScript off", js ? .warning : .success)
-            }
-            .buttonStyle(.plain)
-            .help(js ? "Scripts run in a sandboxed, offline web view. Click to turn off." : "Scripts do not run. Click to allow JavaScript.")
+                         exportName: base + ".html", hasBadges: js || external != nil) {
+            if js { StatusBadge("JavaScript on", .warning).font(.callout).help("Scripts run in a sandboxed, offline web view") }
             if let external {
                 Label("External resources blocked", systemImage: "network.slash")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.subtle)
                     .help(external.value)
             }
         } optionMenu: {
-            Menu {
-                Toggle("Wrap fragments in <html>", isOn: Binding(get: { session.option("wrapFragment").boolValue },
-                                                                set: { session.setOption("wrapFragment", .bool($0)) }))
-            } label: { Image(systemName: "slider.horizontal.3") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Preview options")
+            Toggle("Allow JavaScript", isOn: Binding(get: { js }, set: { session.setOption("javascript", .bool($0)) }))
+            Toggle("Wrap fragments in <html>", isOn: Binding(get: { session.option("wrapFragment").boolValue },
+                                                            set: { session.setOption("wrapFragment", .bool($0)) }))
         }
     }
 }
@@ -314,17 +290,14 @@ private struct MarkdownPreviewView: View {
         let base = (session.inputFileName as NSString?)?.deletingPathExtension ?? "document"
         WebPreviewScreen(session: session, document: document, javascript: true,
                          appearance: session.option("appearance").stringValue,
-                         exportName: base + ".html") {
-            if let words { Label("\(words) words", systemImage: "textformat.size").foregroundStyle(.secondary) }
-            if let reading { Label(reading, systemImage: "clock").foregroundStyle(.secondary) }
+                         exportName: base + ".html", hasBadges: words != nil || reading != nil) {
+            if let words { Text("\(words) words").foregroundStyle(Palette.subtle) }
+            if let reading { Text("\(reading) to read").foregroundStyle(Palette.subtle) }
         } optionMenu: {
-            Menu {
-                Toggle("Code highlighting", isOn: Binding(get: { session.option("highlight").boolValue },
-                                                         set: { session.setOption("highlight", .bool($0)) }))
-                Toggle("Mermaid diagrams", isOn: Binding(get: { session.option("mermaid").boolValue },
-                                                        set: { session.setOption("mermaid", .bool($0)) }))
-            } label: { Image(systemName: "slider.horizontal.3") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Preview options")
+            Toggle("Code highlighting", isOn: Binding(get: { session.option("highlight").boolValue },
+                                                     set: { session.setOption("highlight", .bool($0)) }))
+            Toggle("Mermaid diagrams", isOn: Binding(get: { session.option("mermaid").boolValue },
+                                                    set: { session.setOption("mermaid", .bool($0)) }))
         }
         .task { assets = await WebPreviewAssets.load() }
     }
@@ -335,8 +308,8 @@ private struct MarkdownPreviewView: View {
 @MainActor
 enum WebPreviewViews {
     static func register() {
-        ToolViewRegistry.register(HTMLPreviewTool.id) { AnyView(HTMLPreviewView(session: $0)) }
-        ToolViewRegistry.register(MarkdownPreviewTool.id) { AnyView(MarkdownPreviewView(session: $0)) }
+        ToolViewRegistry.register(HTMLPreviewTool.id, ownsCopy: true) { AnyView(HTMLPreviewView(session: $0)) }
+        ToolViewRegistry.register(MarkdownPreviewTool.id, ownsCopy: true) { AnyView(MarkdownPreviewView(session: $0)) }
     }
 }
 

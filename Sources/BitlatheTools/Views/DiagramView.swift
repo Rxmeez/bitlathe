@@ -53,6 +53,8 @@ struct DiagramResultView: View {
                             .onEnded { _ in pinchBase = nil })
                         .onAppear { fit(geometry, in: viewport.size, key: key) }
                         .onChange(of: key) { fit(geometry, in: viewport.size, key: key) }
+                        // The button: all of it, however small.
+                        .onChange(of: fittedFor) { if fittedFor == nil { fit(geometry, in: viewport.size, key: key, whole: true) } }
                     }
                     if let id = selection, let node = diagram.nodes.first(where: { $0.id == id }) {
                         Divider()
@@ -63,10 +65,9 @@ struct DiagramResultView: View {
                         .transition(.move(edge: .trailing).combined(with: .opacity))
                     }
                 }
-                .background(Palette.editorBackground)
                 .onExitCommand { if selection != nil { withAnimation(Motion.animation()) { selection = nil } } }
                 if !output.metadata.isEmpty {
-                    Divider()
+                    Rectangle().fill(Palette.edge).frame(height: 1)
                     MetadataStrip(rows: Array(output.metadata.filter { $0.value.count <= 60 }.prefix(6)))
                 }
             }
@@ -80,27 +81,28 @@ struct DiagramResultView: View {
 
     /// Fits a new diagram to the window, but never so small that the cards cannot be read (or past 100 %): a wide
     /// diagram scrolls instead. A diagram whose nodes did not change keeps the zoom the person chose.
-    private func fit(_ geometry: DiagramGeometry, in viewport: CGSize, key: String) {
+    private func fit(_ geometry: DiagramGeometry, in viewport: CGSize, key: String, whole: Bool = false) {
         guard fittedFor != key, viewport.width > 0 else { return }
         fittedFor = key
         let scale = min(viewport.width / geometry.size.width, viewport.height / geometry.size.height)
-        zoom = Self.clamp(min(1, max(scale, Self.readable)))
+        zoom = Self.clamp(min(1, whole ? scale : max(scale, Self.readable)))
     }
 
     /// Below this the cards' small print stops being legible.
     static let readable: CGFloat = 0.8
 
-    /// The tool screen for the visualisers: the same input and output panes, with most of the width for the drawing.
+    /// The tool screen for the visualisers: the usual two cards, with most of the width for the drawing.
     struct Screen: View {
         @Bindable var session: ToolSession
+        @State private var editor = EditorController()
         var body: some View {
-            let config = EditorConfig.current
             VStack(spacing: 0) {
                 OptionBar(session: session)
-                SplitPane(orientation: $session.orientation, initialRatio: 0.34) {
-                    InputPane(session: session, config: config)
-                } second: {
-                    OutputPane(session: session, config: config)
+                SourceResultLayout(session: session, stacked: session.orientation == .vertical,
+                                   showsResult: session.output != nil || session.settledError != nil, initialRatio: 0.32) {
+                    SourceCard(session: session, controller: editor)
+                } result: {
+                    ResultCard(session: session, onJump: { editor.reveal($0) })
                 }
             }
         }
@@ -108,7 +110,7 @@ struct DiagramResultView: View {
 
     private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry) -> some View {
         HStack(spacing: Space.sm) {
-            Text(summary(diagram)).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1)
+            Text(selection == nil ? "Click a card for its details" : "").font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
             Spacer(minLength: Space.sm)
             Button { zoom = Self.clamp(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
                 .help("Zoom out").accessibilityLabel("Zoom out")
@@ -119,41 +121,26 @@ struct DiagramResultView: View {
             Button { fittedFor = nil } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
                 .help("Fit to window").accessibilityLabel("Fit to window")
             Divider().frame(height: 14)
-            Button { copyMermaid(diagram) } label: { Label("Mermaid", systemImage: "doc.on.doc") }
-                .help("Copy the diagram as Mermaid, for a README or a pull request")
-            Button { copyImage(diagram, geometry) } label: { Label("Image", systemImage: "photo") }
+            Button { copyImage(diagram, geometry) } label: { Label("Copy image", systemImage: "photo") }
                 .help("Copy the diagram as a picture")
         }
         .buttonStyle(.borderless)
+        .foregroundStyle(Palette.subtle)
         .controlSize(.small)
         .padding(.horizontal, Space.lg)
-        .frame(height: 30)
-        .background(Palette.chrome)
-        .overlay(alignment: .bottom) { Divider() }
-    }
-
-    private func summary(_ d: Diagram) -> String {
-        let defined = d.nodes.filter { !$0.external }.count
-        var parts = ["\(defined) item\(defined == 1 ? "" : "s")", "\(d.edges.count) link\(d.edges.count == 1 ? "" : "s")"]
-        let missing = d.nodes.count - defined
-        if missing > 0 { parts.append("\(missing) not defined here") }
-        return parts.joined(separator: " · ") + (selection == nil ? " · click a card for details" : "")
-    }
-
-    private func copyMermaid(_ d: Diagram) {
-        Clipboard.copy(d.mermaid(), toast: "Copied the diagram as Mermaid")
+        .padding(.bottom, Space.sm)
     }
 
     private func copyImage(_ d: Diagram, _ g: DiagramGeometry) {
         let content = DiagramCanvas(diagram: d, geometry: g, selection: nil) { _ in }
             .frame(width: g.size.width, height: g.size.height)
-            .background(Palette.editorBackground)
+            .background(Surface.result.color)
             .environment(\.colorScheme, scheme)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 2
         guard let image = renderer.nsImage else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([image])
+        Clipboard.board.clearContents()
+        Clipboard.board.writeObjects([image])
         ToastCenter.shared.show("Copied the diagram as an image", symbol: "photo")
     }
 }
@@ -311,7 +298,7 @@ struct DiagramCanvas: View {
         }
         let size2 = text.measure(in: CGSize(width: 400, height: 20))
         let box = CGRect(x: mid.x - size2.width / 2 - 4, y: mid.y - size2.height / 2 - 1, width: size2.width + 8, height: size2.height + 2)
-        ctx.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(Palette.editorBackground))
+        ctx.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(Surface.result.color))
         ctx.draw(text, at: mid)
     }
 }
@@ -349,7 +336,7 @@ struct DiagramCard: View {
         }
         .padding(DiagramMetrics.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        .background(Surface.result.color, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .background(tone.opacity(hovering || selected ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)

@@ -1,13 +1,15 @@
 import SwiftUI
 import BitlatheCore
 
-/// Renders a tool's declarative `OptionField`s as a compact bar (or a form in the inspector).
+/// Renders a tool's declarative `OptionField`s as one calm row (or a form). The first few stay in view, as many as fit
+/// whole; the rest are behind the options button, so nothing is ever cut short.
 public struct OptionBar: View {
     @Bindable var session: ToolSession
     let advanced: Bool
     let asForm: Bool
     /// Option keys not to show (the Smart Box offers a formatter's modes as actions instead).
     let hiding: Set<String>
+    @State private var showsRest = false
 
     public init(session: ToolSession, advanced: Bool = false, asForm: Bool = false, hiding: Set<String> = []) {
         self.session = session
@@ -17,31 +19,63 @@ public struct OptionBar: View {
     }
 
     var fields: [OptionField] {
+        visible.filter { $0.advanced == advanced }
+    }
+    /// The filter line under a result has the query, so it is not an option as well.
+    private var visible: [OptionField] {
         session.tool.optionFields.filter { f in
-            f.advanced == advanced && isVisible(f) && !hiding.contains(f.key)
+            f.isVisible(among: session.tool.optionFields) { session.option($0).stringValue } && !hiding.contains(f.key) && f.key != "query"
         }
     }
 
-    func isVisible(_ f: OptionField) -> Bool {
-        f.isVisible(among: session.tool.optionFields) { session.option($0).stringValue }
-    }
+    /// More than this in a row is a control panel.
+    static let inView = 4
 
     public var body: some View {
-        if !fields.isEmpty {
-            if advanced || asForm {
+        if advanced || asForm {
+            if !fields.isEmpty {
                 Section(advanced ? "Advanced" : "Options") {
                     ForEach(fields) { f in OptionControl(field: f, session: session, compact: false) }
                 }
-            } else {
-                FlowLayout(spacing: Space.lg, rowSpacing: Space.sm) {
-                    ForEach(fields) { f in OptionControl(field: f, session: session, compact: true) }
-                }
-                .padding(.horizontal, Space.lg)
-                .padding(.vertical, Space.sm)
-                .frame(maxWidth: .infinity, minHeight: Layout.optionBarHeight, alignment: .leading)
-                .background(Palette.chrome)
-                .overlay(alignment: .bottom) { Divider() }
             }
+        } else if !visible.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                ForEach(Array(stride(from: min(fields.count, Self.inView), through: 0, by: -1)), id: \.self) { row(showing: $0) }
+            }
+            .padding(.horizontal, Space.lg)
+            .frame(maxWidth: .infinity, minHeight: Layout.optionBarHeight, alignment: .leading)
+            .padding(.bottom, Space.sm)
+        }
+    }
+
+    private func row(showing count: Int) -> some View {
+        let shown = fields.prefix(count), keys = Set(shown.map(\.key))
+        let rest = visible.filter { !keys.contains($0.key) }
+        return HStack(spacing: Space.lg) {
+            ForEach(shown) { f in OptionControl(field: f, session: session, compact: true) }
+            if !rest.isEmpty { restButton(rest, alone: shown.isEmpty) }
+        }
+        .fixedSize()
+    }
+
+    private func restButton(_ rest: [OptionField], alone: Bool) -> some View {
+        // A change nobody can see is a puzzle later, so the button says when something behind it is not as it came.
+        let changed = rest.filter { session.option($0.key) != $0.defaultValue }.count
+        return Button { showsRest.toggle() } label: {
+            HStack(spacing: Space.xs) {
+                Image(systemName: "slider.horizontal.3")
+                Text(alone ? "Options" : "More options")
+                if changed > 0 { Text("\(changed) set").foregroundStyle(Palette.accent) }
+            }
+            .font(.callout)
+        }
+        .buttonStyle(.borderless)
+        .foregroundStyle(Palette.subtle)
+        .help("Options that are not shown here")
+        .popover(isPresented: $showsRest, arrowEdge: .bottom) {
+            OptionRows(fields: rest, session: session)
+                .padding(.vertical, Space.sm)
+                .frame(width: Layout.inspectorIdeal)
         }
     }
 }
@@ -91,11 +125,15 @@ struct OptionControl: View {
                     Toggle(field.label, isOn: boolBinding).toggleStyle(.switch)
                 }
             case .picker(let choices):
-                Picker(field.label, selection: stringBinding) {
-                    ForEach(choices) { Text($0.label).tag($0.value) }
+                HStack(spacing: Space.xs) {
+                    if compact { Text(field.label).font(.callout).foregroundStyle(Palette.subtle) }
+                    Picker(field.label, selection: stringBinding) {
+                        ForEach(choices) { Text($0.label).tag($0.value) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.menu)
+                    .fixedSize()
                 }
-                .pickerStyle(.menu)
-                .fixedSize()
             case .segmented(let choices):
                 Picker(field.label, selection: stringBinding) {
                     ForEach(choices) { Text($0.label).tag($0.value) }
@@ -106,22 +144,22 @@ struct OptionControl: View {
                 .accessibilityLabel(field.label)
             case .stepper(let min, let max, let step):
                 HStack(spacing: Space.xs) {
-                    Text(field.label).font(.callout).foregroundStyle(.secondary)
+                    Text(field.label).font(.callout).foregroundStyle(Palette.subtle)
                     TextField("", value: intBinding, format: .number)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 44)
+                        .frame(width: Space.xxxl + Space.xs)
                         .multilineTextAlignment(.trailing)
                     Stepper("", value: intBinding, in: min...max, step: step).labelsHidden()
                 }
             case .slider(let min, let max):
                 HStack(spacing: Space.xs) {
-                    Text(field.label).font(.callout).foregroundStyle(.secondary)
+                    Text(field.label).font(.callout).foregroundStyle(Palette.subtle)
                     Slider(value: doubleBinding, in: min...max).frame(width: compact ? 100 : 200)
                     Text(String(format: "%.2f", doubleBinding.wrappedValue)).font(.caption.monospacedDigit()).frame(width: 36)
                 }
             case .text(let placeholder):
                 HStack(spacing: Space.xs) {
-                    Text(field.label).font(.callout).foregroundStyle(.secondary)
+                    Text(field.label).font(.callout).foregroundStyle(Palette.subtle)
                     TextField(placeholder, text: stringBinding)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: compact ? 170 : nil)
@@ -130,7 +168,7 @@ struct OptionControl: View {
                 }
             case .secret(let placeholder):
                 HStack(spacing: Space.xs) {
-                    Text(field.label).font(.callout).foregroundStyle(.secondary)
+                    Text(field.label).font(.callout).foregroundStyle(Palette.subtle)
                     SecureField(placeholder, text: stringBinding)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: compact ? 170 : nil)
@@ -138,7 +176,7 @@ struct OptionControl: View {
                 }
             case .multiline(let placeholder):
                 VStack(alignment: .leading, spacing: Space.xs) {
-                    Text(field.label).font(.callout).foregroundStyle(.secondary)
+                    Text(field.label).font(.callout).foregroundStyle(Palette.subtle)
                     TextEditor(text: stringBinding)
                         .font(Typography.mono)
                         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 80)
@@ -151,6 +189,5 @@ struct OptionControl: View {
             }
         }
         .help(field.help ?? field.label)
-        .controlSize(.small)
     }
 }

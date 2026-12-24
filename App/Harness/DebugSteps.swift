@@ -14,6 +14,8 @@ import BitlatheUI
 ///     back, forward, sidebar, inspector                                   size:<w>x<h>   resize the window, in points
 ///     close, reopen     the main window                                   quickpanel     open the Quick Panel; prints its window number
 ///     seed:recents      example history for the home page (also the launch argument `-BLSeedRecents YES`); seed:none empties it
+///     click:<x>,<y>     a mouse click, in points from the window's top left; move:<x>,<y> only hovers; double:<x>,<y>
+///     drag:<x>,<y>,<x>,<y>
 ///     menu:<title>      print a menu's items, shortcuts and whether they are on
 ///     refocus           look at the clipboard as if the app had just come forward
 @MainActor
@@ -66,6 +68,7 @@ enum DebugSteps {
             MenuBarController.shared.togglePanel(anchoredToStatusItem: false)
             try? await Task.sleep(for: .milliseconds(400))
             if let panel = NSApp.windows.first(where: { $0 is QuickNSPanel }) { say("quickpanel window \(panel.windowNumber)") }
+        case "click", "move", "double", "drag": await mouse(step, value.split(separator: ",").compactMap { Double($0.trimmingCharacters(in: .whitespaces)) })
         case "menu":
             MenuRefresh.refresh()
             for item in NSApp.mainMenu?.item(withTitle: value)?.submenu?.items ?? [] where !item.isSeparatorItem {
@@ -151,6 +154,28 @@ enum DebugSteps {
             guard let hardware = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: isDown) else { continue }
             hardware.flags = CGEventFlags(rawValue: UInt64(flags.rawValue))
             if let event = NSEvent(cgEvent: hardware) { NSApp.postEvent(event, atStart: false) }
+        }
+    }
+
+    /// Mouse events posted to the front window only; the person's pointer does not move.
+    private static func mouse(_ step: String, _ n: [Double]) async {
+        guard n.count >= 2, let window = NSApp.keyWindow ?? mainWindow else { return }
+        func post(_ type: NSEvent.EventType, _ x: Double, _ y: Double, clicks: Int = 1) async {
+            let point = NSPoint(x: x, y: window.frame.height - y)
+            guard let e = NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                             context: nil, eventNumber: 0, clickCount: clicks, pressure: type == .leftMouseUp || type == .mouseMoved ? 0 : 1) else { return }
+            NSApp.postEvent(e, atStart: false)
+            try? await Task.sleep(for: .milliseconds(40))
+        }
+        await post(.mouseMoved, n[0], n[1])
+        switch step {
+        case "click", "double":
+            for c in 1...(step == "double" ? 2 : 1) { await post(.leftMouseDown, n[0], n[1], clicks: c); await post(.leftMouseUp, n[0], n[1], clicks: c) }
+        case "drag" where n.count == 4:
+            await post(.leftMouseDown, n[0], n[1])
+            for i in 1...8 { await post(.leftMouseDragged, n[0] + (n[2] - n[0]) * Double(i) / 8, n[1] + (n[3] - n[1]) * Double(i) / 8) }
+            await post(.leftMouseUp, n[2], n[3])
+        default: break
         }
     }
 

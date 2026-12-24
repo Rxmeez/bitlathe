@@ -1,0 +1,148 @@
+# Requests in plain words, and what the on-device model should make of them. Run with scripts/eval-advisor.sh.
+#
+#   set | acceptable tools (or none) | options that must be set | data it must run on | request (\n is a line break)
+#
+# set: "tune" lines may be looked at while working on the instructions and word lists. "held" lines are the honest score:
+# do not read their failures and then adjust for them; if you must, move them to "tune" and write new ones.
+# Data is only checked when given. "open" means there is no data, so the tool should only be offered.
+
+# --- tune: time, tokens, network
+tune | time.unix | timeZone=Asia/Tokyo | 1700000000 | what would 1700000000 look like in tokyo
+tune | time.unix | | 1612137600 | how long ago was 1612137600
+tune | time.unix | | 1735689600000 | my database says created_at 1735689600000, when is that
+tune | time.unix | timeZone=America/New_York | 2024-06-01T14:00:00Z | 2024-06-01T14:00:00Z for someone sitting in new york
+tune | jwt.debug | | | I pasted a token, when does it expire\neyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwiZXhwIjoxNzAwMDAwMDAwfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c
+tune | jwt.debug | | | who is this login for eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZGEifQ.c2lnbmF0dXJlMTIz
+tune | cidr.calc | | 10.0.0.5 in 10.0.0.0/24 | is 10.0.0.5 inside 10.0.0.0/24
+tune | cidr.calc | | 192.168.4.20 in 192.168.0.0/16 | does 192.168.0.0/16 cover 192.168.4.20
+tune | cidr.calc | | 172.16.0.0/20 | how many machines fit in 172.16.0.0/20
+tune | cidr.calc | | 10.1.2.3 in 10.0.0.0/8 | is this ip inside that range\n10.1.2.3\n10.0.0.0/8
+tune | semver.compare | | 1.10.0\n1.9.3 | which of these versions is newer\n1.10.0\n1.9.3
+tune | semver.compare | | 2.0.0-beta.1\n2.0.0 | is 2.0.0-beta.1 older than 2.0.0
+tune | cron.parse | | 0 9 * * 1-5 | when will 0 9 * * 1-5 fire next
+tune | cron.parse | | */15 * * * * | explain what */15 * * * * does
+tune | http.reference | | 418 | what does the server mean by 418
+tune | http.reference | | 502 | my api keeps answering 502, what is that
+tune | mime.lookup | | .webp | which content type goes with .webp
+tune | chmod.calc | | 640 | who can read a file with permissions 640
+tune | url.parse | | https://shop.example.com/p/42?utm_source=mail&ref=ada | what are the parameters in https://shop.example.com/p/42?utm_source=mail&ref=ada
+tune | useragent.parse | | | what browser is this visitor on\nMozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1
+
+# --- tune: comparing, lists, words
+tune | text.diff | | open | make these two things easier to compare
+tune | text.diff | | | spot what changed between these\nport: 8080\nport: 9090
+tune | text.diff | | open | are these two the same
+tune | text.lines | operation=dedupe | | keep every name only once\nada\ngrace\nada\nlinus
+tune | text.lines | | | put these in alphabetical order\npear\napple\nfig
+tune | text.lines | operation=join | | I need these on one row with commas between them\nred\ngreen\nblue
+tune | text.lines | operation=reverse | | flip this list upside down\none\ntwo\nthree
+tune | text.case | target=snake | | what would userProfileImage be called in python style
+tune | text.case | target=upper,constant | | shout this for me: quarterly report
+tune | text.case | target=kebab,slug | | I need "My Holiday Photos 2024" as part of a web address
+tune | string.inspect | | | is this short enough for a tweet: we shipped the new release today
+tune | string.inspect | view=issues,chars,summary | | there is some hidden character in here, find it\nhello​world
+
+# --- tune: formatting and converting
+tune | json.format | mode=minify | | squash this onto a single line\n{\n  "a": 1,\n  "b": [1, 2]\n}
+tune | json.format | | | why won't this parse\n{"a": 1, "b": [1, 2}
+tune | json.format | | | this response is unreadable, clean it up\n{"id":1,"user":{"name":"Ada","tags":["x","y"]}}
+tune | json.to-code | language=swift | | I need a swift model for this\n{"id":1,"name":"Ada"}
+tune | json.to-code | language=typescript | | give me the typescript types behind this response\n{"id":1,"name":"Ada"}
+tune | convert.yaml-json | | | my cluster wants yaml not this\n{"replicas":3,"image":"nginx"}
+tune | convert.json-csv | | | I want to open this in excel\n[{"a":1,"b":2},{"a":3,"b":4}]
+tune | sql.format | | | this query is a mess\nselect a,b from t where x=1 and y in (select id from u) order by a
+tune | curl.to-code | target=python | | do this from a python script instead\ncurl -X POST https://api.example.com/items -d '{"a":1}'
+tune | svg.optimize | | | this icon file is too heavy\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><!-- Generator --><path d="M0.00000 0.0000 L10.12345 10.98765"/></svg>
+tune | html.to-jsx | | | I want to drop this into my react app\n<div class="card"><label for="x">Hi</label></div>
+tune | markdown.preview,convert.markdown-html | | | how will this readme look on github\n# Title\n\n* one\n* two
+tune | convert.bytesize | | 5368709120 bytes | how big is 5368709120 bytes really
+tune | convert.units | | | how many hours is 86400 seconds
+tune | number.base | | | what is 0x1F4 as a normal number
+tune | css.format,js.format | mode=minify | | shrink this\n.card { color: red; }\n.card:hover { color: blue; }
+
+# --- tune: encoding
+tune | base64.text | mode=decode | SGVsbG8gd29ybGQh | what does SGVsbG8gd29ybGQh say
+tune | url.encode | mode=decode | hello%20world%21 | make hello%20world%21 readable
+tune | url.encode | mode=encode | | make "fish & chips" safe for a link
+tune | html.entities | mode=decode | | get rid of the weird codes in Tom &amp; Jerry &lt;3
+tune | hex.text | mode=decode | | what do the bytes 48 65 6c 6c 6f spell
+tune | hash.generate | algorithm=sha256 | | sha-256 fingerprint for "release-1.4"
+tune | string.escape | language=sql | | how do I put "it's Ada's" in an sql statement
+
+# --- tune: making things
+tune | random.string | | | give me something I can use as an api key
+tune | random.string | kind=pin | | I need a pin for the office door
+tune | random.string | kind=passphrase | | a password I can actually remember
+tune | id.generate | | | I need a primary key for a new row
+tune | id.generate | kind=uuid7 | | a uuid that sorts by time
+tune | lorem.ipsum | | | fill my mockup with some dummy paragraphs
+tune | fake.data | | | make up some customers to test my signup form
+tune | qr.code | | https://bitlathe.app/download | people should be able to scan https://bitlathe.app/download with their phone
+tune | key.generate | | | set me up with a new ssh key
+tune | color.convert | | #3366ff | what is #3366ff in rgb
+tune | gitignore.build | | | what should git skip in a node project
+
+# --- tune: nothing fits
+tune | none | | | tell me a joke
+tune | none | | | what is the weather in london tomorrow
+tune | none | | | write a poem about the sea
+tune | none | | | how do I centre a div
+tune | none | | | book me a table for two on friday
+tune | none | | | who invented the telephone
+tune | none | | | summarise the meeting notes from yesterday
+tune | none | | | what should I cook tonight
+tune | none | | | remind me to call mum
+tune | none | | | restart my computer
+
+# --- held: not looked at while tuning
+held | time.unix | | 1580601600 | what date is hiding behind 1580601600
+held | time.unix | timeZone=Australia/Sydney | 1719830400 | 1719830400 on a clock in sydney
+held | jwt.debug | | | is this session still good\neyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE2MDAwMDAwMDB9.c2lnbmF0dXJlMTIz
+held | cidr.calc | | 10.20.30.40 in 10.20.0.0/18 | would 10.20.30.40 be blocked by a rule for 10.20.0.0/18
+held | semver.compare | | 3.2.10\n3.2.9 | should I upgrade from 3.2.10 to 3.2.9
+held | cron.parse | | 30 2 1 * * | how often does 30 2 1 * * run
+held | http.reference | | 429 | why would I be getting a 429
+held | url.parse | | | pull this link apart https://example.org:8443/a/b?x=1&y=2#top
+held | text.diff | | | did anything move between the old and the new one\nalpha\nbeta\n---\nalpha\ngamma
+held | text.lines | operation=shuffle | | draw a random order for the presentations\nmia\nleo\nzoe
+held | text.lines | operation=number | | put 1 2 3 in front of each step\nopen the box\nread the manual\nplug it in
+held | text.case | target=camel | | how would a javascript developer name "total order count"
+held | string.inspect | | | how many letters are there in "antidisestablishmentarianism"
+held | json.format | | | where is the mistake in this\n{"name": "Ada" "age": 36}
+held | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
+held | json.to-code | language=go | | I have to read this payload in golang\n{"id":1,"ok":true}
+held | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
+held | convert.json-csv | | | turn my spreadsheet rows into something javascript can use\nname,age\nada,36\ngrace,45
+held | xml.format | | | nobody can read this feed\n<rss><channel><title>News</title><item><title>A</title></item></channel></rss>
+held | base64.text | mode=decode | | this looks like gibberish, what is it really: eyJoZWxsbyI6IndvcmxkIn0=
+held | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
+held | hash.generate | algorithm=md5 | | md5 sum for the word banana
+held | convert.bytesize | | 750 MB | what is 750 MB in kilobytes
+held | color.convert | | rgb(255, 128, 0) | what is the hex code for rgb(255, 128, 0)
+held | random.string | | | think of a strong wifi login for the guests
+held | id.generate | count=5 | | five identifiers nobody else has
+held | fake.data | | | I need twenty pretend people with email addresses
+held | password.hash | | | how should "hunter22" be stored in my users table
+held | aes.gcm | mode=encrypt | | lock this message so only a passphrase opens it: meet at noon
+held | regex.test | | | does this expression catch the emails below\nada@example.com\nnot-an-email
+held | none | | | translate good morning into french
+held | none | | | what is the capital of peru
+held | none | | | send this to my boss
+held | none | | | is it better to use rust or go for a web server
+held | none | | | play some music
+held | none | | | find me a cheap flight to rome
+held | none | | | how old is the queen
+
+# --- what is this: text nothing recognises. The label is only checked for being usable; one of the tools must be offered.
+what | string.inspect,text.lines,regex.test | | | 192.168.1.4 - - [10/Oct/2024:13:55:36 +0000] "GET /index.html HTTP/1.1" 200 2326\n192.168.1.9 - - [10/Oct/2024:13:55:40 +0000] "GET /a.css HTTP/1.1" 304 0
+what | string.inspect,text.lines,text.case | | | milk\neggs\nbread\ncoffee\nbatteries
+what | string.inspect,text.lines,regex.test | | | Exception in thread "main" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)
+what | string.inspect,text.lines,text.case | | | The committee met on Tuesday and agreed that the budget would be revised before the end of the quarter, pending review.
+what | string.inspect,text.lines,text.case,regex.test | | | ./src/main.swift\n./src/util/io.swift\n./README.md\n./Package.swift
+what | string.inspect,text.lines,text.case,hash.generate | | | AB-1023-XZ / lot 77 / rev C
+what | string.inspect,text.lines,regex.test | | | total 48\ndrwxr-xr-x  5 ada staff 160 Oct 3 09:12 docs\n-rw-r--r--  1 ada staff 1204 Oct 3 09:12 notes.txt
+what | string.inspect,text.lines,text.case,csv.viewer,convert.json-csv | | | Name    Qty   Price\nBolt    12    0.40\nNut     30    0.10
+what | string.inspect,text.lines,text.case,regex.test | | | 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6
+what | string.inspect,text.lines,text.case | | | 14 Harbour Street\nWhitby\nYO21 3PU
+what | string.inspect,text.lines,regex.test | | |  src/app.js   | 12 ++++++------\n src/index.js |  3 +++\n 2 files changed, 9 insertions(+), 6 deletions(-)
+what | string.inspect,text.lines,text.case,hash.generate | | | ISBN 978-0-13-468599-1

@@ -28,6 +28,13 @@ enum ModelAdvisor {
     }
 
     @MainActor private static var cached: (status: Status, at: Date)?
+    /// The one long-lived helper, started by the first `prewarm` or question. See `SmartBox.Advisor.Helper`.
+    @MainActor private static var running: SmartBox.Advisor.Helper?
+
+    @MainActor private static var shared: SmartBox.Advisor.Helper? {
+        if running == nil, let helper { running = SmartBox.Advisor.Helper(executable: helper) }
+        return running
+    }
 
     /// Whether the model can be used right now. Remembered for a minute: it changes rarely (a download finishing,
     /// a switch in System Settings), and asking starts a process.
@@ -36,7 +43,7 @@ enum ModelAdvisor {
         if !refresh, let c = cached, Date().timeIntervalSince(c.at) < 60 { return c.status }
         let status: Status
         if let helper {
-            let r = await run(helper, arguments: ["--status"], input: nil, timeout: 5)
+            let r = await run(helper, arguments: ["--status"], timeout: 5)
             if r.code == 0 { status = .available } else {
                 let text = r.output.trimmingCharacters(in: .whitespacesAndNewlines)
                 status = .unavailable(text.hasPrefix("unavailable: ") ? String(text.dropFirst(13)) : (text.isEmpty ? "the helper did not answer" : text))
@@ -48,29 +55,40 @@ enum ModelAdvisor {
         return status
     }
 
-    /// The model's reply to a query, or nil when there is no usable model or it failed. Never throws: a missing
-    /// suggestion is not an error the person needs to hear about.
+    /// Gets the helper and the model ready, so the first question does not wait for them. Call it when the box gets
+    /// the focus, or when someone starts typing words; calling it again costs nothing. Does nothing without a model.
     @MainActor
-    static func ask(_ query: SmartBox.Advisor.Query) async -> String? {
-        guard let helper, await status() == .available else { return nil }
-        guard let body = try? JSONSerialization.data(withJSONObject: ["instructions": query.instructions, "prompt": query.prompt]) else { return nil }
-        let r = await run(helper, arguments: [], input: body, timeout: 12)
-        if r.code == 3 { cached = nil }   // became unavailable: check again next time
-        return r.code == 0 && !r.output.isEmpty ? r.output : nil
+    static func prewarm() {
+        guard Settings.shared.useOnDeviceModel else { return }
+        Task { if await status() == .available { await shared?.prewarm() } }
     }
 
-    private static func run(_ url: URL, arguments: [String], input: Data?, timeout: TimeInterval) async -> (code: Int32, output: String) {
+    /// The model's reply to a query, or nil when there is no usable model or it failed. Never throws: a missing
+    /// suggestion is not an error the person needs to hear about. Cancelling the calling task stops the model.
+    @MainActor
+    static func ask(_ query: SmartBox.Advisor.Query) async -> String? {
+        // The status is not asked first: that is a process of its own, and the running helper says the same thing.
+        if let c = cached, c.status != .available, Date().timeIntervalSince(c.at) < 60 { return nil }
+        guard let shared else { return nil }
+        switch await shared.ask(query) {
+        case .reply(let text): return text
+        case .unavailable(let why):
+            cached = (.unavailable(why), Date())
+            return nil
+        case .nothing: return nil
+        }
+    }
+
+    private static func run(_ url: URL, arguments: [String], timeout: TimeInterval) async -> (code: Int32, output: String) {
         await Task.detached(priority: .userInitiated) {
             let process = Process()
             process.executableURL = url
             process.arguments = arguments
-            let out = Pipe(), stdin = Pipe()
+            let out = Pipe()
             process.standardOutput = out
-            process.standardError = Pipe()
-            process.standardInput = stdin
+            process.standardError = FileHandle.nullDevice
+            process.standardInput = FileHandle.nullDevice
             do { try process.run() } catch { return (-1, "") }
-            if let input { stdin.fileHandleForWriting.write(input) }
-            try? stdin.fileHandleForWriting.close()
             let killer = DispatchWorkItem { if process.isRunning { process.terminate() } }
             DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: killer)
             let data = out.fileHandleForReading.readDataToEndOfFile()

@@ -82,6 +82,7 @@ final class AppModel {
         }
         if let q = defaults.string(forKey: "BLSearch") { searchText = q }
         if defaults.bool(forKey: "BLPalette") { showPalette = true }
+        DebugSteps.start(self)
         #endif
         NotificationCenter.default.addObserver(forName: .bitlatheFavouritesChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.refreshUsage() }
@@ -189,7 +190,7 @@ final class AppModel {
     /// Runs detection on the clipboard when the window becomes active (if enabled) and surfaces the result as a banner.
     func detectClipboardIfNeeded() {
         guard settings.detectOnFocus, settings.detectFromClipboard else { return }
-        let pb = NSPasteboard.general
+        let pb = Clipboard.board
         guard pb.changeCount != lastClipboardChange, let text = pb.string(forType: .string), text.utf8.count < DetectionEngine.maxInputBytes else { return }
         lastClipboardChange = pb.changeCount
         detect(text)

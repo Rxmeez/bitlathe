@@ -55,9 +55,15 @@ public extension View {
 // MARK: - Clipboard
 
 public enum Clipboard {
+    /// The system clipboard, except in screenshot-harness launches: those get a private one, so automated runs never
+    /// read or overwrite what the person has copied.
+    public static var board: NSPasteboard {
+        StorePaths.isHarnessLaunch ? NSPasteboard(name: NSPasteboard.Name("bitlathe-harness-\(ProcessInfo.processInfo.processIdentifier)")) : .general
+    }
+
     @MainActor
     public static func copy(_ text: String, toast: String? = "Copied") {
-        let pb = NSPasteboard.general
+        let pb = board
         pb.clearContents()
         pb.setString(text, forType: .string)
         if let toast { ToastCenter.shared.show(toast) }
@@ -69,14 +75,14 @@ public enum Clipboard {
         case .text(let s): copy(s, toast: toast)
         case .image(let d, _):
             if let img = NSImage(data: d) {
-                let pb = NSPasteboard.general
+                let pb = board
                 pb.clearContents()
                 pb.writeObjects([img])
                 if let toast { ToastCenter.shared.show(toast) }
             }
         case .data(let d): copy(d.base64EncodedString(), toast: toast)
         case .file(let url):
-            let pb = NSPasteboard.general
+            let pb = board
             pb.clearContents()
             pb.writeObjects([url as NSURL])
             if let toast { ToastCenter.shared.show(toast) }
@@ -84,10 +90,10 @@ public enum Clipboard {
         }
     }
 
-    public static var string: String? { NSPasteboard.general.string(forType: .string) }
+    public static var string: String? { board.string(forType: .string) }
 
     public static var imageData: (Data, ImageFormat)? {
-        let pb = NSPasteboard.general
+        let pb = board
         if let d = pb.data(forType: .png) { return (d, .png) }
         if let d = pb.data(forType: .tiff), let img = NSImage(data: d), let png = img.pngData { return (png, .png) }
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL],
@@ -96,7 +102,7 @@ public enum Clipboard {
     }
 
     public static var fileURLs: [URL] {
-        NSPasteboard.general.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
     }
 }
 

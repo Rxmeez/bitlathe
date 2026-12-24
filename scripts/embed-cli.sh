@@ -10,8 +10,16 @@ export PATH="/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:$PATH"
 unset SDKROOT TOOLCHAINS MACOSX_DEPLOYMENT_TARGET
 
 SCRATCH="$ROOT/.build/cli-embed"
-acquire_build_slot
+BIN="$SCRATCH-bl"
 cd "$ROOT"
+# FAST=1 scripts/run.sh, Debug only: keep the `bl` and `bl-advisor` from an earlier build unless the model helper's own
+# source changed. The app does not use `bl`, so working on the app need not wait for a release build of the CLI.
+REUSE=0
+if [[ "${BL_REUSE_HELPERS:-NO}" == "YES" && "${CONFIGURATION:-Debug}" == "Debug" && -x "$SCRATCH-bl" && -x "$SCRATCH-bl-advisor" \
+      && -z "$(find "$ROOT/Sources/BitlatheAdvisor" -newer "$SCRATCH-bl-advisor" -name '*.swift')" ]]; then REUSE=1; fi
+if (( ! REUSE )); then
+# run.sh already holds a slot for this whole build; a second one could leave several builds waiting for each other.
+[[ "${BL_HAS_SLOT:-NO}" == "YES" ]] || acquire_build_slot
 # Single-arch builds per architecture then lipo: `swift build --arch a --arch b` (XCBuild) fails on this package.
 if [[ "${CONFIGURATION:-Debug}" == "Release" ]]; then ARCHS_TO_BUILD=(arm64 x86_64); else ARCHS_TO_BUILD=("$(uname -m)"); fi
 SLICES=()
@@ -19,7 +27,6 @@ for arch in $ARCHS_TO_BUILD; do
   swift build -c release --product bl --scratch-path "$SCRATCH-$arch" --triple "$arch-apple-macosx14.0" 1>&2
   SLICES+=("$(swift build -c release --product bl --scratch-path "$SCRATCH-$arch" --triple "$arch-apple-macosx14.0" --show-bin-path)/bl")
 done
-BIN="$SCRATCH-bl"
 if (( ${#SLICES} > 1 )); then lipo -create "${SLICES[@]}" -output "$BIN"; else cp -f "${SLICES[1]}" "$BIN"; fi
 
 # bl-advisor: the on-device model helper (Sources/BitlatheAdvisor). The model's framework (FoundationModels) is only
@@ -49,7 +56,8 @@ if [[ -n "$ADVISOR_DEV" ]] && build_advisor "$ADVISOR_DEV"; then
 else
   build_advisor "" || { echo "embed-cli: could not build bl-advisor" >&2; exit 1; }
 fi
-release_build_slot
+[[ "${BL_HAS_SLOT:-NO}" == "YES" ]] || release_build_slot
+fi
 
 DEST="$TARGET_BUILD_DIR/$CONTENTS_FOLDER_PATH/Helpers"
 mkdir -p "$DEST"

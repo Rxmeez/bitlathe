@@ -16,9 +16,10 @@ trap '[[ -n "$SLOT" ]] && rmdir "$SLOT" 2>/dev/null || true' EXIT
 # Always regenerate: XcodeGen globs App/, so new files (e.g. from merges) must be picked up. It takes ~1 s.
 xcodegen generate --quiet
 DERIVED=".build/DerivedData"
+REUSE=NO; [[ "${FAST:-0}" == "1" ]] && REUSE=YES   # FAST=1: do not rebuild the embedded command-line helpers
 LOG="$DERIVED/last-build.log"
 mkdir -p "$DERIVED"
-if ! xcodebuild -project Bitlathe.xcodeproj -scheme Bitlathe -configuration "$CONFIG" -derivedDataPath "$DERIVED" -destination 'platform=macOS' build > "$LOG" 2>&1; then
+if ! xcodebuild -project Bitlathe.xcodeproj -scheme Bitlathe -configuration "$CONFIG" -derivedDataPath "$DERIVED" -destination 'platform=macOS' BL_HAS_SLOT=YES BL_REUSE_HELPERS="$REUSE" build > "$LOG" 2>&1; then
   if ! grep -E "error:" "$LOG" | sort -u; then tail -25 "$LOG"; fi
   echo "Build failed (full log: $LOG)"
   exit 1

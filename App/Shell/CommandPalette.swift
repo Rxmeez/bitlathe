@@ -12,6 +12,8 @@ struct PaletteItem: Identifiable {
     var subtitle: String?
     let symbol: String
     var shortcut: String?
+    /// Somebody's own text rather than a name: shown monospaced.
+    var isText = false
     /// Query used to bold matched characters in `title`.
     var highlight = ""
     let perform: @MainActor () -> Void
@@ -25,16 +27,15 @@ struct PaletteSection: Identifiable {
 
 private enum PaletteMetrics {
     static let width: CGFloat = 640
-    static let listMaxHeight: CGFloat = 400
-    static let rowHeight: CGFloat = 40
-    static let iconSize: CGFloat = 28
-    static let iconFont: CGFloat = 14
-    static let topFraction: CGFloat = 0.16
-    static let dim: Double = 0.22
+    static let listMaxHeight: CGFloat = 396
+    static let rowHeight: CGFloat = 36
+    static let iconWidth: CGFloat = 24
+    static let topFraction: CGFloat = 0.14
+    static let dim: Double = 0.18
     static let shadow: Double = 0.28
+    static let maxRecentTools = 5
     static let maxRecentInputs = 4
     static let maxTools = 30
-    static let previewLength = 80
 }
 
 // MARK: - Overlay
@@ -69,19 +70,23 @@ struct CommandPalette: View {
     @Environment(\.openSettings) private var openSettings
     @State private var query = ""
     @State private var selection = 0
+    /// Worked out when the query changes, not on every redraw: moving the selection must cost nothing.
+    @State private var sections: [PaletteSection] = []
     @State private var recentInputs: [HistoryEntry] = []
+    /// Where the pointer was when the list last changed. Rows that slide under a still pointer do not take the selection.
+    @State private var pointer = NSEvent.mouseLocation
     @FocusState private var fieldFocused: Bool
 
-    private var sections: [PaletteSection] { buildSections() }
     private var flat: [PaletteItem] { sections.flatMap(\.items) }
 
     var body: some View {
-        let sections = self.sections
-        let flat = sections.flatMap(\.items)
+        let flat = self.flat
         VStack(spacing: 0) {
             searchField
             Divider()
-            results(sections: sections, flat: flat)
+            results(flat)
+            Divider()
+            hints(flat)
         }
         .frame(width: PaletteMetrics.width)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
@@ -89,16 +94,24 @@ struct CommandPalette: View {
         .shadow(color: .black.opacity(PaletteMetrics.shadow), radius: Space.xl, y: Space.md)
         .background(quickPickButtons(flat))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Command palette")
+        .accessibilityLabel("Search or ask")
+        .onAppear {
+            sections = buildSections()
+            fieldFocused = true
+        }
         .task {
-            // One row per text: the same input run through two tools is still one thing to pick up again.
-            recentInputs = (try? await DataStore.shared.latestInputs(limit: 20)) ?? []
             #if DEBUG
             if let q = UserDefaults.standard.string(forKey: "BLPaletteQuery") { query = q }
             #endif
-            fieldFocused = true
+            // One row per text: the same input run through two tools is still one thing to pick up again.
+            recentInputs = (try? await DataStore.shared.latestInputs(limit: 20)) ?? []
+            sections = buildSections()
         }
-        .onChange(of: query) { selection = 0 }
+        .onChange(of: query) {
+            pointer = NSEvent.mouseLocation
+            sections = buildSections()
+            selection = 0
+        }
         .onExitCommand { model.closePalette() }
     }
 
@@ -107,77 +120,96 @@ struct CommandPalette: View {
     private var searchField: some View {
         HStack(spacing: Space.md) {
             Image(systemName: "magnifyingglass")
-                .font(.title3)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.subtle)
+                .frame(width: PaletteMetrics.iconWidth)
                 .accessibilityHidden(true)
-            TextField("Search tools, actions and recent inputs", text: $query)
+            TextField("Find a tool, or say what you want", text: $query, prompt: Text("Find a tool, or say what you want").foregroundStyle(Palette.subtle))
                 .textFieldStyle(.plain)
-                .font(.title3)
                 .focused($fieldFocused)
-                .accessibilityLabel("Search tools and actions")
+                .accessibilityLabel("Find a tool, or say what you want")
                 .onSubmit { runSelected() }
                 .onKeyPress(.downArrow) { move(1); return .handled }
                 .onKeyPress(.upArrow) { move(-1); return .handled }
                 .onKeyPress(.escape) { model.closePalette(); return .handled }
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                Button { query = ""; fieldFocused = true } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.subtle) }
                     .buttonStyle(.plain)
+                    .help("Clear")
                     .accessibilityLabel("Clear search")
             }
         }
+        .font(.title3)
         .padding(.horizontal, Space.lg)
-        .padding(.vertical, Space.md + Space.xs)
+        .padding(.vertical, Space.lg)
     }
 
     // MARK: Results
 
-    @ViewBuilder
-    private func results(sections: [PaletteSection], flat: [PaletteItem]) -> some View {
-        if flat.isEmpty {
-            Text("No results for “\(query)”")
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, Space.xxl)
-        } else {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    // A plain VStack: the list is small, and LazyVStack reused stale rows (wrong ⌘n badge and
-                    // selection) when the query changed but a row's identity stayed the same.
-                    let indexOf = Dictionary(flat.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(sections) { section in
-                            Text(section.title)
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.secondary)
-                                .padding(.horizontal, Space.md)
-                                .padding(.top, Space.md)
-                                .padding(.bottom, Space.xs)
-                                .accessibilityAddTraits(.isHeader)
-                            ForEach(section.items) { item in
-                                let index = indexOf[item.id] ?? 0
-                                PaletteRow(item: item, selected: index == selection, quickPick: index < 9 ? index + 1 : nil)
-                                    .id(item.id)
-                                    .onTapGesture { run(item) }
-                                    .onHover { if $0 { selection = index } }
-                            }
+    private func results(_ flat: [PaletteItem]) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                // A plain VStack: the list is small, and LazyVStack reused stale rows (wrong selection) when the
+                // query changed but a row's identity stayed the same.
+                let indexOf = Dictionary(flat.enumerated().map { ($0.element.id, $0.offset) }, uniquingKeysWith: { a, _ in a })
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(sections) { section in
+                        Text(section.title)
+                            .font(.caption.weight(.medium))
+                            .foregroundStyle(Palette.subtle)
+                            .padding(.horizontal, Space.sm)
+                            .padding(.top, Space.md)
+                            .padding(.bottom, Space.xs)
+                            .accessibilityAddTraits(.isHeader)
+                        ForEach(section.items) { item in
+                            let index = indexOf[item.id] ?? 0
+                            PaletteRow(item: item, selected: index == selection)
+                                .id(item.id)
+                                .onTapGesture { run(item) }
+                                .onHover { inside in
+                                    guard inside, NSEvent.mouseLocation != pointer else { return }
+                                    pointer = NSEvent.mouseLocation
+                                    selection = index
+                                }
                         }
                     }
-                    .padding(.horizontal, Space.sm)
-                    .padding(.bottom, Space.sm)
                 }
-                .frame(maxHeight: PaletteMetrics.listMaxHeight)
-                .onChange(of: selection) { _, new in
-                    if flat.indices.contains(new) { proxy.scrollTo(flat[new].id) }
-                }
+                .padding(.horizontal, Space.sm)
+                .padding(.bottom, Space.sm)
+            }
+            .frame(maxHeight: PaletteMetrics.listMaxHeight)
+            .fixedSize(horizontal: false, vertical: true)
+            .onChange(of: selection) { _, new in
+                // The first row brings its heading into view with it.
+                if new == 0, let first = sections.first { proxy.scrollTo(first.id, anchor: .top) }
+                if flat.indices.contains(new) { proxy.scrollTo(flat[new].id) }
             }
         }
     }
 
-    /// Invisible ⌘1…⌘9 buttons so quick-pick works while the text field has focus.
+    /// What Return does to the selected row, in words.
+    private func hints(_ flat: [PaletteItem]) -> some View {
+        HStack(spacing: Space.lg) {
+            hint("↩", flat.indices.contains(selection) && flat[selection].id.hasPrefix("ask:") ? "Show the answer" : "Open")
+            hint("↑↓", "Move")
+            hint("esc", "Close")
+            Spacer()
+        }
+        .font(.caption)
+        .foregroundStyle(Palette.subtle)
+        .padding(.horizontal, Space.lg)
+        .padding(.vertical, Space.sm)
+        .accessibilityHidden(true)
+    }
+
+    private func hint(_ keys: String, _ label: String) -> some View {
+        HStack(spacing: Space.xs) { ShellKeyCap(keys); Text(label) }
+    }
+
+    /// ⌘1 to ⌘9 pick a row. They also keep the box's own ⌘1 to ⌘6 from acting behind the palette.
     private func quickPickButtons(_ flat: [PaletteItem]) -> some View {
         ZStack {
-            ForEach(0..<min(9, flat.count), id: \.self) { i in
-                Button("Run result \(i + 1)") { run(flat[i]) }
+            ForEach(0..<9, id: \.self) { i in
+                Button("Run result \(i + 1)") { if flat.indices.contains(i) { run(flat[i]) } }
                     .keyboardShortcut(KeyEquivalent(Character("\(i + 1)")), modifiers: .command)
             }
         }
@@ -191,6 +223,7 @@ struct CommandPalette: View {
     private func move(_ delta: Int) {
         let count = flat.count
         guard count > 0 else { return }
+        pointer = NSEvent.mouseLocation
         selection = (selection + delta + count) % count
     }
 
@@ -210,86 +243,143 @@ struct CommandPalette: View {
 
     // MARK: Data
 
+    /// Nothing typed: what you used last, what you can do here, what you worked on. Typed: the answer if it is a request,
+    /// then tools, actions and earlier inputs. Never an empty list: the box takes anything.
     private func buildSections() -> [PaletteSection] {
         let q = query.trimmed()
+        let actions = matchingActions(q)
+        let inputs = matchingInputs(q)
         var out: [PaletteSection] = []
 
-        let toolItems: [PaletteItem]
-        let toolTitle: String
-        if q.isEmpty {
+        guard !q.isEmpty else {
             var ids: [String] = []
-            for id in model.recent + model.frequent where !ids.contains(id) { ids.append(id) }
+            for id in model.recent + model.frequent where !ids.contains(id) && id != model.selectedToolID { ids.append(id) }
             var tools = ids.compactMap { model.registry.tool($0) }
-            if tools.isEmpty { tools = Array(model.visibleTools.prefix(6)) }
-            toolTitle = "Recent tools"
-            toolItems = tools.prefix(6).map { toolItem($0, q: "") }
-        } else {
-            toolTitle = "Tools"
-            // Tools you use often get a small nudge among equally good matches.
-            let usage = Dictionary(model.frequent.enumerated().map { ($1, max(10 - $0 * 2, 2)) }, uniquingKeysWith: max)
-            toolItems = model.registry.search(q, limit: PaletteMetrics.maxTools, boost: usage).map { toolItem($0, q: q) }
+            let isNew = tools.isEmpty
+            if isNew { tools = ["json.format", "text.diff", "time.unix", "id.generate", "regex.test"].compactMap { model.registry.tool($0) } }
+            add(isNew ? "Tools to start with" : "Recent tools", tools.prefix(PaletteMetrics.maxRecentTools).map { toolItem($0, q: "") }, to: &out)
+            add("Actions", actions.map(\.item), to: &out)
+            add("Recent inputs", inputs, to: &out)
+            return out
         }
-        if !toolItems.isEmpty { out.append(PaletteSection(title: toolTitle, items: toolItems)) }
 
-        var actions: [(Int, PaletteItem)] = []
-        for (item, keywords) in actionItems() {
-            if q.isEmpty { actions.append((0, item)); continue }
-            guard let s = Fuzzy.score(query: q, in: item.title, secondary: keywords) else { continue }
-            var m = item
-            m.highlight = q
-            actions.append((s, m))
+        // Tools you use often get a small nudge among equally good matches.
+        let usage = Dictionary(model.frequent.enumerated().map { ($1, max(10 - $0 * 2, 2)) }, uniquingKeysWith: max)
+        let hidden = Set(model.settings.hiddenTools)
+        let tools = model.registry.search(q, limit: PaletteMetrics.maxTools, boost: usage).filter { !hidden.contains($0.id) }
+        let toolItems = tools.map { toolItem($0, q: q) }
+        let request = requestItem(q)
+        // One word that starts a tool's name ("hex", "password") is more likely the tool than the request.
+        let namesTool = !q.contains(" ") && tools.first?.name.lowercased().hasPrefix(q.lowercased()) == true
+        if let request, !namesTool { add("Answer", [request], to: &out) }
+        // An action named outright ("settings", "back") goes above tools that only mention the word.
+        let actionFirst = (actions.first?.score ?? 0) > (tools.first.flatMap { Fuzzy.score(query: q, in: $0.name, secondary: $0.searchText) } ?? 0) + 200
+        if actionFirst { add("Actions", actions.map(\.item), to: &out) }
+        add("Tools", toolItems, to: &out)
+        if let request, namesTool { add("Answer", [request], to: &out) }
+        if !actionFirst { add("Actions", actions.map(\.item), to: &out) }
+        add("Recent inputs", inputs, to: &out)
+        if request == nil, out.isEmpty || q.contains(" ") {
+            add(out.isEmpty ? "No tool or action is called that" : "Or", [boxItem(q)], to: &out)
         }
-        if !q.isEmpty { actions.sort { $0.0 > $1.0 } }
-        if !actions.isEmpty { out.append(PaletteSection(title: "Actions", items: actions.map(\.1))) }
+        return out
+    }
 
-        var inputs: [PaletteItem] = []
+    private func add(_ title: String, _ items: [PaletteItem], to out: inout [PaletteSection]) {
+        if !items.isEmpty { out.append(PaletteSection(title: title, items: items)) }
+    }
+
+    /// "2 uuids", "sha256 hello": something the box understands as a request. Data and prose are not requests.
+    private func requestItem(_ q: String) -> PaletteItem? {
+        guard let analysis = SmartBox.analyse(q, tools: model.registry.tools, ignoring: Set(model.settings.detectionIgnoreList)),
+              analysis.kind == .command, let action = analysis.actions.first else { return nil }
+        let title = action.headline ?? [action.title, action.detail].compactMap { $0 }.joined(separator: ", ")
+        return PaletteItem(id: "ask:\(q)", title: title, subtitle: action.tool.name, symbol: action.tool.symbol) { [model] in
+            model.goHome()
+            model.smartBox.paste(q)
+        }
+    }
+
+    private func boxItem(_ q: String) -> PaletteItem {
+        PaletteItem(id: "ask:box", title: "See what the box makes of “\(q)”", symbol: "text.cursor") { [model] in
+            model.goHome()
+            model.smartBox.paste(q)
+        }
+    }
+
+    private func matchingActions(_ q: String) -> [(score: Int, item: PaletteItem)] {
+        let all = actionItems()
+        guard !q.isEmpty else { return all.map { (0, $0.0) } }
+        return all.compactMap { item, keywords in
+            guard let score = Fuzzy.score(query: q, in: item.title, secondary: keywords) else { return nil }
+            var item = item
+            item.highlight = q
+            return (score, item)
+        }
+        .sorted { $0.0 > $1.0 }
+    }
+
+    private func matchingInputs(_ q: String) -> [PaletteItem] {
+        var out: [PaletteItem] = []
         for entry in recentInputs {
             guard let tool = model.registry.tool(entry.toolID) else { continue }
-            let oneLine = String(entry.input.replacingOccurrences(of: "\n", with: " ").prefix(PaletteMetrics.previewLength))
-            if oneLine.trimmed().isEmpty { continue }
-            if !q.isEmpty {
-                let hay = oneLine + " " + tool.name
-                guard Fuzzy.score(query: q, in: hay) != nil || hay.localizedCaseInsensitiveContains(q) else { continue }
-            }
-            let toolID = entry.toolID, input = entry.input, options = entry.options
-            inputs.append(PaletteItem(id: "input:\(entry.id)", title: oneLine, subtitle: "Open in \(tool.name)", symbol: tool.symbol, highlight: q) { [model] in
-                model.open(toolID: toolID, input: input, options: options)
+            let line = TextPreview.line(entry.input)
+            if line.isEmpty { continue }
+            let words = DataWords.of(tool)
+            let hidden = TextPreview.isSecret(entry.input, tool: tool)
+            // A secret is found by what it is, never by its letters: matching would show what they are.
+            let hay = hidden ? "\(words.noun) \(tool.name)" : "\(line) \(words.noun) \(tool.name)"
+            guard q.isEmpty || hay.localizedCaseInsensitiveContains(q) else { continue }
+            out.append(PaletteItem(id: "input:\(entry.id)", title: hidden ? "\(words.noun), hidden" : line, subtitle: tool.name,
+                                   symbol: hidden ? "lock.fill" : tool.symbol, isText: !hidden, highlight: hidden ? "" : q) { [model] in
+                model.open(toolID: entry.toolID, input: entry.input, options: entry.options)
             })
-            if inputs.count >= PaletteMetrics.maxRecentInputs { break }
+            if out.count >= PaletteMetrics.maxRecentInputs { break }
         }
-        if !inputs.isEmpty { out.append(PaletteSection(title: "Recent inputs", items: inputs)) }
         return out
     }
 
     private func toolItem(_ tool: AnyTool, q: String) -> PaletteItem {
-        let id = tool.id
-        return PaletteItem(id: "tool:\(id)", title: tool.name, subtitle: tool.summary, symbol: tool.symbol, highlight: q) { [model] in
-            model.open(toolID: id)
+        PaletteItem(id: "tool:\(tool.id)", title: tool.name, subtitle: tool.summary, symbol: tool.symbol, highlight: q) { [model] in
+            model.open(toolID: tool.id)
         }
     }
 
     /// Actions that can actually run right now; each paired with extra search keywords.
     private func actionItems() -> [(PaletteItem, String)] {
-        let session = model.currentSession
-        let hasOutput = session?.output != nil
         var list: [(PaletteItem, String)] = []
-        if hasOutput {
-            list.append((PaletteItem(id: "act:copy", title: "Copy output", symbol: "doc.on.doc", shortcut: "⇧⌘C") { session?.copyOutput() }, "clipboard"))
-            list.append((PaletteItem(id: "act:replace", title: "Replace clipboard with output", symbol: "doc.on.clipboard", shortcut: "⇧⌘V") { session?.replaceClipboardWithOutput() }, "paste copy"))
-            list.append((PaletteItem(id: "act:swap", title: "Swap input and output", symbol: "arrow.left.arrow.right", shortcut: "⇧⌘S") { session?.swapInputOutput() }, "exchange"))
+        func action(_ id: String, _ title: String, _ symbol: String, _ shortcut: String?, _ keywords: String, _ perform: @escaping @MainActor () -> Void) {
+            list.append((PaletteItem(id: "act:" + id, title: title, symbol: symbol, shortcut: shortcut, perform: perform), keywords))
         }
-        if session != nil {
-            list.append((PaletteItem(id: "act:clear", title: "Clear input", symbol: "xmark.circle", shortcut: "⌘⌫") { session?.clear() }, "reset empty"))
-            list.append((PaletteItem(id: "act:open", title: "Open file…", symbol: "folder", shortcut: "⌘O") { session?.openFile() }, "load import"))
+        let model = self.model, box = model.smartBox, open = openSettings
+        if model.isHome {
+            if box.canAccept {
+                action("copy", "Copy answer", "doc.on.doc", "⌘↩", "clipboard result output") { box.copy() }
+                action("swap", "Use answer as input", "arrow.up.to.line", "⇧⌘↩", "replace swap output") { box.replace() }
+            }
+            if let current = box.current { action("tool", "Open in \((current.then?.tool ?? current.tool).name)", "arrow.up.forward.square", "⌥↩", "full tool screen") { box.openTool() } }
+            if !box.isEmpty { action("clear", "Clear the box", "xmark.circle", "esc", "reset empty home") { box.clear() } }
+        } else if let session = model.currentSession {
+            if session.output != nil {
+                action("copy", "Copy result", "doc.on.doc", "⇧⌘C", "clipboard output") { session.copyOutput() }
+                if session.tool.io.input == .text, session.tool.io.output == .text, !session.tool.io.dualInput {
+                    action("swap", "Swap input and output", "arrow.up.arrow.down", "⇧⌘S", "exchange") { session.swapInputOutput() }
+                }
+                action("save", "Save result…", "square.and.arrow.down", "⌘S", "export file output") { session.saveOutput() }
+            }
+            if session.tool.io.input != .none { action("open", "Open file…", "folder", "⌘O", "load import") { session.openFile() } }
+            if session.holdsWork, session.tool.io.input != .none { action("clear", "Clear", "xmark.circle", "⌘⌫", "reset empty") { session.clear() } }
         }
-        if hasOutput {
-            list.append((PaletteItem(id: "act:save", title: "Save output…", symbol: "square.and.arrow.down", shortcut: "⌘S") { session?.saveOutput() }, "export file"))
+        if !model.isHome { action("home", "Home", "house", "⇧⌘H", "smart box start") { model.goHome() } }
+        if model.canGoBack { action("back", "Back", "chevron.left", "⌘[", "previous last") { model.goBack() } }
+        if model.canGoForward { action("forward", "Forward", "chevron.right", "⌘]", "next") { model.goForward() } }
+        if let offer = model.clipboardOffer {
+            action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect") { model.openClipboardInBox() }
         }
-        list.append((PaletteItem(id: "act:home", title: "Home", subtitle: "The Smart Box", symbol: "house", shortcut: "⇧⌘H") { [model] in model.goHome() }, "smart box start paste")) // smartbox:
-        list.append((PaletteItem(id: "act:smartpaste", title: "Smart paste", subtitle: "Paste into the best matching tool", symbol: "wand.and.stars", shortcut: "⌥⌘V") { [model] in model.smartPaste() }, "detect clipboard"))
-        list.append((PaletteItem(id: "act:inspector", title: model.showInspector ? "Hide inspector" : "Show inspector", symbol: "sidebar.trailing", shortcut: "⌥⌘I") { [model] in model.showInspector.toggle() }, "toggle options history"))
-        let open = openSettings
-        list.append((PaletteItem(id: "act:settings", title: "Settings…", symbol: "gearshape", shortcut: "⌘,") { open() }, "preferences"))
+        if model.inspectable {
+            action("inspector", model.showInspector ? "Hide options and history" : "Show options and history", "sidebar.trailing", "⌥⌘I", "inspector toggle") { model.showInspector.toggle() }
+        }
+        action("settings", "Settings…", "gearshape", "⌘,", "preferences") { open() }
         return list
     }
 }
@@ -299,43 +389,38 @@ struct CommandPalette: View {
 private struct PaletteRow: View {
     let item: PaletteItem
     let selected: Bool
-    let quickPick: Int?
 
     var body: some View {
         HStack(spacing: Space.md) {
             Image(systemName: item.symbol)
-                .font(.system(size: PaletteMetrics.iconFont, weight: .medium))
-                .foregroundStyle(selected ? Color.white : Palette.accent)
-                .frame(width: PaletteMetrics.iconSize, height: PaletteMetrics.iconSize)
-                .background(selected ? Color.white.opacity(0.2) : Palette.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .foregroundStyle(selected ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Palette.subtle))
+                .frame(width: PaletteMetrics.iconWidth)
                 .accessibilityHidden(true)
             Text(highlighted)
-                .font(item.id.hasPrefix("input:") ? Typography.monoSmall : .body)
+                .font(item.isText ? Typography.captionMono : .body)
                 .lineLimit(1)
+                .layoutPriority(item.isText ? 0 : 1)
             if let sub = item.subtitle {
                 Text(sub)
                     .font(.callout)
-                    .foregroundStyle(selected ? Color.white.opacity(0.75) : Color.secondary)
+                    .foregroundStyle(Palette.subtle)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .fixedSize(horizontal: item.isText, vertical: false)   // beside a long text, the tool's name stays whole
             }
             Spacer(minLength: Space.sm)
-            if let label = item.shortcut ?? quickPick.map({ "⌘\($0)" }) {
-                Text(label)
-                    .font(.system(.caption, design: .rounded).weight(.medium))
-                    .foregroundStyle(selected ? Color.white.opacity(0.8) : Color.secondary)
-                    .accessibilityHidden(true)
-            }
+            if let shortcut = item.shortcut { ShellKeyCap(shortcut) }
+            if selected, item.shortcut == nil { ShellKeyCap("↩") }
         }
-        .foregroundStyle(selected ? Color.white : Color.primary)
         .padding(.horizontal, Space.sm)
         .frame(height: PaletteMetrics.rowHeight)
-        .background(selected ? Palette.accent : Color.clear, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        .background(selected ? AnyShapeStyle(Palette.accent.opacity(0.14)) : AnyShapeStyle(.clear),
+                    in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, item.subtitle, item.shortcut.map { "Shortcut \($0)" }].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Press Return to run")
+        .accessibilityHint("Press Return to open")
     }
 
     private var highlighted: AttributedString {
@@ -348,23 +433,5 @@ private struct PaletteRow: View {
             out.append(piece)
         }
         return out
-    }
-}
-
-// MARK: - Focus return
-
-extension AppModel {
-    /// Moves keyboard focus back to the current tool's input editor (first editable code editor in the key window).
-    func focusEditor() {
-        Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(80))
-            guard let window = NSApp.keyWindow ?? NSApp.mainWindow, let root = window.contentView else { return }
-            @MainActor func find(_ v: NSView) -> EditorTextView? {
-                if let t = v as? EditorTextView, t.isEditable { return t }
-                for s in v.subviews { if let f = find(s) { return f } }
-                return nil
-            }
-            if let editor = find(root) { window.makeFirstResponder(editor) }
-        }
     }
 }

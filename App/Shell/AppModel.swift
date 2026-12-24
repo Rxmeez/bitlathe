@@ -20,7 +20,9 @@ final class AppModel {
 
     var selectedToolID: String? {
         didSet {
-            guard let id = selectedToolID, id != oldValue, id != ClipboardMonitor.sidebarID, id != Self.homeID else { return } // clipboard/home: not tools
+            guard selectedToolID != oldValue else { return }
+            screenChanged(from: oldValue)
+            guard let id = selectedToolID, id != ClipboardMonitor.sidebarID, id != Self.homeID else { return } // clipboard/home: not tools
             settings.lastToolID = id
             Task { try? await DataStore.shared.recordUse(id); await refreshUsage() }
         }
@@ -31,10 +33,25 @@ final class AppModel {
     var favourites: [String] = []
     var frequent: [String] = []
     var recent: [String] = []
-    var showInspector = Settings.shared.inspectorVisible { didSet { settings.inspectorVisible = showInspector } }
+    /// Harness launches start without it and do not save it, so one run's choice never shows up in the next.
+    var showInspector = Settings.shared.inspectorVisible && !StorePaths.isHarnessLaunch {
+        didSet { if !StorePaths.isHarnessLaunch { settings.inspectorVisible = showInspector } }
+    }
     var showPalette = false
-    var detectionReport: DetectionReport?
-    var detectedText: String?
+    /// What is on the clipboard, when it is something Bitlathe knows: the home page offers it.
+    private(set) var clipboardOffer: ClipboardOffer?
+    /// The same offer over an empty tool that has no use for it, until it is taken, dismissed or the screen changes.
+    private(set) var toolSuggestion: ClipboardOffer?
+
+    // Where the person has been, as in a browser. The screen in front is in neither list.
+    private var backStack: [String] = []
+    private var forwardStack: [String] = []
+    private var isTravelling = false
+    /// Tools opened with what was in the box: emptying one of those empties the box too, so home is the home page.
+    private var openedFromBox: Set<String> = []
+    /// Editors of the screen being left. They stay on screen while it fades, and must not get the keyboard back.
+    let outgoingEditors = NSHashTable<EditorTextView>.weakObjects()
+    @ObservationIgnored var focusTask: Task<Void, Never>?
 
     private var sessions: [String: ToolSession] = [:]
     /// -1 so whatever is on the clipboard when the app first opens gets examined once.
@@ -82,6 +99,7 @@ final class AppModel {
         }
         if let q = defaults.string(forKey: "BLSearch") { searchText = q }
         if defaults.bool(forKey: "BLPalette") { showPalette = true }
+        if defaults.bool(forKey: "BLSeedRecents"), StorePaths.isHarnessLaunch { Task { await DebugSteps.seedRecents(self) } }
         DebugSteps.start(self)
         #endif
         NotificationCenter.default.addObserver(forName: .bitlatheFavouritesChanged, object: nil, queue: .main) { [weak self] _ in
@@ -155,12 +173,71 @@ final class AppModel {
 
     var currentSession: ToolSession? { selectedTool.map(session(for:)) }
 
-    func open(toolID: String, input: String? = nil, options: OptionValues = [:]) {
+    /// Opens a tool, with text for it if there is any. `secondary` fills the second side of a tool that takes two.
+    func open(toolID: String, input: String? = nil, secondary: String? = nil, options: OptionValues = [:]) {
         guard let tool = registry.tool(toolID) else { return }
         let s = session(for: tool)
         for (k, v) in options { s.options[k] = v }
         if let input { s.inputText = input }
+        if let secondary { s.secondaryText = secondary }
+        if isHome, input != nil { openedFromBox.insert(toolID) } else { openedFromBox.remove(toolID) }
         selectedToolID = toolID
+    }
+
+    // MARK: Going back and forward
+
+    /// The Home command. Already there, it does what Esc does: an empty box is the home page.
+    func homeCommand() {
+        if isHome { smartBox.clear(); focusEditor() } else { goHome() }
+    }
+
+    var canGoBack: Bool { !isHome || backStack.contains(where: isReachable) }
+    var canGoForward: Bool { forwardStack.contains(where: isReachable) }
+
+    /// The previous screen. A tool that was opened first (from a link, say) still has a way out: home.
+    func goBack() {
+        if !travel(from: \.backStack, to: \.forwardStack), !isHome { goHome() }
+    }
+
+    func goForward() { _ = travel(from: \.forwardStack, to: \.backStack) }
+
+    private func travel(from source: ReferenceWritableKeyPath<AppModel, [String]>, to destination: ReferenceWritableKeyPath<AppModel, [String]>) -> Bool {
+        while let id = self[keyPath: source].popLast() {
+            guard id != selectedToolID, isReachable(id) else { continue }   // a pipeline deleted since
+            if let here = selectedToolID { self[keyPath: destination].append(here) }
+            isTravelling = true
+            selectedToolID = id
+            isTravelling = false
+            return true
+        }
+        return false
+    }
+
+    private func isReachable(_ id: String) -> Bool {
+        id == Self.homeID || registry.tool(id) != nil || (id == ClipboardMonitor.sidebarID && settings.clipboardHistoryEnabled)
+    }
+
+    private func screenChanged(from old: String?) {
+        toolSuggestion = nil
+        rememberOutgoingEditors()
+        guard !isTravelling, let old else { return }
+        backStack.append(old)
+        if backStack.count > 50 { backStack.removeFirst() }
+        forwardStack = []
+    }
+
+    /// The person emptied the tool in front: there is nothing left to show, so back to the box, ready to type.
+    func leaveEmptied(_ session: ToolSession) {
+        guard selectedToolID == session.tool.id else { return }
+        if openedFromBox.remove(session.tool.id) != nil { smartBox.clear() }
+        goHome()
+    }
+
+    /// The main window was closed: the next one opens at home, with nowhere to go back to.
+    func windowClosed() {
+        goHome()
+        backStack = []
+        forwardStack = []
     }
 
     func refreshUsage() async {
@@ -185,31 +262,55 @@ final class AppModel {
 
     func tools(in category: ToolCategory) -> [AnyTool] { filteredTools.filter { $0.category == category && $0.kind == .native } }
 
-    // MARK: Smart detection
+    // MARK: The clipboard
 
-    /// Runs detection on the clipboard when the window becomes active (if enabled) and surfaces the result as a banner.
+    /// Reads the clipboard when the window comes forward, if it changed and the settings allow it.
     func detectClipboardIfNeeded() {
-        guard settings.detectOnFocus, settings.detectFromClipboard else { return }
-        let pb = Clipboard.board
-        guard pb.changeCount != lastClipboardChange, let text = pb.string(forType: .string), text.utf8.count < DetectionEngine.maxInputBytes else { return }
-        lastClipboardChange = pb.changeCount
-        detect(text)
+        guard settings.detectOnFocus, settings.detectFromClipboard else { clipboardOffer = nil; return }
+        let board = Clipboard.board
+        guard board.changeCount != lastClipboardChange else { return }
+        lastClipboardChange = board.changeCount
+        toolSuggestion = nil
+        guard let text = board.string(forType: .string), !text.isEmpty, text.utf8.count < DetectionEngine.maxInputBytes else {
+            clipboardOffer = nil
+            return
+        }
+        let tools = registry.tools, ignoring = Set(settings.detectionIgnoreList), change = lastClipboardChange
+        Task {
+            // Off the main thread: a clipboard of a megabyte must not hold up the window coming forward.
+            let offer = await Task.detached(priority: .userInitiated) { ClipboardOffer.make(text, tools: tools, ignoring: ignoring) }.value
+            guard change == lastClipboardChange else { return }
+            clipboardOffer = offer
+            // Over a tool, only when it is empty and what was copied is plainly for another one.
+            if let offer, let session = currentSession, session.tool.io.input == .text, !session.holdsWork,
+               offer.toolID != session.tool.id, session.tool.detect(text.trimmed()) == nil { toolSuggestion = offer }
+        }
     }
 
-    func detect(_ text: String) {
-        let report = DetectionEngine.detect(text, tools: registry.tools, ignoring: Set(settings.detectionIgnoreList))
-        guard let best = report.best, best.score.confidence >= 0.5, best.tool.id != selectedToolID || currentSession?.inputText != text else { detectionReport = nil; return }
-        detectionReport = report
-        detectedText = text
+    /// What was copied while Bitlathe was in front is its own answer: offering that back would be silly.
+    func forgetOwnCopy() {
+        let change = Clipboard.board.changeCount
+        guard lastClipboardChange >= 0, change != lastClipboardChange else { return }
+        lastClipboardChange = change
+        clipboardOffer = nil
     }
 
-    func applyDetection(_ result: DetectionResult) {
-        guard let text = detectedText else { return }
-        open(toolID: result.tool.id, input: text, options: result.score.options)
-        detectionReport = nil
+    func takeSuggestion() {
+        guard let offer = toolSuggestion else { return }
+        open(toolID: offer.toolID, input: offer.text, options: offer.options)
     }
 
-    func dismissDetection() { detectionReport = nil }
+    func dismissSuggestion() { toolSuggestion = nil }
+
+    /// Puts the clipboard in the box, from anywhere: the box says what it is.
+    func openClipboardInBox() {
+        guard let text = Clipboard.string, !text.trimmed().isEmpty else {
+            ToastCenter.shared.show("There is no text on the clipboard", symbol: "doc.on.clipboard")
+            return
+        }
+        goHome()
+        smartBox.paste(text)
+    }
 
     /// "Paste and it just works": paste into the current tool, but if detection is confident about a different tool, switch.
     func smartPaste() {
@@ -219,8 +320,7 @@ final class AppModel {
             let report = DetectionEngine.detect(text, tools: registry.tools, ignoring: Set(settings.detectionIgnoreList))
             if let best = report.best, best.score.confidence >= 0.8, best.tool.id != selectedToolID, !(currentSession.map { $0.tool.detect(text.trimmed()) != nil } ?? false) {
                 open(toolID: best.tool.id, input: text, options: best.score.options)
-                detectionReport = report
-                detectedText = text
+                ToastCenter.shared.show("Opened in \(best.tool.name). ⌘[ goes back.", symbol: best.tool.symbol)
                 return
             }
         }

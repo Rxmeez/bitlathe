@@ -60,7 +60,7 @@ struct OnboardingView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Step \(page + 1) of \(pageCount)")
                 Spacer()
-                Button(page == pageCount - 1 ? "Get Started" : "Continue") { advance() }
+                Button(page == pageCount - 1 ? "Get started" : "Continue") { advance() }
                     .keyboardShortcut(.defaultAction)
                     .buttonStyle(.borderedProminent)
                     .controlSize(.large)
@@ -106,56 +106,49 @@ private struct PageHeader: View {
     }
 }
 
-// MARK: - 1. Detection demo
+// MARK: - 1. The box
 
+/// The home page in miniature: what goes in the box, and the answer it gives.
 private struct DetectionDemoPage: View {
+    private struct Demo { let text: String; let symbol: String; let answer: String; let result: String }
     private let demos = [
-        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.dBjftJeZ4CVP",
-        "{\"name\":\"bitlathe\",\"fast\":true}",
-        "#3D7BFF",
-        "1700000000",
+        Demo(text: #"{"name":"bitlathe","fast":true}"#, symbol: "curlybraces", answer: "Formatted JSON", result: "{\n  \"name\": \"bitlathe\",\n  \"fast\": true\n}"),
+        Demo(text: "sha256 of hello", symbol: "number", answer: "SHA-256 of “hello”", result: "2cf24dba5fb0a30e26e83b2ac5b9e29e\n1b161e5c1fa7425e73043362938b9824"),
+        Demo(text: "1700000000", symbol: "clock", answer: "Date and time", result: "14 November 2023\n22:13:20 UTC"),
     ]
     @State private var index = 0
-    private let timer = Timer.publish(every: 2.6, on: .main, in: .common).autoconnect()
+    private let timer = Timer.publish(every: 3.4, on: .main, in: .common).autoconnect()
 
     var body: some View {
+        let demo = demos[index]
         VStack(spacing: Space.xl) {
-            PageHeader(symbol: nil, title: "Paste and it just works",
-                       subtitle: "Bitlathe looks at what you paste and opens the right tool. Nothing to pick, nothing to configure.")
+            PageHeader(symbol: nil, title: "Paste anything, or just ask",
+                       subtitle: "Bitlathe works out what it is and shows the answer. Nothing to pick, nothing to set up.")
             VStack(alignment: .leading, spacing: Space.md) {
-                Text(demos[index])
+                Text(demo.text)
                     .font(Typography.captionMono)
                     .lineLimit(1).truncationMode(.middle)
                     .padding(Space.md)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.medium).stroke(Palette.separator))
-                HStack(spacing: Space.sm) {
-                    Image(systemName: "wand.and.stars").foregroundStyle(Color.accentColor)
-                    Text("Detected").foregroundStyle(.secondary)
-                    ForEach(Array(detected.prefix(3).enumerated()), id: \.offset) { i, name in
-                        Text(name)
-                            .font(.callout.weight(i == 0 ? .semibold : .regular))
-                            .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
-                            .background(i == 0 ? Color.accentColor.opacity(0.18) : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small))
-                    }
-                    Spacer()
-                }
+                    .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).strokeBorder(Palette.accent.opacity(0.55)))
+                Label(demo.answer, systemImage: demo.symbol).font(.headline)
+                Text(demo.result)
+                    .font(Typography.captionMono).foregroundStyle(.secondary)
+                    .lineLimit(4, reservesSpace: true)
             }
+            .id(index)
+            .transition(.opacity)
             .padding(Space.lg)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.large))
+            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
         }
         .onReceive(timer) { _ in
-            guard Motion.animation() != nil else { return }
-            withAnimation(Motion.animation(Motion.fast)) { index = (index + 1) % demos.count }
+            guard let animation = Motion.animation(Motion.normal) else { return }
+            withAnimation(animation) { index = (index + 1) % demos.count }
         }
         .onTapGesture { index = (index + 1) % demos.count }
-    }
-
-    private var detected: [String] {
-        DetectionEngine.detect(demos[index], tools: ToolRegistry.shared.tools).results.map(\.tool.name)
     }
 }
 
@@ -163,21 +156,21 @@ private struct DetectionDemoPage: View {
 
 private struct ShortcutsPage: View {
     private let tips: [(keys: String, text: String)] = [
-        ("⌘K", "Open the command palette: every tool and action"),
-        ("⌘⌥V", "Smart Paste: paste into the best matching tool"),
-        ("⇧⌘D", "Detect what is on the clipboard right now"),
-        ("⇧⌘C", "Copy the output"),
-        ("⌘+  ⌘−", "Zoom the editor text"),
+        ("⌘K", "Find any tool, or say what you want"),
+        ("⌘↩", "Copy the answer"),
+        ("⌘1  ⌘2", "Take one of the alternatives instead"),
+        ("esc", "Step back: clear the box, or leave a tool"),
+        ("⇧⌘H", "Home, from anywhere"),
     ]
     var body: some View {
         VStack(spacing: Space.xl) {
             PageHeader(symbol: "command", title: "⌘K reaches everything",
-                       subtitle: "Type a few letters to jump to any tool, run an action or switch a setting. Your hands never leave the keyboard.")
+                       subtitle: "A few letters find any tool or action, and a request such as “2 uuids” works there too.")
             VStack(spacing: 0) {
                 ForEach(Array(tips.enumerated()), id: \.offset) { i, tip in
                     HStack(spacing: Space.md) {
                         Text(tip.keys)
-                            .font(.system(size: 13, weight: .medium, design: .rounded))
+                            .font(.body.weight(.medium))
                             .frame(width: 84)
                             .padding(.vertical, Space.xs)
                             .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small))
@@ -204,8 +197,8 @@ private struct PrivacyPage: View {
             PageHeader(symbol: "lock.shield", title: "Everything stays on this Mac",
                        subtitle: "What you paste is processed on this Mac and never sent anywhere. Choose how much Bitlathe remembers; change it any time in Settings.")
             VStack(spacing: 0) {
-                choice("Detect the clipboard when Bitlathe comes forward",
-                       detail: "Looks at what you copied and suggests a tool. Nothing is stored.",
+                choice("Look at the clipboard when Bitlathe comes forward",
+                       detail: "Offers to open what you just copied. Nothing is stored.",
                        isOn: $settings.detectOnFocus)
                 Divider()
                 choice("Keep a history of what I run",

@@ -27,6 +27,14 @@ public enum SmartBox {
         public let confidence: Double
         /// How many times this person accepted this action for this kind of data.
         public var learned: Int
+        /// What the answer is, in plain words, for the title over the result ("2 UUIDs, version 4", "Formatted JSON").
+        /// Nil: the screen makes one from `title` and `detail`.
+        public var headline: String? = nil
+        /// Second text for tools that take two (comparing): "compare A with B" fills both sides.
+        public var secondaryInput: String? = nil
+
+        /// The answer is the same document, tidied: show it once, in place of the source, not underneath it.
+        public var formatsInPlace: Bool { tool.category == .format && then == nil && inputOverride == nil && !opensTool }
 
         // 4 points per accept: one stray copy does not reorder things, two or three consistent choices do.
         public var score: Double { confidence * 100 + Double(min(learned, 40)) * 4 }
@@ -48,6 +56,16 @@ public enum SmartBox {
         case words
     }
 
+    /// How sure the box is, which decides what the screen says: an answer, an answer with a hint, or a question.
+    public enum Certainty: Sendable, Equatable {
+        /// Recognised data or an understood request: show the answer.
+        case sure
+        /// Probably this, but it could reasonably be something else: show the answer and say so.
+        case likely
+        /// Not recognised: say so and offer choices. Nothing is run as if it were the answer.
+        case unsure
+    }
+
     public struct Analysis: Sendable {
         public var kind: Kind
         /// Bucket for learning: the top detected tool's id ("jwt.debug"), "command:uuid", or "words".
@@ -58,6 +76,14 @@ public enum SmartBox {
         public var actions: [Action]
         /// Credentials or keys: shown with a warning, and never handed to a model.
         public var isSensitive: Bool
+
+        public var certainty: Certainty {
+            switch kind {
+            case .command: .sure
+            case .data: confidence >= 0.7 ? .sure : .likely
+            case .words: .unsure
+            }
+        }
     }
 
     /// formatKey → action key → times accepted.

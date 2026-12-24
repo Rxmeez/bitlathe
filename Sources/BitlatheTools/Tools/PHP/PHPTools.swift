@@ -61,7 +61,10 @@ public struct PHPArrayJSONTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.contains("=>"), (s.hasPrefix("[") || s.lowercased().hasPrefix("array(") || s.hasPrefix("$") || s.hasPrefix("<?php")) { return DetectionScore(0.85, "PHP array literal") }
+        guard s.contains("=>") else { return nil }
+        // `[1, 2].map(x => x)` has an arrow too; PHP's follows a key.
+        guard s.range(of: "(['\"][^'\"\\n]*['\"]|\\b\\d+|::\\w+)\\s*=>\\s*", options: .regularExpression) != nil else { return nil }
+        if s.hasPrefix("[") || s.lowercased().hasPrefix("array(") || s.hasPrefix("$") || s.hasPrefix("<?php") || s.hasPrefix("return [") { return DetectionScore(0.85, "PHP array literal") }
         return nil
     }
 }

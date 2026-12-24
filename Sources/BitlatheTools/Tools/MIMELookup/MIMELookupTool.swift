@@ -75,8 +75,8 @@ public struct MIMELookupTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.range(of: "^(application|text|image|audio|video|font|model|multipart)/[a-z0-9.+-]+$", options: .regularExpression) != nil { return DetectionScore(0.85, "MIME type") }
-        if s.range(of: "^\\.[a-z0-9]{1,8}$", options: .regularExpression) != nil { return DetectionScore(0.7, "File extension") }
+        if s.range(of: "^(application|text|image|audio|video|font|model|multipart)/[a-z0-9.+-]+$", options: .regularExpression) != nil { return DetectionScore(0.9, "MIME type") }
+        if s.range(of: "^\\.[a-z][a-z0-9]{0,7}$", options: .regularExpression) != nil { return DetectionScore(0.7, "File extension") }
         return nil
     }
 }

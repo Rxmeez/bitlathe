@@ -142,6 +142,6 @@ public struct HTMLToJSXTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         guard let h = HTMLFormatTool.detect(s), h.confidence >= 0.8, !s.lowercased().hasPrefix("<!doctype"), !s.lowercased().hasPrefix("<html") else { return nil }
-        return DetectionScore(0.5, "HTML snippet → JSX")
+        return DetectionScore(0.6, "HTML snippet → JSX")
     }
 }

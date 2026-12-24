@@ -40,13 +40,20 @@ public struct MarkdownHTMLTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         guard s.contains("\n"), !s.hasPrefix("<"), !s.hasPrefix("{") else { return nil }
+        func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
+        let fenced = s.contains("```"), language = Detect.otherLanguage(s)
+        // "# note" is a comment in Python, shell and YAML; a heading has a blank line after it or company.
+        if language != nil, !fenced, !has("(?m)^#{2,6} \\S") { return nil }
         var hits = 0
-        if s.range(of: "(?m)^#{1,6} ", options: .regularExpression) != nil { hits += 2 }
-        if s.range(of: "(?m)^\\s*[-*+] ", options: .regularExpression) != nil { hits += 1 }
-        if s.range(of: "\\*\\*[^*]+\\*\\*|`[^`]+`|\\[[^\\]]+\\]\\([^)]+\\)", options: .regularExpression) != nil { hits += 1 }
-        if s.contains("```") { hits += 2 }
-        if s.range(of: "(?m)^\\|.*\\|$", options: .regularExpression) != nil { hits += 1 }
-        return hits >= 2 ? DetectionScore(0.6, "Markdown") : nil
+        let headings = s.prefix(64 * 1024).matches(of: /(?m)^#{1,6} \S/).count
+        if headings >= 2 || has("(?m)^#{2,6} \\S|^# [^\\n]+\\n[ \\t]*\\n") { hits += 2 } else if headings == 1 { hits += 1 }
+        if has("(?m)^[ \\t]*[-*+] \\[[ xX]\\] ") { hits += 2 } else if has("(?m)^[ \\t]*[-*+] ") { hits += 1 }
+        if has("\\*\\*[^*\\n]+\\*\\*|`[^`\\n]+`") { hits += 1 }
+        if has("\\[[^\\]\\n]+\\]\\([^)\\n]+\\)") { hits += 1 }
+        if fenced { hits += 2 }
+        if has("(?m)^[ \\t]*\\|?[ \\t]*:?-{3,}:?[ \\t]*\\|[ \\t|:-]*$") { hits += s.hasPrefix("|") ? 3 : 2 }
+        if s.hasPrefix("---\n"), has("(?m)\\A---\\n[^\\n]*:[\\s\\S]*?\\n---\\n\\s*[^\\s]"), headings > 0 { hits += 3 }           // front matter, then a page
+        return hits >= 2 ? DetectionScore([2: 0.65, 3: 0.75][hits] ?? 0.82, "Markdown") : nil
     }
 }
 

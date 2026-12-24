@@ -117,11 +117,14 @@ public struct URLParseTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s), !s.contains(" ") else { return nil }
+        guard Detect.isSingleLine(s), !s.contains(" "), s.utf8.count < 32 * 1024 else { return nil }
         if s.range(of: "^[a-z][a-z0-9+.-]*://[^\\s]+$", options: [.regularExpression, .caseInsensitive]) != nil {
-            return DetectionScore(s.contains("?") ? 0.85 : 0.7, "URL")
+            return DetectionScore(URLComponents(string: s)?.host?.isEmpty == false ? 0.95 : 0.75, "URL")
         }
-        if s.range(of: "^(www\\.)?[a-z0-9-]+(\\.[a-z0-9-]+)+(/[^\\s]*)?(\\?[^\\s]*)?$", options: [.regularExpression, .caseInsensitive]) != nil, s.contains("/") || s.contains("?") { return DetectionScore(0.5, "URL without scheme") }
+        if s.range(of: "^(www\\.)[a-z0-9-]+(\\.[a-z0-9-]+)+([/?#]\\S*)?$", options: [.regularExpression, .caseInsensitive]) != nil { return DetectionScore(0.85, "URL without scheme") }
+        if s.range(of: "^(localhost|(\\d{1,3}\\.){3}\\d{1,3})((:\\d{2,5})/\\S*|/([^\\d\\s]\\S*)?)$|^localhost:\\d{2,5}$", options: [.regularExpression, .caseInsensitive]) != nil { return DetectionScore(0.8, "URL without scheme") }
+        if s.range(of: "^[a-z0-9-]+(\\.[a-z0-9-]+)+(/[^\\s]*)?(\\?[^\\s]*)?$", options: [.regularExpression, .caseInsensitive]) != nil, s.contains("/") || s.contains("?"),
+           s.range(of: "^[a-z0-9.-]*\\.[a-z]{2,}[/?]", options: [.regularExpression, .caseInsensitive]) != nil { return DetectionScore(0.65, "URL without scheme") }
         return nil
     }
 }

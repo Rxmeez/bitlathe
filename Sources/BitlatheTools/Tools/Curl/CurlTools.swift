@@ -383,8 +383,10 @@ public struct CodeToCurlTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.range(of: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) /\\S* HTTP/1\\.[01]", options: .regularExpression) != nil { return DetectionScore(0.9, "Raw HTTP request") }
-        if s.contains("fetch(") || s.contains("axios.") || s.contains("requests.") , s.contains("http") { return DetectionScore(0.55, "HTTP client code") }
-        return nil
+        if s.range(of: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+ HTTP/[\\d.]+", options: .regularExpression) != nil { return DetectionScore(0.95, "Raw HTTP request") }
+        guard s.contains("http"), s.contains("fetch(") || s.contains("axios") || s.contains("requests.") else { return nil }
+        // One call is a request; a call somewhere in a file is a file.
+        let isCall = s.count < 4000 && s.range(of: "^(?:(?:const|let|var)\\s+[\\w{}, ]+=\\s*|\\w+\\s*=\\s*|return\\s+)?(?:await\\s+)?(?:fetch|axios(?:\\.\\w+)?|requests\\.\\w+)\\(\\s*[\"'`{]", options: .regularExpression) != nil
+        return DetectionScore(isCall ? 0.85 : 0.5, "HTTP client code")
     }
 }

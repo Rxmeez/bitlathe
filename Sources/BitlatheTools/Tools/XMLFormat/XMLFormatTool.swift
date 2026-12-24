@@ -94,11 +94,13 @@ public struct XMLFormatTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.hasPrefix("<?xml") { return DetectionScore(0.95, "XML declaration") }
-        if s.hasPrefix("<"), s.hasSuffix(">"), s.range(of: "</[A-Za-z][\\w:.-]*>\\s*$", options: .regularExpression) != nil,
-           s.lowercased().range(of: "<(html|body|div|span|p|a)\\b", options: .regularExpression) == nil {
-            return DetectionScore(0.7, "XML markup")
-        }
+        guard s.hasPrefix("<") else { return nil }
+        // An SVG is XML, but nobody pastes a drawing to indent it.
+        if s.contains("<svg") { return DetectionScore(0.7, "XML declaration") }
+        if s.hasPrefix("<?xml") { return DetectionScore(Detect.parsesAsXML(s) ? 0.95 : 0.8, "XML declaration") }
+        guard s.hasSuffix(">"), s.lowercased().range(of: "<(html|body|div|span|p|a)\\b", options: .regularExpression) == nil else { return nil }
+        if Detect.parsesAsXML(s) { return DetectionScore(HTMLFormatTool.detect(s) == nil ? 0.92 : 0.6, "XML markup") }
+        if s.range(of: "</[A-Za-z][\\w:.-]*>\\s*$", options: .regularExpression) != nil, !Detect.looksLikeJSX(s) { return DetectionScore(0.65, "XML markup") }
         return nil
     }
 }

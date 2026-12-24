@@ -64,10 +64,13 @@ public struct HTMLFormatTool: DevTool {
     public static func detect(_ s: String) -> DetectionScore? {
         let l = s.lowercased()
         if l.hasPrefix("<!doctype html") || l.hasPrefix("<html") { return DetectionScore(0.95, "HTML document") }
-        if s.hasPrefix("<"), s.hasSuffix(">"), l.range(of: "<(div|p|span|a|ul|li|table|body|head|section|h[1-6]|img|form|input|button|br|script|style)\\b", options: .regularExpression) != nil {
-            return DetectionScore(0.8, "HTML markup")
-        }
-        return nil
+        guard s.hasPrefix("<"), s.hasSuffix(">"), !Detect.looksLikeJSX(s) else { return nil }
+        // The first element (after any comment) has to be one HTML has.
+        guard let r = l.range(of: "^(<!--[\\s\\S]*?-->\\s*)*<([a-z][a-z0-9]*)\\b", options: .regularExpression) else { return nil }
+        let tag = l[r].split(separator: "<").last.map(String.init) ?? ""
+        guard Detect.htmlTags.contains(tag), !["svg", "path", "g", "circle", "rect", "text", "title", "link", "data", "object", "source", "summary", "param", "map", "address", "time", "output"].contains(tag)
+                || l.contains("<div") || l.contains("<p>") || l.contains("href=") else { return nil }
+        return DetectionScore(s.contains("<%") ? 0.6 : 0.88, "HTML markup")
     }
 }
 
@@ -87,12 +90,8 @@ public struct CSSFormatTool: DevTool {
         try await WebFormatting.format(input.text, parser: "css", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        guard !s.hasPrefix("<"), !s.hasPrefix("{"), s.contains("{"), s.contains("}") else { return nil }
-        if s.range(of: "(^|[\\s}])[.#@]?[A-Za-z][\\w\\-\\s,.:#>\\[\\]=\"'*+~()]*\\{[^}]*:[^}]*\\}", options: .regularExpression) != nil {
-            if s.contains("$") || s.contains("@mixin") || s.contains("@include") { return DetectionScore(0.5, "Looks like SCSS") }
-            return DetectionScore(0.75, "CSS rules")
-        }
-        return nil
+        guard !s.hasPrefix("<"), !s.hasPrefix("{"), let sheet = Detect.styleSheet(s), sheet.kind == .css else { return nil }
+        return DetectionScore(sheet.complete ? 0.92 : 0.75, "CSS rules")
     }
 }
 
@@ -112,9 +111,8 @@ public struct SCSSFormatTool: DevTool {
         try await WebFormatting.format(input.text, parser: "scss", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.contains("{"), s.contains("}"), !s.hasPrefix("<") else { return nil }
-        if s.contains("@mixin") || s.contains("@include") || s.range(of: "\\$[a-zA-Z-]+\\s*:", options: .regularExpression) != nil || s.contains("&:") { return DetectionScore(0.8, "SCSS syntax") }
-        return nil
+        guard !s.hasPrefix("<"), !s.hasPrefix("{"), let sheet = Detect.styleSheet(s), sheet.kind == .scss else { return nil }
+        return DetectionScore(sheet.complete ? 0.92 : 0.75, "SCSS syntax")
     }
 }
 
@@ -134,9 +132,8 @@ public struct LESSFormatTool: DevTool {
         try await WebFormatting.format(input.text, parser: "less", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.contains("{"), s.contains("}"), !s.hasPrefix("<") else { return nil }
-        if s.range(of: "@[a-zA-Z-]+\\s*:", options: .regularExpression) != nil, s.range(of: "\\.[a-zA-Z-]+\\(", options: .regularExpression) != nil { return DetectionScore(0.75, "LESS syntax") }
-        return nil
+        guard !s.hasPrefix("<"), !s.hasPrefix("{"), let sheet = Detect.styleSheet(s), sheet.kind == .less else { return nil }
+        return DetectionScore(sheet.complete ? 0.9 : 0.75, "LESS syntax")
     }
 }
 
@@ -159,20 +156,23 @@ public struct JavaScriptFormatTool: DevTool {
                                        singleQuote: options.singleQuote, semi: options.semi, language: .javascript)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        guard !s.hasPrefix("<"), !s.hasPrefix("{"), !s.hasPrefix("[") else { return nil }
-        let hits = ["function ", "const ", "let ", "=>", "console.", "require(", "import ", "export ", "var ", "document."].filter { s.contains($0) }.count
-        // Keywords alone also occur in sentences ("let me know when the function is ready"); code has punctuation.
-        if hits >= 2, s.contains(where: { "{}();=".contains($0) }) {
-            if s.range(of: ":\\s*(string|number|boolean)\\b|\\binterface\\s+\\w+|\\btype\\s+\\w+\\s*=|<\\w+>\\(", options: .regularExpression) != nil { return DetectionScore(0.55, "Looks like TypeScript") }
-            return DetectionScore(0.7, "JavaScript syntax")
-        }
-        // One line of code has one keyword: `function f(a,b){return a+b}`. A declaration at the start, or an arrow
-        // function, with a brace or semicolon somewhere, is code and not a sentence.
-        if hits == 1, s.contains("{") || s.contains(";"),
-           s.range(of: #"^\s*(async\s+)?function\b\s*\w*\s*\(|^\s*(const|let|var)\s+[\w${}\[\], ]+=|^\s*(import|export)\s|\)\s*=>\s*[{(\w]"#, options: .regularExpression) != nil {
-            return DetectionScore(0.6, "JavaScript syntax")
-        }
-        return nil
+        guard !s.hasPrefix("{"), !s.hasPrefix("[") else { return nil }
+        if s.hasPrefix("<") { return Detect.looksLikeJSX(s) && s.hasSuffix(">") ? DetectionScore(0.8, "JSX") : nil }
+        // Words such as "function", "import" and "let" also occur in sentences, so only whole constructs count.
+        guard s.contains(where: { "{}();=".contains($0) }), Detect.otherLanguage(s) == nil, Detect.styleSheet(s) == nil else { return nil }
+        let head = String(s.prefix(Detect.shapeSample))
+        let constructs = [
+            "(?m)^[ \\t]*(export )?(const|let|var)\\s+[\\w${}\\[\\], :]+=[^=]", "\\bfunction\\b\\s*\\*?\\s*\\w*\\s*\\([^)\\n]*\\)\\s*\\{", "[\\w)]\\s*=>\\s*[{(\\[\\w`'\"]", "\\bconsole\\.\\w+\\(",
+            "\\brequire\\(\\s*['\"]", "(?m)^[ \\t]*import\\s+([\\w${},* \\n]+\\s+from\\s+)?['\"]", "(?m)^[ \\t]*export\\s+(default|const|function|class|async|\\{|\\*)", "\\b(document|window|process)\\.\\w+",
+            "\\bmodule\\.exports\\b", "(?m)^[ \\t]*(\\} else )?if \\([^\\n]+\\) \\{", "\\bawait\\s+\\w+[.(]", "\\bnew \\w+\\(", "\\breturn\\b[^\\n]*;",
+            "(?m)^[ \\t]*class \\w+( extends [\\w.]+)? \\{", "\\basync (function|\\()", "\\s(===|!==)\\s",
+        ]
+        let hits = constructs.filter { head.range(of: $0, options: .regularExpression) != nil }.count
+        guard hits > 0 else { return nil }
+        let isTyped = TypeScriptFormatTool.detect(s) != nil
+        // One construct needs a bracket or semicolon to be code: `const add = (a, b) => a + b;`
+        if hits == 1, !head.contains(";"), !head.contains("{") { return DetectionScore(0.5, "JavaScript syntax") }
+        return DetectionScore(isTyped ? 0.6 : hits >= 3 ? 0.88 : hits == 2 ? 0.8 : 0.7, "JavaScript syntax")
     }
 }
 
@@ -193,11 +193,16 @@ public struct TypeScriptFormatTool: DevTool {
                                        singleQuote: options.singleQuote, semi: options.semi, language: .typescript)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        guard !s.hasPrefix("<"), !s.hasPrefix("{") else { return nil }
-        if s.range(of: "\\binterface\\s+\\w+\\s*\\{|\\btype\\s+\\w+\\s*=|:\\s*(string|number|boolean|any|void)\\b|\\bas\\s+const\\b|\\benum\\s+\\w+", options: .regularExpression) != nil,
-           ["function", "const", "let", "=>", "import", "export", "class"].contains(where: { s.contains($0) }) {
-            return DetectionScore(0.75, "TypeScript syntax")
-        }
+        guard !s.hasPrefix("<"), !s.hasPrefix("{"), !s.hasPrefix("["), Detect.otherLanguage(s) == nil else { return nil }
+        let head = String(s.prefix(Detect.shapeSample))
+        func has(_ p: String) -> Bool { head.range(of: p, options: .regularExpression) != nil }
+        let declares = has("(?m)^[ \\t]*(export |declare )*(interface \\w+[^{\\n]*\\{|type \\w+(<[^>\\n]+>)?\\s*=|(const )?enum \\w+\\s*\\{|namespace \\w+\\s*\\{)")
+        let primitive = has("[\\w?)\\]]\\s*:\\s*(readonly )?(string|number|boolean|any|void|unknown|never|null|undefined)\\b(\\[\\])?\\s*[;,)=|{}\\n]")
+        // `name: string` alone is also YAML or a schema; it needs a keyword or a semicolon to be code.
+        let code = has("\\b(function|const|let|class|import|export|return|private|public)\\b|=>")
+        // GraphQL has interfaces too, with capitalised types and no semicolons.
+        if declares, primitive || has(";[ \\t]*(\\n|\\}|$)|\\|") { return DetectionScore(0.9, "TypeScript syntax") }
+        if code, primitive || has("\\)\\s*:\\s*[A-Z]\\w*(<[^\\n]*>)?\\s*(=>|\\{)|\\bas const\\b|\\bas [A-Z]\\w+|(const|let)\\s+\\w+\\s*:\\s*[A-Z]\\w*") { return DetectionScore(0.88, "TypeScript syntax") }
         return nil
     }
 }
@@ -218,9 +223,14 @@ public struct GraphQLFormatTool: DevTool {
         try await WebFormatting.format(input.text, parser: "graphql", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .graphql)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.range(of: "^\\s*(query|mutation|subscription|fragment)\\b[^{]*\\{|^\\s*(type|input|enum|interface|schema)\\s+\\w+[^{]*\\{", options: .regularExpression) != nil {
-            return DetectionScore(0.8, "GraphQL syntax")
-        }
+        guard s.contains("{"), !s.contains(";"), Detect.otherLanguage(s) == nil else { return nil }
+        func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
+        if has("^\\s*(#[^\\n]*\\n\\s*)*(query|mutation|subscription)\\b\\s*\\w*\\s*(\\([^)]*\\))?\\s*(@\\w+[^{]*)?\\{") || has("^\\s*fragment \\w+ on \\w+\\s*\\{") { return DetectionScore(0.92, "GraphQL syntax") }
+        // A schema: fields whose types are capitalised names.
+        if has("^\\s*(\"\"\"[\\s\\S]*?\"\"\"\\s*|#[^\\n]*\\n\\s*)*(extend\\s+)?(type|input|interface|schema)\\b[^{=\\n]*\\{[^}]*:\\s*\\[*[A-Z]\\w*") { return DetectionScore(0.88, "GraphQL syntax") }
+        if has("^\\s*enum \\w+\\s*\\{\\s*([A-Z_]+\\s*)+\\}") { return DetectionScore(0.7, "GraphQL syntax") }
+        // A query without the word: { user(id: 1) { name } }
+        if has("^\\{\\s*(\\w+\\s*:\\s*)?[A-Za-z_]\\w*\\s*(\\([^)]*\\))?\\s*\\{\\s*[A-Za-z_.]"), !has("\\{\\s*[\"']") { return DetectionScore(0.82, "GraphQL syntax") }
         return nil
     }
 }

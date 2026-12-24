@@ -110,7 +110,9 @@ public struct BackslashTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         guard !s.contains("\n") || s.count < 2000 else { return nil }
+        // C:\Users\new\report.txt is a path, not a string with a new line in it.
+        guard s.range(of: "^[A-Za-z]:\\\\|^\\\\\\\\\\w", options: .regularExpression) == nil else { return nil }
         let n = s.matches(of: /\\(n|t|r|"|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2})/).count
-        return n >= 2 && !s.hasPrefix("{") ? DetectionScore(min(0.45 + Double(n) * 0.05, 0.7), "Backslash escapes", options: ["mode": .string("unescape")]) : nil
+        return n >= 2 && !s.hasPrefix("{") ? DetectionScore(min(0.5 + Double(n) * 0.05, 0.75), "Backslash escapes", options: ["mode": .string("unescape")]) : nil
     }
 }

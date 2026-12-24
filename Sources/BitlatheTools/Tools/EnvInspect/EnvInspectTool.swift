@@ -204,8 +204,13 @@ public struct EnvInspectTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        // One assignment counts when the name cannot be anything else: DATABASE_URL=…, export NODE_ENV=…
+        if lines.count == 1 { return lines[0].range(of: "^(export [A-Za-z_][A-Za-z0-9_]*|[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,})=\\S", options: .regularExpression) != nil ? DetectionScore(0.8, ".env variables") : nil }
         guard lines.count >= 2 else { return nil }
         let kv = lines.filter { $0.range(of: "^(export )?[A-Z][A-Z0-9_]*=", options: .regularExpression) != nil }.count
-        return kv >= 2 && kv * 10 >= lines.count * 7 ? DetectionScore(0.85, ".env variables") : nil
+        if kv >= 2 && kv * 10 >= lines.count * 7 { return DetectionScore(0.9, ".env variables") }
+        // server.port=8080, one per line (Java properties, lower-case .env files). Sections make it an INI file.
+        let settings = lines.filter { $0.range(of: "^(export )?[A-Za-z_][\\w.-]*=\\S*( .*)?$", options: .regularExpression) != nil }.count
+        return settings == lines.count ? DetectionScore(0.75, "Settings") : nil
     }
 }

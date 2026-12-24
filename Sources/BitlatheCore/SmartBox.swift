@@ -15,7 +15,7 @@ public enum SmartBox {
         /// A second step for chained actions (Base64 decode, then format the JSON inside).
         public let then: Step?
         /// Text to run instead of the box contents (typed commands such as "now").
-        public let inputOverride: String?
+        public var inputOverride: String?
         /// True when the action only opens the tool's full screen (a word matched a tool that needs more input).
         public let opensTool: Bool
         /// Short label for the action chip ("JSON Formatter").
@@ -23,7 +23,7 @@ public enum SmartBox {
         /// Secondary label (the chosen mode, "Minify"), if any.
         public let detail: String?
         /// Why it is suggested, from detection ("Valid JSON") or the command parser.
-        public let reason: String
+        public var reason: String
         public let confidence: Double
         /// How many times this person accepted this action for this kind of data.
         public var learned: Int
@@ -76,7 +76,12 @@ public enum SmartBox {
         public var actions: [Action]
         /// Credentials or keys: shown with a warning, and never handed to a model.
         public var isSensitive: Bool
+        /// Short true statements for the "not sure" screen ("Stack trace", "12 lines"), what it looks like first. For
+        /// data that was lifted out of something, one entry saying so ("JSON inside a log line").
+        public var facts: [String] = []
 
+        /// Confidence means the same everywhere: 0.9 and up parsed or could not be anything else, 0.7 and up strong,
+        /// 0.5 and up probable. Fainter matches are never an answer: they become choices for unrecognised text.
         public var certainty: Certainty {
             switch kind {
             case .command: .sure
@@ -138,11 +143,13 @@ public enum SmartBox {
         return whole
     }
 
-    /// Recognised data, or words (tool names, prose).
+    /// Recognised data, or words (tool names, prose). `depth` counts wrappings already taken off.
     static func plain(_ text: String, trimmed: String, tools: [AnyTool], byID: [String: AnyTool], ignoring: Set<String>,
-                      learned: Learned, limit: Int) -> Analysis? {
+                      learned: Learned, limit: Int, depth: Int = 0) -> Analysis? {
+        let trimmed = trimmed.utf8.contains(0x0D) ? trimmed.replacingOccurrences(of: "\r\n", with: "\n") : trimmed
 
-        let usable = tools.filter { $0.io.input == .text && !$0.sideEffects && $0.kind != .pipeline }
+        // The Base64 image tool takes pictures, but reads one from text as well.
+        let usable = tools.filter { ($0.io.input == .text || $0.id == "base64.image") && !$0.sideEffects && $0.kind != .pipeline }
         var report = DetectionEngine.detect(text, tools: usable, ignoring: ignoring)
         // A user script claims text with a regex alone ("has a capital in it"), at a fixed 60 %. A built-in tool that
         // recognises the same text has looked harder, so it leads and the script follows.
@@ -150,26 +157,56 @@ public enum SmartBox {
         if report.results.contains(where: { $0.tool.kind != .script }) {
             report.results = report.results.enumerated().sorted { weight($0.element) != weight($1.element) ? weight($0.element) > weight($1.element) : $0.offset < $1.offset }.map(\.element)
         }
-        // Broken JSON is not valid JSON, so the formatter barely claims it (or not at all), yet it is the tool that
-        // shows where the mistake is, and can usually mend it. Without this the best match is whatever regex fits.
-        let nearMiss = "JSON with a mistake"
-        var repairAction: Action?
-        if looksLikeBrokenJSON(trimmed), !ignoring.contains("json.format"), let json = byID["json.format"],
-           (report.results.first { $0.tool.id == "json.format" }?.score.confidence ?? 0) < 0.8 {
-            report.results.removeAll { $0.tool.id == "json.format" }
-            let repaired = trimmed.utf8.count <= 1_000_000 ? JSONRepair.repair(trimmed) : nil
-            // One valid value per line is JSON Lines, not a mistake: say so, and lead with joining them.
-            let isLines = repaired.map { $0.fixes.count == 1 && $0.fixes[0].hasPrefix("joined") } ?? false
-            report.results.insert(DetectionResult(tool: json, score: DetectionScore(isLines ? 0.9 : 0.8, isLines ? "JSON Lines" : nearMiss)), at: 0)
-            report.results.sort { weight($0) > weight($1) }
-            if let repaired {
-                let options: OptionValues = ["inputMode": .string("repair")]
-                repairAction = Action(key: key(json.id, options) + (isLines ? "&lines" : ""), tool: json, options: options, then: nil, inputOverride: nil,
-                                      opensTool: false, title: isLines ? "Join into an array" : "Repair JSON", detail: nil,
-                                      reason: repaired.summary, confidence: isLines ? 0.97 : 0.82, learned: 0)
+
+        // Data inside something else. Pure wrapping (quotes, a code block) always comes off; otherwise only when the
+        // whole is not something in its own right.
+        if depth < 2 {
+            let known = (report.results.first { $0.tool.kind != .script }?.score.confidence ?? 0) >= 0.7
+            for wrapped in unwrappings(of: trimmed, tools: tools) where wrapped.firm || !known {
+                guard !wrapped.inner.isEmpty, var inside = plain(wrapped.inner, trimmed: wrapped.inner.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools, byID: byID,
+                                                                 ignoring: ignoring, learned: learned, limit: limit, depth: depth + 1) else { continue }
+                let fits = inside.kind == .data && inside.confidence >= wrapped.minimum && (wrapped.only?.contains(inside.formatKey) ?? true)
+                // A block of Swift on its own: nothing to open it with, but it is that Swift and not a Markdown page.
+                guard fits || (inside.kind == .words && wrapped.place == "in a code block" && trimmed.hasPrefix("```") && Detect.shape(wrapped.inner) != nil) else { continue }
+                let already = inside.actions.contains { $0.inputOverride != nil }
+                for i in inside.actions.indices where inside.actions[i].inputOverride == nil {
+                    if !inside.actions[i].opensTool { inside.actions[i].inputOverride = wrapped.inner }
+                }
+                if fits, !already {
+                    let what = "\(inside.formatName) \(wrapped.place)"
+                    for i in inside.actions.indices where inside.actions[i].tool.id == inside.formatKey { inside.actions[i].reason = what }
+                    inside.facts = [what]
+                }
+                inside.isSensitive = inside.isSensitive || looksSecret(trimmed)
+                return inside
             }
         }
-        if let best = report.best {
+
+        // Broken JSON is not valid JSON, so the formatter barely claims it (or not at all), yet it is the tool that
+        // shows where the mistake is, and can usually mend it. Without this the best match is whatever regex fits.
+        let nearMiss = "JSON with a mistake", fragment = "JSON fragment"
+        var repairAction: Action?
+        let pair = twoDocuments(trimmed)
+        if looksLikeBrokenJSON(trimmed), !ignoring.contains("json.format"), let json = byID["json.format"],
+           (report.results.first { $0.tool.id == "json.format" }?.score.confidence ?? 0) < 0.8, (report.results.first?.score.confidence ?? 0) < 0.8 {
+            report.results.removeAll { $0.tool.id == "json.format" }
+            // A "---" between two documents is not something the repair reads, so it gets them already joined.
+            let joined = pair.map { "[\($0.0),\n\($0.1)]" }
+            let repaired = trimmed.utf8.count <= 1_000_000 ? JSONRepair.repair(trimmed) : nil
+            // One valid value per line is JSON Lines, not a mistake: say so, and lead with joining them.
+            let isLines = pair != nil || (repaired.map { $0.fixes.count == 1 && $0.fixes[0].hasPrefix("joined") } ?? false)
+            let name = isLines ? (pair == nil ? "JSON Lines" : "Two JSON documents") : trimmed.hasPrefix("\"") ? fragment : nearMiss
+            report.results.insert(DetectionResult(tool: json, score: DetectionScore(isLines ? 0.9 : repaired == nil ? 0.6 : 0.8, name)), at: 0)
+            report.results.sort { weight($0) > weight($1) }
+            if repaired != nil || joined != nil {
+                let options: OptionValues = ["inputMode": .string("repair")]
+                repairAction = Action(key: key(json.id, options) + (isLines ? "&lines" : ""), tool: json, options: options, then: nil, inputOverride: joined,
+                                      opensTool: false, title: isLines ? "Join into an array" : name == fragment ? "Format as JSON" : "Repair JSON", detail: nil,
+                                      reason: pair != nil ? "Joined 2 values into one array" : repaired?.summary ?? "", confidence: isLines ? 0.97 : 0.82, learned: 0,
+                                      headline: name == fragment ? "Formatted JSON" : nil)
+            }
+        }
+        if let best = report.best, best.score.confidence >= 0.5 {
             // Weak guesses (a Base64 string "could be" an identifier for the case converter) only add noise.
             // User scripts match on a regex alone, so they count as alternatives only when they are as sure as the best.
             let floor = max(0.4, best.score.confidence - 0.3)
@@ -179,22 +216,32 @@ public enum SmartBox {
             var actions: [Action] = strong.prefix(limit + 2).map { r in
                 action(r.tool, options: r.score.options, reason: r.score.reason, confidence: r.score.confidence)
             }
-            if best.score.reason != nearMiss, best.score.reason != "JSON Lines" { actions.insert(contentsOf: modeVariants(of: best), at: min(1, actions.count)) }
+            let name = formatName(for: best)
+            if ![nearMiss, fragment, "JSON Lines", "Two JSON documents"].contains(name) { actions.insert(contentsOf: modeVariants(of: best), at: min(1, actions.count)) }
             if let repairAction {
-                // For JSON Lines the plain formatter can only report an error at line 2; the join replaces it.
+                // For JSON Lines, and for a piece of an object, the plain formatter can only report an error; the join or
+                // the added braces replace it.
                 if repairAction.title != "Repair JSON" { actions.removeAll { $0.tool.id == "json.format" } }
                 actions.insert(repairAction, at: 0)
             }
+            if best.tool.id == "json.format", let diff = byID["text.diff"], let (first, second) = pair {
+                // Its own key: a remembered "compare" must not come back for text that has nothing to compare.
+                actions.insert(Action(key: "text.diff&two", tool: diff, options: [:], then: nil, inputOverride: first, opensTool: true, title: "Compare the two", detail: nil,
+                                      reason: "Two JSON documents in one paste", confidence: best.score.confidence - 0.01, learned: 0, headline: "Changes", secondaryInput: second),
+                               at: min(1, actions.count))
+            }
             let key = best.tool.id
             let sensitive = !best.tool.historyEnabledByDefault || looksSecret(trimmed)
-            return Analysis(kind: .data, formatKey: key, formatName: best.score.reason, confidence: best.score.confidence,
-                            actions: rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit), isSensitive: sensitive)
+            return Analysis(kind: .data, formatKey: key, formatName: name, confidence: best.score.confidence,
+                            actions: headlined(rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit)), isSensitive: sensitive)
         }
 
-        // Not data: words. Offer tools whose names match, then general text tools.
+        // Not data. Say what it looks like, and offer what helps with that kind of text.
+        let shape = Detect.shape(trimmed)
+        let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []
-        if isShortPhrase(trimmed) {
-            for (i, tool) in searchTools(trimmed, in: tools.filter { $0.kind != .pipeline }, limit: 4).enumerated() {
+        if shape == nil, isShortPhrase(trimmed) {
+            for (i, tool) in searchTools(trimmed, in: tools.filter { $0.kind != .pipeline }, limit: 4).filter({ trimmed.count > 2 || startsAName(trimmed, of: $0) }).enumerated() {
                 let runnable = tool.io.input == .none
                 actions.append(Action(key: "open:" + tool.id, tool: tool, options: [:], then: nil, inputOverride: runnable ? "" : nil,
                                       opensTool: !runnable, title: tool.name, detail: runnable ? nil : "Open",
@@ -202,7 +249,6 @@ public enum SmartBox {
             }
         }
         // A list (several short lines): say what is wrong with it, and offer the fix, before the general text tools.
-        let list = listFacts(trimmed)
         if let list, let lines = byID["text.lines"], !ignoring.contains("text.lines") {
             func line(_ operation: String, _ title: String, _ reason: String, _ confidence: Double) -> Action {
                 let options: OptionValues = ["operation": .string(operation)]
@@ -214,14 +260,37 @@ public enum SmartBox {
             }
             if !list.sorted { actions.append(line("sort", "Sort lines", "\(list.count) lines, not in order", 0.56)) }
         }
-        for (i, id) in textFallbackIDs.enumerated() {
-            guard let tool = byID[id], !ignoring.contains(id) else { continue }
-            actions.append(action(tool, options: [:], reason: "Works on any text", confidence: 0.4 - Double(i) * 0.01))
+        // Faint matches are worth a try, not an answer. A digest or a language we can name is not one of them.
+        switch shape {
+        case nil, .number:
+            for r in report.results.prefix(2) where r.tool.kind != .script {
+                var a = action(r.tool, options: r.score.options, reason: "Might be: \(formatName(for: r))", confidence: min(0.5, r.score.confidence + 0.05))
+                a = Action(key: a.key, tool: a.tool, options: a.options, then: nil, inputOverride: nil, opensTool: false, title: tryTitle(r), detail: nil,
+                           reason: a.reason, confidence: a.confidence, learned: 0)
+                actions.append(a)
+            }
+        default: break
         }
+        actions += textActions(for: trimmed, shape: shape, isList: list != nil, tools: byID).filter { !ignoring.contains($0.tool.id) }
         let key = list == nil ? "words" : "lines"
-        return Analysis(kind: .words, formatKey: key, formatName: actions.first?.opensTool == true ? "Tool search" : list == nil ? "Text" : "List",
-                        confidence: 0.4, actions: rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit),
-                        isSensitive: looksSecret(trimmed))
+        let isSearch = actions.first?.opensTool == true
+        return Analysis(kind: .words, formatKey: key, formatName: isSearch ? "Tool search" : shape?.name ?? (list == nil ? "Text" : "List"),
+                        confidence: 0.4, actions: headlined(rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit)),
+                        isSensitive: looksSecret(trimmed), facts: facts(trimmed, shape: shape, isList: list != nil))
+    }
+
+    /// "qr" and "js" name tools. "OK" only shares letters with some.
+    private static func startsAName(_ word: String, of tool: AnyTool) -> Bool {
+        ([tool.id, tool.name] + tool.keywords).contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0.hasPrefix(word.lowercased()) } }
+    }
+
+    /// Fills in the title of each answer that does not have one.
+    private static func headlined(_ actions: [Action]) -> [Action] {
+        actions.map { a in
+            var a = a
+            if a.headline == nil { a.headline = headline(a) }
+            return a
+        }
     }
 
     /// After the first step ran: if its output is itself structured data (Base64 that hides JSON), returns a
@@ -330,11 +399,18 @@ public enum SmartBox {
             .map { $0 }
     }
 
-    /// Starts like JSON and has JSON's punctuation, whether or not it parses.
+    /// Starts like JSON and has JSON's punctuation, whether or not it parses. Also a piece out of the middle of an
+    /// object: `"name": "x", "age": 3`.
     static func looksLikeBrokenJSON(_ s: String) -> Bool {
-        guard let first = s.first, first == "{" || first == "[" else { return false }
-        let sample = s.prefix(4096)
-        return sample.contains("\"") && (sample.contains(":") || sample.contains(","))
+        guard let first = s.first, "{[\"".contains(first) else { return false }
+        let sample = String(s.prefix(4096))
+        guard !sample.contains("=>") else { return false }                                       // PHP
+        let quote = "[\"'\u{201C}\u{201D}\u{2018}\u{2019}]"
+        if first == "\"" { return Detect.matches("^\"(?:[^\"\\\\\\n]|\\\\.)*\"\\s*:\\s*(?:[\\[{\"\\d-]|true|false|null)", sample) }
+        if first == "{" {
+            return Detect.matches("^\\{\\s*(?:\(quote)[^\\n]*?\(quote)?\\s*[:,}\\d\"]|[\\w$-]+\\s*:\\s*(?:\(quote)|[\\[{\\d-]|true|false|null|[Tt]rue|[Ff]alse|None))", sample)
+        }
+        return Detect.matches("^\\[\\s*(?:\(quote)|[\\[{]\\s*(?:\(quote)|\\w+\\s*:))|^\\[[\\d\\s,.+-]+\\]$", sample) && (sample.contains(",") || sample.contains(":"))
     }
 
     /// For text that is a list (three or more short lines): how many lines repeat an earlier one, and whether it is in order.

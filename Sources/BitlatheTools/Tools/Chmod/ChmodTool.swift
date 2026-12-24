@@ -115,9 +115,9 @@ public struct ChmodTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.range(of: "^-?[rwxsStT-]{9}$", options: .regularExpression) != nil { return DetectionScore(0.9, "Unix permission string") }
-        if s.range(of: "^chmod ", options: .regularExpression) != nil { return DetectionScore(0.8, "chmod command") }
-        if s.range(of: "^[0-7]{3,4}$", options: .regularExpression) != nil, ["755", "644", "600", "700", "777", "664", "775", "400", "440", "444", "2755", "4755", "1777", "0644", "0755"].contains(s) { return DetectionScore(0.6, "Octal file mode") }
+        if s.range(of: "^[-dlbcps]?[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]$", options: .regularExpression) != nil, s.contains(where: \.isLetter) { return DetectionScore(0.92, "Unix permission string") }
+        if s.range(of: "^chmod (-R )?([0-7]{3,4}|[ugoa]*[+=-][rwxXst]+)", options: .regularExpression) != nil { return DetectionScore(0.9, "chmod command") }
+        if s.range(of: "^[0-7]{3,4}$", options: .regularExpression) != nil, ["755", "644", "600", "700", "777", "664", "775", "400", "440", "444", "2755", "4755", "1777", "0644", "0755", "0600", "0700", "0777"].contains(s) { return DetectionScore(s.hasPrefix("0") ? 0.75 : 0.6, "Octal file mode") }
         return nil
     }
 }

@@ -128,7 +128,11 @@ public struct JSONFormatTool: DevTool {
         guard let f = sample.first, f == "{" || f == "[" else { return nil }
         if (try? JSONParser.parse(sample)) != nil { return DetectionScore(0.95, "Valid JSON") }
         if (try? JSONParser.parse(sample, options: .json5)) != nil { return DetectionScore(0.85, "Valid JSON5", options: ["inputMode": .string("json5")]) }
-        if Detect.looksLikeJSON(sample) { return DetectionScore(0.55, "Looks like JSON with errors") }
+        // `{ user(id: 1) { name } }` and `[draft]` have the brackets and nothing else of JSON.
+        if Detect.looksLikeJSON(sample) {
+            let hasKeys = !sample.contains("=>") && sample.range(of: "[{,]\\s*[\"']?[\\w$-]+[\"']?\\s*:|^\\[\\s*[\"'\\d{\\[]", options: .regularExpression) != nil && !sample.contains(";\n")
+            return DetectionScore(hasKeys ? 0.55 : 0.3, "Looks like JSON with errors")
+        }
         // The detection engine only shows tools the first 64 KB, so a large document arrives cut off mid-way and can
         // never parse or end in a closing bracket. Accept it when the visible part starts like JSON.
         if sample.utf8.count >= DetectionEngine.sampleLimit - 4 {

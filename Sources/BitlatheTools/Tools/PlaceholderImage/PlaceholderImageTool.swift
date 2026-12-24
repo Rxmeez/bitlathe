@@ -86,6 +86,6 @@ public struct PlaceholderImageTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        s.range(of: "^\\d{2,5}\\s*[x×]\\s*\\d{2,5}$", options: .regularExpression) != nil ? DetectionScore(0.5, "Image size") : nil
+        s.range(of: "^\\d{2,5}\\s*[x×]\\s*\\d{2,5}$", options: .regularExpression) != nil ? DetectionScore(0.6, "Image size") : nil
     }
 }

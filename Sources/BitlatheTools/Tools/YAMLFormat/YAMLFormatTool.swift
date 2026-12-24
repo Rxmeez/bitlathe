@@ -38,13 +38,25 @@ public struct YAMLFormatTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.contains("\n") || s.hasPrefix("---"), !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<") else { return nil }
-        let lines = s.split(separator: "\n").prefix(40)
-        let kv = lines.filter { $0.range(of: "^\\s*(- )?[\\w.\"'\\-/ ]+:(\\s|$)", options: .regularExpression) != nil }.count
-        if s.hasPrefix("---") || (kv >= 2 && kv * 2 >= lines.count) {
-            if s.contains("=") && !s.contains(": ") { return nil }
-            return (try? YAMLBridge.parse(s)) != nil ? DetectionScore(0.75, "YAML mapping") : DetectionScore(0.4, "Looks like YAML")
+        guard s.contains("\n") || s.hasPrefix("---"), !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<"), !s.hasPrefix("\""), !s.hasPrefix("--- ") else { return nil }
+        // Headers, stack traces, logs and Python all have lines ending in or split by a colon.
+        guard !Detect.looksLikeHeaders(s), !Detect.looksLikeStackTrace(s), !Detect.looksLikeLog(s), Detect.otherLanguage(s) == nil else { return nil }
+        let lines = s.split(separator: "\n").prefix(60).filter { line in
+            let t = line.drop { $0 == " " }
+            return !t.isEmpty && !t.hasPrefix("#") && !t.hasPrefix("---") && !t.hasPrefix("...")
         }
-        return nil
+        guard !lines.isEmpty else { return nil }
+        func count(_ p: String) -> Int { lines.filter { $0.range(of: p, options: .regularExpression) != nil }.count }
+        // A key as a program writes it, against one as a person does ("Ingredients: flour and eggs").
+        let keys = count("^\\s*(- )*[\"']?[\\w.$/@*{-][\\w.$/@*{}~-]*[\"']?:(\\s|$)"), loose = count("^\\s*(- )?[\\w.\"'\\-/ ]+:(\\s|$)")
+        let written = count("^[A-Z][a-z]*( \\w+)*: \\S+ \\S+")
+        let items = count("^\\s*- \\S")
+        guard keys + loose >= 2 || (s.hasPrefix("---\n") && keys + items >= 1), max(keys, loose) * 2 >= lines.count || (keys >= 1 && (keys + items) * 10 >= lines.count * 9) else { return nil }
+        if s.contains("=") && !s.contains(": ") && !s.contains(":\n") { return nil }
+        let isProse = written * 2 >= lines.count || keys * 2 < loose
+        guard (try? YAMLBridge.parse(s)) != nil else {
+            return isProse || keys * 10 < lines.count * 6 ? nil : DetectionScore(0.6, "YAML with a mistake")
+        }
+        return DetectionScore(isProse ? 0.45 : (keys + items) * 10 >= lines.count * 8 ? 0.92 : 0.8, "YAML mapping")
     }
 }

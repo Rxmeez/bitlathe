@@ -27,8 +27,17 @@ public struct TOMLFormatTool: DevTool {
         return ToolOutput(text: try TOMLBridge.serialize(v).trimmed(), language: .toml, metadata: meta, isValid: true)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.range(of: "(?m)^\\s*\\[[A-Za-z0-9_.\"' -]+\\]\\s*$", options: .regularExpression) != nil,
-              s.range(of: "(?m)^\\s*[A-Za-z0-9_.\"'-]+\\s*=\\s*\\S", options: .regularExpression) != nil else { return nil }
-        return (try? TOMLBridge.parse(s)) != nil ? DetectionScore(0.85, "TOML tables") : DetectionScore(0.4, "Looks like TOML")
+        let hasTable = s.range(of: "(?m)^[ \\t]*\\[{1,2}[A-Za-z0-9_.\"' -]+\\]{1,2}[ \\t]*(#.*)?$", options: .regularExpression) != nil
+        guard s.range(of: "(?m)^[ \\t]*[A-Za-z0-9_.\"'-]+[ \\t]*=[ \\t]*\\S", options: .regularExpression) != nil else { return nil }
+        if hasTable {
+            if (try? TOMLBridge.parse(s)) != nil { return DetectionScore(0.92, "TOML tables") }
+            // Values without quotes: an INI file, which TOML tools can only reject.
+            let quoted = s.range(of: "(?m)^[ \\t]*[A-Za-z0-9_.-]+[ \\t]*=[ \\t]*(\"|\\[|\\{)", options: .regularExpression) != nil
+            return quoted ? DetectionScore(0.5, "TOML with a mistake") : nil
+        }
+        // No table: `title = "x"` lines, spaced as TOML writes them, with at least one quoted string, and it parses.
+        let lines = s.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) && !$0.hasPrefix("#") }
+        guard lines.count >= 2, s.contains("\""), lines.first?.contains(" = ") == true, !s.contains(";"), (try? TOMLBridge.parse(s)) != nil else { return nil }
+        return DetectionScore(0.85, "TOML tables")
     }
 }

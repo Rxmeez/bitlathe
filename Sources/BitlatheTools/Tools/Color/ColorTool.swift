@@ -129,7 +129,13 @@ public struct ColorTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard Detect.isSingleLine(s), s.count < 120 else { return nil }
+        if s.contains("\n") {
+            // A palette, one colour a line; the tool reads them all.
+            let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+            guard s.count < 4096, lines.allSatisfy({ $0.hasPrefix("#") || $0.contains("(") }), lines.allSatisfy({ (detect($0)?.confidence ?? 0) >= 0.85 }) else { return nil }
+            return DetectionScore(0.85, "Colours")
+        }
+        guard s.count < 120 else { return nil }
         if s.range(of: "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$", options: .regularExpression) != nil { return DetectionScore(0.9, "Hex colour") }
         if s.range(of: "^(rgba?|hsla?|hsba?|hwb|oklch|oklab|lab|lch|cmyk|color)\\(", options: [.regularExpression, .caseInsensitive]) != nil, ColorParser.parse(s) != nil { return DetectionScore(0.92, "CSS colour") }
         if s.lowercased().hasPrefix("color(red:") || s.lowercased().hasPrefix("nscolor(") || s.lowercased().hasPrefix("uicolor(") { return DetectionScore(0.85, "Colour literal") }

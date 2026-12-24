@@ -60,4 +60,6 @@ Format: date · decision · why · consequences.
   found by code in the person's text; where the model must point at words, the schema only allows words that are there. A
   JSON Web Token in the text is replaced by a placeholder before anything is sent, other secrets stop the question, and recognised data is named, not quoted.
   Quality is measured, not assumed: `scripts/eval-advisor.sh` runs `scripts/advisor-corpus.txt` through the real code and model, with a held-out part.
+  First run on 29 phrases written last and not tuned for: the model named the right tool for 21 of the 25 it was asked about (84 %), against 97 % on the
+  phrases used while working. Expect the lower number in use, which is why a pick is always marked as a suggestion.
   Consequences: a new tool needs an entry in `SmartBoxAdvisorWords.swift` (a test says so); a change to instructions or words needs a run of the eval.

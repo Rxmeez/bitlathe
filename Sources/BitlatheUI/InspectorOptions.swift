@@ -138,6 +138,7 @@ private struct OptionRow: View {
                     TextEditor(text: value.string)
                         .font(.system(.callout, design: .monospaced))
                         .scrollContentBackground(.hidden)
+                        .withoutWritingTools()
                         .padding(Space.xs)
                         .frame(minHeight: 90, maxHeight: 180)
                         .focused($hasFocus)

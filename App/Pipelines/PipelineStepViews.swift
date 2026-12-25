@@ -256,7 +256,7 @@ struct StepOptionControl: View {
         case .multiline(let placeholder):
             VStack(alignment: .leading, spacing: Space.xs) {
                 label
-                TextEditor(text: string).font(Typography.mono)
+                TextEditor(text: string).font(Typography.mono).withoutWritingTools()
                     .frame(width: Layout.sidebarMax * 1.5, height: PipelineMetrics.previewMin)
                     .overlay(alignment: .topLeading) {
                         if string.wrappedValue.isEmpty { Text(placeholder).foregroundStyle(Palette.subtle).padding(Space.xs).allowsHitTesting(false) }

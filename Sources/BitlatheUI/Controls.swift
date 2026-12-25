@@ -208,6 +208,12 @@ extension View {
 }
 
 extension View {
+    /// macOS puts a button of its own beside the caret, over whatever is there. Data and patterns are not prose to rewrite.
+    @ViewBuilder
+    public func withoutWritingTools() -> some View {
+        if #available(macOS 15.0, *) { writingToolsBehavior(.disabled) } else { self }
+    }
+
     /// What an empty field asks for. Drawn here because a field on macOS keeps to its own grey for a prompt, whatever colour
     /// it is given, and that one is too faint to read (1.8:1 on a light page). The field needs a label of its own.
     public func placeholder(_ text: String, isShown: Bool) -> some View {

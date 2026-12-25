@@ -34,12 +34,12 @@ public struct YAMLJSONTool: DevTool {
         }
         let indent = Int(options.indent) ?? 2
         if toJSON {
-            let docs = try YAMLBridge.parse(text)
-            let v: JSONValue = docs.count == 1 ? docs[0] : .array(docs)
+            let (docs, notes) = try YAMLBridge.read(text)
+            let (v, warnings) = (docs.count == 1 ? docs[0] : .array(docs)).inJSON()
             var o = JSONSerializerOptions()
             o.indent = indent
             o.sortKeys = options.sortKeys
-            return ToolOutput(text: JSONSerializer.string(v, options: o), language: .json, metadata: [MetaRow("Documents", "\(docs.count)")])
+            return ToolOutput(text: JSONSerializer.string(v, options: o), language: .json, metadata: [MetaRow("Documents", "\(docs.count)")], warnings: warnings + notes)
         } else {
             let v = try JSONParser.parse(text, options: .json5)
             return ToolOutput(text: try YAMLBridge.serialize(v, indent: indent, sortKeys: options.sortKeys), language: .yaml)
@@ -217,12 +217,14 @@ public struct JSONTOMLTool: DevTool {
         default: !Detect.looksLikeJSON(text.trimmed())
         }
         if toJSON {
-            return ToolOutput(text: JSONSerializer.string(try TOMLBridge.parse(text)), language: .json)
+            let (v, warnings) = try TOMLBridge.parse(text).inJSON()
+            return ToolOutput(text: JSONSerializer.string(v), language: .json, warnings: warnings)
         }
         let value = try JSONParser.parse(text, options: .json5)
         let dropped = Self.nullCount(value)
-        return ToolOutput(text: try TOMLBridge.serialize(value).trimmed(), language: .toml,
-                          warnings: dropped == 0 ? [] : ["\(dropped) null value\(dropped == 1 ? " was" : "s were") omitted: TOML has no null"])
+        let toml = try TOMLBridge.serialize(value)
+        return ToolOutput(text: toml.text.trimmed(), language: .toml,
+                          warnings: toml.warnings + (dropped == 0 ? [] : ["\(dropped) null value\(dropped == 1 ? " was" : "s were") omitted: TOML has no null"]))
     }
 
     static func nullCount(_ v: JSONValue) -> Int {

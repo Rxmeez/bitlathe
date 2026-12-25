@@ -79,7 +79,7 @@ public indirect enum JSONValue: Sendable, Equatable {
         switch self {
         case .null: NSNull()
         case .bool(let b): b
-        case .number(let s): if let i = Int(s) { i } else { Double(s) ?? 0 }
+        case .number(let s): if let i = Int(s) { i } else if let u = UInt64(s) { u } else { Double(s) ?? 0 }
         case .string(let s): s
         case .array(let a): a.map(\.foundationObject)
         case .object(let o):
@@ -92,6 +92,8 @@ public indirect enum JSONValue: Sendable, Equatable {
         case is NSNull: self = .null
         case let n as NSNumber:
             if CFGetTypeID(n) == CFBooleanGetTypeID() { self = .bool(n.boolValue) }
+            else if !CFNumberIsFloatType(n) { self = .number(n.stringValue) }
+            else if n.doubleValue.isNaN || n.doubleValue.isInfinite { self = .number(n.doubleValue.isNaN ? "NaN" : n.doubleValue < 0 ? "-Infinity" : "Infinity") }
             else if n.doubleValue == n.doubleValue.rounded(), abs(n.doubleValue) < 1e18 { self = .number(String(n.int64Value)) }
             else { self = .number(String(n.doubleValue)) }
         case let b as Bool: self = .bool(b)
@@ -121,6 +123,23 @@ public indirect enum JSONValue: Sendable, Equatable {
         case .object(let o): o.count
         default: 0
         }
+    }
+}
+
+extension JSONValue {
+    /// The value with nothing in it that JSON cannot write: infinity and NaN become text, and that is said.
+    func inJSON() -> (JSONValue, [String]) {
+        var found: [String] = []
+        func clean(_ v: JSONValue) -> JSONValue {
+            switch v {
+            case .number(let n) where !n.contains(where: \.isNumber): found.append(n); return .string(n)
+            case .array(let a): return .array(a.map(clean))
+            case .object(let o): return .object(o.map { (key: $0.key, value: clean($0.value)) })
+            default: return v
+            }
+        }
+        let v = clean(self)
+        return (v, found.first.map { ["JSON has no number for \($0), so it is written as text."] } ?? [])
     }
 }
 

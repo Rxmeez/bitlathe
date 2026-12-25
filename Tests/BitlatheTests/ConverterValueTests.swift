@@ -5,6 +5,7 @@ import XCTest
 /// What a converter hands over is what was put in. The expected values were made with Ruby's YAML, Python's tomllib and
 /// Python's xml.etree, not with Bitlathe.
 final class ConverterValueTests: XCTestCase {
+    private func opt(_ k: String, _ v: String) -> OptionValues { [k: .string(v)] }
     private func compact(_ s: String) throws -> String { JSONSerializer.string(try JSONParser.parse(s), options: .minified) }
     private func yaml(_ s: String) async throws -> String { try compact(try await T.text(YAMLJSONTool.self, s, opt("direction", "yaml2json"))) }
     private func toml(_ s: String) async throws -> String { try compact(try await T.text(JSONTOMLTool.self, s, opt("direction", "toml2json"))) }
@@ -30,12 +31,16 @@ final class ConverterValueTests: XCTestCase {
     /// Each was read back with Ruby (YAML 1.1) as well; what must not happen is a word without quotes.
     func testTextThatLooksLikeSomethingElseIsQuoted() async throws {
         for s in [".inf", "-.INF", "+.inf", ".nan", ".NaN", "017", "0o17", "0x1F", "0b11", "1_000", "1,000", "1e3", "+1", ".5", "5.", "089", "1:20", "190:20:30", "yes", "No", "on", "OFF", "y", "N", "true", "NULL", "~", "=", "<<",
-                  "2024-01-01", "2024-1-1", "2024-01-01T10:00:00Z", "", " a", "a: b", "a #b", "- a", "\u{FEFF}a"] {
+                  "2024-01-01", "2024-1-1", "2024-01-01T10:00:00Z", "", " a", "a: b", "a #b", "- a"] {
             let doc = JSONValue.object([(key: "k", value: .string(s)), (key: s, value: .number("1"))])
             let out = try await T.text(YAMLJSONTool.self, JSONSerializer.string(doc), opt("direction", "json2yaml"))
             XCTAssertTrue(out.contains("k: \"") || out.contains("k: '"), out)
             XCTAssertEqual(try YAMLBridge.parse(out), [doc], out)
         }
+    }
+
+    func testAByteOrderMarkInYAMLIsVisible() async throws {
+        try await AEq(try await T.text(YAMLJSONTool.self, #"{"k":"\uFEFFa"}"#, opt("direction", "json2yaml")), #"k: "\uFEFFa""#)
     }
 
     func testTOMLValuesSurvive() async throws {
@@ -69,7 +74,7 @@ final class ConverterValueTests: XCTestCase {
         n = "12345678901234567890"
         f = 1.10
         "k y" = "a\\nb"
-        mix = [1, "a", {  }]
+        mix = [1, "a", {}]
 
         [m]
         x = []

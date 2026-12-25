@@ -279,7 +279,7 @@ struct TOMLWriter {
             tooLong.append(n)
             return Self.quoted(n)
         case .array(let a): return "[" + a.filter { !$0.isNull }.map { inline($0) }.joined(separator: ", ") + "]"
-        case .object(let o): return o.isEmpty ? "{}" : "{ " + o.filter { !$0.value.isNull }.map { "\(Self.key($0.key)) = \(inline($0.value))" }.joined(separator: ", ") + " }"
+        case .object(let o): return o.allSatisfy(\.value.isNull) ? "{}" : "{ " + o.filter { !$0.value.isNull }.map { "\(Self.key($0.key)) = \(inline($0.value))" }.joined(separator: ", ") + " }"
         }
     }
 }

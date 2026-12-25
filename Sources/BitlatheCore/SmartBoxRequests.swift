@@ -136,7 +136,7 @@ extension SmartBox {
             },
             family("extract", needs: "url link links uri uris email mail mails address ip ips number uuid ids id guid", [
                 ("all|every|each|any|the|of|this|that|it|me|are|is|there|and|just|only|below|with|as|a|an|text|string|message|log|page|paragraph|lines|logs|document|following|block|blob|unique|different|please|appear|mentioned|contained|has|have|does|do", ""),
-                ("pull|extract|find|get|list|grab|show|collect|pick|fish|give|return|isolate|scrape|harvest", "verb"), ("what|which", "asks"), ("from|in|inside|within|out|contain|contains", "from"), ("out of", "from"),
+                ("pull|extract|find|get|list|grab|show|collect|pick|fish|give|return|isolate|scrape|harvest|keep|want|need", "verb"), ("care|interested about|in", "verb"), ("i|am|only|here", ""), ("what|which", "asks"), ("from|in|inside|within|out|contain|contains", "from"), ("out of", "from"),
                 ("url|link|links|uri|uris|hyperlinks", "urls"), ("web address", "urls"), ("email|emails|mail address?", "emails"), ("email address", "emails"), ("ip|ips address?", "ips"), ("ipv4 address?", "ips"), ("number|numbers", "numbers"), ("uuid", "uuids"),
             ]) { a, tags, cut in
                 let kinds = tags.intersection(["urls", "emails", "ips", "numbers", "uuids"])
@@ -157,15 +157,35 @@ extension SmartBox {
                 guard whole || bare || tags.contains("back") && tags.contains("verb"), cut.marked || !Asked.goesOn(cut.data) else { return nil }
                 return a.act("text.case", ["target": .string("reverse")], cut.data, "Reverse the text", "\(SmartBox.quote(cut.data)) backwards").map { [$0] }
             },
+            family("query", needs: "querystring query parameters parameter params param", [
+                ("the|all|any|this|that|url|link|address|from|of|in|out|me|for|and|a|what|are|is|please|it|value|values|string|list", ""), ("get|show|list|extract|pull|parse|read|split|break|give|explain|decode|which", "verb"), ("up|down", ""), ("querystring|query|parameters|parameter|params|param", "query"),
+            ]) { a, tags, cut in
+                guard tags.contains("query"), tags.contains("verb") || a.sentence.isQuestion || cut.marked, cut.isOneWord, cut.token.contains("?"), a.looks("url.parse", cut.token, atLeast: 0.6) else { return nil }
+                return a.act("url.parse", [:], cut.token, "Parts of the URL", "Query parameters of the URL").map { [$0] }
+            },
+            family("affix", needs: "comma commas semicolon semicolons quote quotes quoted bullet bullets dash hyphen", [
+                ("the|a|an|this|these|those|that|of|in|with|please|and|to|on|at|it|them|item|items|word|words|line|lines|one|1|double|as|make|turn|into|list|me|for|i|want|need|need", ""), ("each|every|all|everything", "each"), ("line|item each|per", "each"),
+                ("put|add|stick|append|prepend|prefix|wrap|surround|enclose|give|start|end|place|insert", "verb"), ("after|end|behind", "after"), ("around|round|quoted", "around"), ("before|front|beginning|start of?", "before"), ("in front of?", "before"),
+                ("comma|commas", ","), ("semicolon|semicolons", ";"), ("quote|quotes marks?", "\""), ("quoted", "\""), ("single quote|quotes", "'"), ("bullet|bullets points?", "- "), ("dash|hyphen", "- "),
+            ]) { a, tags, cut in
+                let marks = tags.intersection([",", ";", "\"", "'", "- "])
+                guard let mark = marks.first, marks.count == 1, cut.data.contains("\n"), cut.marked, tags.contains("verb") || tags.contains("around"), tags.contains("each") || mark == "\"" || mark == "- " else { return nil }
+                let isQuote = mark == "\"" || mark == "'", atEnd = isQuote || tags.contains("after") || !tags.contains("before") && [",", ";"].contains(mark), atStart = isQuote || !atEnd
+                var options: OptionValues = ["operation": .string("affix")]
+                if atStart { options["prefix"] = .string(mark) }
+                if atEnd { options["suffix"] = .string(mark) }
+                let name = [",": "a comma", ";": "a semicolon", "- ": "a bullet"][mark] ?? "quotes"
+                return a.act("text.lines", options, cut.data, "Add to each line", isQuote ? "Each line in quotes" : "Each line \(atEnd ? "ends" : "starts") with \(name)").map { [$0] }
+            },
             family("rot13", needs: "rot13", [
                 ("decode|encode|decrypt|encrypt|apply|run|convert|do|undo|turn|put|translate|to|in|into|with|using|from|on|of|as|this|that|it|the|a|text|string|message|cipher|please|and|what|is", ""), ("rot13", "rot13"),
             ]) { a, tags, cut in
                 guard tags.contains("rot13"), cut.marked || !Asked.goesOn(cut.data) && cut.data.split(separator: " ").count <= 12, !cut.data.lowercased().contains("rot13") else { return nil }
                 return a.act("text.case", ["target": .string("rot13")], cut.data, "ROT13", "\(SmartBox.quote(cut.data)) in ROT13").map { [$0] }
             },
-            family("bytes", needs: "binary hex base64 octal decimal bytes", [
-                ("convert|turn|change|translate|transform|write|put|encode|show|give|get|the|a|this|that|my|it|me|please|of|following|what|is|how|do|say|spell|code", ""), ("text|string|ascii|word|phrase|sentence|letters", "text"),
-                ("to|into|in|as", "to"), ("from", "from"), ("binary", "binary"), ("hex", "hex"), ("base64", "base64"), ("octal", "octal"), ("decimal", "decimal"), ("binary|hex to|into|as|in plain? text|ascii|string|words|english|letters", "decode"),
+            family("bytes", needs: "binary hex base64 octal decimal bytes hexdump", [
+                ("convert|turn|change|translate|transform|write|put|encode|show|give|get|the|a|this|that|my|it|me|please|following|what|is|how|do|say|spell|code", ""), ("of|for", "of"), ("text|string|ascii|word|phrase|sentence|letters", "text"),
+                ("to|into|in|as", "to"), ("from", "from"), ("binary", "binary"), ("hex", "hex"), ("hex dump", "dump"), ("hexdump", "dump"), ("letter|character", "text"), ("base64", "base64"), ("octal", "octal"), ("decimal", "decimal"), ("binary|hex to|into|as|in plain? text|ascii|string|words|english|letters", "decode"),
             ]) { a, tags, cut in
                 let data = cut.data
                 if tags.contains("decode") || tags.contains("from") && tags.contains("text") && !tags.contains("to") {
@@ -174,8 +194,9 @@ extension SmartBox {
                     guard binary || compact.count >= 2 && compact.count % 2 == 0 && compact.allSatisfy(\.isHexDigit) else { return nil }
                     return a.act("hex.text", ["mode": .string("decode"), "format": .string(binary ? "binary" : "hex")], data, "To text", binary ? "Decoded binary" : "Decoded hex").map { [$0] }
                 }
+                if tags.contains("dump"), cut.marked || !Asked.goesOn(data) && data.split(separator: " ").count <= 8 { return a.act("hex.text", ["mode": .string("encode"), "format": .string("hex")], data, "To hex", "\(SmartBox.quote(data)) in hex").map { [$0] } }
                 let formats = tags.intersection(["binary", "hex", "base64", "octal", "decimal"])
-                guard tags.contains("text"), tags.contains("to"), let format = formats.first, formats.count == 1, cut.marked || !Asked.goesOn(data) && data.split(separator: " ").count <= 8 else { return nil }
+                guard tags.contains("text"), tags.contains("to") || tags.contains("of"), let format = formats.first, formats.count == 1, cut.marked || !Asked.goesOn(data) && data.split(separator: " ").count <= 8 else { return nil }
                 if format == "base64" { return a.act("base64.text", ["mode": .string("encode")], data, "Base64 encode", "\(SmartBox.quote(data)) in Base64").map { [$0] } }
                 return a.act("hex.text", ["mode": .string("encode"), "format": .string(format)], data, "To \(format)", "\(SmartBox.quote(data)) in \(format)").map { [$0] }
             },
@@ -189,7 +210,7 @@ extension SmartBox {
         private func lookUp(_ said: Set<String>) -> Command? {
             let words = sentence.words
             guard words.count <= 16, !words.contains(where: \.isData) || !said.isDisjoint(with: Self.lookUps) else { return nil }
-            return status(said) ?? block() ?? port(said) ?? character(said) ?? roman(said)
+            return knownPattern(said) ?? status(said) ?? block() ?? port(said) ?? character(said) ?? roman(said)
         }
         private static let lookUps: Set<String> = ["ascii", "unicode", "char", "character", "code"]
 
@@ -197,15 +218,18 @@ extension SmartBox {
 
         /// "http code for too many requests".
         private func status(_ said: Set<String>) -> Command? {
-            guard said.contains("code") || said.contains("codes") || said.contains("status") || said.contains("http") || said.contains("error") || said.contains("response"), let tags = SmartBox.tags(Self.statusWords, sentence.words) else { return nil }
+            guard said.contains("code") || said.contains("codes") || said.contains("status") || said.contains("http") || said.contains("error") || said.contains("response") || sentence.words.contains { $0.number.map { [400, 401, 403, 404, 409, 422, 301, 302, 307, 308, 502, 503].contains($0) } ?? false }, let tags = SmartBox.tags(Self.statusWords, sentence.words.filter { $0.number.map { !(100...599).contains($0) } ?? true }) else { return nil }
+            let numbers = sentence.words.compactMap(\.number).filter { (100...599).contains($0) }, offered = numbers.isEmpty ? nil : numbers
             var codes = tags.compactMap(Int.init)
+            // "is 422 right for failed validation", "401 or 403 when …": one of the codes said, if the words point at it.
+            if !said.isEmpty, let offered { guard codes.isEmpty || codes.count == 1 && offered.contains(codes[0]) else { return nil }; if codes.isEmpty { guard offered.count == 1, tags.contains("asks") || tags.contains("http") else { return nil }; codes = offered } }
             if codes.isEmpty, tags.contains("redirect"), tags.contains("permanent") != tags.contains("temporary") { codes = [tags.contains("permanent") ? 301 : 302] }
             // "the code for forbidden" leaves open what code; "what's the code for forbidden" is still about HTTP for whoever asks here.
             guard let code = codes.first, codes.count == 1, tags.contains("http") || tags.contains("code") && tags.contains("asks") else { return nil }
             return command("http", SmartBox.requested(tools["http.reference"], [:], input: String(code), title: "HTTP status", headline: "HTTP status \(code)", reason: "Found by its name"))
         }
         private static let statusWords = Lexicon<String>([
-            ("the|a|an|is|for|of|to|in|on|as|if|should|i|we|return|send|use|used|give|get|got|getting|show|me|that|this|with|mean|means|meaning|does|do|it|resource|response|correct|right|proper|say|says|something|name|called|be|would|am|are|you|and|request|error|server|user|client|page|find|tell|stand|stands|has|have|someone|somebody|anyone|they|their|they're|was|been|again|my|there|appropriate|best|one|goes|record|entry|item|upload|uploaded|file|body|api|site|service|call|caller|by|from|url|address|endpoint|number|no|already|so|or|back", ""),
+            ("the|a|an|is|for|of|to|in|on|as|if|should|i|we|return|send|use|used|give|get|got|getting|show|me|that|this|with|mean|means|meaning|does|do|it|resource|response|correct|right|proper|say|says|something|name|called|be|would|am|are|you|and|request|error|server|user|client|page|find|tell|throw|raise|respond|reply|logged|but|or|still|for|stand|stands|has|have|someone|somebody|anyone|they|their|they're|was|been|again|my|there|appropriate|best|one|goes|record|entry|item|upload|uploaded|file|body|api|site|service|call|caller|by|from|url|address|endpoint|number|no|already|so|or|back", ""),
             ("what|which|when|why", "asks"), ("http|https status|response|error? codes|code|status?", "http"), ("status|response|error codes|code", "http"), ("status", "http"), ("codes|code", "code"),
             ("ok|success|successful", "200"), ("created", "201"), ("accepted", "202"), ("no content", "204"), ("partial content", "206"), ("moved permanently", "301"), ("permanent redirect", "308"), ("temporary redirect", "307"), ("found", "302"), ("see other", "303"), ("not modified", "304"),
             ("bad request", "400"), ("unauthorized|unauthorised|unauthenticated", "401"), ("not logged in", "401"), ("payment required", "402"), ("forbidden", "403"), ("access denied", "403"), ("not found", "404"), ("missing page", "404"), ("method not allowed", "405"), ("not acceptable", "406"),
@@ -214,10 +238,34 @@ extension SmartBox {
             // In the words of someone who does not know the name.
             ("permanent|permanently", "permanent"), ("temporary|temporarily", "temporary"), ("redirect|redirects|redirected|redirection|moved|move", "redirect"), ("for good|ever", "permanent"), ("overloaded|overload|maintenance|busy", "503"), ("down for? maintenance?", "503"), ("too busy", "503"),
             ("isn't|not logged|signed in", "401"), ("without logging|signing in", "401"), ("wrong|bad|invalid|missing|expired|no password|credentials|token|login", "401"), ("duplicate|duplicated", "409"), ("already exists|exist|there|taken", "409"), ("too big|large|long", "413"),
-            ("no|without|lacks|lacking|not|have the? permission|permissions|rights|access", "403"), ("not|isn't|aren't allowed", "403"), ("doesn't|don't|not exist", "404"), ("can't|cannot|not be? found|find", "404"), ("slow down", "429"), ("malformed|garbled", "400"), ("fails|failed|failing validation", "422"),
+            ("not an? admin|administrator|owner|allowed", "403"), ("no|without|lacks|lacking|not|have the? permission|permissions|rights|access", "403"), ("not|isn't|aren't allowed", "403"), ("doesn't|don't|not exist", "404"), ("can't|cannot|not be? found|find", "404"), ("slow down", "429"), ("malformed|garbled", "400"), ("rubbish|garbage|nonsense|bad|broken|invalid json|input|data|body|syntax|parameters", "400"), ("sends|sent|gets|asks|trying|tries|calls|wants", ""), ("fails|failed|failing validation", "422"),
             ("nothing to return|send|say", "204"), ("empty response|body", "204"), ("new record|resource|item|entry created?", "201"), ("wrong|bad method|verb", "405"), ("wrong|bad|unsupported content|media? contenttype|type|format", "415"), ("crashed|crashes|crash|exploded", "500"), ("upstream|gateway|backend timed out", "504"), ("upstream|backend timeout", "504"), ("took|taking too long", "504"),
             ("internal server? error", "500"), ("server error", "500"), ("not implemented", "501"), ("bad gateway", "502"), ("service? unavailable", "503"), ("gateway timeout", "504"), ("gateway timed out", "504"),
         ])
+
+        /// "regex for an email address", "give me a pattern that matches uk postcodes".
+        private func knownPattern(_ said: Set<String>) -> Command? {
+            guard said.contains("regex") || said.contains("pattern"), let tags = SmartBox.tags(Self.patternWords, sentence.words) else { return nil }
+            let things = tags.subtracting(["", "regex"])
+            guard tags.contains("regex"), things.count == 1, let thing = things.first, let known = Self.patterns[thing] else { return nil }
+            var a = SmartBox.requested(tools["regex.test"], ["pattern": .string(known.pattern)], input: known.sample, title: "Regex", headline: "Pattern for \(known.name)", reason: "A common pattern, with something it matches")
+            a?.answerFact = "Pattern"
+            return command("regex", a)
+        }
+        private static let patternWords = Lexicon<String>([
+            ("the|a|an|for|to|that|which|will|would|can|of|give|me|write|get|show|make|find|build|create|generate|what|is|i|do|you|have|use|used|good|simple|valid|validate|validates|validating|check|checks|checking|match|matches|matching|detect|detects|recognise|recognises|any|all|format|formatted|string|text|in|single|one|address|number|code|codes", ""), ("regex|pattern", "regex"), ("regular expression", "regex"), ("regex pattern", "regex"),
+            ("email address?", "email"), ("url|link|links", "url"), ("web address", "url"), ("uk|british postcode|postcodes", "postcode"), ("us|american? zip|zipcode|zipcodes|zips code|codes?", "zip"), ("ip|ipv4 address?", "ipv4"), ("uuid", "uuid"), ("hex colour code|codes?", "hexcolour"), ("css colour", "hexcolour"),
+            ("iso? date", "date"), ("24 hour time|times", "time"), ("time|times", "time"), ("whole|integer|integers number?", "integer"), ("integer|integers", "integer"), ("decimal|decimals number?", "decimal"), ("slug", "slug"), ("mac address", "mac"), ("semver", "semver"), ("semantic? version|versions number?", "semver"),
+            ("html tag|tags", "tag"), ("hashtag|hashtags", "hashtag"), ("blank|empty lines|line", "blank"), ("username", "username"), ("international? phone number?", "phone"),
+        ])
+        private static let patterns: [String: (name: String, pattern: String, sample: String)] = [
+            "email": ("an email address", "[\\w.%+-]+@[\\w-]+(?:\\.[\\w-]+)+", "ann@example.com"), "url": ("a link", "https?://[^\\s<>\"]+", "https://example.com/a?b=1"), "postcode": ("a UK postcode", "\\b[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}\\b", "SW1A 1AA"),
+            "zip": ("a US zip code", "\\b\\d{5}(?:-\\d{4})?\\b", "94103-1234"), "ipv4": ("an IPv4 address", "\\b(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?!$)|\\b)){4}", "192.168.1.10"), "uuid": ("a UUID", "\\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\b", "550e8400-e29b-41d4-a716-446655440000"),
+            "hexcolour": ("a hex colour", "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b", "#ff8800"), "date": ("a date such as 2024-03-10", "\\b\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])\\b", "2024-03-10"), "time": ("a 24-hour time", "\\b(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?\\b", "18:30"),
+            "integer": ("a whole number", "-?\\b\\d+\\b", "42"), "decimal": ("a decimal number", "-?\\d+(?:\\.\\d+)?", "3.14"), "slug": ("a slug", "^[a-z0-9]+(?:-[a-z0-9]+)*$", "my-first-post"), "mac": ("a MAC address", "\\b[0-9a-fA-F]{2}(?:[:-][0-9a-fA-F]{2}){5}\\b", "00:1a:2b:3c:4d:5e"),
+            "semver": ("a version number", "\\bv?\\d+\\.\\d+\\.\\d+(?:-[\\w.-]+)?(?:\\+[\\w.-]+)?", "2.10.1-beta.1"), "tag": ("an HTML tag", "</?[a-zA-Z][^<>]*>", "<p class=\"a\">"), "hashtag": ("a hashtag", "#\\w+", "#release"), "blank": ("an empty line", "(?m)^[ \\t]*$", "a\n\nb"),
+            "username": ("a username", "^[a-zA-Z0-9_]{3,20}$", "ann_82"), "phone": ("an international phone number", "\\+[1-9]\\d{0,2}[ -]?\\d(?:[ -]?\\d){5,12}", "+44 20 7946 0958"),
+        ]
 
         /// "how many hosts in a /27".
         private func block() -> Command? {
@@ -237,15 +285,18 @@ extension SmartBox {
 
         /// "what port does postgres use", "what runs on port 22".
         private func port(_ said: Set<String>) -> Command? {
-            guard said.contains("port") || said.contains("ports") else { return nil }
+            guard said.contains("port") || said.contains("ports") || !said.isDisjoint(with: ["running", "listening", "listens"]) && said.contains("what") && sentence.words.contains(where: { $0.number.map { Self.numbered.contains($0) && $0 > 1000 } ?? false }) else { return nil }
             var service: String?, number: Int?, asks = false, i = 0
-            let words = sentence.words
+            // "smtp over tls" listens somewhere else than smtp.
+            let secure = !said.isDisjoint(with: ["tls", "ssl"])
+            let words = sentence.words.filter { !secure || !["over", "tls", "ssl", "secure"].contains($0.text) }
             while i < words.count {
                 if let m = Self.portWords.match(words, at: i) { asks = asks || m.meaning; i += m.length; continue }
                 if let n = words[i].number, number == nil, !words[i].isData { number = n; i += 1; continue }
                 guard service == nil, !words[i].isData, Self.services.contains(words[i].text) else { return nil }
                 service = words[i].text; i += 1
             }
+            if secure { guard let s = service, Self.services.contains(s + "s") || s.hasSuffix("s") && Self.services.contains(String(s.dropLast())) else { return nil }; if Self.services.contains(s + "s") { service = s + "s" } }
             guard (service == nil) != (number == nil), number == nil || asks else { return nil }
             let known = tools["http.reference"]?.optionFields.contains { $0.key == "scope" } ?? false
             let input = service ?? number.map(String.init) ?? ""
@@ -253,7 +304,7 @@ extension SmartBox {
             return command("port", SmartBox.requested(tools["http.reference"], ["scope": .string("ports")], input: input, title: "Port", headline: service.map { "Port for \($0)" } ?? "Port \(input)", reason: "Where services listen by default"))
         }
         private static let portWords = Lexicon<Bool>([
-            ("the|a|is|are|does|do|for|on|by|of|tcp|udp|listen|listens|run|runs|running|use|uses|used|using|number|it|server|service|database|db|protocol|connect|to|me|show|tell|give|get|port|ports|should|i|we|you|my|open|need|normally|usually|typically|normal|live|lives|sit|sits|expose|default|in|be|would|will|can|go|firewall", false), ("what|which|default|standard|usual|common", true),
+            ("the|a|is|are|does|do|for|on|by|of|tcp|udp|listen|listens|listening|run|runs|running|use|uses|used|using|number|it|server|service|database|db|protocol|connect|to|me|show|tell|give|get|port|ports|should|i|we|you|my|open|need|normally|usually|typically|normal|live|lives|sit|sits|expose|in|be|would|will|can|go|firewall", false), ("what|which|default|standard|usual|common", true),
         ])
         private static let services: Set<String> = Set("""
             ftp ssh sftp scp telnet smtp smtps dns dhcp http https kerberos pop3 pop3s ntp imap imaps snmp ldap ldaps smb syslog mssql sqlserver oracle mqtt nfs zookeeper docker etcd grafana mysql mariadb rdp nats flask \
@@ -288,7 +339,7 @@ extension SmartBox {
             return command("char", SmartBox.requested(tools["unicode.escape"], ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")], input: last, title: "Code point", headline: "Code point of “\(last)”", reason: "The character's number"))
         }
         private static let characterWords = Lexicon<String>([
-            ("is|the|a|an|for|of|with|does|do|mean|show|me|give|get|find|has|have|in|it|number|value|to|as|look|like|point", ""), ("what|which|whats", "asks"), ("character|char|letter|symbol|glyph|emoji|sign", "char"),
+            ("is|the|a|an|for|of|with|does|do|mean|show|me|give|get|find|has|have|in|it|number|value|name|to|as|look|like|point", ""), ("what|which|whats", "asks"), ("character|char|letter|symbol|glyph|emoji|sign", "char"),
             ("ascii code|value|number|character?", "code"), ("character|char code|value|number", "code"), ("character|char with|for|from the? code|number", "code"), ("unicode", "unicode"), ("unicode character|char|symbol|emoji", "unicode"), ("unicode code? point|value|number|codepoint", "unicode"), ("code point", "unicode"), ("codepoint", "unicode"),
         ])
 

@@ -17,7 +17,7 @@ public struct LineToolsTool: DevTool {
             .init("extract", "Pull out"), .init("stats", "Count"),
         ], default: "sort"),
         .segmented("find", "Pull out", [.init("urls", "Links"), .init("emails", "Email addresses"), .init("ips", "IP addresses"), .init("numbers", "Numbers"), .init("uuids", "UUIDs")], default: "urls", visibleWhen: ("operation", ["extract"])),
-        .picker("sortMode", "Order", [.init("alpha", "A → Z"), .init("alphaDesc", "Z → A"), .init("natural", "Natural"), .init("numeric", "Numeric"), .init("length", "By length"), .init("lengthDesc", "By length ↓")], default: "alpha", visibleWhen: ("operation", ["sort"])),
+        .picker("sortMode", "Order", [.init("alpha", "A → Z"), .init("alphaDesc", "Z → A"), .init("natural", "Natural"), .init("numeric", "Numeric"), .init("numericDesc", "Numeric ↓"), .init("length", "By length"), .init("lengthDesc", "By length ↓")], default: "alpha", visibleWhen: ("operation", ["sort"])),
         .toggle("caseInsensitive", "Ignore case", default: true, visibleWhen: ("operation", ["sort", "dedupe"])),
         .toggle("keepFirstBlank", "Keep blanks", visibleWhen: ("operation", ["sort"])),
         .text("prefix", "Prefix", placeholder: "- ", visibleWhen: ("operation", ["affix"])),
@@ -64,6 +64,12 @@ public struct LineToolsTool: DevTool {
                     let x = Self.leadingNumber(a) ?? .greatestFiniteMagnitude
                     let y = Self.leadingNumber(b) ?? .greatestFiniteMagnitude
                     return x == y ? a < b : x < y
+                }
+            case "numericDesc":
+                items.sort { a, b in
+                    let x = Self.leadingNumber(a) ?? -.greatestFiniteMagnitude
+                    let y = Self.leadingNumber(b) ?? -.greatestFiniteMagnitude
+                    return x == y ? a < b : x > y
                 }
             case "length": items.sort { $0.count == $1.count ? $0 < $1 : $0.count < $1.count }
             case "lengthDesc": items.sort { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }

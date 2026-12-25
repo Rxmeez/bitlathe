@@ -17,7 +17,7 @@ final class SmartBoxLooseTests: XCTestCase {
             Ask("5 fake users so i can test the signup page", "fake.data"), Ask("i could do with a couple of guids", "id.generate", headline: "2 UUIDs, version 4"), Ask("would love 4 uuid v7s for a migration", "id.generate", headline: "4 UUIDs, version 7"), Ask("uuids, ten of them", "id.generate", headline: "10 UUIDs, version 4"),
         ])
         patterns.none(["the password for the staging database is wrong", "password for the server: ask Dan", "we need a new password policy for the team", "uuid for each row before insert", "a key for my flat", "need a token of appreciation for my team", "the uuid for my order never arrived", "I need 3 words from you for the poster",
-                       "a pin for my jacket", "random thoughts for my blog", "5 users for the beta so far", "we lost the passwords for two accounts", "one code for all of us", "test the numbers for the board meeting", "need fake plants for the office", "need 2 keys for the office door"])
+                       "a pin for my jacket", "random thoughts for my blog", "5 users for the beta so far", "we lost the passwords for two accounts", "one code for all of us", "test the numbers for the board meeting", "need fake plants for the office", "a password for the wifi with no repeats", "3 uuids for a file with my name on them", "need 2 keys for the office door"])
     }
 
     func testSchedulesHoweverTheyAreSaid() throws {
@@ -48,6 +48,7 @@ final class SmartBoxLooseTests: XCTestCase {
             Ask("put each of these on its own line: a, b, c", "text.lines", "a\nb\nc"), Ask("one per line please: a, b, c", "text.lines", "a\nb\nc"), Ask("abc order please\nzoe\namy", "text.lines", "amy\nzoe"), Ask("arrange these from a to z\nzoe\namy", "text.lines", "amy\nzoe"), Ask("shortest first\nlonger\nabc", "text.lines", "abc\nlonger"), Ask("upside down please\n1\n2\n3", "text.lines", "3\n2\n1"),
             Ask("make this shouty: hello there", "text.case", "HELLO THERE"), Ask("no capitals please: Hello There", "text.case", "hello there"), Ask("underscores instead of spaces: user first name", "text.case", "user_first_name"), Ask("i want this in capitals: mind the gap", "text.case", "MIND THE GAP"), Ask("drawer backwards", "text.case", "reward"), Ask("drawer backwards please", "text.case", "reward"),
             Ask("how many words have i written here: one two three", "string.inspect", "Words: 3"), Ask("word count for this please: one two three", "string.inspect", "Words: 3"), Ask("what do these have different\nabc\nabd", "text.diff"), Ask("give me a typescript type i can use for this {\"id\":1}", "json.to-code", "id: number"), Ask("python version of this please\ncurl https://a.test/x", "curl.to-code", "requests"),
+            Ask("sku;price\nA1;3.50\nB2;4\nas a markdown table please", "convert.json-csv", "| A1  | 3.50  |"), Ask("markdown table from this csv\nname,qty\nbolt,4\na|b,9", "convert.json-csv", "| a\\|b | 9   |"), Ask("can people read grey #999 text on a white page", "color.convert", headline: "Contrast of #999 on white"), Ask("is #777 on #fff readable enough", "color.convert", headline: "Contrast of #777 on #fff"),
             Ask("a checksum i can compare, sha256, of this: hello", "hash.generate", "2cf24dba"),
         ])
         patterns.none(["my api chokes on this", "my api chokes on large files, can you look?", "Dear all,\nplease find the list below\nbread\nmilk", "this is a mess", "Hi Tom,\ncan you sort these out before lunch\nthanks", "we need it as json by friday", "yaml not json", "make this safe for children", "one per line", "i only want one of these", "turn this into a party",
@@ -73,7 +74,7 @@ final class SmartBoxLooseTests: XCTestCase {
 
     func testSeveralSlips() async {
         await language.check([
-            Ask("genrate a rnadom pasword", "random.string"), Ask("generate a rnadom pasword", "random.string"), Ask("5 radnom uiuds", "id.generate"), Ask("remvoe the duplictes\na\nb\na", "text.lines", "a\nb"), Ask("convrt this to yalm {\"a\":1}", "convert.yaml-json", "a: 1"), Ask("sotr these lnies\nb\na", "text.lines", "a\nb"),
+            Ask("genrate a rnadom pasword", "random.string"), Ask("fxi this json {\"a\":1,}", "json.format", "\"a\": 1"), Ask("generate a rnadom pasword", "random.string"), Ask("5 radnom uiuds", "id.generate"), Ask("remvoe the duplictes\na\nb\na", "text.lines", "a\nb"), Ask("convrt this to yalm {\"a\":1}", "convert.yaml-json", "a: 1"), Ask("sotr these lnies\nb\na", "text.lines", "a\nb"),
             Ask("pasword with 12 charactrs and no symblos", "random.string", headline: "Password, 12 characters, no symbols"), Ask("cron evrey 5 mintues", "cron.parse"), Ask("uppercase tihs: abc", "text.case", "ABC"), Ask("base64 decdoe aGk=", "base64.text", "hi"), Ask("lorem ispum two paragrahps", "lorem.ipsum"),
         ])
         patterns.none(["the pastor sent a letter", "random passage from a book", "the sorted lnies are fine", "coverts and hedges", "reserve the hall", "remote the dupes", "hush hello", "dedicate the song", "count der worms", "shuttle the guests", "fomat is a word", "a tolken of thanks"])

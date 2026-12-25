@@ -74,6 +74,8 @@ extension SmartBox.Kit {
                     if isAny(i + 1, "hour") || isAny(i + 1, "of") && isAny(i + 2, "an") && isAny(i + 3, "hour") { guard set(15, 0) else { return nil }; i += isAny(i + 1, "of") ? 4 : 2 } else { guard set(3, 4) else { return nil }; i += 1 }
                     continue
                 }
+                // "every 2nd hour" is a step, "every 2nd of the month" is not.
+                if let n = SmartBox.Moment.ordinal(text(i)) ?? ["third": 3, "fourth": 4, "fifth": 5, "sixth": 6][text(i)], let u = unit(i + 1), u < 2 { guard set(n, u) else { return nil }; i += 2; continue }
                 if isAny(i, "other|second"), let u = unit(i + 1) { guard set(2, u) else { return nil }; i += 2; continue }
                 if let n = w.indices.contains(i) ? w[i].number : nil, let u = unit(i + 1) { guard set(n, u) else { return nil }; i += 2; continue }
                 if let u = unit(i) { guard set(1, u) else { return nil }; i += 1; continue }

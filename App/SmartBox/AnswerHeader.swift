@@ -58,6 +58,8 @@ struct AnswerHeader: View {
     @ViewBuilder
     private func status(error: ToolError?) -> some View {
         HStack(spacing: Space.md) {
+            // A misspelt request was answered as if it had been spelled right: say as what.
+            if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("The request had a spelling mistake. This is how it was read.") }
             if error == nil {
                 if shown.action.options["inputMode"]?.stringValue == "repair", !shown.action.key.hasSuffix("&lines") {
                     Label(shown.action.reason, systemImage: "wrench.adjustable").foregroundStyle(Palette.warning).help("Check the result against the original")

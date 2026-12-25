@@ -10,7 +10,9 @@ extension SmartBox {
     static func reading(of text: String, tools: [String: AnyTool]) -> Reading? {
         if let r = understood(text, tools: tools) {
             // "base64 decdoe aGk=": a request, but not to encode a misspelt "decode".
-            if let i = r.intent, let word = i.data.split(whereSeparator: \.isWhitespace).first?.lowercased(), i.data.count > word.count, word != "decode", word != "encode", ["decode", "encode"].contains(where: { slip(word, $0) != nil }), !real.contains(word),
+            if let i = r.intent, let word = i.data.split(whereSeparator: \.isWhitespace).first?.lowercased(), i.data.count > word.count, word != "decode", word != "encode", !real.contains(word),
+               // … nor "lower case tihs: HI" to work on "tihs: HI".
+               ["decode", "encode"].contains(where: { slip(word, $0) != nil }) || word.hasSuffix(":") && ["this", "these", "text", "string"].contains(where: { $0.sorted() == word.dropLast().sorted() && $0 != word.dropLast() }),
                let better = respelled(text, tools: tools) { return better }
             return noted(r, in: text)
         }
@@ -18,7 +20,17 @@ extension SmartBox {
     }
 
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Reading? {
-        forward(text, tools: tools) ?? afterItsData(text, tools: tools) ?? pointed(text, tools: tools) ?? loosely(text, tools: tools)
+        if let r = pastItsName(text, tools: tools) { return r }
+        return forward(text, tools: tools) ?? afterItsData(text, tools: tools) ?? pointed(text, tools: tools) ?? loosely(text, tools: tools)
+    }
+
+    /// "sha256 of this file name: report.pdf", "url encode a plus sign: +": the words before the colon only name the data.
+    private static func pastItsName(_ text: String, tools: [String: AnyTool]) -> Reading? {
+        guard text.utf8.count <= 4000, !text.contains(where: \.isNewline), let r = text.prefix(160).range(of: ": "), let m = text[..<r.lowerBound].firstMatch(of: /^(\S.*?)\s+(?:a|an|the|this|my|these|our|following)(?:\s+[a-zA-Z'-]+){1,4}$/), let lead = Sentence(String(m.1)), lead.words.count <= 6,
+              !["on", "in", "at", "by", "with", "from", "near", "under", "over"].contains(lead.words.last?.text) else { return nil }
+        guard forward(String(text), tools: tools).map({ $0.intent.map { ($0.data.contains(": ") || $0.data.hasSuffix(":")) && $0.data.count > text[r.upperBound...].count } ?? false }) ?? true else { return nil }
+        guard let found = forward(m.1 + ": " + text[r.upperBound...], tools: tools), found.intent?.data == text[r.upperBound...].trimmingCharacters(in: .whitespaces) else { return nil }
+        return found
     }
 
     /// The common misspellings are in the word lists; the answer says how one was read all the same.
@@ -33,13 +45,13 @@ extension SmartBox {
     /// Says beside the answer what was read, and nothing about it on answers that need no such note.
     private static func corrected(_ r: Reading, _ words: [String]) -> Reading {
         let note = "Read as " + words.map { "“\($0)”" }.joined(separator: words.count == 2 ? " and " : ", ")
-        func mark(_ a: Action) -> Action { var a = a; a.reason = note; a.correction = note; return a }
+        func mark(_ a: Action) -> Action { var a = a; if a.options["inputMode"]?.stringValue != "repair" { a.reason = note }; a.correction = note; return a }
         return (r.command.map { Command(name: $0.name, actions: $0.actions.map(mark), isExact: $0.isExact) }, r.intent.map { Intent(name: $0.name, data: $0.data, actions: $0.actions.map(mark), isExact: $0.isExact) })
     }
 
     /// The request first and its data after it, or no data at all. With `whole`, every word of the first line has to
     /// belong to the request: the line was picked because it might be one.
-    private static func forward(_ text: String, tools: [String: AnyTool], whole: Bool = false) -> Reading? {
+    static func forward(_ text: String, tools: [String: AnyTool], whole: Bool = false) -> Reading? {
         if let c = pattern(in: text, tools: tools) { return c.data == Kit.nothing ? (Command(name: c.name, actions: c.actions, isExact: true), nil) : (nil, c) }
         if let i = quotedTexts(in: text, tools: tools) { return (nil, i) }
         guard let sentence = Sentence(text) else { return nil }
@@ -115,7 +127,7 @@ extension SmartBox {
     // MARK: "Someone sent me 1700000000, when's that?"
 
     private static let pointing = Lexicon<Bool>([
-        ("what|when is|was this|that|it", true), ("what|whats|whens this|that|it", true), ("what does|do this|that|it|these mean|say|contain", true), ("what this|that|it means|is|says", true), ("any idea|ideas what this|that|it is", true), ("what am i looking at", true), ("what is this|that thing|string|value|number|code|id", true),
+        ("what|when is|was this|that|it", true), ("what|whats|whens this|that|it", true), ("what does|do this|that|it|these mean|say|contain", true), ("what this|that|it means|is|says", true), ("any idea|ideas what this|that|it is", true), ("what am i looking at", true), ("what is this|that thing|string|value|number|code|id", true), ("what is hiding|hidden|inside|in|within? in|inside|within? this|that|the? token|thing|string|value|blob|jwt|one", true),
     ])
 
     /// A sentence around one unmistakable piece of data that ends, or starts, by asking what that is.
@@ -142,7 +154,7 @@ extension SmartBox {
         var i = 0, said = false, points = false
         while i < s.words.count, let m = Intent.comparing.match(s.words, at: i) {
             said = said || m.meaning; i += m.length
-            points = points || s.words[(i - m.length)..<i].contains { ["these", "this", "two", "2", "strings", "texts", "following"].contains($0.text) }
+            points = points || s.words[(i - m.length)..<i].contains { ["these", "this", "two", "2", "strings", "texts", "following", "here"].contains($0.text) }
             if s.words[i - 1].colon { break }
         }
         guard said, i < s.words.count else { return nil }
@@ -279,8 +291,8 @@ extension SmartBox {
                                             "yams", "loren", "loram", "lore", "toms", "tomb", "tome", "gems", "zipped", "banana", "minute", "notify", "unify"]
 
     /// Everyday words of requests. They are close to many others, so only two letters swapped count, or one slip in a long one.
-    private static let everyday = ["this", "sort", "make", "turn", "into", "with", "from", "lines", "words", "random", "remove", "reverse", "number", "numbers", "character", "characters", "symbol", "symbols", "every", "minute", "minutes", "hour", "hours", "letters", "digits", "comma", "separated", "email",
-                                   "address", "format", "compare", "difference", "colour", "alphabetical", "alphabetically", "please", "capital", "capitals", "length", "backwards", "readable", "validate", "checksum", "weekday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "morning", "evening", "status", "code", "convert"]
+    private static let everyday = ["fix", "hex", "the", "and", "for", "this", "sort", "make", "turn", "into", "with", "from", "lines", "words", "random", "remove", "reverse", "number", "numbers", "character", "characters", "symbol", "symbols", "every", "minute", "minutes", "hour", "hours", "letters", "digits", "comma", "separated", "email",
+                                   "address", "format", "compare", "difference", "colour", "alphabetical", "alphabetically", "please", "capital", "capitals", "length", "backwards", "readable", "validate", "checksum", "weekday", "text", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", "morning", "evening", "status", "code", "convert"]
 
     /// Reads the first line again with its misspelt words put right, when nothing understood it as it is.
     private static func respelled(_ text: String, tools: [String: AnyTool]) -> Reading? {
@@ -290,10 +302,10 @@ extension SmartBox {
         for piece in line.split(whereSeparator: \.isWhitespace).prefix(12) {
             let word = piece.trimmingCharacters(in: CharacterSet(charactersIn: ",.:;?!"))
             let typed = word.lowercased()
-            guard (4...14).contains(typed.count), typed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }), typed.contains(where: \.isLetter), !real.contains(typed) else { continue }
+            guard (3...14).contains(typed.count), typed.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }), typed.contains(where: \.isLetter), !real.contains(typed) else { continue }
             let single = typed.hasSuffix("s") ? String(typed.dropLast()) : typed
             if named.contains(typed) || named.contains(single) || everyday.contains(typed) || everyday.contains(single) || Sentence.misspelt.contains(typed) { continue }
-            if let best = named.compactMap({ n in slip(single, n).map { (n, $0) } }).min(by: { $0.1 < $1.1 })?.0 {
+            if typed.count > 3, let best = named.compactMap({ n in slip(single, n).map { (n, $0) } }).min(by: { $0.1 < $1.1 })?.0 {
                 changes.append((word, best + (typed.hasSuffix("s") && best.count < typed.count ? "s" : "")))
             } else if let best = everyday.first(where: { n in slip(typed, n) != nil && (n.count >= 8 || n.count >= 6 && n.count != typed.count || n.sorted() == typed.sorted()) }) {
                 changes.append((word, best))

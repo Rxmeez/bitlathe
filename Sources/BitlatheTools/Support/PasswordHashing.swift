@@ -142,6 +142,42 @@ public enum Bcrypt {
     }
 }
 
+// MARK: - The PHC string: $name$v=19$m=65536,t=3,p=1$salt$hash
+
+/// Salt and hash are in standard Base64 without padding, as PHP, libsodium and Python's passlib write and read them.
+/// Bitlathe up to 0.2.0 used the URL-safe alphabet, which reads the same way.
+struct PHCString {
+    var name: String
+    var version: Int?
+    var parameters: [String: Int]
+    var salt: Data
+    var hash: Data
+
+    static func base64(_ d: Data) -> String { d.base64EncodedString().replacingOccurrences(of: "=", with: "") }
+
+    init(_ text: String, takes known: Set<String>) throws {
+        var parts = text.split(separator: "$", omittingEmptySubsequences: false).map(String.init)
+        guard parts.count >= 5, parts.removeFirst().isEmpty else { throw ToolError("This hash is not complete", hint: "Expected $name$parameters$salt$hash") }
+        name = parts.removeFirst()
+        if parts[0].hasPrefix("v=") {
+            guard let v = Int(parts.removeFirst().dropFirst(2)) else { throw ToolError("The version of this hash is not a number") }
+            version = v
+        }
+        guard parts.count == 3 else { throw ToolError("This hash is not complete", hint: "Expected $name$parameters$salt$hash") }
+        var given: [String: Int] = [:]
+        for kv in parts[0].split(separator: ",") {
+            let x = kv.split(separator: "=", maxSplits: 1)
+            guard x.count == 2, let v = Int(x[1]), known.contains(String(x[0])) else { throw ToolError("\"\(kv)\" in this hash is not understood", hint: "Expected \(known.sorted().joined(separator: ", ")), each with a number") }
+            given[String(x[0])] = v
+        }
+        if let missing = known.sorted().first(where: { given[$0] == nil }) { throw ToolError("This hash does not say its \(missing)") }
+        guard let salt = Data(base64URL: parts[1]), let hash = Data(base64URL: parts[2]), !hash.isEmpty else { throw ToolError("The salt or the hash is not valid Base64") }
+        parameters = given
+        self.salt = salt
+        self.hash = hash
+    }
+}
+
 // MARK: - PBKDF2 / scrypt
 
 public enum PBKDF2 {
@@ -209,7 +245,8 @@ public enum Scrypt {
 
     public static func derive(password: Data, salt: Data, n: Int, r: Int, p: Int, length: Int) throws -> Data {
         guard n > 1, n & (n - 1) == 0 else { throw ToolError("scrypt N must be a power of two") }
-        guard n * r * 128 <= 1 << 30 else { throw ToolError("scrypt parameters need more than 1 GB of memory") }
+        guard r >= 1, p >= 1 else { throw ToolError("scrypt r and p must be at least 1") }
+        guard n <= 1 << 30, r <= 1 << 23, p <= 1 << 20, r * p < 1 << 23, n * r * 128 <= 1 << 30 else { throw ToolError("scrypt parameters need more than 1 GB of memory") }
         var b = PBKDF2.sha256(password: password, salt: salt, iterations: 1, length: p * 128 * r)
         var blocks: [[UInt32]] = []
         for i in 0..<p {
@@ -290,7 +327,7 @@ public enum Argon2 {
     }
 
     public static func hash(password: Data, salt: Data, iterations t: Int, memoryKiB m: Int, parallelism p: Int, length: Int, variant: Variant = .id, version: Int = 0x13) throws -> Data {
-        guard p >= 1, t >= 1, m >= 8 * p, length >= 4 else { throw ToolError("Invalid Argon2 parameters") }
+        guard (1...0xFF_FFFF).contains(p), (1...0xFFFF_FFFF).contains(t), m >= 8 * p, length >= 4 else { throw ToolError("Invalid Argon2 parameters") }
         guard m <= 1 << 20 else { throw ToolError("Argon2 memory above 1 GiB is not supported here") }
         var h0 = Data()
         func le32(_ v: Int) { var x = UInt32(v); h0.append(contentsOf: withUnsafeBytes(of: &x) { Array($0) }) }
@@ -375,21 +412,15 @@ public enum Argon2 {
 
     public static func encoded(password: Data, salt: Data, iterations: Int, memoryKiB: Int, parallelism: Int, length: Int = 32) throws -> String {
         let h = try hash(password: password, salt: salt, iterations: iterations, memoryKiB: memoryKiB, parallelism: parallelism, length: length)
-        return "$argon2id$v=19$m=\(memoryKiB),t=\(iterations),p=\(parallelism)$\(salt.base64URL)$\(h.base64URL)"
+        return "$argon2id$v=19$m=\(memoryKiB),t=\(iterations),p=\(parallelism)$\(PHCString.base64(salt))$\(PHCString.base64(h))"
     }
 
     public static func verify(password: Data, encoded: String) throws -> Bool {
-        let parts = encoded.split(separator: "$").map(String.init)
-        guard parts.count == 5, parts[0].hasPrefix("argon2") else { throw ToolError("Not an Argon2 hash", hint: "Expected $argon2id$v=19$m=…,t=…,p=…$salt$hash") }
-        let variant: Variant = parts[0] == "argon2i" ? .i : (parts[0] == "argon2d" ? .d : .id)
-        var m = 0, t = 0, p = 0
-        for kv in parts[2].split(separator: ",") {
-            let x = kv.split(separator: "=")
-            guard x.count == 2, let v = Int(x[1]) else { continue }
-            switch x[0] { case "m": m = v; case "t": t = v; case "p": p = v; default: break }
-        }
-        guard let salt = Data(base64URL: parts[3]), let expected = Data(base64URL: parts[4]) else { throw ToolError("Invalid Base64 in Argon2 hash") }
-        let h = try hash(password: password, salt: salt, iterations: t, memoryKiB: m, parallelism: p, length: expected.count, variant: variant)
-        return h == expected
+        let phc = try PHCString(encoded, takes: ["m", "t", "p"])
+        guard let variant: Variant = ["argon2i": .i, "argon2d": .d, "argon2id": .id][phc.name] else { throw ToolError("Not an Argon2 hash", hint: "Expected $argon2id$v=19$m=…,t=…,p=…$salt$hash") }
+        // A hash without a version is from before there were any.
+        let version = phc.version ?? 0x10
+        guard [0x10, 0x13].contains(version) else { throw ToolError("Argon2 version \(version) is not supported", hint: "Versions are 16 and 19") }
+        return try hash(password: password, salt: phc.salt, iterations: phc.parameters["t"] ?? 0, memoryKiB: phc.parameters["m"] ?? 0, parallelism: phc.parameters["p"] ?? 0, length: phc.hash.count, variant: variant, version: version) == phc.hash
     }
 }

@@ -74,6 +74,32 @@ final class PasswordHashingTests: XCTestCase {
         XCTAssertTrue(try Argon2.verify(password: Data("pw".utf8), encoded: mine))
     }
 
+    /// Made by PHP's password_hash, Python's hashlib.scrypt and OpenSSL's ARGON2I with version 16.
+    func testHashesFromElsewhereAreVerified() async throws {
+        for (password, hash) in [("hunter2", "$argon2id$v=19$m=64,t=2,p=1$cUZ3eXRxd0xzZXdCVXVKdQ$pXjf9ozZ5uI67D3I1f+HYEkgZNJzI7rYsinsd0gMw/w"), ("hunter2", "$argon2i$v=19$m=64,t=2,p=1$bVlFN09OQkZ5cE1WLnY4Nw$WAmKoGuz+8jVIXlWa4PGC9KUBUlLcAOidA/IpnE0E/k"),
+                                 ("pw2", "$scrypt$ln=10,r=8,p=1$+//7//v/+//7//v/+//7/w$DMby/kCeMiVMqhamvg+jNuBtloilqskdMirHSSbkaRU"),
+                                 ("hunter2", "$argon2i$v=16$m=64,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$XLIHLJ2P2bkKLrd905Qr+kRaeadF1sRcaDgLf0RMsII"), ("hunter2", "$argon2i$m=64,t=2,p=1$c29tZXNhbHRzb21lc2FsdA$XLIHLJ2P2bkKLrd905Qr+kRaeadF1sRcaDgLf0RMsII")] {
+            // The second is how Bitlathe wrote them up to 0.2.0.
+            for h in [hash, hash.replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_")] {
+                let ok = try await TT.run("password.hash", password, ["mode": .string("verify"), "hash": .string(h)]), no = try await TT.run("password.hash", password + "x", ["mode": .string("verify"), "hash": .string(h)])
+                XCTAssertEqual(ok.isValid, true, h); XCTAssertEqual(no.isValid, false, h)
+            }
+        }
+    }
+
+    func testHashesAreInStandardBase64() async throws {
+        let salt = Data([0xFB, 0xFF, 0xFB, 0xFF, 0xFB, 0xFF, 0xFB, 0xFF])
+        XCTAssertTrue(try Argon2.encoded(password: Data("x".utf8), salt: salt, iterations: 1, memoryKiB: 8, parallelism: 1).contains("$+//7//v/+/8$"))
+        for _ in 0..<6 { let h = try await TT.run("password.hash", "x", ["algorithm": .string("scrypt"), "scryptN": .string("4")]).text; XCTAssertFalse(h.dropFirst(24).contains { "-_=".contains($0) }, h) }
+    }
+
+    func testHostileHashesAreRefused() async throws {
+        for h in ["$argon2id$v=19$m=9223372036854775807,t=1,p=9223372036854775807$c29tZXNhbHQ$aGFzaA", "$argon2id$v=19$m=64,t=9223372036854775807,p=1$c29tZXNhbHQ$aGFzaA", "$argon2id$v=19$m=64,t=1$c29tZXNhbHQ$aGFzaA", "$argon2id$v=19$m=64,t=0,p=0$c29tZXNhbHQ$aGFzaA", "$argon2id$v=99$m=64,t=1,p=1$c29tZXNhbHQ$aGFzaA",
+                  "$scrypt$ln=99,r=8,p=1$c29t$aGFzaA", "$scrypt$ln=-1,r=8,p=1$c29t$aGFzaA", "$scrypt$ln=10,r=9223372036854775807,p=1$c29t$aGFzaA", "$scrypt$ln=10,r=8,p=-1$c29t$aGFzaA", "$scrypt$ln=10,r=8,p=1$c29t$", "$argon2id$v=19$m=64,t=1,p=1,keyid=5$c29tZXNhbHQ$aGFzaA", "$2b$99$" + String(repeating: "a", count: 53)] {
+            do { _ = try await TT.run("password.hash", "x", ["mode": .string("verify"), "hash": .string(h)]); XCTFail(h) } catch { XCTAssertTrue(error is ToolError, h) }
+        }
+    }
+
     // MARK: tool
 
     func testToolHashThenVerifyAllAlgorithms() async throws {

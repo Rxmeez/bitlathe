@@ -196,6 +196,23 @@ tune | none | | | book a table for 4 at 19:30
 tune | none | | | set a timer for 25 minutes
 quiet | none | | | TypeError: Cannot read properties of undefined (reading 'map')\n    at UserList (/app/src/UserList.js:14:22)\n    at renderWithHooks (/app/node_modules/react-dom/index.js:16305:18)
 
+# --- tune: requests the rules did not answer (the 15 of smart/words' last sixty)
+tune | id.generate | count=5 |  | Kindly produce five unique identifiers for the attendee badges.
+tune | text.case | target=slug | Ten Tips for Growing Tomatoes! | make this title url friendly: Ten Tips for Growing Tomatoes!
+tune | text.lines |  |  | tomatoes\nbasil\ntomatoes\nleek\n\nno repeats please, a to z
+tune | text.lines | operation=join |  | one line, separated by semicolons\nparis\nrome\noslo
+tune | css.format | mode=minify |  | squash this css .a { color : red ; }
+tune | json.format |  |  | is this json ok? {"a":[1,2}
+tune | hash.generate | algorithm=sha512 | marmalade | fingerprint of the word marmalade, sha-512
+tune | chmod.calc |  | 0600 | symbolic for 0600
+tune | http.reference |  |  | which status means the thing was deleted for good
+tune | mime.lookup |  |  | content type of a woff2 file
+tune | color.convert |  |  | tomato colour but 20% lighter
+tune | qr.code |  |  | qr code to join wifi called Garden password beans123
+tune | text.lines,none |  |  | swap tabs for spaces\na\tb
+tune | html.entities,string.escape,none |  |  | strip the html from <p>Hello <b>there</b></p>
+tune | html.entities | mode=decode | &eacute; | what's &eacute; as a character
+
 # --- quiet: asks for nothing
 quiet | none | | | 2024-03-10 14:30:01 ERROR [worker-3] Failed to decode base64 payload: invalid length 17\n2024-03-10 14:30:02 INFO retrying in 5 seconds
 quiet | none | | | def sha256(text):\n    return hashlib.sha256(text.encode()).hexdigest()

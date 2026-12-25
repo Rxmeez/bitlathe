@@ -4,7 +4,7 @@ import BitlatheTools
 
 // bl — the Bitlathe command line. Reuses the exact same engines as the app.
 
-let version = "0.1.0"
+let version = "0.2.0" // set by scripts/ship.sh
 
 enum CLIError: Error { case usage(String), tool(String) }
 

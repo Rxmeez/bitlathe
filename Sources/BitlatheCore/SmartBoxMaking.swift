@@ -82,7 +82,8 @@ extension SmartBox {
         if let s = f.style { steps.append(s) }
         if f.isQuoted, !f.isArray { steps.append("affix"); o["prefix"] = .string("\""); o["suffix"] = .string("\"") }
         if let j = f.joint { steps.append("join"); o["delimiter"] = .string(j) }
-        if f.isArray { steps.append("array") }
+        // A PIN is a string even when it has no zero in front.
+        if f.isArray { steps.append("array"); if a.tool.id == "random.string" || f.isQuoted { o["quoted"] = .bool(true) } }
         // "one per line" is how they come anyway.
         guard let first = steps.first else { return f.isOneEach ? a : nil }
         guard let lines = tools["text.lines"] else { return nil }

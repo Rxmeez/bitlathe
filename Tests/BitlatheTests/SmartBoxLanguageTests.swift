@@ -18,7 +18,8 @@ final class SmartBoxLanguageTests: XCTestCase {
     /// Runs the first action as the app does, and returns everything the person would see.
     func answer(_ action: SmartBox.Action, typed: String) async throws -> String {
         let input = ToolInput(.text(action.inputOverride ?? typed), secondary: action.secondaryInput.map { .text($0) })
-        let out = try await action.tool.run(input, options: action.options)
+        var out = try await action.tool.run(input, options: action.options)
+        if let step = action.then { out = try await step.tool.run(ToolInput(text: out.text), options: step.options) }
         let forms = out.facets.map { "\($0.title): \($0.payload.text ?? "")" }
         let facts = out.metadata.flatMap { ["\($0.label): \($0.value)", "\($0.label): \($0.copyText)"] }
         return ([out.text] + forms + facts).joined(separator: "\n")

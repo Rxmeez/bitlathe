@@ -24,6 +24,7 @@ public struct LineToolsTool: DevTool {
         .picker("how", "Where", [.init("contains", "Anywhere"), .init("starts", "At the start"), .init("ends", "At the end"), .init("is", "Whole line"), .init("over", "Number over"), .init("under", "Number under"), .init("longer", "Longer than"), .init("shorter", "Shorter than")], default: "contains", visibleWhen: ("operation", ["keep", "drop"])),
         .text("with", "Replace with", placeholder: "Nothing", visibleWhen: ("operation", ["replace"])),
         .stepper("n", "How many", min: 0, max: 1_000_000, default: 1, visibleWhen: ("operation", ["first", "last", "skip", "skipLast"])),
+        .toggle("quoted", "Numbers in quotes", visibleWhen: ("operation", ["array"])),
         .toggle("caseInsensitive", "Ignore case", default: true, visibleWhen: ("operation", ["sort", "dedupe", "keep", "drop", "replace"])),
         .toggle("header", "First line stays on top", visibleWhen: ("operation", ["sort", "dedupe", "reverse", "shuffle", "keep", "drop"])),
         .toggle("keepFirstBlank", "Keep blanks", visibleWhen: ("operation", ["sort"])),
@@ -38,6 +39,8 @@ public struct LineToolsTool: DevTool {
         public var find = "urls"
         public var sortMode = "alpha"
         public var caseInsensitive = true
+        /// "003252" is a code, not a number.
+        public var quoted = false
         public var keepFirstBlank = false
         public var prefix = ""
         public var suffix = ""
@@ -89,7 +92,7 @@ public struct LineToolsTool: DevTool {
             lines = whole.replacingOccurrences(of: find, with: escaped(options.with), options: how).components(separatedBy: "\n")
             meta.append(MetaRow("Replaced", "\(places)"))
         case "array":
-            let items = lines.filter { !$0.trimmed().isEmpty }.map { $0.trimmed() }, numbers = !items.isEmpty && items.allSatisfy { $0.wholeMatch(of: /-?(0|[1-9]\d{0,15})(\.\d+)?/) != nil }
+            let items = lines.filter { !$0.trimmed().isEmpty }.map { $0.trimmed() }, numbers = !options.quoted && !items.isEmpty && items.allSatisfy { $0.wholeMatch(of: /-?(0|[1-9]\d{0,15})(\.\d+)?/) != nil }
             return ToolOutput(text: JSONSerializer.string(.array(items.map { numbers ? .number($0) : .string($0) })), language: .json, metadata: [MetaRow("Items", "\(items.count)")])
         case "sort":
             let blanks = lines.filter(\.isEmpty)

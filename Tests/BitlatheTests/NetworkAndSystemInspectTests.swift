@@ -70,7 +70,7 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         XCTAssertEqual(TT.meta(out, "Last address"), "2001:0db8:abcd:ffff:ffff:ffff:ffff:ffff")
         XCTAssertEqual(TT.meta(out, "Total addresses"), "2^80")
         XCTAssertEqual(out.text, "2001:db8:abcd::/48")
-        XCTAssertTrue(TT.meta(out, "Type")?.contains("Documentation") == true)
+        XCTAssertTrue(TT.meta(out, "Type")?.contains("documentation") == true)
     }
 
     func testIPv6SmallBlocksAndCompression() async throws {
@@ -81,7 +81,7 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         let one = try await TT.run("cidr.calc", "::1")
         XCTAssertEqual(TT.meta(one, "Expanded"), "0000:0000:0000:0000:0000:0000:0000:0001")
         XCTAssertEqual(TT.meta(one, "Total addresses"), "1")
-        XCTAssertTrue(TT.meta(one, "Type")?.contains("Loopback") == true)
+        XCTAssertTrue(TT.meta(one, "Type")?.contains("loopback") == true)
         let full = try await TT.run("cidr.calc", "fe80:0:0:0:1:2:3:4/10")
         XCTAssertTrue(TT.meta(full, "Type")?.contains("Link-local") == true)
         XCTAssertEqual(TT.meta(full, "Network"), "fe80:0000:0000:0000:0000:0000:0000:0000")

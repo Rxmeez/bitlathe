@@ -104,7 +104,7 @@ extension SmartBox {
         "ssh.fingerprint": "Key fingerprint", "regex.test": "Regular expression", "text.diff": "Changes", "string.inspect": "Text details", "id.generate": "Identifier details",
         "hash.generate": "Hashes", "password.hash": "Password hash", "qr.code": "QR code", "barcode": "Barcode", "image.placeholder": "Placeholder image",
         "svg.optimize": "Optimised SVG", "svg.to-css": "SVG as CSS", "svg.to-code": "SVG as code", "html.to-jsx": "HTML as JSX", "html.preview": "Page preview",
-        "markdown.preview": "Rendered Markdown", "convert.markdown-html": "Markdown as HTML", "csv.viewer": "Table", "convert.json-csv": "Rows as JSON",
+        "markdown.preview": "Rendered Markdown", "convert.markdown-html": "Markdown as HTML", "csv.viewer": "Table", "data.pick": "Picked rows", "convert.json-csv": "Rows as JSON",
         "convert.yaml-json": "Converted between YAML and JSON", "convert.json-plist": "Property list as JSON", "convert.json-query": "Query as JSON", "convert.json-toml": "TOML as JSON",
         "convert.json-xml": "XML as JSON", "json.to-code": "Types from JSON", "php.array-json": "PHP array as JSON", "php.serialize": "Unserialised PHP",
         "curl.to-code": "Request as code", "code.to-curl": "As a curl command", "text.case": "Every case", "number.base": "Number in every base",

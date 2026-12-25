@@ -214,6 +214,9 @@ extension SmartBox {
         /// The value at `i`, best guess first: one that is in the column, then a single word.
         private func values(at i: Int, of column: String?, _ test: DataPick.Test) -> [(value: String, length: Int)] {
             guard i < tokens.count else { return [] }
+            // "starts with a": at the end it is the letter, not an article.
+            let isLetter = i == tokens.count - 1 && tokens[i].text == "a" && [.starts, .ends, .contains].contains(test)
+            if isLetter { return [("a", 1)] }
             let skip = words.match("the? word|text|value|string / a|an|the", at: i) ?? 0, at = i + skip
             guard at < tokens.count else { return [] }
             let t = tokens[at]

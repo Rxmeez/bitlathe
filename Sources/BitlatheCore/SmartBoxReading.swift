@@ -215,6 +215,8 @@ extension SmartBox {
         guard !p.isEmpty, p.utf8.count <= 500, quoted || p != s || p.contains(where: { "\\[](){}^$*+?|".contains($0) }), (try? NSRegularExpression(pattern: p)) != nil else { return nil }
         // C:\Users\dan is a folder; "(again)" and "what?" are words with punctuation.
         if p == s, !quoted {
+            // "… before you publish the release?" has spaces and a question mark, and nothing else of a pattern.
+            if s.contains(where: \.isWhitespace), !s.contains(where: { "\\[]^$*|{".contains($0) }) { return nil }
             if s.range(of: #"^[A-Za-z]:\\|^\([\w ]+\)$|^\[[A-Za-z ]+\]$|^\w+[?*+$]$|^\$\d"#, options: .regularExpression) != nil { return nil }
         }
         return (p, flags)

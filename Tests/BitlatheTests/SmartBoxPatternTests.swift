@@ -48,7 +48,7 @@ final class SmartBoxPatternTests: XCTestCase {
     func testEscapesAreReadAsWhatTheyAre() async {
         await language.check([
             Ask("unescape &lt;p&gt;hi&lt;/p&gt;", "html.entities", "<p>hi</p>"), Ask("unescape Fish &amp; chips", "html.entities", "Fish & chips"), Ask("decode &lt;b&gt;bold&lt;/b&gt;", "html.entities", "<b>bold</b>"), Ask("can you unescape this: &quot;hi&quot;", "html.entities", "\"hi\""),
-            Ask("unescape this &#39;x&#39;", "html.entities", "'x'"), Ask("unescape %20hi%20there", "url.encode", "hi there"), Ask("unescape caf\\u00e9", "text.backslash", "café"), Ask("unescape a\\nb", "text.backslash", "a\nb"), Ask("escape <b>hi</b>", "html.entities", "&lt;b&gt;hi&lt;/b&gt;"),
+            Ask("unescape this &#39;x&#39;", "html.entities", "'x'"), Ask("unescape %20hi%20there", "url.encode", "hi there"), Ask("undo the base64 encoding of aGVsbG8=", "base64.text", "hello"), Ask("undo url encoding on a%20b", "url.encode", "a b"), Ask("what would the sha1 of hello be", "hash.generate", "aaf4c61d"), Ask("unescape caf\\u00e9", "text.backslash", "café"), Ask("unescape a\\nb", "text.backslash", "a\nb"), Ask("escape <b>hi</b>", "html.entities", "&lt;b&gt;hi&lt;/b&gt;"),
             Ask("escape this: <p class=\"a\">x</p>", "html.entities", "&lt;p"), Ask("&lt;i&gt; unescape this", "html.entities", "<i>"), Ask("&lt;i&gt;x&lt;/i&gt;\nunescape that please", "html.entities", "<i>x</i>"),
         ])
         none(["escape & survive", "unescape function is missing", "R&D; unescape later", "escaped again last night", "unescape the string before saving", "&amp; is an entity", "the &nbsp; in the title", "escape the room", "unescaped output is dangerous", "fix: unescape titles in feed", "how do I escape from vim"])
@@ -62,7 +62,7 @@ final class SmartBoxPatternTests: XCTestCase {
             Ask("can you test this regex for me: ^[A-Z]{2}\\d$ with AB1", "regex.test", "\"AB1\""), Ask("does abc match /^a.c$/i", "regex.test", "\"abc\""),
         ])
         none(["test the regex against production data", "the regex matched 3 lines", "regex is hard", "does the pattern match our brand", "find all receipts in the drawer", "test the new build against staging", "match the colours on the wall", "fix regex for postcodes (again)", "run the tests on abc123", "check if the door is locked",
-              "pattern: floral", "try C:\\Users\\dan on the old machine", "use [brackets] in the title", "the regex \\d+ is slow on long lines"])
+              "pattern: floral", "try C:\\Users\\dan on the old machine", "use [brackets] in the title", "please check if the total matches what we agreed with the client?", "does the invoice match the order (again)?", "Can you see whether the logo matches the new colours?", "the regex \\d+ is slow on long lines"])
         // A sentence with a pattern in it is not itself a pattern.
         XCTAssertNotEqual(SmartBox.analyse("the regex \\d+ is slow on long lines", tools: tools)?.kind, .data)
     }

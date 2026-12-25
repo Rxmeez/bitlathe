@@ -89,7 +89,7 @@ extension SmartBox {
                         let made = cut.at == 1 && words[0].text == "make"
                         guard Order.trailing.contains(words[from].text) || made else { continue }
                         // "what would hello be in hex" has a "be" in it, "to be or not to be" ends with one.
-                        if from == words.count - 1, words[from].text == "be" { continue }
+                        if from == words.count - 1, words[from].text == "be", cut.order.verb == .count { continue }
                         var full = cut.order
                         full.linked = false
                         var k = from
@@ -839,7 +839,13 @@ extension SmartBox {
             linked = false
             switch m.meaning {
             case .verb(let v): if v == .decode && verb == .encode || v == .encode && verb == .decode { return nil }; setVerb(v); isSure = isSure || v != .convert && v != .explain && v != .preview; role = nil; last = .other
-            case .everyday(let v): if v == .encode && verb == .decode { return nil }; setVerb(v); role = nil; last = .other
+            case .everyday(let v):
+                // "undo the url encoding on …": what is undone, not a second job.
+                if v == .encode && verb == .decode {
+                    guard w[i].text == "encoding", last == .format else { return nil }
+                    last = .noun; role = nil
+                    return i + 1 < w.count && w[i + 1].text == "on" ? 2 : 1
+                }; setVerb(v); role = nil; last = .other
             case .format(let f):
                 meanings += 1
                 switch before {

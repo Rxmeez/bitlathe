@@ -181,6 +181,7 @@ extension SmartBox {
                 let noun = (k.hasPrefix("uuid") ? "UUID" : name) + (n == 1 ? "" : "s")
                 var headline = n == 1 ? noun : "\(n) \(noun)"
                 if k.hasPrefix("uuid") { headline += ", version \(k.dropFirst(4))" }
+                if o["uppercase"] == .bool(true) { headline += ", in uppercase" }
                 if o["hyphens"] == .bool(false) { headline += ", no hyphens" }
                 return action("id.generate", o, input: Self.nothing, title: instead ? "\(name) instead" : n == 1 ? name : "\(n) × \(name)", headline: headline,
                               reason: instead ? "Another kind" : "Generate \(n == 1 ? "an identifier" : "\(n) identifiers")", confidence: instead ? 0.9 : 0.95)
@@ -617,7 +618,8 @@ extension SmartBox.Kit {
             let saysTime = !asked.isDisjoint(with: ["time", "clock", "hour"])
             if isNow { return saysTime ? "Time" : nil }
             guard let m = moments.first else { return nil }
-            guard !m.offset.isEmpty else { return hasPlace && m.hasClock ? "Time" : nil }
+            // "Tue, 04 Nov 2025 09:30:00 GMT" is a day as much as a time.
+            guard !m.offset.isEmpty else { return hasPlace && m.hasClock && (saysTime || m.saysNoDay) ? "Time" : nil }
             guard m.countsHours else { return m.hasClock ? nil : saysTime ? "Time" : "Date" }
             var start = m
             start.offset = []
@@ -1105,6 +1107,8 @@ extension SmartBox {
         var words = 0
 
         var hasClock: Bool { clock != nil || isNow || absolute != nil }
+        /// Only a time: "3pm", with no date beside it.
+        var saysNoDay: Bool { day == nil && absolute == nil }
         /// Counted from this moment, not a date someone named.
         var isRelative: Bool { !offset.isEmpty && day == nil && weekday == nil && dayOffset == nil && absolute == nil && clock == nil }
         /// Enough of a date to be a request by itself. An ISO date is recognised as data anyway; "friday" is a word.

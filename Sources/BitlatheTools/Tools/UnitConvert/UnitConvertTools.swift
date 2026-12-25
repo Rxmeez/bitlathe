@@ -94,12 +94,14 @@ public struct UnitConverterTool: DevTool {
                                  .init("area", "Area"), .init("speed", "Speed"), .init("rate", "Data rate"), .init("css", "CSS units")], default: "auto"),
         .text("to", "Convert to", placeholder: "km", default: "", help: "Blank shows every unit"),
         .stepper("baseFont", "Base px", min: 8, max: 32, default: 16, visibleWhen: ("kind", ["css", "auto"])),
+        EachItem.field,
     ]
     public struct Options: ToolOptions {
         public var kind = "auto"
         /// The unit to lead with: "km", "celsius", "rem".
         public var to = ""
         public var baseFont = 16
+        public var each = ""
         public init() {}
     }
     public init() {}
@@ -112,8 +114,13 @@ public struct UnitConverterTool: DevTool {
     private static let css = ["px", "pt", "rem", "em", "pc", "vw", "vh", "%"]
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
+        if let list = try await EachItem.output(input.text, row: options.each, read: { item in
+            var one = options; one.each = ""
+            return try await run(ToolInput(text: item), options: one)
+        }) { return list }
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
+        if options.kind == "auto" || options.kind == "duration", let iso = ISODuration(text) { return try iso.output { try quantity($0, .duration, to: options.to) } }
         if let e = Currency.exchange(in: text + (options.to.isEmpty ? "" : " in " + options.to)) { return ToolOutput(text: "", metadata: Currency.rows(for: e)) }
         let m = text.replacingOccurrences(of: ",", with: "").captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/%]*)$")
         let value = m.flatMap { Double($0[1]) }, unit = m?[2].lowercased() ?? ""
@@ -259,9 +266,38 @@ public struct UnitConverterTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         guard s.utf8.count <= 40, s.contains(where: \.isNumber) else { return nil }
+        if ISODuration(s) != nil { return DetectionScore(0.92, "ISO 8601 duration") }
         if s.range(of: "^-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)\\s*(ms|ns|µs|us|sec|secs|seconds?|mins?|minutes?|hours?|hrs?|days?|weeks?|[KMG]?bps|[KMG]i?B/s|px|pt|rem|em)$", options: [.regularExpression, .caseInsensitive]) != nil {
             return DetectionScore(0.75, "Value with a unit")
         }
         return Quantity.isUnmistakable(s) ? DetectionScore(0.75, "Value with a unit") : nil
+    }
+}
+
+/// "P1DT12H30M", as calendars, APIs and video sites write a length of time.
+struct ISODuration {
+    /// Years, months, weeks, days, hours, minutes, seconds.
+    let parts: [Double]
+    let isNegative: Bool
+
+    init?(_ text: String) {
+        let s = text.trimmed()
+        guard let m = s.wholeMatch(of: /([-+])?P(?:(\d+)Y)?(?:(\d+)M)?(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:[.,]\d+)?)S)?)?/), !s.hasSuffix("P"), !s.hasSuffix("T") else { return nil }
+        parts = [m.2, m.3, m.4, m.5, m.6, m.7, m.8].map { $0.flatMap { Double($0.replacingOccurrences(of: ",", with: ".")) } ?? 0 }
+        isNegative = m.1 == "-"
+    }
+
+    var words: String {
+        let said = zip(parts, ["year", "month", "week", "day", "hour", "minute", "second"]).filter { $0.0 != 0 }.map { n, unit in "\(n == n.rounded() ? String(Int(n)) : String(n)) \(unit)\(n == 1 ? "" : "s")" }
+        return (isNegative ? "minus " : "") + (said.isEmpty ? "0 seconds" : said.joined(separator: " "))
+    }
+
+    func output(_ inUnits: (String) throws -> ToolOutput) throws -> ToolOutput {
+        let first = MetaRow("In words", words)
+        // A month is 28 to 31 days: there is no number of seconds to give.
+        guard parts[0] == 0, parts[1] == 0 else { return ToolOutput(text: "", metadata: [first, MetaRow("In seconds", "It depends on the date: months and years differ in length")]) }
+        let seconds = zip(parts.dropFirst(2), [604_800.0, 86_400, 3600, 60, 1]).reduce(0) { $0 + $1.0 * $1.1 }
+        let rest = try inUnits("\(seconds) s").metadata.filter { $0.label != "In words" }
+        return ToolOutput(text: "", metadata: isNegative ? [first] : [first] + rest)
     }
 }

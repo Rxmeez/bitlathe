@@ -15,6 +15,7 @@ public struct RandomNumberTool: DevTool {
         .text("high", "To", placeholder: "100", default: "100", visibleWhen: ("kind", ["number"])),
         .stepper("decimals", "Decimals", min: 0, max: 6, default: 0, visibleWhen: ("kind", ["number"])),
         .toggle("unique", "No repeats", visibleWhen: ("kind", ["number"])),
+        .toggle("total", "Add them up", visibleWhen: ("kind", ["number"])),
         .stepper("sides", "Sides", min: 2, max: 1000, default: 6, visibleWhen: ("kind", ["dice"])),
         .stepper("count", "Count", min: 1, max: 1000, default: 1),
     ]
@@ -24,6 +25,7 @@ public struct RandomNumberTool: DevTool {
         public var high = "100"
         public var decimals = 0
         public var unique = false
+        public var total = false
         public var sides = 6
         public var count = 1
         public init() {}
@@ -54,7 +56,11 @@ public struct RandomNumberTool: DevTool {
             if options.unique, high - low < 100_000 { picked = Array((low...high).shuffled().prefix(n)) }
             while picked.count < n { let v = Int.random(in: low...high); if !options.unique || seen.insert(v).inserted { picked.append(v) } }
             let text = picked.map { options.decimals > 0 ? String(format: "%.\(options.decimals)f", NSDecimalNumber(decimal: Decimal($0) / scale).doubleValue) : String($0) }
-            return ToolOutput(text: text.joined(separator: "\n"))
+            guard options.total, n > 1 else { return ToolOutput(text: text.joined(separator: "\n")) }
+            let sum = picked.reduce(Decimal(0)) { $0 + Decimal($1) } / scale, average = NSDecimalNumber(decimal: sum).doubleValue / Double(n)
+            func plain(_ d: Decimal) -> String { NSDecimalNumber(decimal: d).stringValue }
+            let mean = String(format: "%.4g", locale: Locale(identifier: "en_US_POSIX"), average).contains("e") ? String(average) : average.formatted(.number.precision(.fractionLength(0...2)).grouping(.never).locale(Locale(identifier: "en_US_POSIX")))
+            return ToolOutput(text: text.joined(separator: "\n"), metadata: [MetaRow("Total", plain(sum), style: .mono, copy: plain(sum)), MetaRow("Average", mean, style: .mono, copy: mean), MetaRow("Numbers", text.joined(separator: ", "), style: .mono)])
         }
     }
 

@@ -9,7 +9,8 @@ public struct InlineList: Sendable, Equatable {
     public var separator: String { separators.first ?? ", " }
 
     /// Nil for one thing, and for a sentence with a comma in it.
-    public static func read(_ text: String) -> InlineList? {
+    /// With `ofValues` the caller knows that what is in it can be read one by one, so nothing is taken for a sentence.
+    public static func read(_ text: String, ofValues: Bool = false) -> InlineList? {
         let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard s.utf8.count <= 20_000, !s.contains(where: \.isNewline), !s.contains(where: { "{}<>\"“”()[]".contains($0) }) else { return nil }
         for mark in [";", "|", "\t", ","] as [Character] where s.contains(mark) {
@@ -29,6 +30,7 @@ public struct InlineList: Sendable, Equatable {
                 else if let m = last.wholeMatch(of: /(?i)(\S+)( and | or )(\S+)/) { items[items.count - 1] = String(m.1); items.append(String(m.3)); separators.append(String(m.2)) }
             }
             guard items.allSatisfy({ !$0.isEmpty }) else { return nil }
+            if ofValues { return items.count >= 2 ? InlineList(items: items, separators: separators) : nil }
             let words = items.map { $0.split(separator: " ").count }
             // A sentence has long parts, or ends like one.
             guard items.count >= 2, words.allSatisfy({ $0 <= 3 }), items.count >= 3 || words.allSatisfy({ $0 == 1 }), let end = items.last?.last, !".!?".contains(end),

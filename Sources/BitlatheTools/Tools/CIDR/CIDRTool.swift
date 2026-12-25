@@ -175,16 +175,17 @@ public struct CIDRTool: DevTool {
             let bits = max(0, min(16, prefix - i * 16))
             return net[i] | (bits == 16 ? 0 : UInt16.max >> UInt16(bits))
         }
-        var type = "Global unicast"
-        if addr == [0, 0, 0, 0, 0, 0, 0, 1] { type = "Loopback (::1)" }
-        else if addr.allSatisfy({ $0 == 0 }) { type = "Unspecified (::)" }
-        else if addr[0] & 0xFE00 == 0xFC00 { type = "Unique local (fc00::/7)" }
-        else if addr[0] & 0xFFC0 == 0xFE80 { type = "Link-local (fe80::/10)" }
-        else if addr[0] == 0x2001, addr[1] == 0x0DB8 { type = "Documentation (2001:db8::/32)" }
-        else if addr[0] & 0xFF00 == 0xFF00 { type = "Multicast (ff00::/8)" }
-        else if addr[0..<5].allSatisfy({ $0 == 0 }), addr[5] == 0xFFFF { type = "IPv4-mapped (::ffff:a.b.c.d)" }
-        else if addr[0] == 0x2002 { type = "6to4" }
-        else if addr[0] == 0x2001, addr[1] == 0 { type = "Teredo" }
+        // Whole names: this is shown by itself, and "Documentation" alone says nothing.
+        var type = "Public IPv6 address"
+        if addr == [0, 0, 0, 0, 0, 0, 0, 1] { type = "IPv6 loopback address (::1)" }
+        else if addr.allSatisfy({ $0 == 0 }) { type = "Unspecified IPv6 address (::)" }
+        else if addr[0] & 0xFE00 == 0xFC00 { type = "Private IPv6 address, unique local (fc00::/7)" }
+        else if addr[0] & 0xFFC0 == 0xFE80 { type = "Link-local IPv6 address (fe80::/10)" }
+        else if addr[0] == 0x2001, addr[1] == 0x0DB8 { type = "IPv6 address for documentation (2001:db8::/32)" }
+        else if addr[0] & 0xFF00 == 0xFF00 { type = "IPv6 multicast address (ff00::/8)" }
+        else if addr[0..<5].allSatisfy({ $0 == 0 }), addr[5] == 0xFFFF { type = "IPv4-mapped IPv6 address (::ffff:a.b.c.d)" }
+        else if addr[0] == 0x2002 { type = "6to4 IPv6 address" }
+        else if addr[0] == 0x2001, addr[1] == 0 { type = "Teredo IPv6 address" }
         let hostBits = 128 - prefix
         let count = hostBits >= 64 ? "2^\(hostBits)" : Readable.whole(UInt64(1) << UInt64(hostBits))
         let nibbles = addr.flatMap { g in (0..<4).map { String((g >> UInt16(12 - 4 * $0)) & 0xF, radix: 16) } }

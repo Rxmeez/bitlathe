@@ -14,12 +14,14 @@ public struct UnixTimeTool: DevTool {
         .text("timeZone", "Time zone", placeholder: "Europe/London", default: "", help: "IANA identifier; blank = system zone"),
         .picker("countIn", "Count in", [.init("off", "Off"), .init("auto", "Auto"), .init("minutes", "Minutes"), .init("hours", "Hours"), .init("days", "Days"), .init("weeks", "Weeks"), .init("months", "Months")], default: "off"),
         .text("cities", "Compare", placeholder: "America/New_York, Asia/Tokyo", default: "America/Los_Angeles, America/New_York, Europe/London, Europe/Berlin, Asia/Kolkata, Asia/Tokyo, Australia/Sydney", advanced: true),
+        EachItem.field,
     ]
     public struct Options: ToolOptions {
         public var unit = "auto"
         public var timeZone = ""
         /// "days": lead with how many there are from now until then, or since.
         public var countIn = "off"
+        public var each = ""
         public var cities = "America/Los_Angeles, America/New_York, Europe/London, Europe/Berlin, Asia/Kolkata, Asia/Tokyo, Australia/Sydney"
         public init() {}
     }
@@ -191,6 +193,10 @@ public struct UnixTimeTool: DevTool {
     }
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
+        if let list = try await EachItem.output(input.text, row: options.each, read: { item in
+            var one = options; one.each = ""
+            return try await run(ToolInput(text: item), options: one)
+        }) { return list }
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
         let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }

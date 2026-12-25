@@ -14,17 +14,23 @@ public struct NumberBaseTool: DevTool {
         .stepper("customBase", "Custom base", min: 2, max: 36, default: 7, visibleWhen: ("inputBase", ["custom"])),
         .picker("bits", "Width", [.init("auto", "Auto"), .init("8", "8-bit"), .init("16", "16-bit"), .init("32", "32-bit"), .init("64", "64-bit")], default: "auto"),
         .toggle("grouping", "Group digits", default: true),
+        EachItem.field,
     ]
     public struct Options: ToolOptions {
         public var inputBase = "auto"
         public var customBase = 7
         public var bits = "auto"
         public var grouping = true
+        public var each = ""
         public init() {}
     }
     public init() {}
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
+        if let list = try await EachItem.output(input.text, row: options.each, read: { item in
+            var one = options; one.each = ""
+            return try await run(ToolInput(text: item), options: one)
+        }) { return list }
         var text = input.text.trimmed().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
         guard !text.isEmpty else { throw ToolError.emptyInput }
         var negative = false

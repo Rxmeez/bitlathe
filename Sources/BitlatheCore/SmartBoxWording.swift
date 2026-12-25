@@ -34,6 +34,7 @@ extension SmartBox {
     public static func headline(_ a: Action) -> String? {
         if a.opensTool { return nil }
         if a.key.hasSuffix("&lines") { return "Joined into one array" }
+        if a.reason == "ISO 8601 duration" { return "Duration" }
         return headline(a.tool, options: a.options)
     }
 
@@ -197,12 +198,13 @@ extension SmartBox {
         case .path: wanted = [url, s.contains("\\") ? escape : nil, cases, base64, hash, characters]
         case .digest, .keyFingerprint: wanted = [compare, characters, cases]
         case .gitRemote: wanted = [characters, url, base64, qr, cases]
-        case .secret: wanted = [characters, hash, base64, url]
+        case .secret, .credential: wanted = [characters, hash, base64, url]
         case .emoji: wanted = [look, make("unicode.escape", "Show code points", ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")]), url, make("html.entities", "Encode for HTML"), base64]
         case .command: wanted = [escape, countLines, base64, url]
         case .code: wanted = [compare, escape, countLines, base64]
         case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash]
         case .stackTrace: wanted = [compare, escape, countLines, base64]
+        case .errorMessage: wanted = [characters, escape, base64, hash]
         case .log: wanted = s.contains("\n") ? [compare, dedupe, countLines] : [escape, base64, countLines]
         case nil:
             if isList { wanted = [countLines, sort, join, cases, dedupe, base64, hash] }

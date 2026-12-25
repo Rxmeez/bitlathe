@@ -494,6 +494,7 @@ public enum SmartBox {
         let patterns = [
             "-----BEGIN [A-Z ]*PRIVATE KEY-----", "(?i)authorization:\\s*(bearer|basic)\\s+\\S+", "\\bsk_(live|test)_[A-Za-z0-9]{6,}",
             "\\bgh[pousr]_[A-Za-z0-9]{20,}", "\\bAKIA[0-9A-Z]{16}\\b", "\\bxox[baprs]-[A-Za-z0-9-]{10,}",
+            "\\bASIA[0-9A-Z]{16}\\b", "\\bgithub_pat_\\w{40,}", "\\bglpat-[\\w-]{20,}", "\\brk_(live|test)_\\w{6,}", "\\bAIza[\\w-]{35}\\b", "\\bsk-(ant-|proj-)?[A-Za-z0-9][\\w-]{19,}", "\\bnpm_[A-Za-z0-9]{36}\\b", "\\bhf_[A-Za-z0-9]{30,}", "\\bwhsec_\\w{16,}",
             "(?i)\\b(password|passwd|secret|api[_-]?key|token)\\s*[=:]\\s*\\S{6,}", "^eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*$",
         ]
         let sample = String(s.prefix(16_384))

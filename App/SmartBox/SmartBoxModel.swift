@@ -64,6 +64,10 @@ final class SmartBoxModel {
     private(set) var stillToClose: String?
     /// Someone was typing a moment ago. What is wrong with the text now may be mended by the next key.
     private(set) var isTypingNow = false
+    /// The answer to this text is a document long or wide enough to want the whole window. Decided once for a text, so
+    /// going from one answer to another, filtering, or mending it never moves the title sideways.
+    private var wantsWindow: Bool?
+    var needsWindow: Bool { wantsWindow ?? false }
     /// Text just arrived whole in an empty box, and its answer is a moment away.
     private var isLanding = false
     /// The filter under a JSON result is open.
@@ -169,6 +173,7 @@ final class SmartBoxModel {
         // Text that appears all at once in an empty box (a paste from the menu, a drop, undoing a clear) is a paste.
         let arrived = pasted || (wasEmpty && change > 4)
         if arrived {
+            wantsWindow = nil
             isTyped = false
             isEditingSource = false
         } else if change <= 4 {
@@ -224,6 +229,7 @@ final class SmartBoxModel {
         showsModelPick = old.showsModelPick; isTyped = old.isTyped; isEditingSource = old.isTyped
         session = old.session; chainSession = old.chain; given = old.given
         shown = old.shown
+        wantsWindow = (old.chain ?? old.session).map { AnswerColumn.wantsWindow($0, source: text) }
         return true
     }
 
@@ -293,6 +299,7 @@ final class SmartBoxModel {
         showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
         restTask?.cancel(); isTypingNow = false
         landTask?.cancel(); isLanding = false
+        wantsWindow = nil
     }
 
     private func apply(_ result: SmartBox.Analysis?, of snapshot: String, unfinished: String?, completions: [SmartBox.Completion]) {
@@ -562,6 +569,7 @@ final class SmartBoxModel {
 
     private func settle(evenIfRunning: Bool = false) {
         guard let action = current, let session, evenIfRunning || isCurrent else { return }
+        if isCurrent, wantsWindow == nil { wantsWindow = AnswerColumn.wantsWindow(chainSession ?? session, source: text) }
         if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action {
             // The same thing done to other text: the title names that text ("SHA-256 of “hello”"), so it goes with it.
             self.shown = Shown(action: action, session: session, chain: chainSession)

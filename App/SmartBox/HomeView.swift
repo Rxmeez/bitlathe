@@ -12,7 +12,9 @@ private enum HomeMetrics {
     /// Names line up in a column, so the previews do too.
     static let nameWidth: CGFloat = 148
     static let minWidth: CGFloat = 620
-    static let maxWidth: CGFloat = 760
+    static let maxWidth: CGFloat = 880
+    /// Of the window's height: the page grows with the window, and stays in proportion.
+    static let widthForHeight: CGFloat = 0.88
     /// The field sits in the upper part of the window, where the eye lands, and does not move when the list grows.
     static let topFraction: CGFloat = 0.22
     static let exampleTime: Duration = .milliseconds(3600)
@@ -54,7 +56,7 @@ struct HomeEmptyState: View {
                         list(rows)
                     }
                 }
-                .frame(maxWidth: min(max(minHeight * 0.8, HomeMetrics.minWidth), HomeMetrics.maxWidth))
+                .frame(maxWidth: min(max(minHeight * HomeMetrics.widthForHeight, HomeMetrics.minWidth), HomeMetrics.maxWidth))
                 .padding(.horizontal, Space.xxl)
                 .padding(.top, max(minHeight * HomeMetrics.topFraction, Space.xxl))
                 .padding(.bottom, Space.xxl)

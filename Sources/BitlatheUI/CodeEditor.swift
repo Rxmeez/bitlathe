@@ -344,6 +344,12 @@ public struct CodeEditor: NSViewRepresentable {
         @objc func clipFrameChanged(_ note: Notification) {
             if parent.config.staysAtTop { holdAtTop() } else if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
+            // The view keeps the height it had when the pane was taller. While a pane shrinks and grows that is enough to
+            // bring up a scroll bar for a moment, over a text that fits.
+            if tv.frame.height > clip.bounds.height, (tv.textStorage?.length ?? 0) < 20_000, let lm = tv.layoutManager, let container = tv.textContainer,
+               lm.usedRect(for: container).height + tv.textContainerInset.height * 2 <= clip.bounds.height {
+                tv.setFrameSize(NSSize(width: tv.frame.width, height: clip.bounds.height))
+            }
             let insets = clip.contentInsets
             let width = clip.bounds.width - insets.left - insets.right
             if width > 0, abs(tv.frame.width - width) > 0.5 {

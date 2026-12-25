@@ -8,6 +8,12 @@ enum SmartMetrics {
     /// Answers you read rather than scroll (values, facts, choices) sit in a centred column, so a big window does not
     /// strand the title at one edge and Copy at the other.
     static let columnWidth = Layout.readable
+    /// In a big window the column takes this share of it, up to a limit, so it does not look lost there.
+    static let columnShare: CGFloat = 0.62
+    static let columnLimit: CGFloat = 1080
+    /// A document with no more than this is read like any other answer, in the column. Past it, it is scrolled, and gets
+    /// the whole window.
+    static let shortDocument = (lines: 40, width: 100)
     static let fieldHeight: CGFloat = 48
     static let headerHeight: CGFloat = 56
     static let footerHeight: CGFloat = 40

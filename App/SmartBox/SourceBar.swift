@@ -12,18 +12,25 @@ struct SourceLayout {
     /// The original fills the body instead of the formatted document.
     let isDocument: Bool
     let isVisible: Bool
+    /// A document that has the whole window, rather than the column.
+    let isWide: Bool
 
     init(model: SmartBoxModel) {
         // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
         isOneLine = model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
         isExpanded = model.isEditingSource
         isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.mistake != nil)
+        isWide = AnswerColumn.isWide(model)
         isVisible = !(model.screen == .answer && model.showsInPlace) || isDocument
     }
 
     var config: EditorConfig {
         var c = EditorConfig.current
-        if isDocument { return c }
+        if isDocument {
+            // As the formatted text beside it is set, so that ⌘E swaps the two without a shift.
+            if !isWide { c.lineNumbers = false; c.horizontalInset = 0 }
+            return c
+        }
         // A plain field, not a code editor: no gutter, no band on the current line.
         c.lineNumbers = false
         c.highlightCurrentLine = false
@@ -40,8 +47,12 @@ struct SourceLayout {
 
     /// The editor's frame for a line of text that should sit in `text`.
     func frame(aroundText text: CGRect) -> CGRect {
-        let line = config.lineHeight
-        return CGRect(x: text.minX, y: text.midY, width: text.width, height: 0).insetBy(dx: -(config.horizontalInset + 5), dy: -(line / 2 + Space.sm))
+        let config = self.config
+        var frame = CGRect(x: text.minX, y: text.midY, width: text.width, height: 0)
+            .insetBy(dx: -(config.horizontalInset + 5), dy: -(config.lineHeight / 2 + config.verticalInset))
+        // Of a text with more lines, the room below would show the top of the second.
+        if !isOneLine { frame.size.height -= config.verticalInset }
+        return frame
     }
 
     var isFolded: Bool { !isOneLine && !isExpanded }
@@ -141,14 +152,30 @@ private struct SourceToggle: View {
 enum AnswerColumn {
     static func width(model: SmartBoxModel, available: CGFloat) -> CGFloat {
         let full = max(available - Space.xl * 2, 1)
-        return isWide(model) ? full : min(full, SmartMetrics.columnWidth)
+        return isWide(model) ? full : min(full, min(max(SmartMetrics.columnWidth, available * SmartMetrics.columnShare), SmartMetrics.columnLimit))
     }
 
-    /// Pasted data whose answer is a document gets the whole window. A typed request keeps the column it was typed in,
+    /// Pasted data whose answer is a long document gets the whole window. A typed request keeps the column it was typed in,
     /// whatever its answer is, so the line being typed never slides sideways.
     static func isWide(_ model: SmartBoxModel) -> Bool {
         guard model.screen == .answer, !model.isTyped, model.analysis?.kind != .command, let shown = model.shown else { return false }
-        guard let result = shown.result, let output = result.output else { return model.showsInPlace }
-        return AnswerShape.of(output, tool: result.tool, facet: result.selectedFacet) == .document
+        guard let result = shown.result, let output = result.output else { return model.showsInPlace && model.needsWindow }
+        return AnswerShape.of(output, tool: result.tool, facet: result.selectedFacet) == .document && model.needsWindow
+    }
+
+    static func wantsWindow(_ session: ToolSession, source: String) -> Bool {
+        guard session.error == nil, let output = session.output else { return isLong(source, tooWide: nil) }
+        guard case .text(let text) = output.payload, ResultViewRegistry.builder(for: session.tool.id) == nil, MetadataStrip.fits(output.metadata) else { return true }
+        return isLong(text, tooWide: SmartMetrics.shortDocument.width)
+    }
+
+    /// Looks no further than it has to: the text may be megabytes.
+    private static func isLong(_ text: String, tooWide: Int?) -> Bool {
+        var lines = 1, column = 0
+        for byte in text.utf8 {
+            if byte == 10 { lines += 1; column = 0 } else { column += 1 }
+            if lines > SmartMetrics.shortDocument.lines || column > tooWide ?? .max { return true }
+        }
+        return false
     }
 }

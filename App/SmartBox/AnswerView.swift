@@ -41,10 +41,10 @@ private struct AnswerBody: View {
                 ErrorNote(error, onJump: jumpToError) { shown.session?.setOption($0.option, $0.value) }
                     .frame(width: width)
                     .padding(.bottom, Space.md)
-                if model.showsInPlace { OriginalSlot() }
+                if model.showsInPlace { original }
             }
         } else if model.showsInPlace, model.isEditingSource {
-            OriginalSlot()
+            original
         } else if let session = shown.result, let output = session.output, shown.error == nil || model.isTypingNow {
             VStack(spacing: 0) {
                 let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
@@ -62,7 +62,7 @@ private struct AnswerBody: View {
                     DocumentView(model: model, session: session, output: output, isWide: isWide)
                         .frame(maxWidth: isWide ? .infinity : width)
                         // Already in place behind the formatted text, so ⌘E swaps one for the other without a move.
-                        .background { if model.showsInPlace { OriginalSlot() } }
+                        .background { if model.showsInPlace { original } }
                 }
                 if QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
             }
@@ -75,6 +75,11 @@ private struct AnswerBody: View {
         } else {
             Text("Nothing came out of this").foregroundStyle(Palette.subtle).padding(.top, Space.xxl)
         }
+    }
+
+    private var original: some View {
+        // The text view keeps 5 points of its own to the left of the text; in a column the letters line up without them.
+        OriginalSlot().padding(.leading, isWide ? 0 : -5).frame(maxWidth: isWide ? .infinity : width)
     }
 
     /// A few facts worth knowing (a password's strength); a lone "Generated 2" is not.

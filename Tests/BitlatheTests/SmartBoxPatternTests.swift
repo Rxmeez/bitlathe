@@ -144,13 +144,14 @@ final class SmartBoxPatternTests: XCTestCase {
 
     func testTwoTextsOnOneLine() throws {
         for (s, a, b) in [("diff these two: foo bar vs foo baz", "foo bar", "foo baz"), ("compare these: cat | car", "cat", "car"), ("diff: abc / abd", "abc", "abd"), ("diff kitten vs sitting", "kitten", "sitting"), ("compare these two strings: hello world and hello there", "hello world", "hello there"), ("what changed: a b c -> a b d", "a b c", "a b d"),
-                          ("compare these two words: theatre, theater", "theatre", "theater"), ("difference between these: build-1041 versus build-1042", "build-1041", "build-1042"), ("diff this: red blue, vs red green", "red blue", "red green"), ("spot the difference: teh cat vs the cat", "teh cat", "the cat"), ("diff foo=1 vs foo=2", "foo=1", "foo=2")] {
+                          ("compare these two words: theatre, theater", "theatre", "theater"), ("difference between these: build-1041 versus build-1042", "build-1041", "build-1042"), ("diff this: red blue, vs red green", "red blue", "red green"), ("spot the difference: teh cat vs the cat", "teh cat", "the cat"), ("diff foo=1 vs foo=2", "foo=1", "foo=2"),
+                          ("compare \"a\nb\" and \"a\nc\"", "a\nb", "a\nc"), ("what changed between “x\n\ny” and “x\n\nz”", "x\n\ny", "x\n\nz"), ("diff `one\ntwo` vs `one`", "one\ntwo", "one"), ("compare these two texts:\n\"a\nb\"\n\"a\nd\"", "a\nb", "a\nd")] {
             let action = try XCTUnwrap(SmartBox.analyse(s, tools: tools)?.actions.first, s)
             XCTAssertEqual(action.tool.id, "text.diff", s)
             XCTAssertEqual(action.inputOverride, a, s)
             XCTAssertEqual(action.secondaryInput, b, s)
         }
-        none(["diff these two later", "difference between life and death", "compare Postgres vs MySQL", "cats vs dogs", "compare apples and oranges", "what changed and why", "Germany vs Brazil", "compare: prices and quality later", "diff looks good vs main", "difference between us and them", "compare notes with Ann", "what is the difference between tcp and udp"])
+        none(["diff these two later", "difference between life and death", "compare Postgres vs MySQL", "cats vs dogs", "compare apples and oranges", "what changed and why", "Germany vs Brazil", "compare: prices and quality later", "diff looks good vs main", "difference between us and them", "compare notes with Ann", "She said \"compare\nthem\" and \"go\nhome\"", "compare \"a\nb\" and \"c\" and \"d\"", "what is the difference between tcp and udp"])
     }
 
     // MARK: Schedules

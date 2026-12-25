@@ -17,7 +17,8 @@ extension SmartBox {
     /// The request first and its data after it, or no data at all. With `whole`, every word of the first line has to
     /// belong to the request: the line was picked because it might be one.
     private static func forward(_ text: String, tools: [String: AnyTool], whole: Bool = false) -> Reading? {
-        if let c = pattern(in: text, tools: tools) { return (nil, c) }
+        if let c = pattern(in: text, tools: tools) { return c.data == Kit.nothing ? (Command(name: c.name, actions: c.actions, isExact: true), nil) : (nil, c) }
+        if let i = quotedTexts(in: text, tools: tools) { return (nil, i) }
         guard let sentence = Sentence(text) else { return nil }
         if let c = Command.parse(sentence, tools: tools) { return (c, nil) }
         if let r = Asked(sentence: sentence, tools: tools).parse(), !whole || r.intent.map({ sentence.source.hasSuffix($0.data) && sentence.body != nil }) ?? true { return r }
@@ -137,8 +138,27 @@ extension SmartBox {
         }
         if found == nil, marked, points || isDiff { found = halves([" / ", " and ", " with ", ", "]) }
         guard let (a, b) = found else { return nil }
-        let short = a.count + b.count < 24
-        return requested(tools["text.diff"], ["granularity": .string("word")], input: a, title: "Compare", headline: short ? "\(quote(a)) and \(quote(b)) compared" : "Two texts compared", reason: "Side by side, with the differences marked",
+        return compared(a, b, tools: tools)
+    }
+
+    /// `compare "…" and "…"` with line breaks inside the quotes, which a sentence, read by the line, cannot hold.
+    private static func quotedTexts(in text: String, tools: [String: AnyTool]) -> Intent? {
+        guard text.utf8.count <= 500_000, let open = text.utf8.prefix(120).firstIndex(where: { $0 == UInt8(ascii: "\"") || $0 == UInt8(ascii: "`") || $0 == 0xE2 }), text.utf8[open...].contains(10),
+              let quote = text[open...].first, let close = ["\"": "\"", "`": "`", "“": "”"][String(quote)], let lead = Sentence(String(text[..<open])), lead.body == nil else { return nil }
+        var i = 0, said = false
+        while i < lead.words.count { guard let m = Intent.comparing.match(lead.words, at: i) else { return nil }; said = said || m.meaning; i += m.length }
+        let rest = text[text.index(after: open)...].trimmingCharacters(in: .whitespacesAndNewlines)
+        guard said, rest.hasSuffix(close), let regex = try? NSRegularExpression(pattern: "\(close)\\s+(?:(?:and|with|to|vs\\.?|against|versus)\\s+)?\(quote)", options: .caseInsensitive) else { return nil }
+        // Quotes inside the texts could make a second place to cut, and then nobody knows which was meant.
+        let cuts = regex.matches(in: rest, range: NSRange(rest.startIndex..., in: rest))
+        guard cuts.count == 1, let cut = Range(cuts[0].range, in: rest) else { return nil }
+        let a = String(rest[..<cut.lowerBound]), b = String(rest[cut.upperBound...].dropLast())
+        return a.isEmpty || b.isEmpty ? nil : compared(a, b, tools: tools)
+    }
+
+    private static func compared(_ a: String, _ b: String, tools: [String: AnyTool]) -> Intent? {
+        let lines = a.contains(where: \.isNewline) || b.contains(where: \.isNewline), short = !lines && a.count + b.count < 24
+        return requested(tools["text.diff"], lines ? [:] : ["granularity": .string("word")], input: a, title: "Compare", headline: short ? "\(quote(a)) and \(quote(b)) compared" : "Two texts compared", reason: "Side by side, with the differences marked",
                          confidence: 0.97, opens: true, second: b).map { Intent(name: "compare", data: a, actions: [$0]) }
     }
 
@@ -249,7 +269,7 @@ extension SmartBox {
         for (from, to) in changes { if let r = line.range(of: from) { line.replaceSubrange(r, with: to) } }
         let mended = line + text[end...]
         guard var r = forward(mended, tools: tools) ?? afterItsData(mended, tools: tools) else { return nil }
-        // A correction nobody asked for is said out loud.
+        // The reason says what was corrected; the headline names what was made, so a wrong guess shows.
         let note = changes.map { "“\($0.0)” as “\($0.1)”" }.joined(separator: " and ")
         r.command = r.command.map { c in Command(name: c.name, actions: c.actions.map { a in var a = a; a.reason = "Read \(note)"; return a }, isExact: c.isExact) }
         r.intent = r.intent.map { i in Intent(name: i.name, data: i.data, actions: i.actions.map { a in var a = a; a.reason = "Read \(note)"; return a }, isExact: i.isExact) }

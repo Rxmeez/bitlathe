@@ -76,7 +76,8 @@ public struct URLParseTool: DevTool {
         if options.clean != "keep" {
             let results = try text.split(whereSeparator: \.isNewline).map { try Self.cleaned(String($0), all: options.clean == "query") }
             let removed = results.flatMap(\.removed)
-            return ToolOutput(text: results.map(\.url).joined(separator: "\n"), metadata: [MetaRow("Removed", removed.isEmpty ? "Nothing" : removed.joined(separator: ", "))])
+            let urls = results.map(\.url).joined(separator: "\n")
+            return ToolOutput(text: urls, metadata: [MetaRow("Address", urls, style: .mono), MetaRow("Removed", removed.isEmpty ? "Nothing" : removed.joined(separator: ", "))])
         }
         let p = try Self.parse(text)
         var rows: [MetaRow] = []

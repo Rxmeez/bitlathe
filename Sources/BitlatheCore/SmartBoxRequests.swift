@@ -127,7 +127,7 @@ extension SmartBox {
                 guard tags.contains("remove"), tags.contains("tracking") || tags.contains("query") || tags.contains("url"), (1...200).contains(lines.count),
                       lines.allSatisfy({ a.looks("url.parse", $0, atLeast: 0.6) }) else { return nil }
                 let query = tags.contains("query") && !tags.contains("tracking")
-                return a.act("url.parse", ["clean": .string(query ? "query" : "tracking")], cut.data, query ? "Remove the query" : "Remove tracking", query ? "Without the query" : "Without tracking").map { [$0] }
+                return a.act("url.parse", ["clean": .string(query ? "query" : "tracking")], cut.data, query ? "Remove the query" : "Remove tracking", query ? "Without the query" : "Without tracking", fact: "Address").map { [$0] }
             },
             family("extract", needs: "url link links uri uris email mail mails address ip ips number uuid ids id guid", [
                 ("all|every|each|any|the|of|this|that|it|me|are|is|there|and|just|only|below|with|as|a|an|text|string|message|log|page|paragraph|lines|logs|document|following|block|blob|unique|different|please|appear|mentioned|contained|has|have|does|do", ""),

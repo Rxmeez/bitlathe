@@ -75,13 +75,16 @@ public struct CodeEditor: NSViewRepresentable {
     public var onDrop: (([URL]) -> Void)?
     /// scratchpad: optional handle for multi-selection access and grouped in-place edits.
     public var controller: EditorController?
+    /// The text can be clicked into and has a caret, but is not changed here: whoever gave it is told what was to be
+    /// replaced with what, and makes the change where the text belongs.
+    public var onEdit: ((NSRange, String) -> Void)?
     /// Told how tall the text is whenever that changes, for editors that grow with what is in them.
     public var onHeight: ((CGFloat) -> Void)?
 
     public init(text: Binding<String>, language: CodeLanguage = .plain, isEditable: Bool = true, placeholder: String = "",
                 error: ToolError? = nil, annotations: [Annotation] = [], config: EditorConfig, selection: Binding<NSRange>? = nil,
                 onPaste: ((String) -> Void)? = nil, onDrop: (([URL]) -> Void)? = nil, controller: EditorController? = nil,
-                onHeight: ((CGFloat) -> Void)? = nil) {
+                onEdit: ((NSRange, String) -> Void)? = nil, onHeight: ((CGFloat) -> Void)? = nil) {
         _text = text
         self.language = language
         self.isEditable = isEditable
@@ -93,6 +96,7 @@ public struct CodeEditor: NSViewRepresentable {
         self.onPaste = onPaste
         self.onDrop = onDrop
         self.controller = controller
+        self.onEdit = onEdit
         self.onHeight = onHeight
     }
 
@@ -261,7 +265,7 @@ public struct CodeEditor: NSViewRepresentable {
                 highlightNow()
                 measure()
                 // Read from the top, even with the caret waiting at the end.
-                if p.isEditable { staysAtTopUntil = Date(timeIntervalSinceNow: 0.8); toTop() }
+                if p.controller?.takeUpAgain() != true, p.isEditable { staysAtTopUntil = Date(timeIntervalSinceNow: 0.8); toTop() }
                 lastLanguage = p.language
                 sentSelection = caret
                 if let selection = p.selection { DispatchQueue.main.async { selection.wrappedValue = caret } }
@@ -304,6 +308,21 @@ public struct CodeEditor: NSViewRepresentable {
                 needed = lm.usedRect(for: container).height + tv.textContainerInset.height * 2 > scroll.contentView.bounds.height
             }
             if scroll.hasVerticalScroller != needed { scroll.hasVerticalScroller = needed }
+        }
+
+        private var lastClipHeight: CGFloat = 0
+        /// A note that comes up below takes its room from the end of the pane. The line being written stays in sight.
+        private func keepCaretInSight(_ clip: NSClipView) {
+            let before = lastClipHeight, now = clip.bounds.height
+            lastClipHeight = now
+            guard now < before, now > 0, !parent.config.staysAtTop, Date.now >= staysAtTopUntil, let tv = textView, tv.isEditable, tv.window?.firstResponder === tv,
+                  let lm = tv.layoutManager, let container = tv.textContainer else { return }
+            let glyphs = lm.glyphRange(forCharacterRange: tv.selectedRange(), actualCharacterRange: nil)
+            let caret = lm.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: 0, dy: tv.textContainerInset.height)
+            let top = clip.bounds.origin.y
+            guard caret.maxY > top + now, caret.maxY <= top + before + 1 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: caret.maxY + tv.textContainerInset.height - now))
+            clip.enclosingScrollView?.reflectScrolledClipView(clip)
         }
 
         private func holdAtTop() {
@@ -358,6 +377,7 @@ public struct CodeEditor: NSViewRepresentable {
             if parent.config.staysAtTop { holdAtTop() } else if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
             updateScroller()
+            keepCaretInSight(clip)
             let insets = clip.contentInsets
             let width = clip.bounds.width - insets.left - insets.right
             if width > 0, abs(tv.frame.width - width) > 0.5 {
@@ -391,12 +411,21 @@ public struct CodeEditor: NSViewRepresentable {
 
         func highlightNow() {
             guard let tv = textView, let storage = tv.textStorage else { return }
+            let top = tv.enclosingScrollView?.contentView.bounds.origin.y ?? 0
             storage.beginEditing()
             Highlighter.highlight(storage, language: parent.language, colors: colors)
             storage.endEditing()
             if !painted.isEmpty { tv.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length)) }
             painted = []
             paintSoon()
+            // New colours make the text lay itself out again. Until it has, the view is short, and a long text that is
+            // scrolled down would jump.
+            guard top > 0, storage.length < 200_000, let lm = tv.layoutManager, let container = tv.textContainer, let scroll = tv.enclosingScrollView else { return }
+            lm.ensureLayout(for: container)
+            let clip = scroll.contentView
+            guard abs(clip.bounds.origin.y - top) > 0.5 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
+            scroll.reflectScrolledClipView(clip)
         }
 
         /// The parts of a very long text that have their colours. Colouring all of it at once would hold up the paste, so
@@ -484,6 +513,12 @@ public struct CodeEditor: NSViewRepresentable {
         }
 
         // MARK: Delegate
+
+        public func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            guard let onEdit = parent.onEdit, !isUpdating, let replacementString else { return true }
+            onEdit(range, replacementString)
+            return false
+        }
 
         public func textDidChange(_ notification: Notification) {
             guard !isUpdating, let tv = textView else { return }

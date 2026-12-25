@@ -124,7 +124,7 @@ enum AnswerShape: Equatable {
 
     /// What Copy puts on the clipboard: what the screen shows as the answer.
     static func copyText(_ session: ToolSession, wants fact: String? = nil) -> String {
-        guard session.error == nil, let output = session.output else { return "" }
+        guard SmartBoxModel.mistake(in: session) == nil, let output = session.output else { return "" }
         if session.tool.id == "text.diff", let lines = DiffPreview.lineText(session.inputText, session.secondaryText) { return lines }
         if session.selectedFacet == nil, let answer = SmartBox.answer(output, tool: session.tool, input: session.inputText, wants: fact) { return answer.copyText }
         let facts = output.metadata.filter { !$0.value.isEmpty }

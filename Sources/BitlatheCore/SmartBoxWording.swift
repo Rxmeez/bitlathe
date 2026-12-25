@@ -107,7 +107,7 @@ extension SmartBox {
         "convert.yaml-json": "Converted between YAML and JSON", "convert.json-plist": "Property list as JSON", "convert.json-query": "Query as JSON", "convert.json-toml": "TOML as JSON",
         "convert.json-xml": "XML as JSON", "json.to-code": "Types from JSON", "php.array-json": "PHP array as JSON", "php.serialize": "Unserialised PHP",
         "curl.to-code": "Request as code", "code.to-curl": "As a curl command", "text.case": "Every case", "number.base": "Number in every base",
-        "convert.bytesize": "Size in every unit", "convert.units": "Converted units", "math.calc": "Calculator", "binary.decode": "Decoded bytes", "base64.image": "Decoded image",
+        "convert.bytesize": "Size in every unit", "convert.units": "Converted units", "math.calc": "Calculator", "random.number": "Random number", "binary.decode": "Decoded bytes", "base64.image": "Decoded image",
         "gha.visualize": "Workflow", "log.view": "Log", "code.view": "Code", "k8s.visualize": "Kubernetes resources", "aes.gcm": "Decrypted text",
     ]
 

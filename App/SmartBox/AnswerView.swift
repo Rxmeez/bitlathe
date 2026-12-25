@@ -36,20 +36,31 @@ private struct AnswerBody: View {
     var body: some View {
         if shown.action.opensTool, shown.session == nil {
             OpenToolInvitation(action: shown.action) { model.openTool() }.frame(width: width, alignment: .leading)
-        } else if let error = model.mistake {
-            VStack(spacing: 0) {
-                ErrorNote(error, onJump: jumpToError) { shown.session?.setOption($0.option, $0.value) }
-                    .frame(width: width)
-                    .padding(.bottom, Space.md)
-                if model.showsInPlace { original }
-            }
-        } else if shown.action.isComparison, let session = shown.session {
+        } else if shown.action.isComparison, model.mistake == nil, let session = shown.session {
             ComparisonAnswer(session: session, width: width)
-        } else if model.showsInPlace, model.isEditingSource {
+        } else {
+            VStack(spacing: 0) {
+                content
+                // Under every state of the answer, so that it keeps the caret whatever its filter does to the result.
+                if let session = shown.result, QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        let mistake = model.mistake
+        if let mistake, !model.showsEdited { note(mistake).padding(.bottom, Space.md) }
+        if mistake == nil, !model.showsEdited, let changes = shown.result?.output?.repairs { WarningNote([changes]).frame(width: width).padding(.bottom, Space.md) }
+        if model.showsText {
             original
+            // Below, where it moves nothing that is being written.
+            if let mistake, model.showsEdited { note(mistake).padding(.top, Space.sm).transition(.opacity) }
+        } else if mistake != nil {
+            Color.clear
         } else if let session = shown.result, let output = session.output, shown.error == nil || model.isTypingNow {
             VStack(spacing: 0) {
-                let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
+                let warnings = output.warnings.filter { !$0.hasPrefix(ToolOutput.repairPrefix) }
                 if !warnings.isEmpty { WarningNote(warnings).frame(width: width).padding(.bottom, Space.md) }
                 switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
@@ -66,17 +77,20 @@ private struct AnswerBody: View {
                         // Already in place behind the formatted text, so ⌘E swaps one for the other without a move.
                         .background { if model.showsInPlace { original } }
                 }
-                if QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
             }
             // The last good answer waits, stepped back, while the text is halfway to the next one.
             .opacity(shown.error == nil ? 1 : SmartMetrics.steppedBack)
         } else if shown.error != nil {
             Color.clear
         } else if let session = shown.result, session.isRunning || session.runCount == 0 {
-            ProgressView().controlSize(.small).padding(.top, Space.xxl)
+            ProgressView().controlSize(.small).padding(.top, Space.xxl).frame(maxHeight: .infinity, alignment: .top)
         } else {
-            Text("Nothing came out of this").foregroundStyle(Palette.subtle).padding(.top, Space.xxl)
+            Text("Nothing came out of this").foregroundStyle(Palette.subtle).padding(.top, Space.xxl).frame(maxHeight: .infinity, alignment: .top)
         }
+    }
+
+    private func note(_ mistake: ToolError) -> some View {
+        ErrorNote(mistake, onJump: jumpToError) { model.apply($0) }.frame(width: width)
     }
 
     private var original: some View {
@@ -104,7 +118,17 @@ private struct DocumentView: View {
     let isWide: Bool
 
     var body: some View {
-        let content = OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config)
+        let content = Group {
+            if model.canEditInPlace {
+                CodeEditor(text: .constant(output.text), language: session.outputLanguage, annotations: output.annotations.filter { $0.target == .output },
+                           config: config, controller: model.document) { range, new in
+                    // What does not come from the keyboard: the Edit menu, a drop, dictation.
+                    if model.editInPlace() { model.editorOnScreen?.insert(new, at: range) }
+                }
+            } else {
+                OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config)
+            }
+        }
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
             .padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
             .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)

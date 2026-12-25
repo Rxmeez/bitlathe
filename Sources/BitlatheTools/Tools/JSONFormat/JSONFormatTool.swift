@@ -53,13 +53,15 @@ public struct JSONFormatTool: DevTool {
         var value: JSONValue
         var metadata: [MetaRow] = []
         var warnings: [String] = []
+        var repair: JSONRepair.Result?
         do {
             value = try JSONParser.parse(text, options: Self.parserOptions(options.inputMode))
         } catch let e as ToolError {
             if options.inputMode == "repair", let repaired = JSONRepair.repair(text), let mended = try? JSONParser.parse(repaired.json) {
                 value = mended
-                warnings.append("Repaired: " + repaired.fixes.joined(separator: ", ") + ". Check the result against the original.")
+                warnings.append(ToolOutput.repairPrefix + repaired.fixes.joined(separator: ", ") + ". Check the result against the original.")
                 metadata.append(MetaRow("Repairs", "\(repaired.fixes.count)", style: .warning))
+                repair = repaired
             } else {
                 var e2 = e
                 if options.inputMode == "json", (try? JSONParser.parse(text, options: .json5)) != nil {
@@ -75,7 +77,8 @@ public struct JSONFormatTool: DevTool {
         try Task.checkpoint()
 
         if !options.query.trimmed().isEmpty {
-            let results = try JSONPath.evaluate(options.query, in: value)
+            let results: [JSONValue]
+            do { results = try JSONPath.evaluate(options.query, in: value) } catch var e as ToolError { e.option = "query"; throw e }
             metadata.append(MetaRow("Matches", "\(results.count)"))
             value = results.count == 1 ? results[0] : .array(results)
         }
@@ -117,7 +120,18 @@ public struct JSONFormatTool: DevTool {
             if options.indent == "tab" { ser.useTabs = true; ser.indent = 1 } else { ser.indent = Int(options.indent) ?? 2 }
         }
         let out = try JSONSerializer.stringCancellable(value, options: ser)
-        return ToolOutput(text: out, language: .json, metadata: metadata, warnings: warnings, isValid: isValid)
+        return ToolOutput(text: out, language: .json, metadata: metadata, annotations: repair.map { Self.annotations($0, in: out, options) } ?? [], warnings: warnings, isValid: isValid)
+    }
+
+    /// The places a repair changed, in the source and, where the result still has the same tokens in the same order, in it.
+    private static func annotations(_ repair: JSONRepair.Result, in text: String, _ options: Options) -> [Annotation] {
+        let marks = repair.marks
+        var found = marks.map { Annotation(.input, range: $0.source, style: .warning, tooltip: $0.note) }
+        guard !options.sortKeys, options.query.trimmed().isEmpty else { return found }
+        let tokens = JSONRepair.tokenRanges(in: text)
+        guard tokens.count == repair.tokenCount else { return found }
+        found += marks.compactMap { mark in mark.token.map { Annotation(.output, range: tokens[$0], style: .warning, tooltip: mark.note) } }
+        return found
     }
 
     static func depth(_ v: JSONValue) -> Int {

@@ -8,7 +8,7 @@ Bitlathe opens on one box. Paste data (JSON, a JWT, a Unix timestamp, Base64, a 
 
 Bitlathe is written in Swift 6 and SwiftUI for macOS 14 and later. It is not an Electron or web wrapper. Formatters such as Prettier and sql-formatter run inside the system `JavaScriptCore` engine, so there is no Node and no network.
 
-> Status: pre-release (version 0.1.1). [TOOLS.md](TOOLS.md) lists what is done and what is not.
+> Status: pre-release (version 0.2.0). [TOOLS.md](TOOLS.md) lists what is done and what is not.
 
 ## A quick tour
 
@@ -125,7 +125,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 
 ## Tools
 
-93 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
+94 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
 
 <details>
 <summary><b>Format & validate</b> (14)</summary>
@@ -163,7 +163,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `convert.json-xml` | JSON ⇄ XML | Convert between JSON and XML (attributes as @keys, text as #text) |
 | `convert.markdown-html` | Markdown ⇄ HTML | Render GitHub-flavoured Markdown to HTML, or turn HTML back into Markdown |
 | `convert.units` | Unit Converter | Time, length, weight, temperature, volume, area and speed, plus data rates and CSS px/pt/rem/em |
-| `math.calc` | Calculator | Sums, percentages, powers and roots, hex and binary operands, bit operations, leap years and ages |
+| `math.calc` | Calculator | Sums, percentages, tips, VAT, averages and totals, powers and roots, hex and binary operands, leap years and ages |
 | `convert.yaml-json` | YAML ⇄ JSON | Convert between YAML and JSON in either direction |
 | `csv.viewer` | CSV Viewer | View CSV/TSV as a sortable, filterable table with column statistics |
 | `curl.to-code` | cURL → Code | Turn a curl command into Swift, Python, JavaScript, Node, Go, Rust, PHP or Ruby |
@@ -236,7 +236,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 </details>
 
 <details>
-<summary><b>Generators</b> (14)</summary>
+<summary><b>Generators</b> (15)</summary>
 
 | `bl` id | Tool | What it does |
 |---|---|---|
@@ -253,6 +253,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `oauth.pkce` | OAuth PKCE | Generate a PKCE code verifier and S256 challenge, with state and nonce, or check a pair you have |
 | `password.hash` | Password Hashing | Hash and verify passwords with bcrypt, scrypt and Argon2id |
 | `qr.code` | QR Code | Make QR codes, with colours and a logo if you like, and read them from images |
+| `random.number` | Random Number | Random numbers in a range, dice and coin flips, each outcome as likely as the others |
 | `random.string` | Password & Random String | Cryptographically random strings, passwords, PINs, hex/Base64 tokens and diceware passphrases with a strength meter |
 
 </details>

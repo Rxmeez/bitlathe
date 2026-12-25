@@ -12,13 +12,14 @@ struct AnswerHeader: View {
     var body: some View {
         let result = shown.result
         let error = model.mistake
-        let isOriginal = model.showsInPlace && model.isEditingSource
+        let isEdited = model.showsEdited
+        let isOriginal = model.showsText && !isEdited
         HStack(spacing: Space.sm) {
             if let verdict {
                 Image(systemName: verdict.isGood ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(Typography.title).foregroundStyle(verdict.isGood ? Palette.success : Palette.danger).accessibilityHidden(true)
             }
-            Text(title(error: error, isOriginal: isOriginal))
+            Text(title(error: error, isOriginal: isOriginal, isEdited: isEdited))
                 .font(Typography.title).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .layoutPriority(1)
@@ -26,8 +27,9 @@ struct AnswerHeader: View {
             Spacer(minLength: Space.md)
             if !shown.action.opensTool || shown.session != nil {
                 HStack(spacing: Space.xs) {
-                    if shown.action.formatsInPlace, error == nil {
-                        OriginalToggle(title: shown.action.tool.isViewer ? "Edit" : "Original", isOn: model.isEditingSource && (model.showsInPlace)) { model.toggleSource() }
+                    // A log or code is edited where it stands. Only with a part of it on screen is there another text to see.
+                    if shown.action.formatsInPlace, error == nil, !shown.action.tool.isViewer || model.isFiltering {
+                        OriginalToggle(isOn: isOriginal, formats: isEdited) { model.toggleSource() }
                     }
                     if canRunAgain, let result {
                         QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.run() }
@@ -57,16 +59,21 @@ struct AnswerHeader: View {
         return session.tool.id == "csv.viewer" ? Array(output.metadata.prefix(2)) : output.metadata
     }
 
-    private func title(error: ToolError?, isOriginal: Bool) -> String {
+    private func title(error: ToolError?, isOriginal: Bool, isEdited: Bool) -> String {
         if let verdict { return verdict.title }
+        // Read, not formatted: with a word changed it is still the same log.
+        if shown.action.tool.isViewer, error == nil, !isOriginal { return AnswerText.title(shown.action) }
         if error != nil { return shown.action.formatsInPlace ? "\(AnswerText.noun(shown.action.tool)) with a mistake" : "This did not work" }
+        if isEdited { return "Edited \(AnswerText.noun(shown.action.tool))" }
         if shown.error != nil, shown.action.formatsInPlace, !isOriginal { return AnswerText.noun(shown.action.tool) }
-        if isOriginal, !shown.action.tool.isViewer { return "Original \(AnswerText.noun(shown.action.tool))" }
+        if isOriginal { return "Original \(AnswerText.noun(shown.action.tool))" }
+        // Mended by the button beside the mistake, rather than from the start.
+        if shown.result?.output?.repairs != nil, shown.action.formatsInPlace, shown.action.options["inputMode"] == nil { return "Repaired \(AnswerText.noun(shown.action.tool))" }
         return AnswerText.title(shown.action)
     }
 
     private func copyTitle(isOriginal: Bool) -> String {
-        if isOriginal { return shown.action.tool.isViewer ? "Copy" : "Copy formatted" }
+        if isOriginal { return shown.action.tool.isViewer ? "Copy filtered" : "Copy formatted" }
         // What is on screen is a table or a page; what is copied is a text, and which one is worth saying.
         if let s = shown.result, s.selectedFacet == nil, let name = ["csv.viewer": "Copy CSV", "markdown.preview": "Copy HTML", "html.preview": "Copy HTML"][s.tool.id] { return name }
         if shown.action.isComparison, let s = shown.session { return (s.inputText + s.secondaryText).contains(where: \.isNewline) ? "Copy patch" : "Copy" }
@@ -79,12 +86,8 @@ struct AnswerHeader: View {
         HStack(spacing: Space.md) {
             // A misspelt request was answered as if it had been spelled right: say as what.
             if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("The request had a spelling mistake. This is how it was read.") }
-            if error == nil {
-                if shown.action.options["inputMode"]?.stringValue == "repair", !shown.action.key.hasSuffix("&lines") {
-                    Label(shown.action.reason, systemImage: "wrench.adjustable").foregroundStyle(Palette.warning).help("Check the result against the original")
-                } else if verdict == nil, shown.result?.output?.isValid == false {
-                    Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
-                }
+            if error == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
+                Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
             if error == nil {
                 ForEach(detail, id: \.label) { row in
@@ -160,14 +163,15 @@ private struct NotRight: View {
 }
 
 private struct OriginalToggle: View {
-    let title: String
     let isOn: Bool
+    /// The text was changed by hand: the other way to see it is formatted again.
+    let formats: Bool
     let action: () -> Void
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.sm) {
-                Text(title).foregroundStyle(isOn ? .primary : .secondary)
+                Text(formats ? "Format" : "Original").foregroundStyle(isOn ? .primary : .secondary)
                 Keycap("⌘E")
             }
             .font(.callout)
@@ -178,7 +182,7 @@ private struct OriginalToggle: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(isOn ? "Back to the answer (⌘E)" : "See and edit the text as you pasted it (⌘E)")
+        .help(formats ? "Format the text as you have changed it (⌘E)" : isOn ? "Back to the answer (⌘E)" : "See and edit the text as you pasted it (⌘E)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
@@ -251,23 +255,53 @@ struct AnswerFooter: View {
         let actions = Array((model.analysis?.actions ?? []).prefix(SmartMetrics.maxActionsWithShortcuts).enumerated())
         let titles = AnswerText.chips(actions.map(\.element))
         HStack(spacing: Space.lg) {
-            if actions.count > 1 {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: Space.xs) {
-                        ForEach(actions, id: \.element.key) { i, action in
-                            AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected) { model.choose(i) }
-                        }
+            ZStack(alignment: .leading) {
+                Color.clear
+                if actions.count > 1 {
+                    // As many as fit, whole. The rest are a click away rather than cut in half at the edge.
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Array(stride(from: actions.count, to: 0, by: -1)), id: \.self) { alternatives(actions, titles, showing: $0) }
                     }
+                    // The first label lines up with the title, its hover tone may stick out.
+                    .padding(.leading, -Space.sm)
                 }
-                // The first label lines up with the title, its hover tone may stick out.
-                .padding(.leading, -Space.sm)
             }
-            Spacer(minLength: 0)
-            if let session = shown.result, QueryBar.applies(to: session.tool), session.error == nil {
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let session = shown.result, QueryBar.applies(to: session.tool), shown.error == nil {
                 FooterButton(title: "Filter", keys: "⌘/") { sendFilterKey() }.help(session.tool.id == "json.format" ? "Narrow the result, for example $.user.id" : "Show only what contains a text")
             }
             FooterButton(title: "Clear", keys: "esc") { model.clear() }.help("Start again")
         }
+    }
+
+    private func alternatives(_ actions: [(offset: Int, element: SmartBox.Action)], _ titles: [String], showing count: Int) -> some View {
+        // The one in use is always among those that show.
+        var visible = Array(actions.prefix(count))
+        if count < actions.count, model.selected >= count, let chosen = actions.first(where: { $0.offset == model.selected }) { visible[count - 1] = chosen }
+        let rest = actions.filter { action in !visible.contains { $0.offset == action.offset } }
+        return HStack(spacing: Space.xs) {
+            ForEach(visible, id: \.element.key) { i, action in
+                AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected) { model.choose(i) }
+            }
+            if !rest.isEmpty {
+                Menu {
+                    ForEach(rest, id: \.element.key) { i, _ in Button("\(titles[i]) (⌘\(i + 1))") { model.choose(i) } }
+                } label: {
+                    HStack(spacing: Space.xs) {
+                        Text("\(rest.count) more")
+                        Image(systemName: "chevron.down").imageScale(.small)
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, Space.sm)
+                    .frame(height: SmartMetrics.iconButton)
+                    .contentShape(Rectangle())
+                }
+                .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+                .accessibilityLabel("\(rest.count) more things to do with this")
+            }
+        }
+        .fixedSize()
     }
 
     /// The filter line owns its focus and takes it on ⌘/, so a click presses that.

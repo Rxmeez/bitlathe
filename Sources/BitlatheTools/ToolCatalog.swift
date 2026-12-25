@@ -89,6 +89,7 @@ public enum ToolCatalog {
         AnyTool(HashGeneratorTool.self),
         AnyTool(PasswordHashTool.self),
         AnyTool(RandomStringTool.self),
+        AnyTool(RandomNumberTool.self),
         AnyTool(LoremIpsumTool.self),
         AnyTool(QRCodeTool.self),
         AnyTool(BarcodeTool.self),

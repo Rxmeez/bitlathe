@@ -31,7 +31,7 @@ extension SmartBox.Kit {
     }
 
     private func convert(input: String, to target: Quantity.Unit, said: String) -> SmartBox.Action? {
-        var found = action("convert.units", ["kind": .string(target.dimension.rawValue), "to": .string(target.symbol)], input: input, title: "Units", headline: "\(said) in \(target.name)", reason: "In every unit")
+        var found = action("convert.units", ["kind": .string(target.dimension.rawValue), "to": .string(target.symbol)], input: input, title: "Units", headline: "\(said) in \(target.symbol == "in" ? "inches" : target.name)", reason: "In every unit")
         found?.answerFact = target.label
         return found
     }
@@ -142,6 +142,7 @@ public enum Almanac {
                     MetaRow("Why", y % 400 == 0 ? "It divides by 400" : y % 100 == 0 ? "It divides by 100 and not by 400" : leap ? "It divides by 4" : "It does not divide by 4"),
                     MetaRow("Leap year before", near(-1)), MetaRow("Leap year after", near(1))]
         }
+        if let m = s.wholeMatch(of: /(?:from )?(\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2}) in (month|year)s/) { return between(String(m.1), String(m.2), inYears: m.3 == "year") }
         guard let m = s.wholeMatch(of: /(?:my )?(?:age )?(?:from|of|born)(?: on)? (\d{4})-(\d{1,2})-(\d{1,2})/), let y = Int(m.1), let mo = Int(m.2), let d = Int(m.3) else { return nil }
         var cal = Calendar(identifier: .gregorian)
         cal.locale = SmartBox.english
@@ -156,6 +157,21 @@ public enum Almanac {
                 MetaRow("To the day", [(years, "year"), (c.month ?? 0, "month"), (c.day ?? 0, "day")].filter { $0.0 > 0 }.map { Readable.count($0.0, $0.1) }.joined(separator: " ").nonEmpty ?? "Born today"),
                 MetaRow("In days", Readable.count(days, "day"), copy: String(days)), MetaRow("Born on", born.formatted(full)),
                 MetaRow("Next birthday", left == 0 ? "Today" : "\(next.formatted(full)), \(left == 1 ? "tomorrow" : "in \(left) days")")]
+    }
+}
+
+extension Almanac {
+    /// "from 2027-01-15 to 2027-06-01 in months": whole months on the calendar, and the days that are left.
+    private static func between(_ a: String, _ b: String, inYears: Bool) -> [MetaRow]? {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .gmt
+        let f = Date.ISO8601FormatStyle(timeZone: .gmt).year().month().day()
+        guard let from = try? f.parse(a), let to = try? f.parse(b), from <= to else { return nil }
+        let c = cal.dateComponents(inYears ? [.year, .month, .day] : [.month, .day], from: from, to: to), days = cal.dateComponents([.day], from: from, to: to).day ?? 0
+        let parts = [(c.year ?? 0, "year"), (c.month ?? 0, "month"), (c.day ?? 0, "day")].filter { $0.0 > 0 }.map { Readable.count($0.0, $0.1) }
+        let whole = parts.count == 1 && (inYears ? c.year ?? 0 > 0 : c.month ?? 0 > 0) ? String(inYears ? c.year ?? 0 : c.month ?? 0) : nil
+        let said = parts.joined(separator: " ").nonEmpty ?? "The same day"
+        return [MetaRow("Answer", said, copy: whole ?? said), MetaRow("In days", Readable.count(days, "day"), copy: String(days)), MetaRow("In weeks", Readable.number(Double(days) / 7), copy: Readable.plain(Double(days) / 7))]
     }
 }
 

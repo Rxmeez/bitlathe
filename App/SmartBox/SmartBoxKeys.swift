@@ -21,7 +21,8 @@ struct SmartBoxKeys {
         if responder?.hasMarkedText() == true { return false }      // an input method is composing
         // A field editor is the filter (or another small field): it keeps its own typing keys.
         let inField = responder?.isFieldEditor == true
-        let inSource = !inField && responder?.isEditable == true
+        let inDocument = model.document.owns(responder)
+        let inSource = !inField && !inDocument && responder?.isEditable == true
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let isReturn = event.keyCode == 36 || event.keyCode == 76
 
@@ -35,10 +36,19 @@ struct SmartBoxKeys {
                 }
             case [.command, .shift]: model.replace()
             case .option: model.openTool()
-            case []: return !inField && plainReturn()
+            case []:
+                if inField { return false }
+                return plainReturn() || isRefused(event)
             default: return false
             }
             return true
+        }
+        // The first arrow takes the caret into the formatted document, at the top, where reading starts.
+        let isMove = [123, 124, 125, 126, 115, 116, 119, 121].contains(event.keyCode)      // arrows, home, end, page up and down
+        if isMove, !inField, !inDocument, standsIn, model.canEditInPlace {
+            model.document.setSelectedRanges([NSRange(location: 0, length: 0)])
+            model.document.focus()
+            return false
         }
         if flags == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
             switch key {
@@ -51,7 +61,10 @@ struct SmartBoxKeys {
             case "z" where !inField:
                 undo()
                 return true
-            case "v": return !inField && paste(inSource: inSource)
+            case "v": return !inField && paste(inSource: inSource, inDocument: inDocument)
+            case "a" where !inField && !inDocument && standsIn:
+                model.document.focus()
+                return false
             case "e" where model.screen != .home:
                 model.toggleSource()
                 editor.focus()
@@ -88,17 +101,36 @@ struct SmartBoxKeys {
             model.moveHighlight(event.keyCode == 125 ? 1 : -1)
             return true
         }
+        if !inField, standsIn { return isRefused(event) }
         // Typing while the answer has the focus (someone selected part of it) means the source.
         if !inField, !inSource, flags.subtracting(.shift).isEmpty, let c = event.characters?.unicodeScalars.first,
            c.value >= 32, c.value != 127, c.value < 0xF700 { editor.focus() }
         return false
     }
 
+    /// The formatted document is on screen, and the text it was made from behind it.
+    private var standsIn: Bool { model.screen == .answer && model.showsInPlace && !model.showsText }
+
+    /// Writing changes the document where it stands: it becomes the text in the editor, and the key goes on to that. True
+    /// when there is nothing the key could change, such as a filtered part of a document.
+    private func isRefused(_ event: NSEvent) -> Bool {
+        guard standsIn else { return false }
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard flags.subtracting([.shift, .option]).isEmpty else { return false }
+        let isDelete = event.keyCode == 51 || event.keyCode == 117, isReturn = event.keyCode == 36 || event.keyCode == 76, isTab = event.keyCode == 48
+        // ⌥ with a letter may be the first half of an accent, which has no character of its own yet.
+        let c = (event.characters?.unicodeScalars.first ?? event.charactersIgnoringModifiers?.unicodeScalars.first)?.value ?? 0
+        guard isDelete || isReturn || isTab || (c >= 32 && c != 127 && !(0xF700...0xF8FF).contains(c)) else { return false }
+        if model.editInPlace() { return false }
+        NSSound.beep()
+        return true
+    }
+
     /// A click on the folded source opens it.
     func clicked(_ event: NSEvent) {
         guard app.isHome, !app.showPalette, let content = event.window?.contentView else { return }
         let hit = content.hitTest(content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow)
-        if let text = hit as? NSTextView, text.isEditable, !text.isFieldEditor, !model.isEditingSource { model.editSource() }
+        if let text = hit as? NSTextView, text.isEditable, !text.isFieldEditor, !model.document.owns(text), !model.isEditingSource { model.editSource() }
     }
 
     /// Return picks the highlighted choice, or copies the answer to a one-line request. In data it is a new line,
@@ -127,7 +159,7 @@ struct SmartBoxKeys {
     /// A selection wins; without one, ⌘C is the answer.
     private func copy(from responder: NSTextView?) -> Bool {
         // While a formatted document stands in for the source, a selection left in the source is not one anyone can see.
-        let isUnseen = responder?.isEditable == true && responder?.isFieldEditor == false && !SourceLayout(model: model).isVisible
+        let isUnseen = editor.owns(responder) && !SourceLayout(model: model).isVisible
         if !isUnseen, let responder, responder.selectedRange().length > 0 {
             Clipboard.copy((responder.string as NSString).substring(with: responder.selectedRange()), toast: nil)
             return true
@@ -148,26 +180,38 @@ struct SmartBoxKeys {
         if isEverything || abs(model.text.utf8.count - before) > 4, let last = selected.last {
             editor.setSelectedRanges([NSRange(location: NSMaxRange(last), length: 0)])
         }
-        editor.focus()
+        // The document that comes back takes the keyboard itself, where its caret was.
+        if model.document.startsAt == nil { editor.focus() }
     }
 
     /// With an answer showing, a paste is new material: it takes the place of the old text. It goes in at the caret
     /// only where someone is clearly building the text up: part of it is selected, a request ends with a space
     /// ("sha256 "), or data has been opened for editing.
-    private func paste(inSource: Bool) -> Bool {
+    private func paste(inSource: Bool, inDocument: Bool) -> Bool {
         guard let new = Clipboard.string else { return false }
+        // Into the formatted document: over what is selected there, or a word or a value at the caret. A whole document is
+        // new material there too.
+        if inDocument, model.document.hasSelection || (!new.contains(where: \.isNewline) && !(new.first.map { "{[<".contains($0) } ?? true)), model.editInPlace() {
+            self.insert(new)
+            return true
+        }
         let selection = editor.selectedRanges
         let isComposing = model.text.last.map { $0.isWhitespace || $0 == ":" } ?? false
         let isOpen = model.isEditingSource && !SourceLayout(model: model).isOneLine
         let insert = inSource && !model.isEmpty && (selection.contains { $0.length > 0 } || isComposing || isOpen || model.screen != .answer)
         if insert {
-            editor.replace(ranges: selection, with: selection.map { _ in new })
-            if let last = editor.selectedRanges.last { editor.setSelectedRanges([NSRange(location: NSMaxRange(last), length: 0)]) }
+            self.insert(new)
         } else {
             model.paste(new)
         }
         editor.focus()
         return true
+    }
+
+    private func insert(_ new: String) {
+        let selection = editor.selectedRanges
+        editor.replace(ranges: selection, with: selection.map { _ in new })
+        if let last = editor.selectedRanges.last { editor.setSelectedRanges([NSRange(location: NSMaxRange(last), length: 0)]) }
     }
 
     private func closeFilterIfEmpty() {

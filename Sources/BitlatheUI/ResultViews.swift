@@ -7,7 +7,7 @@ enum ResultForm: Equatable {
     /// A drawing registered for this tool.
     case custom
     /// Several short answers, each with its own copy button.
-    case rows([AnswerRow])
+    case rows([MetaRow])
     /// Facts, with one value large above them when there is one that matters most.
     case facts(headline: String?)
     /// One short answer, large.
@@ -30,7 +30,7 @@ enum ResultForm: Equatable {
             let chosen = session.selectedFacet != nil
             if !chosen {
                 if ResultViewRegistry.builder(for: session.tool.id) != nil { return .custom }
-                if session.tool.id == "cron.parse" { return .rows(AnswerRows.rows(for: output, tool: session.tool) ?? [AnswerRow(id: 0, value: text)]) }
+                if session.tool.id == "cron.parse" { return .rows(AnswerRows.rows(for: output, tool: session.tool) ?? [MetaRow("", text, style: .mono)]) }
                 if let rows = AnswerRows.rows(for: output, tool: session.tool) { return .rows(rows) }
                 if text.isEmpty { return output.metadata.isEmpty ? .nothing : .facts(headline: output.headline) }
                 // A lookup: the text repeats the facts line by line.
@@ -100,20 +100,14 @@ public struct OutputContent: View {
         case .custom:
             if let custom = ResultViewRegistry.builder(for: session.tool.id) { custom(session, output) }
         case .rows(let rows):
-            VStack(spacing: 0) {
-                if session.tool.id == "cron.parse", let description = output.metadata.first(where: { $0.label == "Description" })?.value {
-                    ResultHeader(text: description, prose: true)
-                }
-                AnswerRows(rows)
-            }
+            // A schedule in words, above the times it gives.
+            let words = session.tool.id == "cron.parse" ? output.metadata.first { $0.label == "Description" }?.value : nil
+            AnswerRows(rows, headline: words, isInWords: true)
         case .facts(let headline):
-            VStack(spacing: 0) {
-                if let headline { ResultHeader(text: headline) }
-                KeyValueList(output.metadata)
-            }
+            AnswerRows(output.metadata, headline: headline)
         case .hero(let text):
             VStack(spacing: 0) {
-                ResultHeader(text: text)
+                AnswerRows([], headline: text)
                 facts
             }
         case .text:
@@ -130,7 +124,7 @@ public struct OutputContent: View {
                     editor
                     Rectangle().fill(Palette.edge).frame(width: beside ? 1 : nil, height: beside ? nil : 1)
                     // What is already in the text beside it is not said again.
-                    KeyValueList(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true })
+                    AnswerRows(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true })
                         .frame(maxHeight: .infinity, alignment: .top)
                         .frame(width: beside ? min(geo.size.width * 0.46, Layout.readable * 0.7) : nil, height: beside ? nil : geo.size.height * 0.44)
                 }
@@ -203,11 +197,21 @@ public struct MetadataStrip: View {
     }
 
     public var body: some View {
+        FactLine(rows: rows)
+            .padding(.horizontal, Space.lg)
+            .padding(.vertical, Space.sm + Space.xxs)
+            .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct FactLine: View {
+    let rows: [MetaRow]
+    var body: some View {
         FlowLayout(spacing: Space.lg, rowSpacing: Space.xs) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(spacing: Space.xs) {
                     Text(row.label).foregroundStyle(Palette.subtle)
-                    Text(row.value).foregroundStyle(color(row.style)).textSelection(.enabled)
+                    Text(row.value).foregroundStyle(row.style.color).textSelection(.enabled)
                 }
                 .lineLimit(1)
                 .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.value) } }
@@ -215,41 +219,17 @@ public struct MetadataStrip: View {
             }
         }
         .font(.callout)
-        .padding(.horizontal, Space.lg)
-        .padding(.vertical, Space.sm + Space.xxs)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
+}
 
-    func color(_ s: MetaRow.Style) -> Color {
-        switch s {
+extension MetaRow.Style {
+    var color: Color {
+        switch self {
         case .success: Palette.success
         case .warning: Palette.warning
         case .danger: Palette.danger
         case .muted: Palette.subtle
-        default: .primary
+        case .plain, .mono: .primary
         }
-    }
-}
-
-/// One short answer shown large.
-struct ResultHeader: View {
-    let text: String
-    /// Words rather than a value, so not in the code face.
-    var prose = false
-    var body: some View {
-        HStack(alignment: .center, spacing: Space.md) {
-            if let c = KeyValueRow.colour(text) { SwatchDot(color: c, size: Layout.cardHeader) }
-            Text(text)
-                .font(prose || text.count <= 64 ? (prose ? Typography.title : Typography.hero) : Typography.mono)
-                .lineSpacing(Space.xs)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Space.lg)
-        .padding(.top, Space.xs)
-        .padding(.bottom, Space.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

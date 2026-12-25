@@ -3,67 +3,17 @@ import BitlatheCore
 import BitlatheUI
 import BitlatheTools
 
-/// The words over an answer, made from the action when the engine did not supply a headline.
+/// The words around an answer on the home page. The engine names the answer itself (`SmartBox.headline`); a tool screen
+/// names its two sides (`PaneLabels`).
 enum AnswerText {
 
-    static func title(_ action: SmartBox.Action, isValid: Bool? = nil) -> String {
+    static func title(_ action: SmartBox.Action) -> String {
         if let headline = action.headline { return headline }
         if let step = action.then {
-            return "\(title(tool: action.tool, options: action.options, fallback: action.title, isValid: nil)), "
-                + lowerFirst(title(tool: step.tool, options: step.options, fallback: step.tool.name, isValid: nil))
+            return "\(SmartBox.headline(action) ?? action.title), "
+                + lowerFirst(SmartBox.headline(step.tool, options: step.options) ?? step.tool.name)
         }
-        if action.key.hasSuffix("&lines") { return "JSON Lines, joined into an array" }
-        let fallback = [action.title, action.detail].compactMap { $0 }.joined(separator: ", ")
-        return title(tool: action.tool, options: action.options, fallback: fallback, isValid: isValid)
-    }
-
-    private static func title(tool: AnyTool, options: OptionValues, fallback: String, isValid: Bool?) -> String {
-        func option(_ key: String) -> String { options[key]?.stringValue ?? "" }
-        let name = noun(tool)
-        switch tool.id {
-        case "text.lines":
-            return ["sort": "Sorted lines", "dedupe": "Without duplicates", "reverse": "Reversed lines", "shuffle": "Shuffled lines",
-                    "trim": "Trimmed lines", "number": "Numbered lines"][option("operation")] ?? fallback
-        case "id.generate": return option("mode") == "decode" ? "Decoded identifier" : identifiers(option("kind"), options["count"]?.intValue ?? 1) ?? fallback
-        case "random.string": return randoms(option("kind"), options["count"]?.intValue ?? 1) ?? fallback
-        case "hash.generate":
-            let choice = label(of: option("algorithm"), field: "algorithm", in: tool)
-            return choice.map { "\($0) hash" } ?? "Every hash"
-        case "text.case": return label(of: option("target"), field: "target", in: tool).map { "In \($0)" } ?? "Every case"
-        case "url.encode": return option("mode") == "decode" ? "URL-decoded text" : "URL-encoded text"
-        case "time.unix": return "Date and time"
-        case "color.convert": return "Colour"
-        case "url.parse": return "URL, part by part"
-        case "jwt.debug": return "Decoded JWT"
-        case "cron.parse": return "Cron schedule"
-        case "csv.viewer": return "Table"
-        case "markdown.preview": return "Markdown as HTML"
-        case "gha.visualize": return "GitHub Actions workflow"
-        case "k8s.visualize": return "Kubernetes resources"
-        case "string.inspect": return "About this text"
-        case "number.base": return "Number in other bases"
-        case "useragent.parse": return "Browser and device"
-        case "cidr.calc": return "Subnet"
-        default: break
-        }
-        switch tool.category {
-        case .format:
-            if option("inputMode") == "repair" { return "Repaired \(name)" }
-            switch option("mode") {
-            case "minify": return "Minified \(name)"
-            case "validate": return isValid == false ? "Invalid \(name)" : "Valid \(name)"
-            default: return "Formatted \(name)"
-            }
-        case .encode:
-            switch option("mode") {
-            case "decode": return "Decoded \(name)"
-            case "encode": return "Encoded as \(name)"
-            default: return fallback
-            }
-        case .convert:
-            return direction(options).map { "\($0.from) as \($0.to)" } ?? fallback
-        default: return fallback
-        }
+        return [action.title, action.detail].compactMap { $0 }.joined(separator: ", ")
     }
 
     /// "JSON Formatter" → "JSON": what the data is, rather than what the tool is called.
@@ -102,26 +52,6 @@ enum AnswerText {
 
     private static let formatNames = ["json": "JSON", "yaml": "YAML", "csv": "CSV", "toml": "TOML", "xml": "XML", "plist": "a property list",
                                       "php": "a PHP array", "query": "a query string", "html": "HTML", "md": "Markdown"]
-
-    private static func identifiers(_ kind: String, _ count: Int) -> String? {
-        let version = kind.hasPrefix("uuid") ? ", version \(kind.dropFirst(4))" : ""
-        guard let name = kind.hasPrefix("uuid") ? "UUID" : ["ulid": "ULID", "nanoid": "Nano ID", "objectid": "ObjectId"][kind] else { return nil }
-        return (count == 1 ? name : "\(count) \(name)s") + version
-    }
-
-    private static func randoms(_ kind: String, _ count: Int) -> String? {
-        guard let name = ["password": "Password", "passphrase": "Passphrase", "pin": "PIN", "hex": "Random hex"][kind] else { return nil }
-        if count == 1 { return name }
-        return kind == "hex" ? "\(count) random hex strings" : "\(count) \(kind == "pin" ? "PIN" : name.lowercased())s"
-    }
-
-    private static func label(of value: String, field key: String, in tool: AnyTool) -> String? {
-        guard !value.isEmpty, value != "all", let field = tool.optionFields.first(where: { $0.key == key }) else { return nil }
-        switch field.kind {
-        case .segmented(let choices), .picker(let choices): return choices.first { $0.value == value }?.label
-        default: return nil
-        }
-    }
 
     private static func lowerFirst(_ s: String) -> String {
         // "Formatted JSON" mid-sentence is "formatted JSON"; an acronym keeps its capitals.

@@ -190,30 +190,55 @@ public struct StatusBadge: View {
     }
 }
 
-public struct ErrorBanner: View {
+/// What is wrong, where, and the way to mend it.
+public struct ErrorNote: View {
     let error: ToolError
+    let floats: Bool
     let onJump: (() -> Void)?
     let onFix: ((ToolError.Fix) -> Void)?
-    public init(_ error: ToolError, onJump: (() -> Void)? = nil, onFix: ((ToolError.Fix) -> Void)? = nil) {
+
+    /// `floats`: laid over a card, so nothing moves when it comes and goes.
+    public init(_ error: ToolError, floats: Bool = false, onJump: (() -> Void)? = nil, onFix: ((ToolError.Fix) -> Void)? = nil) {
         self.error = error
+        self.floats = floats
         self.onJump = onJump
         self.onFix = onFix
     }
+
+    /// Over a card of `session`, whose options the fix changes.
+    public init(error: ToolError, session: ToolSession, onJump: ((ToolError) -> Void)? = nil) {
+        self.init(error, floats: true, onJump: onJump.map { jump in { jump(error) } }, onFix: { session.setOption($0.option, $0.value) })
+    }
+
     public var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.danger).accessibilityHidden(true)
+        if floats {
+            let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
+            note
+                .background(Surface.result.color, in: shape)
+                .overlay(shape.strokeBorder(Palette.danger.opacity(0.35)))
+                .shadow(color: Palette.shadow, radius: Space.sm, y: Space.xxs)
+                .padding(.horizontal, Space.md)
+                .padding(.bottom, Space.md)
+                .transition(.opacity)
+        } else {
+            note
+        }
+    }
+
+    private var note: some View {
+        NoteBox(symbol: "exclamationmark.circle.fill", tint: Palette.danger) {
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(error.message).font(.callout.weight(.medium)).lineLimit(4).textSelection(.enabled)
-                if let hint = error.hint { Text(hint).font(.callout).foregroundStyle(Palette.subtle).lineLimit(3) }
+                Text(error.message).fontWeight(.medium).lineLimit(floats ? 4 : nil).textSelection(.enabled)
+                if let hint = error.hint { Text(hint).font(.callout).foregroundStyle(Palette.subtle).lineLimit(floats ? 3 : nil) }
             }
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: Space.sm)
-            if let loc = error.location {
+            if let location = error.location {
                 if let onJump {
-                    Button(Self.place(error) ?? loc, action: onJump).buttonStyle(.link).font(.callout.monospacedDigit()).fixedSize()
-                        .help("Show where it is")
+                    Button(error.line.map { "Show line \($0)" } ?? "Show \(location)", action: onJump).buttonStyle(.link).font(.callout).fixedSize()
+                        .help("\(place ?? location): put the caret on the mistake")
                 } else {
-                    Text(Self.place(error) ?? loc).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
+                    Text(place ?? location).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
                 }
             }
             // The way past the error, one click away, rather than a sentence saying which control to change.
@@ -222,35 +247,47 @@ public struct ErrorBanner: View {
                     .help(error.hint ?? fix.label)
             }
         }
-        .padding(.horizontal, Space.md)
-        .padding(.vertical, Space.sm + Space.xxs)
-        .background(Palette.danger.opacity(0.09))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Error: \(error.description)")
     }
 
-    private static func place(_ error: ToolError) -> String? {
+    private var place: String? {
         error.line.map { line in "Line \(line)" + (error.column.map { ", column \($0)" } ?? "") }
     }
 }
 
-public struct WarningBanner: View {
+/// Something to know about a result that is still a result. Nothing at all without messages.
+public struct WarningNote: View {
     let messages: [String]
     public init(_ messages: [String]) { self.messages = messages }
     public var body: some View {
         if !messages.isEmpty {
-            HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning).accessibilityHidden(true)
+            NoteBox(symbol: "exclamationmark.triangle.fill", tint: Palette.warning) {
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    ForEach(messages, id: \.self) { Text($0).font(.callout).fixedSize(horizontal: false, vertical: true) }
+                    ForEach(Array(messages.prefix(4).enumerated()), id: \.offset) { Text($0.element).fixedSize(horizontal: false, vertical: true) }
+                    if messages.count > 4 { Text("And \(messages.count - 4) more").foregroundStyle(Palette.subtle) }
                 }
+                .font(.callout)
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, Space.md)
-            .padding(.vertical, Space.sm)
-            .background(Palette.warning.opacity(0.09))
             .accessibilityElement(children: .combine)
         }
+    }
+}
+
+/// A symbol, what there is to say, and a tint behind both.
+private struct NoteBox<Content: View>: View {
+    let symbol: String
+    let tint: Color
+    @ViewBuilder let content: Content
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+            Image(systemName: symbol).foregroundStyle(tint).accessibilityHidden(true)
+            content
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.vertical, Space.sm + Space.xxs)
+        .background(tint.opacity(0.09), in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
     }
 }
 
@@ -329,125 +366,6 @@ public struct SampleChips: View {
                 }
             }
             .fixedSize()
-        }
-    }
-}
-
-/// Facts about something, one per line: names in a quiet column, values beside them, each copied with a click.
-public struct KeyValueList: View {
-    let rows: [MetaRow]
-    public init(_ rows: [MetaRow]) { self.rows = rows }
-
-    @State private var wide = true
-
-    public var body: some View {
-        HuggingScroll(count: rows.count) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                if row.isHeading {
-                    Text(row.label.replacingOccurrences(of: "── ", with: ""))
-                        .font(.callout.weight(.semibold))
-                        .padding(.horizontal, Space.sm).padding(.top, Space.xl).padding(.bottom, Space.xs)
-                        .accessibilityAddTraits(.isHeader)
-                } else {
-                    KeyValueRow(row: row, wide: wide)
-                }
-            }
-        }
-        .onGeometryChange(for: Bool.self) { $0.size.width >= Layout.inspectorMax } action: { wide = $0 }
-    }
-}
-
-/// Rows as tall as they need to be, that scroll once there is not room for all of them. Long lists are built lazily.
-struct HuggingScroll<Rows: View>: View {
-    let count: Int
-    /// How far a row reaches. Rows with a control at their end go all the way, to line up with the card's own.
-    var width: CGFloat = Layout.readable
-    @ViewBuilder let rows: Rows
-
-    var body: some View {
-        if count > 60 {
-            ScrollView { LazyVStack(alignment: .leading, spacing: 0) { rows }.modifier(Column(width: width)) }
-        } else {
-            ViewThatFits(in: .vertical) {
-                VStack(alignment: .leading, spacing: 0) { rows }.modifier(Column(width: width))
-                ScrollView { VStack(alignment: .leading, spacing: 0) { rows }.modifier(Column(width: width)) }
-            }
-        }
-    }
-
-    private struct Column: ViewModifier {
-        let width: CGFloat
-        func body(content: Content) -> some View {
-            content
-                .frame(maxWidth: width, alignment: .leading)
-                .padding(.horizontal, Space.sm)
-                .padding(.bottom, Space.sm)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-struct KeyValueRow: View {
-    let row: MetaRow
-    let wide: Bool
-    @State private var hovering = false
-
-    var body: some View {
-        let value = Text(row.value)
-            .font(row.style == .mono ? Typography.mono : .body)
-            .foregroundStyle(color)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-        let label = Text(row.label.trimmingCharacters(in: .whitespaces)).font(.callout).foregroundStyle(Palette.subtle)
-        let swatch = KeyValueRow.colour(row.value)
-        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-            if wide {
-                label.frame(width: Layout.sidebarMin * 0.8, alignment: .leading)
-                if let swatch { SwatchDot(color: swatch).alignmentGuide(.firstTextBaseline) { $0[.bottom] - Space.xs } }
-                value
-            } else {
-                VStack(alignment: .leading, spacing: Space.xxs) {
-                    label
-                    HStack(spacing: Space.sm) {
-                        if let swatch { SwatchDot(color: swatch) }
-                        value
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-            Button { Clipboard.copy(row.value) } label: { Image(systemName: "doc.on.doc") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(Palette.subtle)
-                .opacity(hovering ? 1 : 0)
-                .help("Copy \(row.label.trimmingCharacters(in: .whitespaces))")
-                .accessibilityLabel("Copy \(row.label.trimmingCharacters(in: .whitespaces))")
-        }
-        .padding(.vertical, Space.xs + Space.xxs)
-        .padding(.horizontal, Space.sm)
-        .contentShape(Rectangle())
-        .background(hovering ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-        .onHover { hovering = $0 }
-        .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.value) } }
-        .accessibilityElement(children: .contain)
-    }
-
-    /// A value that is exactly a hex colour gets a swatch.
-    static func colour(_ s: String) -> Color? {
-        let t = s.trimmingCharacters(in: .whitespaces)
-        guard t.hasPrefix("#"), [4, 7, 9].contains(t.count), UInt32(t.dropFirst(), radix: 16) != nil else { return nil }
-        let hex = t.count == 4 ? t.dropFirst().map { "\($0)\($0)" }.joined() : String(t.dropFirst())
-        guard let full = UInt32(hex.prefix(6), radix: 16) else { return nil }
-        let a = hex.count == 8 ? Double(UInt32(hex.suffix(2), radix: 16) ?? 255) / 255 : 1
-        return Color(.sRGB, red: Double((full >> 16) & 0xFF) / 255, green: Double((full >> 8) & 0xFF) / 255, blue: Double(full & 0xFF) / 255, opacity: a)
-    }
-
-    var color: Color {
-        switch row.style {
-        case .success: Palette.success
-        case .warning: Palette.warning
-        case .danger: Palette.danger
-        case .muted: Palette.subtle
-        default: .primary
         }
     }
 }

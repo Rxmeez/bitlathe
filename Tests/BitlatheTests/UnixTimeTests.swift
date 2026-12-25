@@ -3,6 +3,13 @@ import BitlatheCore
 @testable import BitlatheTools
 
 final class UnixTimeTests: XCTestCase {
+    /// Read as seconds, a millisecond timestamp lies 50,000 years ahead: more nanoseconds than an Int64 holds.
+    func testMillisecondsReadAsSecondsDoNotCrash() async throws {
+        let out = try await TT.run("time.unix", "1700000000000", ["unit": .string("s")])
+        XCTAssertEqual(TT.meta(out, "Unix seconds"), "1700000000000")
+        XCTAssertEqual(TT.meta(out, "Unix nanoseconds")?.count, 22)
+    }
+
     /// 2023-11-14T22:13:20Z
     private let ref = 1_700_000_000.0
 

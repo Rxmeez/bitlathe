@@ -113,10 +113,10 @@ public struct UnixTimeTool: DevTool {
             MetaRow("ISO 8601 (UTC)", iso.string(from: date), style: .mono),
             MetaRow("ISO 8601 (local)", isoLocal.string(from: date), style: .mono),
             MetaRow("RFC 2822", rfc.string(from: date), style: .mono),
-            MetaRow("Unix seconds", String(Int64(t.rounded(.down))), style: .mono),
-            MetaRow("Unix milliseconds", String(Int64((t * 1000).rounded(.down))), style: .mono),
-            MetaRow("Unix microseconds", String(Int64((t * 1e6).rounded(.down))), style: .mono),
-            MetaRow("Unix nanoseconds", String(Int64((t * 1e9).rounded(.down))), style: .mono),
+            MetaRow("Unix seconds", Self.whole(t.rounded(.down)), style: .mono),
+            MetaRow("Unix milliseconds", Self.whole((t * 1000).rounded(.down)), style: .mono),
+            MetaRow("Unix microseconds", Self.whole((t * 1e6).rounded(.down)), style: .mono),
+            MetaRow("Unix nanoseconds", Self.whole((t * 1e9).rounded(.down)), style: .mono),
             MetaRow("Day", "\(weekday), day \(dayOfYear) of the year, ISO week \(comps.weekOfYear ?? 0) of \(comps.yearForWeekOfYear ?? 0)"),
             MetaRow("UTC offset", Self.offset(zone, date) + (zone.isDaylightSavingTime(for: date) ? " (DST)" : "")),
             MetaRow("Excel serial", String(format: "%.6f", t / 86400 + 25569), style: .mono),
@@ -167,6 +167,11 @@ public struct UnixTimeTool: DevTool {
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = zone
         return ToolOutput(text: "", facets: [OutputFacet("ISO 8601", text: iso.string(from: parsed.date)), OutputFacet("Unix seconds", text: String(Int64(parsed.date.timeIntervalSince1970)))], metadata: rows)
+    }
+
+    /// A date far enough away has more nanoseconds than an Int64 holds.
+    private static func whole(_ value: Double) -> String {
+        Int64(exactly: value).map(String.init) ?? value.formatted(.number.grouping(.never).precision(.fractionLength(0)).locale(Locale(identifier: "en_US_POSIX")))
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

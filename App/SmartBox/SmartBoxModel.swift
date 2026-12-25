@@ -505,9 +505,8 @@ final class SmartBoxModel {
     }
 
     /// One value out of several.
-    func copyValue(_ value: String, row: Int) {
+    func copyValue(_ value: String) {
         Clipboard.copy(value, toast: nil)
-        markCopied(row)
         learn()
     }
 

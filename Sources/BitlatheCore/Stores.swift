@@ -34,10 +34,23 @@ public enum StorePaths {
     }
     public static var database: URL {
         #if DEBUG
-        if isHarnessLaunch { return FileManager.default.temporaryDirectory.appendingPathComponent("bitlathe-harness.sqlite") }
+        if isHarnessLaunch { return harnessDatabase }
         #endif
         return appSupport.appendingPathComponent("bitlathe.sqlite")
     }
+
+    #if DEBUG
+    /// One database per harness launch, so launches side by side do not see each other's history, and none learns from
+    /// an earlier one. What launches that have ended left behind is removed.
+    private static let harnessDatabase: URL = {
+        let folder = FileManager.default.temporaryDirectory
+        for file in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where file.hasPrefix("bitlathe-harness-") {
+            guard let pid = file.dropFirst(17).split(separator: ".").first.flatMap({ Int32($0) }), kill(pid, 0) != 0 else { continue }
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
+        }
+        return folder.appendingPathComponent("bitlathe-harness-\(ProcessInfo.processInfo.processIdentifier).sqlite")
+    }()
+    #endif
 
     /// Screenshot-harness launches (scripts/shot.sh passes `-BLHarness YES`) get a throwaway database, so debug runs
     /// never read, seed or clear the user's real history, favourites, pipelines or clipboard entries.

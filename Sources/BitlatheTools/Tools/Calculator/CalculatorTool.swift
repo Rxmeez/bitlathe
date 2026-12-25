@@ -4,21 +4,29 @@ import BitlatheCore
 public struct CalculatorTool: DevTool {
     public static let id = "math.calc"
     public static let name = "Calculator"
-    public static let summary = "Sums, percentages, powers and roots, hex and binary operands, bit operations, leap years and ages"
+    public static let summary = "Sums, percentages, tips, VAT, averages and totals, powers and roots, hex and binary operands, leap years and ages"
     public static let category = ToolCategory.convert
     public static let symbol = "plus.forwardslash.minus"
-    public static let keywords = ["calculator", "calculate", "sum", "math", "maths", "percent", "percentage", "add", "subtract", "multiply", "divide", "square root", "power", "modulo", "leap year", "age"]
+    public static let keywords = ["calculator", "calculate", "sum", "math", "maths", "percent", "percentage", "add", "subtract", "multiply", "divide", "square root", "power", "modulo", "leap year", "age", "tip", "vat", "tax", "split", "bill", "average", "mean", "median", "total"]
     public static let samples = [ToolSample("Percentage", "17% of 240"), ToolSample("Brackets", "(12 + 8) * 3 / 4"), ToolSample("Power", "2^16"), ToolSample("Square root", "sqrt 144"), ToolSample("Add a percentage", "240 + 20%"),
-                                 ToolSample("Hex", "0xFF & 0b1010"), ToolSample("Leap year", "is 2028 a leap year"), ToolSample("Age", "age from 1990-05-17")]
-    public struct Options: ToolOptions { public init() {} }
+                                 ToolSample("Tip", "15% tip on 48"), ToolSample("Split", "split 128.50 between 3 people"), ToolSample("VAT", "add vat to 100"), ToolSample("Average", "average of 3, 4 and 8"), ToolSample("Hex", "0xFF & 0b1010"), ToolSample("Leap year", "is 2028 a leap year"), ToolSample("Age", "age from 1990-05-17")]
+    public static let optionFields: [OptionField] = [.text("column", "Column", placeholder: "qty", default: "", help: "For a table: the column to total", advanced: true)]
+    public struct Options: ToolOptions {
+        /// With CSV or TSV: the column whose numbers are wanted.
+        public var column = ""
+        public init() {}
+    }
     public init() {}
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
+        if !options.column.trimmed().isEmpty { return try table(input.text, options.column) }
         let lines = text.components(separatedBy: .newlines).map { $0.trimmed() }.filter { !$0.isEmpty }
         if lines.count > 1 { return try column(lines) }
         if let rows = Almanac.rows(for: text) { return ToolOutput(text: "", metadata: rows) }
+
+        if let r = Reckoning.result(for: text) { return ToolOutput(text: "", metadata: r.rows) }
 
         let r = try Self.evaluate(text)
         var rows = [MetaRow("Answer", r.text, style: .mono, copy: r.plain)]
@@ -38,6 +46,15 @@ public struct CalculatorTool: DevTool {
 
     private static func evaluate(_ text: String) throws -> Calculator.Result {
         try Calculator.evaluate(Calculator.withoutQuestion(text).sum)
+    }
+
+    private func table(_ text: String, _ column: String) throws -> ToolOutput {
+        guard let c = TableColumn(named: column, in: text) else { throw ToolError("There is no column called \"\(column.prefix(40))\"", hint: "The first line has to name the columns") }
+        guard !c.values.isEmpty else { throw ToolError("There are no numbers under \(c.name)") }
+        var rows = Reckoning.rows(for: c.values, leading: .total, sign: c.sign)
+        if c.others > 0 { rows.append(MetaRow("Left out", Readable.count(c.others, "cell") + " without a number", style: .warning)) }
+        if c.empty > 0 { rows.append(MetaRow("Empty", Readable.count(c.empty, "cell"))) }
+        return ToolOutput(text: "", metadata: rows)
     }
 
     /// A sum on each line, and what they come to together.

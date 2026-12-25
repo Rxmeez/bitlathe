@@ -70,6 +70,77 @@ final class SmartBoxAnswerTests: XCTestCase {
         ])
     }
 
+    /// Counted from the moment that was named, never from now.
+    func testDateSums() async {
+        await check([
+            ("2 hours after 3:45pm", "17:45", "17:45"), ("30 minutes before 9:15am", "08:45", "08:45"), ("3:45pm + 2 hours", "17:45", "17:45"), ("9:15am minus 1h 30m", "07:45", "07:45"),
+            ("add 45 minutes to 11:30", "12:15", "12:15"), ("subtract 20 minutes from noon", "11:40", "11:40"), ("an hour and a half before 6pm", "16:30", "16:30"), ("2 hours after 3:45pm in new york", "17:45", "17:45"),
+            ("3 days after 2026-12-30", "Saturday, 2 January 2027", "Saturday, 2 January 2027"), ("2026-12-30 + 3 days", "Saturday, 2 January 2027", "Saturday, 2 January 2027"),
+            ("what day is 3 days after 2026-12-30", "Saturday, 2 January 2027", "Saturday, 2 January 2027"), ("1 month after 31 january 2027", "Sunday, 28 February 2027", "Sunday, 28 February 2027"),
+            ("1 day after 30 december 2026", "Thursday, 31 December 2026", "Thursday, 31 December 2026"), ("1.5 years before 1 july 2027", "Thursday, 1 January 2026", "Thursday, 1 January 2026"),
+            ("how many hours between 9am and 5:30pm", "8.5 hours", "8.5"), ("how long is it from 10pm to 6am", "8 hours", "8 hours"), ("how many hours between 9am and 5pm on monday", "8 hours", "8"),
+            ("how many months between 1 march 2027 and 1 december 2028", "21 months", "21"), ("25 december to 3 january how many days", "9 days", "9"), ("days from 1 march 2027 until 3 march 2027", "2 days", "2"),
+        ])
+        do {
+            // The clocks go forward in London on 28 March 2027 at one: two hours on is half past three, a day on the same hour.
+            let across = try await shown("2 hours after 00:30 on 28 march 2027 in london"), day = try await shown("1 day after 9am on 27 march 2027 in london")
+            XCTAssertEqual(across.rows.first { $0.label == "Time" }?.value, "03:30")
+            XCTAssertEqual(day.headline?.contains("28 March 2027 at 09:00"), true, day.headline ?? "")
+            let stamp = try await shown("unix 1700000000 in new york")
+            XCTAssertEqual(stamp.headline?.contains("14 November 2023 at 17:13:20"), true, stamp.headline ?? "")
+            // Another day than it started on: the day is part of the answer.
+            let late = try await shown("3 hours after 11pm")
+            XCTAssertEqual(late.headline?.contains("02:00"), true, late.headline ?? "")
+            XCTAssertNotEqual(late.headline, "02:00")
+        } catch { XCTFail("\(error)") }
+    }
+
+    func testEverydaySums() async {
+        await check([
+            ("split 128.50 between 3 people", "42.83 each", "42.83"), ("split 100 three ways", "33.33 each", "33.33"), ("15% tip on 48", "7.20", "7.20"), ("add a 15% tip to £48", "£55.20", "55.20"),
+            ("add vat to 100", "120", "120"), ("remove vat from 120", "100", "100"), ("how much vat is in 120", "20", "20"), ("tax 8% on 45", "3.60", "3.60"),
+            ("average of 3, 4 and 8", "5", "5"), ("total of 1,200, 300", "1,500", "1500"), ("sum of 1 to 100", "5,050", "5050"), ("add 3 to 5", "8", "8"), ("3\n4\n8\naverage", "5", "5"),
+            ("total the qty column: name,qty\napple,3\npear,4", "7", "7"), ("sum the amount column\nname,amount\na,\"$1,200.50\"\nb,$3\nc,n/a", "$1,203.50", "1203.50"), ("name,2024\na,3\nb,4\ntotal the 2024 column", "7", "7"),
+            ("20 usd to eur", "This needs today's exchange rate, and Bitlathe works offline", "This needs today's exchange rate, and Bitlathe works offline"),
+            ("100 pounds in kg", "45.3592 kg", "45.3592"),
+        ])
+    }
+
+    func testChance() async throws {
+        for (text, range) in [("random number between 1 and 100", 1...100), ("roll a dice", 1...6), ("roll 2d6", 2...12), ("random number from 5 to 5", 5...5), ("pick a number between -3 and -1", -3 ... -1)] {
+            for _ in 0..<20 {
+                let s = try await shown(text)
+                XCTAssertEqual(s.tool, "random.number", text)
+                XCTAssertTrue(Int(s.copy).map(range.contains) ?? false, "\(text): \(s.copy)")
+            }
+        }
+        let coin = try await shown("flip a coin"), five = try await shown("5 unique random numbers between 1 and 5")
+        XCTAssertTrue(["Heads", "Tails"].contains(coin.copy))
+        XCTAssertEqual(five.copy.split(separator: "\n").compactMap { Int($0) }.sorted(), [1, 2, 3, 4, 5])
+    }
+
+    /// Whatever was said has to be used, or nothing is answered.
+    func testNothingIsLeftOut() {
+        for text in ["2 hours after lunch", "3 business days after 2026-12-30", "1700000000 in london and new york", "time in tokyo and london", "how many hours between 9am and 5pm in tokyo", "30 february 2027 plus 2 days",
+                     "vat on 100 in france", "add 10% vat at 20% to 50", "random number between 1 and 10 and 50", "average of 3, 4 and x", "split 100 between 0", "total sales by region: region,sales\neu,3\nus,4", "1.5 months after 1 jan 2027"] {
+            let a = SmartBox.analyse(text, tools: tools)
+            XCTAssertFalse(a?.kind == .command, "\(text) → \(a?.actions.first?.headline ?? "")")
+        }
+        // The check itself: a rule that drops a number, a time, a day or a place is caught, and one that uses them is not.
+        let tool = tools.first { $0.id == "time.unix" }
+        func rule(_ keeps: @escaping (String) -> String) -> (String) -> SmartBox.Understood {
+            { t in (SmartBox.requested(tool, [:], input: keeps(t), title: "", headline: "", reason: "").map { .init(name: "x", actions: [$0]) }, nil) }
+        }
+        for text in ["2 hours after 3:45pm", "report for monday", "weather in tokyo", "3 days after 2026-12-30"] {
+            let careless = rule { _ in "now" }, careful = rule { $0 }
+            XCTAssertTrue(SmartBox.leavesSomethingOut(text, careless(text), reading: careless), text)
+            XCTAssertFalse(SmartBox.leavesSomethingOut(text, careful(text), reading: careful), text)
+        }
+        func picked(_ input: String) -> SmartBox.Action { SmartBox.requested(tool, [:], input: input, title: "", headline: "", reason: "")! }   // swiftlint:disable:this force_unwrapping
+        XCTAssertTrue(SmartBox.leavesNumbersOut("3 days after 2026-12-30", picked("2026-12-30")))
+        XCTAssertFalse(SmartBox.leavesNumbersOut("when was 1700000000", picked("1700000000")))
+    }
+
     /// A status code's name is the answer, and what it means comes with it.
     func testStatusCodes() async throws {
         for (text, name, meaning) in [("what does a 502 mean", "502 Bad Gateway", "Invalid response from an upstream server."), ("404 Not Found", "404 Not Found", "No resource at this URI.")] {
@@ -106,6 +177,7 @@ final class SmartBoxAnswerTests: XCTestCase {
             "convert.bytesize": [("1.5 GB", [:], "1,500,000,000 bytes"), ("1073741824", [:], "1.07 GB")],
             "convert.units": [("90 min", [:], "1 hour 30 minutes"), ("100 Mbps", [:], "12.5 MB/s")],
             "math.calc": [("17% of 240", [:], "40.8")],
+            "random.number": [("", ["kind": .string("dice"), "count": .int(2)], nil)],
             "number.base": [("255", [:], "0xFF"), ("0xff", [:], "255")],
             "color.convert": [("#fff", [:], "rgb(255, 255, 255)"), ("teal", [:], "#008080")],
             "chmod.calc": [("755", [:], "rwxr-xr-x"), ("u=rwx,go=rx", [:], "755")],

@@ -192,6 +192,7 @@ extension SmartBox {
             // What the request says outright beats what the model made of it.
             let options = accepted(picked.options, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
 
+            let said = String(query.text.prefix { $0 != "\n" })
             // The data is the person's own text or nothing: a model may not supply it.
             var material = query.found[tool.id]
             if material == nil, vocabulary[tool.id]?.takesWords != false, let said = picked.data, let own = verbatim(said, in: query.text) { material = Material(input: own) }
@@ -216,7 +217,7 @@ extension SmartBox {
             if makes, !wantsSomethingMade(query.request) { return nil }
             // "a random number between 1 and 100": what would be made has nothing to do with those numbers.
             if makes, leftOver(of: query.request, body: "", by: make(input: "", opens: false)).contains(where: { $0.first?.isNumber == true }) { return nil }
-            if tool.io.input == .none { return make(input: "", opens: false) }
+            if tool.io.input == .none { let action = make(input: "", opens: false); return leavesNumbersOut(said, action) ? nil : action }
             if tool.id == "id.generate", options["mode"]?.stringValue != "decode" {
                 // It makes something from nothing. The session wants some text to run on, and the tool takes a long one for an id to decode.
                 return make(input: "new", opens: false)

@@ -97,7 +97,8 @@ public struct Semver: Comparable, CustomStringConvertible, Sendable, Hashable {
         var t = s.trimmed()
         if t.hasPrefix("v") || t.hasPrefix("V") || t.hasPrefix("=") { t.removeFirst() }
         guard let m = t.captures("^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-([0-9A-Za-z.-]+))?(?:\\+([0-9A-Za-z.-]+))?$") else { return nil }
-        major = Int(m[1]) ?? 0; minor = Int(m[2]) ?? 0; patch = Int(m[3]) ?? 0
+        guard let a = Int(m[1]), let b = Int(m[2]), let c = Int(m[3]), max(a, b, c) < .max else { return nil }
+        major = a; minor = b; patch = c
         prerelease = m[4].isEmpty ? [] : m[4].split(separator: ".").map(String.init)
         build = m[5].isEmpty ? [] : m[5].split(separator: ".").map(String.init)
         if prerelease.contains(where: { $0.isEmpty || ($0.allSatisfy(\.isNumber) && $0.count > 1 && $0.hasPrefix("0")) }) { return nil }
@@ -117,9 +118,10 @@ public struct Semver: Comparable, CustomStringConvertible, Sendable, Hashable {
         if a.prerelease.isEmpty != b.prerelease.isEmpty { return !a.prerelease.isEmpty }
         for (x, y) in zip(a.prerelease, b.prerelease) {
             if x == y { continue }
-            if let xi = Int(x), let yi = Int(y) { return xi < yi }
-            if Int(x) != nil { return true }
-            if Int(y) != nil { return false }
+            let xIsNumber = x.utf8.allSatisfy { (48...57).contains($0) }, yIsNumber = y.utf8.allSatisfy { (48...57).contains($0) }
+            if xIsNumber != yIsNumber { return xIsNumber }
+            // Neither starts with a zero, so the longer is the larger.
+            if xIsNumber, x.count != y.count { return x.count < y.count }
             return x < y
         }
         return a.prerelease.count < b.prerelease.count

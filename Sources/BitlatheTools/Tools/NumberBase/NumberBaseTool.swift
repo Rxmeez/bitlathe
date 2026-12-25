@@ -70,7 +70,7 @@ public struct NumberBaseTool: DevTool {
         if !negative, bits < 64, magnitude >= UInt64(1) << UInt64(bits) { throw ToolError("\(magnitude) does not fit in \(bits) bits") }
         let mask: UInt64 = bits >= 64 ? .max : (UInt64(1) << UInt64(bits)) - 1
         let twos: UInt64 = negative ? (~magnitude &+ 1) & mask : magnitude
-        let signedValue: Int64 = negative ? -Int64(magnitude) : (bits < 64 && magnitude >> UInt64(bits - 1) == 1 ? Int64(magnitude) - Int64(1 << UInt64(bits)) : Int64(bitPattern: magnitude))
+        let signedValue: Int64 = negative ? Int64(bitPattern: ~magnitude &+ 1) : (bits < 64 && magnitude >> UInt64(bits - 1) == 1 ? Int64(magnitude) - Int64(1 << UInt64(bits)) : Int64(bitPattern: magnitude))
 
         func fmt(_ v: UInt64, _ radix: Int, group: Int, pad: Int = 0) -> String {
             // A decimal number is written as people write one: 3,735,928,559.

@@ -204,7 +204,9 @@ public struct DocumentScreen<Alternate: View>: View {
             SurfaceCard(original ? .source : .result) {
                 VStack(spacing: 0) {
                     CardHeader(original ? session.labels.source : session.labels.result, detail: detail, surface: original ? .source : .result) { controls }
-                    if let output = session.output, !original { WarningBanner(output.warnings) }
+                    if let output = session.output, !original, !output.warnings.isEmpty {
+                        WarningNote(output.warnings).padding(.horizontal, Space.md).padding(.bottom, Space.sm)
+                    }
                     ZStack(alignment: .top) {
                         if original { source.transition(.opacity) } else { result.transition(.opacity) }
                     }

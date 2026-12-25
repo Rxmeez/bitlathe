@@ -32,12 +32,11 @@ Quick Panel) `panel`.
 ## Type ramp (SF Pro / SF Mono)
 | Token | Font | Use |
 |------|------|-----|
-| `title` | `.title2.weight(.semibold)` | a sentence that is the answer |
+| `title` | `.title2.weight(.semibold)` | what an answer on the home page is |
 | `resultTitle` | `.title3.weight(.semibold)` | the name of a result, empty states |
 | `headline` | `.headline` | tool name, section titles in inspector/settings |
 | `sourceTitle` | `.callout.weight(.medium)` | the name of a source |
-| `hero` | 22 pt monospaced | one short answer shown large |
-| `values(longest:count:width:)` | 22, 18 or 15 pt monospaced | a few short answers, as large as fits on a line |
+| `values(longest:count:width:inWords:)` | 28, 22, 18 or 15 pt, monospaced unless it is words | short answers, as large as fits on a line; one alone may be 28 pt |
 | `body` | `.body` | descriptions, option labels, values that are words |
 | `caption` | `.caption` secondary | hints |
 | `mono` | 13 pt monospaced | editors, values that are code (zoomable) |
@@ -111,11 +110,16 @@ the header shows one.
 * `CopyAnswerButton` (⌘↩), `ResultVariants`: Copy, and the other forms.
 * `OutputContent`: picks how a result is best read (text, one large value, rows,
   facts, image, bytes, a drawing). Draws no background.
-* `AnswerRows`: several short answers, each copied with a click.
-* `KeyValueList`: facts, names in a quiet column, values beside them.
+* `AnswerRows`: short answers and facts, on the home page and in cards. Values on
+  their own are large and always show their Copy. Facts have their names in a
+  quiet column, as wide as the longest, and show Copy on hover. The value that
+  matters most stands above them. Copy turns into a tick for a moment. Text can
+  be selected.
 * `CodeEditor`: editor with line numbers, highlighting, errors, find bar.
   ⌘C with nothing selected copies the answer (`copyAnswer`).
-* `ErrorNote` over a card, `ErrorBanner` inline; location and one-click fix.
+* `ErrorNote`: what is wrong, a link to the place and a one-click fix; `floats`
+  when laid over a card. `WarningNote`: the same shape for a result to be careful
+  with.
 * `EmptyState`: icon, what to paste, Paste, clickable samples.
 * `Chip`, `Toast`, `SplitPane`, `StatusBadge`, `SampleChips`.
 

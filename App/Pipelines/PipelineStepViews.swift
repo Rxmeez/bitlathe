@@ -188,7 +188,7 @@ struct StepCardView: View {
     private var preview: some View {
         let config = EditorConfig.current
         if let e = result?.error {
-            ErrorBanner(e).clipShape(RoundedRectangle(cornerRadius: Radius.small))
+            ErrorNote(e)
         } else if let r = result, r.skipped || !step.enabled {
             Text(step.enabled ? "Skipped because an earlier step failed." : "This step is disabled; its input passes on unchanged.")
                 .font(.caption).foregroundStyle(.secondary)

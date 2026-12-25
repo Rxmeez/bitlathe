@@ -38,6 +38,12 @@ public enum Layout {
     /// Facts and rows stop growing here, so a value never drifts away from its label in a big window.
     public static let readable: CGFloat = 860
     public static let optionsColumn: CGFloat = 288
+    /// The column of names beside a list of facts is never wider than this.
+    public static let factLabel: CGFloat = 190
+    /// The space a borderless symbol takes and answers clicks in.
+    public static let iconButton: CGFloat = 28
+    /// The sample beside a colour that is the answer.
+    public static let swatch: CGFloat = 56
 }
 
 public enum Motion {
@@ -61,17 +67,15 @@ public enum Typography {
     public static let resultTitle: Font = .title3.weight(.semibold)
     /// The name of what went in: quieter than the result's.
     public static let sourceTitle: Font = .callout.weight(.medium)
-    /// A short answer shown large (one timestamp, one colour, one encoded word).
-    public static let hero: Font = .system(size: 22, design: .monospaced)
-
-    /// A few short values in a list: as large as lets the longest stay on one line of `width`. The code face when there
-    /// are many of them, or they are long.
+    /// Short answers, as large as lets the longest stay on one line of `width`: one stands out more than a few do.
+    /// Longer ones wrap. Many of them are a list to look through, in the code face when they are long.
     @MainActor
-    public static func values(longest: Int, count: Int, width: CGFloat) -> Font {
-        guard count <= 8, longest <= 72 else { return mono }
-        let advance = 0.62      // a monospaced letter's width for each point of its size, with a little to spare
-        let size = [22.0, 18, 15].first { CGFloat(Double(longest) * advance * $0) <= width }
-        return size.map { .system(size: $0, design: .monospaced) } ?? mono
+    public static func values(longest: Int, count: Int, width: CGFloat, inWords: Bool = false) -> Font {
+        let sizes: [CGFloat] = count <= 1 ? [28, 22, 18, 15] : count <= 8 ? [22, 18, 15] : [15]
+        let advance = inWords ? 0.5 : 0.62      // a letter's width for each point of its size, with a little to spare
+        let fitting = sizes.first { CGFloat(Double(longest) * advance) * $0 <= width }
+        guard let size = fitting ?? (count <= 8 ? 15 : nil) else { return mono }
+        return .system(size: size, design: inWords ? .default : .monospaced)
     }
 
     @MainActor

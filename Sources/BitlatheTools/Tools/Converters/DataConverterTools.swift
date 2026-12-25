@@ -67,6 +67,7 @@ public struct JSONCSVTool: DevTool {
         .picker("delimiter", "Delimiter", [.init("auto", "Auto"), .init(",", "Comma"), .init("\t", "Tab"), .init(";", "Semicolon"), .init("|", "Pipe")], default: "auto"),
         .toggle("flatten", "Flatten nested", default: true, help: "address.city style columns for nested objects"),
         .toggle("header", "First row is header", default: true, visibleWhen: ("direction", ["auto", "csv2json"])),
+        .segmented("rows", "Rows as", [.init("objects", "Objects"), .init("markdown", "Markdown table")], default: "objects", visibleWhen: ("direction", ["auto", "csv2json"])),
         .toggle("typed", "Infer types", default: true, visibleWhen: ("direction", ["auto", "csv2json"])),
     ]
     public struct Options: ToolOptions {
@@ -74,6 +75,7 @@ public struct JSONCSVTool: DevTool {
         public var delimiter = "auto"
         public var flatten = true
         public var header = true
+        public var rows = "objects"
         public var typed = true
         public init() {}
     }
@@ -107,6 +109,9 @@ public struct JSONCSVTool: DevTool {
             return ToolOutput(text: out, language: .csv, metadata: [MetaRow("Rows", "\(flatRows.count)"), MetaRow("Columns", "\(columns.count)")])
         } else {
             let table = try CSV.parse(text, delimiter: options.delimiter == "auto" ? nil : Character(options.delimiter), hasHeader: options.header)
+            if options.rows == "markdown" {
+                return ToolOutput(text: Self.markdown(table), language: .markdown, metadata: [MetaRow("Rows", "\(table.rows.count)"), MetaRow("Columns", "\(table.header.count)")])
+            }
             let objects: [JSONValue] = table.rows.map { row in
                 .object(zip(table.header, row).map { (key: $0, value: options.typed ? CSV.typed($1) : .string($1)) })
             }
@@ -115,6 +120,15 @@ public struct JSONCSVTool: DevTool {
             return ToolOutput(text: JSONSerializer.string(.array(objects), options: o), language: .json,
                               metadata: [MetaRow("Rows", "\(table.rows.count)"), MetaRow("Columns", "\(table.header.count)"), MetaRow("Delimiter", table.delimiter == "\t" ? "tab" : String(table.delimiter))])
         }
+    }
+
+    /// The columns padded to one width, so the table reads as one in its source too.
+    static func markdown(_ table: CSV.Table) -> String {
+        func cell(_ s: String) -> String { s.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\r\n", with: "<br>").replacingOccurrences(of: "\n", with: "<br>") }
+        let head = table.header.map(cell), rows = table.rows.map { r in head.indices.map { $0 < r.count ? cell(r[$0]) : "" } }
+        let widths = head.indices.map { c in min(40, max(3, head[c].count, rows.prefix(2000).map { $0[c].count }.max() ?? 0)) }
+        func line(_ cells: [String]) -> String { "| " + cells.enumerated().map { i, s in s + String(repeating: " ", count: max(0, widths[i] - s.count)) }.joined(separator: " | ") + " |" }
+        return ([line(head), line(widths.map { String(repeating: "-", count: $0) })] + rows.map(line)).joined(separator: "\n")
     }
 
     static func flatten(_ v: JSONValue, prefix: String, flatten: Bool, into out: inout [String: String], order: inout [String]) {

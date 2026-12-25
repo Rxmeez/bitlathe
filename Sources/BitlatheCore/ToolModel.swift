@@ -296,6 +296,8 @@ public struct ToolError: Error, Sendable, Equatable, CustomStringConvertible, Lo
     public var range: Range<Int>?
     /// Nothing is wrong yet: the tool is waiting for something (a pattern, a passphrase), so it asks rather than warns.
     public var isRequest = false
+    /// The option that is wrong, when the input is fine ("query", for a filter that is not finished).
+    public var option: String?
     /// An option change that gets past this error ("Repair": inputMode = repair), offered as a button beside it.
     public var fix: Fix?
 

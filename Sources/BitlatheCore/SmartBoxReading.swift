@@ -25,11 +25,21 @@ extension SmartBox {
         case .refused: return nil
         case .no: break
         }
-        if let r = inCapitals(text, tools: tools) ?? pastItsName(text, tools: tools) { return r }
+        if let r = inCapitals(text, tools: tools) ?? quotesInside(text, tools: tools) ?? pastItsName(text, tools: tools) { return r }
         for read in [forward(text, tools: tools), afterItsData(text, tools: tools), pointed(text, tools: tools), loosely(text, tools: tools)] {
             if let read { return leavesOut(read, of: text) ? nil : read }
         }
         return nil
+    }
+
+    /// "escape the quotes: say "hi"": the colon marks where the data starts, and the quotes are part of it.
+    private static func quotesInside(_ text: String, tools: [String: AnyTool]) -> Reading? {
+        guard text.utf8.count <= 4000, !text.contains(where: \.isNewline), let colon = text.prefix(160).range(of: ": ") else { return nil }
+        let head = text[..<colon.lowerBound], data = text[colon.upperBound...].trimmingCharacters(in: .whitespaces)
+        guard let first = data.first, first.isLetter || first.isNumber, data.contains("\""), !head.contains("\""), head.split(separator: " ").count <= 8 else { return nil }
+        let named = head.replacing(/(?i)\s+(?:the|all the|any)\s+(?:double |single )?quotes?(?:\s+in(?:\s+(?:this|here|it))?)?$/, with: " this")
+        guard let r = forward(named + ":\n" + data, tools: tools), r.intent?.data == data else { return nil }
+        return r
     }
 
     /// "md5 of hello in uppercase": the hash is in capitals, and the text is "hello".

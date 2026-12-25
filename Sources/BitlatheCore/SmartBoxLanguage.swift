@@ -346,7 +346,7 @@ extension SmartBox {
             "pasword": "password", "passwrod": "password", "pssword": "password", "passord": "password", "passwd": "password", "pwd": "password", "passcode": "pin", "paswword": "password",
             "guuid": "uuid", "uudi": "uuid", "uiid": "uuid", "uuids": "uuid", "guids": "uuid", "guid": "uuid", "md5sum": "md5", "sha1sum": "sha1", "sha256sum": "sha256", "sha512sum": "sha512", "uuidv4": "uuid4", "v4s": "v4", "v7s": "v7", "uuidv7": "uuid7", "uuidv1": "uuid1",
             "jason": "json", "jsno": "json", "josn": "json", "jsn": "json", "yml": "yaml", "ymal": "yaml", "yamel": "yaml", "xlm": "xml", "cvs": "csv", "md": "markdown", "querystrings": "querystring",
-            "fromat": "format", "formt": "format", "foramt": "format", "covnert": "convert", "conver": "convert", "convet": "convert", "covert": "convert", "converty": "convert",
+            "fromat": "format", "escpae": "escape", "esacpe": "escape", "ecsape": "escape", "formt": "format", "foramt": "format", "covnert": "convert", "conver": "convert", "convet": "convert", "covert": "convert", "converty": "convert",
             "deocde": "decode", "decod": "decode", "dcode": "decode", "endcode": "encode", "enocde": "encode", "encod": "encode", "lorum": "lorem", "loerm": "lorem", "ipsom": "ipsum",
             "hexadecimal": "hex", "hexidecimal": "hex", "hexa": "hex", "color": "colour", "colors": "colour", "colours": "colour", "timestmap": "timestamp", "timestap": "timestamp",
             "timstamp": "timestamp", "qrcode": "qr", "qrcodes": "qr", "b64": "base64", "bas64": "base64", "bse64": "base64", "base46": "base64", "base-64": "base64", "sha-256": "sha256", "sha-1": "sha1",

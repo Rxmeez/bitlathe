@@ -68,7 +68,7 @@ public struct ColorTool: DevTool {
             MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f:1", ratio), style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger)),
             MetaRow("Normal text (AA 4.5, AAA 7)", normal.0, style: normal.1),
             MetaRow("Large text (AA 3, AAA 4.5)", large.0, style: large.1),
-            MetaRow("UI components (3)", ui.0, style: ui.1),
+            MetaRow("UI components (3)", ui.0 == "Fail" ? "Fail" : "AA", style: ui.1),
             MetaRow("On white", String(format: "%.2f:1", fg.contrast(with: RGBA(r: 1, g: 1, b: 1))), style: .mono),
             MetaRow("On black", String(format: "%.2f:1", fg.contrast(with: RGBA(r: 0, g: 0, b: 0))), style: .mono),
             MetaRow("Best text colour", fg.contrast(with: RGBA(r: 1, g: 1, b: 1)) >= fg.contrast(with: RGBA(r: 0, g: 0, b: 0)) ? "White" : "Black"),

@@ -112,6 +112,7 @@ public struct UnixTimeTool: DevTool {
         let weekday = human.weekdaySymbols[(comps.weekday ?? 1) - 1]
         var rows: [MetaRow] = [
             MetaRow("Local (\(zone.identifier))", human.string(from: date)),
+            MetaRow("Time", clock(date, zone)),
             MetaRow("Relative", relative(date)),
             MetaRow("ISO 8601 (UTC)", iso.string(from: date), style: .mono),
             MetaRow("ISO 8601 (local)", isoLocal.string(from: date), style: .mono),
@@ -139,6 +140,13 @@ public struct UnixTimeTool: DevTool {
             rows.append(MetaRow("🌍 " + city, cityFmt.string(from: date) + "  " + Self.offset(tz, date)))
         }
         return rows
+    }
+
+    /// "16:34".
+    static func clock(_ date: Date, _ zone: TimeZone) -> String {
+        var style = Date.FormatStyle(locale: Locale(identifier: "en_GB")).hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)
+        style.timeZone = zone
+        return date.formatted(style)
     }
 
     /// "25 December 2027".
@@ -192,7 +200,11 @@ public struct UnixTimeTool: DevTool {
         }
         var rows = [MetaRow("Interpreted as", parsed.source)]
         rows += Self.rows(for: parsed.date, zone: zone, cities: cities)
-        if options.countIn != "off" { rows.insert(Self.count(to: parsed.date, in: options.countIn, zone: zone), at: 1) }
+        if options.countIn != "off" {
+            // "In 11 months" beside "365 days" only raises a question.
+            rows.removeAll { $0.label == "Relative" }
+            rows.insert(Self.count(to: parsed.date, in: options.countIn, zone: zone), at: 1)
+        }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = zone

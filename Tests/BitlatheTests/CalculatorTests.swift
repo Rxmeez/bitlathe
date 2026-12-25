@@ -94,7 +94,7 @@ final class CalculatorTests: XCTestCase {
         XCTAssertEqual(Readable.duration(5400), "1 hour 30 minutes"); XCTAssertEqual(Readable.duration(0.25), "0.25 seconds"); XCTAssertEqual(Readable.duration(366 * 86_400), "366 days")
         let units = try XCTUnwrap(tools.first { $0.id == "convert.units" }), bytes = try XCTUnwrap(tools.first { $0.id == "convert.bytesize" })
         let d = try await units.run(text: "90061001 ms", options: [:])
-        XCTAssertEqual(d.metadata.first { $0.label == "Microseconds" }?.value, "90,061,001,000 microseconds")
+        XCTAssertEqual(d.metadata.first { $0.label == "Microseconds" }?.value, "90,061,001,000")
         let b = try await bytes.run(text: "3 bytes", options: [:])
         XCTAssertFalse(b.metadata.contains { $0.value.hasPrefix("0 ") }, "\(b.metadata)")
         // Far too large for an Int: an answer or an error, not a trap.

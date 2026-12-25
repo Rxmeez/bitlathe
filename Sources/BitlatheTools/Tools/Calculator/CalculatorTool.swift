@@ -21,7 +21,9 @@ public struct CalculatorTool: DevTool {
         if let rows = Almanac.rows(for: text) { return ToolOutput(text: "", metadata: rows) }
 
         let r = try Self.evaluate(text)
-        var rows = [MetaRow("Answer", r.text, style: .mono, copy: r.plain), MetaRow("Sum", r.sum)]
+        var rows = [MetaRow("Answer", r.text, style: .mono, copy: r.plain)]
+        // How it was read, unless that is what was typed: "square root of 2" is √2.
+        if r.sum.filter({ $0 != " " }) != text.filter({ $0 != " " }) { rows.append(MetaRow("Sum", r.sum)) }
         if let n = r.wholeNumber {
             if r.isBitwise, n >= 0 {
                 rows.append(MetaRow("Hex", "0x" + String(n, radix: 16).uppercased(), style: .mono))

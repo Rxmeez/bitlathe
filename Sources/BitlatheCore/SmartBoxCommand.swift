@@ -605,11 +605,13 @@ extension SmartBox.Kit {
         }
         func show(_ name: String, input: String, _ place: (zone: String, name: String, said: Bool)?, title: String, headline: String, reason: String) -> Command? {
             var options = zoned(place)
+            // "what time is it in tokyo", "3pm london in tokyo": the hour is the answer, and the day is below it.
+            let asksClock = literal == nil && (input == "now" ? words.contains { ["time", "clock"].contains($0.text) } : place != nil && moments.first?.hasClock == true)
             let counting = until ?? since
             if let counting { options["countIn"] = .string(counting.flatMap { Self.countNames[$0] } ?? "auto") }
             var found = action("time.unix", options, input: input, title: title, headline: headline, reason: reason)
             // "how long until friday" is answered by "3 days", "unix time for …" by the number of seconds.
-            found?.answerFact = counting != nil ? "How long " : unix ? words.contains { $0.text == "milliseconds" } ? "Unix milliseconds" : "Unix seconds" : timePart()
+            found?.answerFact = counting != nil ? "How long " : unix ? words.contains { $0.text == "milliseconds" } ? "Unix milliseconds" : "Unix seconds" : timePart() ?? (asksClock ? "Time" : nil)
             return command(name, found, exact: true)
         }
 

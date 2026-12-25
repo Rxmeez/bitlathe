@@ -268,7 +268,7 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertNil(fix(""))
         // Strings are left alone: brackets and commas inside them are data.
         XCTAssertEqual(fix(#"{"a": "x, [y] {z}" "b": "it's"}"#), #"{"a":"x, [y] {z}","b":"it's"}"#)
-        XCTAssertEqual(JSONRepair.repair(#"{'a': 1, 'b': 2"#)?.summary, "Closed a bracket left open, changed 2 strings to double quotes")
+        XCTAssertEqual(JSONRepair.repair(#"{'a': 1, 'b': 2"#)?.summary, "Closed a bracket left open, changed 2 strings to double quotes at characters 2 and 10")
     }
 
     func testListsGetTheFixTheyNeed() async throws {

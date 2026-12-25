@@ -69,7 +69,7 @@ public struct ByteSizeTool: DevTool {
             // Bytes are what they came as; the readable size is what is new.
             rows = (bytes < 1000 ? rows : [sizes[0], sizes[1]] + rows)
         } else { rows += sizes }
-        return ToolOutput(text: "", metadata: rows)
+        return ToolOutput(text: "", metadata: UnitConverterTool.withoutRepeats(rows))
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -157,7 +157,7 @@ public struct UnitConverterTool: DevTool {
         // Tiny and huge readings are noise, unless they are what was asked for.
         let others = Quantity.units(of: d).filter { u in
             let size = abs(u.value(ofBase: base))
-            return u != target && (d == .temperature || base == 0 || (0.001..<1e15).contains(size))
+            return u != target && (d == .temperature || base == 0 || (0.01..<1e15).contains(size))
         }
         var rows = others.map(row)
         if let target {
@@ -175,7 +175,15 @@ public struct UnitConverterTool: DevTool {
             rows.append(MetaRow("HH:MM:SS", Self.clock(seconds: base), style: .mono))
             rows.append(MetaRow("ISO 8601", Self.iso(seconds: base), style: .mono))
         }
-        return ToolOutput(text: "", metadata: rows)
+        return ToolOutput(text: "", metadata: d == .duration ? Self.withoutRepeats(rows) : rows)
+    }
+
+    /// "Seconds: 5,400 seconds" says it twice. Only the first row, which stands large on its own, needs its unit.
+    static func withoutRepeats(_ rows: [MetaRow]) -> [MetaRow] {
+        rows.enumerated().map { i, row in
+            guard i > 0, let space = row.value.firstIndex(of: " "), row.value[space...].dropFirst().lowercased().removingSuffix("s") == row.label.lowercased().removingSuffix("s") else { return row }
+            return MetaRow(row.label, String(row.value[..<space]), style: row.style, copy: row.copyText)
+        }
     }
 
     /// What someone who gives one unit usually wants to know.

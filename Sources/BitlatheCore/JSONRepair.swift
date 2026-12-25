@@ -94,7 +94,8 @@ public enum JSONRepair {
             guard let found = places[f], !found.isEmpty, found.count == counts[f] else { return "" }
             let last = s.lastIndex { !$0.properties.isWhitespace } ?? 0
             guard s[..<last].contains("\n") else {
-                return found.count == 1 ? " at character \(min(found[0], last) + 1 - added)" : ""
+                let at = found.map { String(min($0, last) + 1 - added) }
+                return at.count == 1 ? " at character \(at[0])" : at.count <= 3 ? " at characters \(at.dropLast().joined(separator: ", ")) and \(at[at.count - 1])" : ""
             }
             var lines: [Int] = []
             for p in found { let n = s[..<min(p, last)].count { $0 == "\n" } + 1; if lines.last != n { lines.append(n) } }

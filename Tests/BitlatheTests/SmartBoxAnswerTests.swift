@@ -150,6 +150,10 @@ final class SmartBoxAnswerTests: XCTestCase {
     func testFewRowsForARequest() async throws {
         let now = try await shown("what time is it in tokyo")
         XCTAssertLessThanOrEqual(now.rows.count, 6)
+        XCTAssertNotNil(now.headline?.wholeMatch(of: /\d\d:\d\d/), now.headline ?? "")
+        XCTAssertTrue(now.rows.contains { $0.label.hasPrefix("Local (") })
+        let london = try await shown("15:00 utc in new york")
+        XCTAssertTrue(["10:00", "11:00"].contains(london.headline), london.headline ?? "")
         XCTAssertFalse(now.rows.contains { ["Interpreted as", "Relative", "Julian day"].contains($0.label) }, "\(now.rows.map(\.label))")
         XCTAssertTrue(now.more.contains { $0.label == "Julian day" })
         let palette = try await shown("tints of #3D7BFF")

@@ -2,7 +2,7 @@
 
 Status: ✅ done · 🚧 in progress · ⬜ not started · ★ beyond DevUtils
 
-✅ means the engine works in the generic screen and the CLI. Custom views (tree, swatches, side-by-side diff, previews) are still pending for the richer tools.
+✅ means the tool works in the app and in the CLI. Tools with a view of their own are listed at the end.
 
 Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 
@@ -89,6 +89,8 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | cidr.calc | ★ CIDR / subnet calculator | ✅ | IPv4 + IPv6 |
 | semver.compare | ★ Semver comparator | ✅ | |
 | env.inspect | ★ .env inspector | ✅ | |
+| gha.visualize | ★ GitHub Actions visualizer | ✅ | diagram; text outline in the CLI |
+| k8s.visualize | ★ Kubernetes visualizer | ✅ | diagram; text outline in the CLI |
 | hex.viewer | ★ Hex viewer | ✅ | |
 | file.checksum | ★ File checksum | ✅ | |
 | image.exif | ★ Image metadata viewer | ✅ | |
@@ -121,7 +123,7 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 ## 7–8. Scratchpad, scripts, pipelines ★
 | Feature | Status |
 |---------|--------|
-| Smart Box home (one box: detection, ranked actions ⌘1–6, chaining, typed commands, learns your choices on this Mac) | ✅ |
+| Smart Box home (one box: detection, requests in plain English, formatting in place, choices when not sure, alternatives ⌘1–6, chaining, learns your choices on this Mac) | ✅ |
 | MCP server for AI agents (`bl mcp`: detect, smart_run, run_tool, list_tools, run_pipeline; see Docs/MCP.md) | ✅ |
 | Scratchpad window (⌥⌘P, autosaved; ⌘⇧P or ⌘K picker applies text tools in place to each selection or the whole document as one undo step; ⌘⇧R repeats; errors inline) | ✅ |
 | User scripts (JavaScriptCore) + 10 examples | ✅ (loader, 2 s sandboxed runner, folder watch + hot reload, bookmarked folder, Settings > Scripts, 10 bundled examples; see Docs/Scripting.md) |
@@ -130,29 +132,30 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 ## App-level
 | Feature | Status |
 |---------|--------|
-| Smart detection + "Also try" | 🚧 |
-| Three-column layout, fuzzy sidebar, Manage Tools | 🚧 |
-| ⌘K palette | ✅ |
-| Windows + tabs, state restore | ⬜ |
-| Menu bar Quick Panel + global hotkeys | ⬜ |
-| Services menu | ⬜ |
-| History / favourites / pinned inputs / clipboard history | 🚧 (history, pinned inputs, favourites, usage and opt-in developer clipboard history done: capture, filter, sidebar view, privacy settings) |
-| URL scheme | ⬜ |
-| App Intents | ✅ (Run Tool, Run Tool (File), Run Pipeline, Detect, Format JSON, Decode Base64/JWT, Unix time, UUID; see Docs/Shortcuts.md) |
-| CLI `bl` | 🚧 |
-| Raycast + Alfred | ⬜ |
+| Clipboard detection when the window comes forward, Smart Paste | ✅ |
+| Tool list in the sidebar, options and history panel, choice of visible tools | ✅ |
+| ⌘K: tools, actions, recent inputs and requests in words | ✅ |
+| Back and forward, a tool in its own window | ✅ |
+| Menu bar Quick Panel + global hotkeys | ✅ |
+| Services menu | ✅ (Docs/URLScheme.md) |
+| History, favourites, pinned inputs, opt-in clipboard history | ✅ |
+| URL scheme | ✅ (Docs/URLScheme.md) |
+| App Intents | ✅ (Run Tool, Run Tool (File), Run Pipeline, Detect, Format JSON, Decode Base64/JWT, Unix time, UUID) |
+| CLI `bl` | ✅ |
+| Raycast + Alfred | ✅ (`Integrations/`, through `bl`) |
 | Quick Look | 🟨 preview extension: JWT, CSR, JSON, YAML verified; cert renderer present but system preview takes precedence (Docs/QuickLook.md) |
-| On-device AI (macOS 26+) | ⬜ |
-| Settings | 🚧 |
-| Onboarding + icon | ⬜ |
-| Distribution (Direct + App Store) | ⬜ |
+| On-device model picks a tool for requests the rules miss (macOS 26+) | ✅ direct build only |
+| Settings | ✅ |
+| Onboarding + icon | ✅ |
+| Distribution | 🚧 direct download and Homebrew done, not notarised; App Store build not released |
 
 ## Custom views
 | Tool | View |
 |------|------|
 | json.format | Text / collapsible tree with search, copy path & value |
 | regex.test | Pattern bar, flag chips, live highlights, groups table, replace, explain, cheat sheet |
-| text.diff | Side-by-side / unified diff, word-level highlights, folds, change navigation, JSON changes |
+| text.diff | One surface: two panes to paste into that become the comparison. Side by side or unified, word-level highlights, folds, change navigation, JSON by structure |
+| gha.visualize / k8s.visualize | Diagram; click a card for details, copy as image or Mermaid |
 | csv.viewer | Sortable, filterable table, column stats, CSV/JSON export |
 | html.preview / markdown.preview | Sandboxed offline WebKit preview, highlight.js, Mermaid |
 | Image / file / binary tools | Drop zones, image & file cards, binary save cards |

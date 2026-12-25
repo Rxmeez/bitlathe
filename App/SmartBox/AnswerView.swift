@@ -38,7 +38,7 @@ private struct AnswerBody: View {
             OpenToolInvitation(action: shown.action) { model.openTool() }.frame(width: width, alignment: .leading)
         } else if let error = shown.session?.error ?? shown.chain?.error {
             VStack(spacing: 0) {
-                MistakeNote(error: error, onJump: jumpToError) { shown.session?.setOption($0.option, $0.value) }
+                ErrorNote(error, onJump: jumpToError) { shown.session?.setOption($0.option, $0.value) }
                     .frame(width: width)
                     .padding(.bottom, Space.md)
                 if model.showsInPlace { OriginalSlot() }
@@ -48,14 +48,16 @@ private struct AnswerBody: View {
         } else if let session = shown.result, let output = session.output {
             VStack(spacing: 0) {
                 let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
-                if !warnings.isEmpty { WarningNote(messages: warnings).frame(width: width).padding(.bottom, Space.md) }
+                if !warnings.isEmpty { WarningNote(warnings).frame(width: width).padding(.bottom, Space.md) }
                 switch AnswerShape.of(output, tool: session.tool, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
-                    ValuesView(model: model, values: values, facts: output.metadata, tool: session.tool).frame(width: width)
+                    // One value stands on its own: the button above copies it.
+                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 ? values[0] : nil,
+                               notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
                 case .facts(let headline):
-                    FactsView(model: model, headline: headline, rows: output.metadata, width: width)
+                    AnswerRows(output.metadata, headline: headline, column: width, copy: model.copyValue)
                 case .pairs(let rows):
-                    FactsView(model: model, headline: nil, rows: rows, width: width)
+                    AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:
                     DocumentView(model: model, session: session, output: output, isWide: isWide)
                         .frame(maxWidth: isWide ? .infinity : width)
@@ -69,6 +71,12 @@ private struct AnswerBody: View {
         } else {
             Text("Nothing came out of this").foregroundStyle(Palette.subtle).padding(.top, Space.xxl)
         }
+    }
+
+    /// A few facts worth knowing (a password's strength); a lone "Generated 2" is not.
+    private func notes(_ facts: [MetaRow], besides values: [String]) -> [MetaRow] {
+        let extra = facts.filter { !values.contains($0.value) }
+        return extra.count > 1 ? Array(extra.prefix(3)) : []
     }
 }
 
@@ -96,7 +104,7 @@ private struct DocumentView: View {
                 let layout = isRoomy ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
                 layout {
                     content
-                    FactsView(model: model, headline: nil, rows: output.metadata, width: max(side - Space.xl * 2, 1), labelWidth: SmartMetrics.factLabelWidth * 0.75)
+                    AnswerRows(output.metadata, column: max(side - Space.xl * 2, 1), copy: model.copyValue)
                         .frame(width: side, height: isRoomy ? nil : geo.size.height * 0.45)
                 }
             }
@@ -158,50 +166,6 @@ private struct CopyFlash: View {
                 strength = 0.09
                 withAnimation(.easeOut(duration: Motion.normal * 2)) { strength = 0 }
             }
-    }
-}
-
-// MARK: - Notes
-
-/// What is wrong with the data, where, and the way to mend it.
-private struct MistakeNote: View {
-    let error: ToolError
-    let onJump: () -> Void
-    let onFix: (ToolError.Fix) -> Void
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-            Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Palette.danger).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Space.xs) {
-                Text(error.message).textSelection(.enabled)
-                if let hint = error.hint { Text(hint).font(.callout).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: Space.md)
-            if let location = error.location {
-                Button(error.line.map { "Show line \($0)" } ?? "Show \(location)", action: onJump).buttonStyle(.link).font(.callout).help("Put the caret on the mistake")
-            }
-            if let fix = error.fix { Button(fix.label) { onFix(fix) }.help(error.hint ?? fix.label) }
-        }
-        .padding(Space.md)
-        .background(Palette.danger.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Mistake: \(error.description)")
-    }
-}
-
-private struct WarningNote: View {
-    let messages: [String]
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.md) {
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: Space.xs) {
-                ForEach(Array(messages.prefix(4).enumerated()), id: \.offset) { Text($0.element).font(.callout) }
-                if messages.count > 4 { Text("And \(messages.count - 4) more").font(.callout).foregroundStyle(.secondary) }
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(Space.md)
-        .background(Palette.warning.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
     }
 }
 

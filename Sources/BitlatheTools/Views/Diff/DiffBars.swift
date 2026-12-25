@@ -352,7 +352,8 @@ struct DiffPastedCard: View {
     var body: some View {
         let lines = DiffEngine.lines(pending.text)
         ZStack(alignment: .top) {
-            Color.black.opacity(0.16).contentShape(Rectangle()).onTapGesture { state.pending = nil }.accessibilityHidden(true)
+            Button { state.pending = nil } label: { Color.black.opacity(0.16).contentShape(Rectangle()) }
+                .buttonStyle(.plain).focusable(false).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.md) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                     Text("Where should this text go?").font(Typography.resultTitle).accessibilityAddTraits(.isHeader)

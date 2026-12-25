@@ -45,15 +45,17 @@ public enum JSONSchemaValidator {
         }
 
         // numbers
-        if let n = v.doubleValue {
-            if let m = schema["minimum"]?.doubleValue, n < m { issues.append(Issue(path: path, message: "\(fmt(n)) is less than minimum \(fmt(m))")) }
-            if let m = schema["maximum"]?.doubleValue, n > m { issues.append(Issue(path: path, message: "\(fmt(n)) is greater than maximum \(fmt(m))")) }
-            if let m = schema["exclusiveMinimum"]?.doubleValue, n <= m { issues.append(Issue(path: path, message: "\(fmt(n)) must be greater than \(fmt(m))")) }
-            if let m = schema["exclusiveMaximum"]?.doubleValue, n >= m { issues.append(Issue(path: path, message: "\(fmt(n)) must be less than \(fmt(m))")) }
-            if let m = schema["multipleOf"]?.doubleValue, m > 0 {
-                let q = n / m
-                if abs(q - q.rounded()) > 1e-9 { issues.append(Issue(path: path, message: "\(fmt(n)) is not a multiple of \(fmt(m))")) }
+        if case .number(let n) = v {
+            /// Compared to the last digit: a limit of 9007199254740992 does not let …993 through.
+            func limit(_ key: String, _ wrong: [ComparisonResult], _ says: String) {
+                guard case .number(let m)? = schema[key], let o = JSONNumber.order(n, m), wrong.contains(o) else { return }
+                issues.append(Issue(path: path, message: "\(n) \(says) \(m)"))
             }
+            limit("minimum", [.orderedAscending], "is less than minimum")
+            limit("maximum", [.orderedDescending], "is greater than maximum")
+            limit("exclusiveMinimum", [.orderedAscending, .orderedSame], "must be greater than")
+            limit("exclusiveMaximum", [.orderedDescending, .orderedSame], "must be less than")
+            if case .number(let m)? = schema["multipleOf"], let whole = isMultiple(n, of: m), !whole { issues.append(Issue(path: path, message: "\(n) is not a multiple of \(m)")) }
         }
 
         // strings
@@ -173,7 +175,17 @@ public enum JSONSchemaValidator {
         k.range(of: "^[A-Za-z_][A-Za-z0-9_]*$", options: .regularExpression) != nil ? "\(p).\(k)" : "\(p)['\(k)']"
     }
 
-    private static func fmt(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(d) }
+    /// Nil when it cannot be told. In tens, where 0.3 is three times 0.1.
+    private static func isMultiple(_ n: String, of m: String) -> Bool? {
+        if let a = Decimal(string: n), let b = Decimal(string: m), b > 0, JSONNumber.same("\(a)", n), JSONNumber.same("\(b)", m) {
+            var q = a / b, whole = Decimal()
+            NSDecimalRound(&whole, &q, 0, .plain)
+            if !q.isNaN { return whole * b == a }
+        }
+        guard let a = Double(n), let b = Double(m), b > 0 else { return nil }
+        let q = a / b
+        return q.isFinite ? abs(q - q.rounded()) <= 1e-9 : nil
+    }
 
     private static func matchesType(_ v: JSONValue, _ t: String) -> Bool {
         switch t {

@@ -38,7 +38,18 @@ public struct AnyTool: Identifiable, Sendable, Hashable {
         let fields = T.optionFields
         runner = { input, values in
             let options = try OptionDecoder.decode(T.Options.self, from: values, fields: fields)
-            return try await T().run(input, options: options)
+            var out = try await T().run(input, options: options)
+            for f in fields {
+                guard let given = values[f.key], let used = f.limited(given), used.doubleValue != given.doubleValue else { continue }
+                let limits: String
+                switch f.kind {
+                case .stepper(let least, let most, _): limits = "\(Readable.whole(least)) to \(Readable.whole(most))"
+                case .slider(let least, let most): limits = "\(least) to \(most)"
+                default: continue
+                }
+                out.warnings.append("\(f.label) goes from \(limits), so \(used) was used and not \(given).")
+            }
+            return out
         }
         detector = { T.detect($0) }
     }

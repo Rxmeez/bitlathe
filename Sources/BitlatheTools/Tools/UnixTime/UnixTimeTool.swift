@@ -80,7 +80,7 @@ public struct UnixTimeTool: DevTool {
         let delta = date.timeIntervalSince(now), size = abs(delta)
         if size < 5 { return "just now" }
         // To the nearest of what is left, never cut short: three weeks less a second is not "2 weeks", nor 9½ hours "9 hours".
-        func many(_ n: Double, _ one: String) -> String { Readable.count(Int(n), one) }
+        func many(_ n: Double, _ one: String) -> String { Readable.count(Int(nearest: n), one) }
         let minutes = (size / 60).rounded(), days = (size / 86_400).rounded(), months = (size / 2_629_746).rounded()
         let said: String
         if size < 59.5 { said = many(size.rounded(), "second") }

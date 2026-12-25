@@ -444,7 +444,7 @@ public enum OptionValue: Codable, Sendable, Hashable, CustomStringConvertible {
         switch self {
         case .bool(let b): b ? 1 : 0
         case .int(let i): i
-        case .double(let d): Int(d)
+        case .double(let d): Int(nearest: d)
         case .string(let s): Int(s) ?? 0
         }
     }
@@ -509,6 +509,21 @@ public struct OptionField: Sendable, Identifiable, Hashable {
     public var help: String?
     /// Only show this field when another field has one of these values.
     public var visibleWhen: (key: String, values: [String])?
+
+    /// The nearest number this field can hold; nil when the value is one already.
+    public func limited(_ v: OptionValue) -> OptionValue? {
+        switch kind {
+        case .stepper(let least, let most, _):
+            let n = v.intValue, kept = min(max(n, least), most)
+            if kept != n { return .int(kept) }
+            if case .double = v { return .int(kept) }
+            return nil
+        case .slider(let least, let most):
+            let n = v.doubleValue
+            return n >= least && n <= most ? nil : .double(n.isNaN ? defaultValue.doubleValue : min(max(n, least), most))
+        default: return nil
+        }
+    }
 
     /// Whether this field should be shown. A condition on an option the tool does not declare counts as met,
     /// so shared fields (e.g. "indent, only when mode = format") still appear on tools without a mode.
@@ -598,6 +613,8 @@ public enum OptionDecoder {
         var merged = encode(T())
         for (k, v) in fields.defaults { merged[k] = v }
         for (k, v) in values { merged[k] = v }
+        // A tool may rely on the limits it declares: a pipeline, a script or an agent can send any number.
+        for f in fields { if let v = merged[f.key], let kept = f.limited(v) { merged[f.key] = kept } }
         if merged.isEmpty { return T() }
         let data = try JSONEncoder().encode(merged)
         do {

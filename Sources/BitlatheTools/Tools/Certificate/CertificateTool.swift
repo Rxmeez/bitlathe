@@ -262,7 +262,7 @@ public enum X509 {
         let ext = parseExtensions(extNode)
         let now = Date()
         var warnings: [String] = []
-        let days = Int(notAfter.timeIntervalSince(now) / 86400)
+        let days = Int(nearest: notAfter.timeIntervalSince(now) / 86400)
         if notAfter < now { warnings.append("Certificate expired \(UnixTimeTool.relative(notAfter))") }
         else if days < 30 { warnings.append("Certificate expires in \(days) days") }
         if notBefore > now { warnings.append("Certificate is not valid yet") }

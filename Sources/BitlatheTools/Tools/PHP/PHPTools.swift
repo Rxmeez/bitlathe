@@ -164,7 +164,9 @@ struct PHPLiteralParser {
         var pairs: [(key: String, value: JSONValue)] = []
         var items: [JSONValue] = []
         var isMap = false
-        var nextIndex = 0
+        var next: Int? = 0
+        /// The number an item without a key gets: one more than the highest so far, and PHP too has none after the last.
+        func index() throws -> Int { guard let next else { throw error("There is no number left for the item after 9223372036854775807") }; return next }
         while true {
             skip()
             guard pos < chars.count else { throw error("Unterminated array") }
@@ -180,13 +182,15 @@ struct PHPLiteralParser {
                 case .string(let s): s
                 case .number(let n): n
                 case .bool(let b): b ? "1" : "0"
-                default: String(nextIndex)
+                default: ""
                 }
-                if let i = Int(key) { nextIndex = max(nextIndex, i + 1) }
+                if let i = Int(key), let n = next, i >= n { next = i == .max ? nil : i + 1 }
                 if !items.isEmpty { pairs = items.enumerated().map { (key: String($0.offset), value: $0.element) }; items = [] }
                 pairs.append((key: key, value: v))
             } else {
-                if isMap { pairs.append((key: String(nextIndex), value: first)); nextIndex += 1 } else { items.append(first); nextIndex += 1 }
+                let at = try index()
+                if isMap { pairs.append((key: String(at), value: first)) } else { items.append(first) }
+                next = at + 1
             }
             skip()
             if pos < chars.count, chars[pos] == "," { pos += 1; continue }
@@ -290,7 +294,7 @@ struct PHPUnserializer {
             try expect(UInt8(ascii: ":"))
             guard let len = Int(try readUntil(UInt8(ascii: ":"))) else { throw error("Invalid string length") }
             try expect(UInt8(ascii: "\""))
-            guard pos + len <= bytes.count else { throw error("String length \(len) exceeds data") }
+            guard len >= 0, len <= bytes.count - pos else { throw error("String length \(len) exceeds data") }
             let s = String(decoding: bytes[pos..<pos + len], as: UTF8.self)
             pos += len
             try expect(UInt8(ascii: "\""))
@@ -298,7 +302,7 @@ struct PHPUnserializer {
             return .string(s)
         case UInt8(ascii: "a"):
             try expect(UInt8(ascii: ":"))
-            guard let count = Int(try readUntil(UInt8(ascii: ":"))) else { throw error("Invalid array length") }
+            guard let count = Int(try readUntil(UInt8(ascii: ":"))), count >= 0 else { throw error("Invalid array length") }
             try expect(UInt8(ascii: "{"))
             var pairs: [(key: String, value: JSONValue)] = []
             for _ in 0..<count {
@@ -315,7 +319,7 @@ struct PHPUnserializer {
             try expect(UInt8(ascii: "\""))
             let cls = try readUntil(UInt8(ascii: "\""))
             try expect(UInt8(ascii: ":"))
-            guard let count = Int(try readUntil(UInt8(ascii: ":"))) else { throw error("Invalid object length") }
+            guard let count = Int(try readUntil(UInt8(ascii: ":"))), count >= 0 else { throw error("Invalid object length") }
             try expect(UInt8(ascii: "{"))
             var pairs: [(key: String, value: JSONValue)] = [(key: "__class", value: .string(cls))]
             for _ in 0..<count {

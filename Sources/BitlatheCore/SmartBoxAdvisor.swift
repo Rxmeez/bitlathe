@@ -382,6 +382,8 @@ extension SmartBox {
             guard !output.payload.isEmpty || !output.metadata.isEmpty else { return false }
             // One version is nothing to compare.
             if action.tool.id == "semver.compare", action.options["mode"] == nil, !input.contains("\n") { return false }
+            // "python project ignore" is no template, and an empty file with a warning is no answer.
+            if action.tool.id == "gitignore.build", !output.warnings.isEmpty { return false }
             if output.isValid == false { return action.tool.category == .format }
             guard let text = output.payload.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return true }
             // An encoder or a converter that gives the text back had nothing to do.
@@ -443,7 +445,8 @@ extension SmartBox {
             var options: OptionValues = [:]
             for (i, w) in words.enumerated() {
                 guard let n = Int(w) ?? numberWords[w], n > 0, n <= 10_000 else { continue }
-                let next = i + 1 < words.count ? stem(words[i + 1]) : ""
+                // "twenty random characters" is one string of twenty.
+                let next = words[(i + 1)...].first { !["random", "lowercase", "uppercase", "alphanumeric", "secure", "different"].contains($0) }.map(stem) ?? ""
                 let isLength = ["character", "char", "digit", "letter", "symbol", "long"].map(stem).contains(next)
                 let key = isLength ? "length" : next == "word" && tool.id == "random.string" ? "words" : ["byte", "bit"].contains(next) ? "bytes" : "count"
                 guard let field = tool.optionFields.first(where: { $0.key == key }), case .stepper(let low, let high, _) = field.kind, options[key] == nil else { continue }

@@ -672,7 +672,7 @@ extension SmartBox {
             return Intent(name: "compare", data: pair.0, actions: [a])
         }
         static let comparing = Lexicon<Bool>([
-            ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed", true), ("what changed between|in", true), ("what is different between|in|here?", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
+            ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed here?", true), ("what changed between|in", true), ("what is different between|in|here?", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
         ])
 
         /// Splits a text into the two things it holds: at a line that only divides, or where the first of two JSON documents

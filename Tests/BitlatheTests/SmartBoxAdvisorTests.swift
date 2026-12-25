@@ -293,6 +293,17 @@ final class SmartBoxAdvisorTests: XCTestCase {
         for text in ["the new passphrase would be sent by post", "thanks for the review", "Deploy finished, all checks are green"] { XCTAssertFalse(Advisor.asks(text), text) }
     }
 
+    func testAHalfUnderstoodPickIsNoAnswer() async throws {
+        let ignore = "what should a python project ignore in git"
+        let made = await Advisor.pick(for: try forced(ignore), in: ignore, analysis: .notUnderstood, tools: tools) { _ in #"{"tool":"gitignore.build","data":"python project ignore"}"# }
+        XCTAssertFalse(made?.isAnswer ?? false, "there is no template of that name")
+        let characters = try forced("twenty random characters for a db password")
+        let password = try XCTUnwrap(pick(#"{"tool":"random.string"}"#, characters))
+        XCTAssertEqual(password.options["count"], .int(1), "one string of twenty, not twenty strings")
+        let changed = try analyse("what changed here\ncolor: red\ncolor: blue")
+        XCTAssertEqual(changed.actions.first?.tool.id, "text.diff")
+    }
+
     func testAnotherFormatIsNotACondition() {
         XCTAssertNil(Advisor.condition(in: "can I have this without the yaml"))
         XCTAssertNil(Advisor.condition(in: "sort these please"))

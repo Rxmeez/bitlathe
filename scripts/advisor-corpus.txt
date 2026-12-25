@@ -499,7 +499,9 @@ whole | none | | | order two pizzas for eight o'clock
 whole | none | | | which database should I pick for a small app
 whole | none | | | delete my browser history
 
-# --- whole2: written after the first run of "whole" was read and before anything was changed because of it. Run once.
+# --- whole2: written after the first run of "whole" was read and before anything was changed because of it. Run once; its
+# failures were read and fixed afterwards, so the next honest score needs new lines. Check outputs by hand as well: the
+# scorer passed two answers that were wrong.
 whole2 | id.generate | count=3 | | could use three uuids over here
 whole2 | id.generate | | | nanoid, just the one
 whole2 | random.string | length=20 | | twenty random characters for a db password

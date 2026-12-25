@@ -145,7 +145,7 @@ extension SmartBox.Advisor {
                 let pointed = pointsAtData(joined) || !Set(words.dropFirst()).isDisjoint(with: ["me", "my"])
                 if overData || makes || pointed || !Finder.pieces(in: line).isEmpty || line.contains(": ") { signs.append(.order) }
             }
-            if joined.range(of: "^(i|i'd|i'm|im) (\\w+ )?(need|want|like|have to|trying|looking for|can't|cannot|cant|wish|forgot)\\b|^(need|want|wanna|looking for|gimme|lemme|help)\\b", options: .regularExpression) != nil { signs.append(.wish) }
+            if joined.range(of: "^(i|i'd|i'm|im) (\\w+ )?(need|want|like|have to|trying|looking for|can't|cannot|cant|wish|forgot)\\b|^(need|want|wanna|looking for|gimme|lemme|help)\\b|^run .+ (over|through|on) ", options: .regularExpression) != nil { signs.append(.wish) }
         }
         let words = plainWords(line), pieces = Finder.pieces(in: line)
         // "mint a ulid for me", "a passphrase would be great": said to whoever is to do it. It has to name something of ours.

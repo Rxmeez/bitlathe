@@ -26,7 +26,7 @@ struct ContentView: View {
         .focusedSceneValue(\.appModel, model)
         .overlay { CommandPaletteOverlay() }
         // onboarding: welcome sheet (first launch, or Help > Show Welcome)
-        .sheet(isPresented: $onboarding.isPresented) {
+        .sheet(isPresented: Binding { onboarding.isPresented(in: model) } set: { if !$0 { onboarding.isPresented = false } }) {
             OnboardingView { onboarding.finish(); model.focusEditor() }.interactiveDismissDisabled()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -39,14 +39,15 @@ struct ContentView: View {
             model.focusEditor()
         }
         .onAppear {
-            onboarding.presentIfFirstLaunch() // onboarding
+            onboarding.presentIfFirstLaunch(in: model) // onboarding
             model.detectClipboardIfNeeded()
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "BLSettings") { openSettings() }
             #endif
         }
         // On closing rather than on opening, so a link or the Quick Panel can open the window straight on a tool.
-        .onDisappear { if model === AppModel.shared { model.windowClosed() } }
+        .onDisappear { if onboarding.isPresented(in: model) { onboarding.isPresented = false }; model.left() }
+        .background(WindowReader { model.entered($0) })
     }
 
     // MARK: Toolbar
@@ -75,7 +76,7 @@ struct ContentView: View {
     private var escape: some View {
         Button("Go back") { model.stepBack() }
             .keyboardShortcut(.cancelAction)
-            .disabled(model.isHome || model.showPalette || onboarding.isPresented)
+            .disabled(model.isHome || model.showPalette || onboarding.isPresented(in: model))
             .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
     }
 

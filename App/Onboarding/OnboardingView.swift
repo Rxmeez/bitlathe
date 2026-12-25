@@ -9,14 +9,20 @@ import BitlatheUI
 final class OnboardingController {
     static let shared = OnboardingController()
     var isPresented = false
+    /// The one window that shows it.
+    private var host: ObjectIdentifier?
 
-    func presentIfFirstLaunch() {
+    func present(in model: AppModel) { host = ObjectIdentifier(model); isPresented = true }
+    func isPresented(in model: AppModel) -> Bool { isPresented && host == ObjectIdentifier(model) }
+
+    func presentIfFirstLaunch(in model: AppModel) {
+        guard !isPresented else { return }
         #if DEBUG
-        if UserDefaults.standard.bool(forKey: "BLOnboarding") { isPresented = true; return }
+        if UserDefaults.standard.bool(forKey: "BLOnboarding") { present(in: model); return }
         // Screenshot harness runs of other tools must not be covered by the sheet.
         if UserDefaults.standard.string(forKey: "BLTool") != nil { return }
         #endif
-        if !Settings.shared.onboardingCompleted { isPresented = true }
+        if !Settings.shared.onboardingCompleted { present(in: model) }
     }
 
     func finish() {

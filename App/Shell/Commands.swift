@@ -12,10 +12,9 @@ extension FocusedValues {
 }
 
 struct BitlatheCommands: Commands {
-    let shared: AppModel
     /// The window in front has its own model when it was opened with "Open in new window".
     @FocusedValue(\.appModel) private var focused
-    private var model: AppModel { focused ?? shared }
+    private var model: AppModel { focused ?? .front }
     @FocusedValue(\.toolSession) private var session
     @FocusedValue(\.scratchpad) private var scratchpad // scratchpad: ⌘K / ⌘⇧P open the tool picker there
     @FocusedValue(\.smartBox) private var smartBox // smartbox: Copy/Clear/Swap act on the box when it is in front
@@ -79,7 +78,7 @@ struct BitlatheCommands: Commands {
             Button("Actual Size") { Settings.shared.resetZoom() }.keyboardShortcut("0")
         }
         CommandGroup(replacing: .help) {
-            Button("Show Welcome…") { OnboardingController.shared.isPresented = true } // onboarding
+            Button("Show Welcome…") { OnboardingController.shared.present(in: model) } // onboarding
             Button("Bitlathe Help") { if let u = URL(string: "https://github.com/bitlathe/bitlathe#readme") { NSWorkspace.shared.open(u) } }
         }
     }

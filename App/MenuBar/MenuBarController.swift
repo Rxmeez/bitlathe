@@ -236,7 +236,7 @@ final class MenuBarController: NSObject {
     }
 
     private func openInApp() {
-        let model = AppModel.shared
+        let model = AppModel.front
         if let r = panelModel.current {
             model.open(toolID: r.tool.id, input: r.inputOverride ?? panelModel.clipboardText, options: r.options)
         }
@@ -248,7 +248,7 @@ final class MenuBarController: NSObject {
 
     func showMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
-        if let w = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) && $0.identifier?.rawValue.contains("settings") != true && $0.title == "Bitlathe" }) ?? NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+        if let w = AppModel.front.window {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
         } else {

@@ -30,7 +30,7 @@ final class AppModel {
     }
     var searchText = ""
     // pipelines: saved pipelines, registered as tools
-    let pipelines = PipelineLibrary()
+    let pipelines = PipelineLibrary.shared
     var favourites: [String] = []
     var frequent: [String] = []
     var recent: [String] = []
@@ -60,6 +60,9 @@ final class AppModel {
     /// -1 so whatever is on the clipboard when the app first opens gets examined once.
     private var lastClipboardChange = -1
 
+    /// The window this belongs to, while it is open.
+    @ObservationIgnored weak var window: NSWindow?
+
     init() {
         ToolCatalog.registerAll(in: registry)
         ScriptsManager.shared.start(registry: registry) // scripts:
@@ -69,6 +72,9 @@ final class AppModel {
         ClipboardMonitor.shared.start() // clipboard: begins polling only if the user opted in
         Task { await pipelines.bootstrap(model: self) } // pipelines:
         #if DEBUG
+        // What the launch asks for is for the first window.
+        guard !Self.hasLaunched else { observeFavourites(); return }
+        Self.hasLaunched = true
         // Screenshot harness: `open Bitlathe.app --args -BLTool json.format -BLSample 0`
         let defaults = UserDefaults.standard
         // smartbox: `-BLTool home -BLHomeText64 <base64>` opens the box with text (base64 so JSON survives launch args).
@@ -105,6 +111,14 @@ final class AppModel {
         if defaults.bool(forKey: "BLSeedRecents"), StorePaths.isHarnessLaunch { Task { await DebugSteps.seedRecents(self) } }
         DebugSteps.start(self)
         #endif
+        observeFavourites()
+    }
+
+    #if DEBUG
+    private static var hasLaunched = false
+    #endif
+
+    private func observeFavourites() {
         NotificationCenter.default.addObserver(forName: .bitlatheFavouritesChanged, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in await self?.refreshUsage() }
         }
@@ -248,7 +262,6 @@ final class AppModel {
         return true
     }
 
-    /// The main window was closed: the next one opens at home, with nowhere to go back to.
     func windowClosed() {
         goHome()
         backStack = []

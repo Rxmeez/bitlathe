@@ -303,7 +303,7 @@ struct QuickPanelView: View {
                          : "Copy some JSON, a token, a timestamp or a colour, or a request such as “sha256 hello”.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button(hasText ? "Put it in the box" : "Open Bitlathe") {
-                if hasText { AppModel.shared.goHome(); AppModel.shared.smartBox.paste(model.clipboardText) }
+                if hasText { let app = AppModel.front; app.goHome(); app.smartBox.paste(model.clipboardText) }
                 openInApp()
             }
             .padding(.top, Space.xs)

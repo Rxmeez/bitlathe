@@ -6,12 +6,10 @@ import BitlatheTools
 @main
 struct BitlatheApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    @State private var model = AppModel.shared
 
     var body: some Scene {
         WindowGroup("Bitlathe", id: "main") {
-            ContentView()
-                .environment(model)
+            MainWindowRoot()
                 .frame(minWidth: Layout.minWindow.width, minHeight: Layout.minWindow.height)
                 .toastOverlay()
                 .background(MainWindowOpenerCapture()) // menubar:
@@ -20,7 +18,7 @@ struct BitlatheApp: App {
                 .scratchpadDebugLaunch()
         }
         .defaultSize(width: 1280, height: 820)
-        .commands { BitlatheCommands(shared: model) }
+        .commands { BitlatheCommands() }
         // scratchpad: Window menu entry + Scratchpad commands
         .commands { ScratchpadCommands() }
 
@@ -39,7 +37,7 @@ struct BitlatheApp: App {
         .defaultSize(width: 1100, height: 760)
 
         Settings {
-            SettingsView().environment(model)
+            SettingsView().environment(AppModel.shared)
         }
     }
 }

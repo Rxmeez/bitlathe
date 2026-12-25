@@ -31,9 +31,11 @@ public final class ToastCenter {
 
 public struct ToastOverlay: ViewModifier {
     @State private var center = ToastCenter.shared
+    @Environment(\.controlActiveState) private var active
     public func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
-            if let t = center.current {
+            // In the window that is being used. With another app in front, in any.
+            if let t = center.current, active != .inactive || !NSApp.isActive {
                 Label(t.message, systemImage: t.symbol)
                     .font(.callout.weight(.medium))
                     .padding(.horizontal, Space.lg)

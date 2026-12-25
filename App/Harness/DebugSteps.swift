@@ -37,7 +37,7 @@ enum DebugSteps {
                 let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 let value = parts.count > 1 ? parts[1].replacingOccurrences(of: "\\n", with: "\n") : ""
                 HarnessFocus.update()
-                await run(parts[0].trimmingCharacters(in: .whitespaces), value, app)
+                await run(parts[0].trimmingCharacters(in: .whitespaces), value, AppModel.front)
                 try? await Task.sleep(for: .milliseconds(250))
                 HarnessFocus.update()
             }
@@ -74,7 +74,7 @@ enum DebugSteps {
                   let scroll = largest(root).filter({ !$0.isHiddenOrHasHiddenAncestor }).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }), let page = scroll.documentView else { return }
             page.scroll(NSPoint(x: 0, y: (page.frame.height - scroll.contentView.bounds.height) * part))
             scroll.reflectScrolledClipView(scroll.contentView)
-        case "close": mainWindow?.performClose(nil)
+        case "close": (app.window ?? mainWindow)?.performClose(nil)
         case "reopen": MenuBarController.shared.showMainWindow()
         case "quickpanel":
             MenuBarController.shared.togglePanel(anchoredToStatusItem: false)
@@ -99,7 +99,7 @@ enum DebugSteps {
         let state: [String: Any] = [
             "screen": app.selectedToolID ?? "", "text": String(box.text.prefix(200)), "format": box.analysis?.formatName ?? "",
             "action": box.current?.key ?? "", "result": String(box.resultText.prefix(400)), "clipboard": String((Clipboard.string ?? "").prefix(400)),
-            "stop": box.tabStops.current ?? "", "focus": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "palette": app.showPalette,
+            "windows": AppModel.open.map { String($0.smartBox.text.prefix(40)) }, "stop": box.tabStops.current ?? "", "focus": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "palette": app.showPalette,
             "canGoBack": app.canGoBack, "canGoForward": app.canGoForward, "recents": box.recent.count, "offer": app.clipboardOffer?.title ?? "",
             "title": box.shown?.action.headline ?? "", "screenState": String(describing: box.screen), "completions": box.completions.map(\.text),
             "caret": (NSApp.keyWindow?.firstResponder as? NSTextView).map { NSStringFromRange($0.selectedRange()) } ?? "",

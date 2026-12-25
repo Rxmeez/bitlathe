@@ -103,12 +103,13 @@ struct ContentView: View {
             PipelineEditorView(editor: editor)
         } else if let session = model.currentSession {
             ToolScreen(session: session)
+                .environment(\.optionsInInspector, model.showInspector && model.inspectorTab == 0)
                 .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
                 .modifier(EmptyMeansHome(session: session))
                 // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out
                 // between home and a tool, and drag the arriving screen sideways.
                 .inspector(isPresented: $model.showInspector) {
-                    InspectorView(session: session, initialTab: model.debugInspectorTab)
+                    InspectorView(session: session, tab: $model.inspectorTab)
                         .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
                 }
         } else {
@@ -250,12 +251,7 @@ private struct ClipboardSuggestion: View {
 
 struct InspectorView: View {
     @Bindable var session: ToolSession
-    @State private var tab: Int
-
-    init(session: ToolSession, initialTab: Int = 0) {
-        self.session = session
-        _tab = State(initialValue: initialTab)
-    }
+    @Binding var tab: Int
 
     var body: some View {
         VStack(spacing: 0) {

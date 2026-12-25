@@ -180,7 +180,12 @@ struct WebPreview: NSViewRepresentable {
 /// The page, with what changes how it is shown beside its title.
 private struct WebPreviewScreen<Badges: View, Menus: View>: View {
     @Bindable var session: ToolSession
+    let title: String
+    /// What is copied and saved.
     let document: String?
+    /// The same page as it is drawn here, when that differs.
+    var drawn: String?
+    var isWide = true
     let javascript: Bool
     let appearance: String
     let exportName: String
@@ -191,10 +196,10 @@ private struct WebPreviewScreen<Badges: View, Menus: View>: View {
     @State private var reloadToken = 0
 
     var body: some View {
-        ToolPage(session: session, style: style) { toolbar } result: { _, _ in
+        ToolPage(session: session, style: style) { toolbar } result: { frame, _ in
             VStack(spacing: 0) {
                 if let document {
-                    WebPreview(html: document, javascript: javascript, appearance: appearance, reloadToken: reloadToken)
+                    WebPreview(html: drawn ?? document, javascript: javascript, appearance: appearance, reloadToken: reloadToken)
                         .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                         .padding(.horizontal, Space.xl)
                 }
@@ -205,16 +210,17 @@ private struct WebPreviewScreen<Badges: View, Menus: View>: View {
                         .frame(height: Layout.optionBarHeight)
                 } else { Color.clear.frame(height: Space.xl) }
             }
+            .frame(maxWidth: isWide ? .infinity : frame.column + Space.xl * 2)
         }
     }
 
     private var style: ToolPageStyle {
         var s = ToolPageStyle()
-        s.title = "Preview"
+        s.title = title
         s.copyTitle = "Copy HTML"
         s.copy = { if let document { Clipboard.copy(document, toast: nil) } }
         s.hidesOptions = true
-        s.isWide = true
+        s.isWide = isWide
         return s
     }
 
@@ -249,7 +255,7 @@ private struct HTMLPreviewView: View {
         let js = session.option("javascript").boolValue
         let external = session.output?.metadata.first { $0.label == "External resources" }
         let base = (session.inputFileName as NSString?)?.deletingPathExtension ?? "preview"
-        WebPreviewScreen(session: session, document: session.output?.text, javascript: js,
+        WebPreviewScreen(session: session, title: "Page preview", document: session.output?.text, javascript: js,
                          appearance: session.option("appearance").stringValue,
                          exportName: base + ".html", hasBadges: js || external != nil) {
             if js { StatusBadge("JavaScript on", .warning).font(.callout).help("Scripts run in a sandboxed, offline web view") }
@@ -269,6 +275,14 @@ private struct HTMLPreviewView: View {
 // MARK: - Markdown preview
 
 extension MarkdownPreviewTool {
+    /// The page without margins, on the screen's own background, so that it starts where the title above it does.
+    @MainActor
+    static func flush(_ page: String, dark: Bool) -> String {
+        let background = String(format: "#%06X", Surface.plain.background(EditorTheme.named(Settings.shared.editorTheme), dark: dark))
+        let style = "<style>html, body { background: \(background) !important; } body { max-width: none; margin: 0; padding: 0 0 \(Int(Space.xl))px; } body > :first-child { margin-top: 0; }</style>"
+        return page.replacingOccurrences(of: "</head>", with: style + "</head>")
+    }
+
     /// The whole page for some rendered Markdown, with only the scripts it needs: drawing diagrams takes megabytes.
     @MainActor
     static func page(html: String, session: ToolSession, assets: WebPreviewAssets.Bundle, dark: Bool) -> String {
@@ -294,11 +308,16 @@ private struct MarkdownPreviewView: View {
         return MarkdownPreviewTool.page(html: out.text, session: session, assets: assets, dark: appearance == "dark" || (appearance == "auto" && scheme == .dark))
     }
 
+    /// In the colours of the screen it is part of the screen; in others it is a page of its own.
+    private var drawn: String? {
+        session.option("appearance").stringValue == "auto" ? document.map { MarkdownPreviewTool.flush($0, dark: scheme == .dark) } : nil
+    }
+
     var body: some View {
         let words = session.output?.metadata.first { $0.label == "Words" }?.value
         let reading = session.output?.metadata.first { $0.label == "Reading time" }?.value
         let base = (session.inputFileName as NSString?)?.deletingPathExtension ?? "document"
-        WebPreviewScreen(session: session, document: document, javascript: true,
+        WebPreviewScreen(session: session, title: "Rendered Markdown", document: document, drawn: drawn, isWide: false, javascript: true,
                          appearance: session.option("appearance").stringValue,
                          exportName: base + ".html", hasBadges: words != nil || reading != nil) {
             if let words { Text("\(words) words").foregroundStyle(Palette.subtle) }

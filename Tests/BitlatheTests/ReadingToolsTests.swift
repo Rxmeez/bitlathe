@@ -173,4 +173,44 @@ final class CodeLanguageTests: XCTestCase {
         XCTAssertTrue(wrong.isEmpty, wrong.joined(separator: ", "))
         XCTAssertLessThan(unnamed.count, files.count / 20, unnamed.joined(separator: ", "))
     }
+
+    // MARK: As tools
+
+    @MainActor
+    private func settled(_ id: String, _ text: String, _ options: OptionValues = [:]) async throws -> ToolSession {
+        let s = ToolSession(tool: try XCTUnwrap(tools.first { $0.id == id }))
+        for (key, value) in options { s.setOption(key, value) }
+        s.inputText = text
+        for _ in 0..<300 where s.output == nil { try await Task.sleep(for: .milliseconds(10)) }
+        return s
+    }
+
+    @MainActor
+    func testALogIsEditedWhereItStandsUnlessOnlyAPartOfItShows() async throws {
+        let whole = try await settled("log.view", log)
+        XCTAssertEqual(whole.layout, .document)
+        XCTAssertTrue(whole.sourceIsOpen, "what is read is what is edited")
+        whole.toggleSource()
+        XCTAssertTrue(whole.sourceIsOpen, "there is no other text to turn to")
+        XCTAssertEqual(whole.inputLanguage, .log, "in its colours")
+        for options in [["level": .string("errors")], ["query": .string("slow")]] as [OptionValues] {
+            let part = try await settled("log.view", log, options)
+            XCTAssertFalse(part.isReadInPlace, "a change to a part has no place in the whole")
+        }
+        let code = try await settled("code.view", "struct A {\n    let b: Int\n}")
+        XCTAssertTrue(code.isReadInPlace)
+        XCTAssertEqual(code.inputLanguage, .swift)
+        XCTAssertEqual(code.labels.result, "Swift code", "as on the home page")
+    }
+
+    @MainActor
+    func testATableIsAsWideAsItsTextAndAPageStaysInTheColumn() async throws {
+        let short = try await settled("csv.viewer", "a,b\n1,2")
+        XCTAssertFalse(PageColumn.wantsWindow(short, source: short.inputText))
+        let long = "a,b\n" + String(repeating: "1,2\n", count: 60)
+        let table = try await settled("csv.viewer", long)
+        XCTAssertTrue(PageColumn.wantsWindow(table, source: long))
+        let page = try await settled("markdown.preview", "# A\n" + String(repeating: "text\n\n", count: 60))
+        XCTAssertFalse(PageColumn.wantsWindow(page, source: page.inputText))
+    }
 }

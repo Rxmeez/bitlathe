@@ -154,8 +154,6 @@ public final class ToolSession: Identifiable {
     var isReadInPlace: Bool {
         tool.isViewer && option("query").stringValue.isEmpty && ["", "all"].contains(option("level").stringValue) && !option("outdent").boolValue
     }
-    /// The options are in the inspector already, so a generator does not show them a second time.
-    var showsOptionsInInspector = false
 
     /// The mistake is in the text rather than in what was asked of it, or there is nothing else to look at. A filter that
     /// matches nothing is no mistake in the text.

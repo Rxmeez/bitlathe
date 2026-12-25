@@ -88,8 +88,8 @@ change between them:
 | Way | For | Shape |
 |-----|-----|-------|
 | above | nearly every tool | the source on top, the result below |
-| beside | generators; an open source, if you like (⌥⌘L) | options or source on the left |
-| in place | formatters | the formatted text and the original take turns (⌘E) |
+| beside | generators; an open source, if you like (⌥⌘L) | options or source on the left; no options while the inspector shows them |
+| in place | formatters; logs and code | the formatted text and the original take turns (⌘E); a log or code is edited where it stands, unless only a part of it shows |
 
 How much of the source shows is `SourceShape`:
 

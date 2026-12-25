@@ -13,7 +13,10 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **Validate answers with a verdict:** "Valid JSON", or "Not valid JSON" with the place.
 - **Long texts keep their colours**, however many megabytes.
 - **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions.
-- **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up.
+- **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
+
+### Fixed
+- The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 
 ## [0.2.0] - 2026-12-25
 

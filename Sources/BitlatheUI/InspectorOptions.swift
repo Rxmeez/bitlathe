@@ -1,19 +1,17 @@
 import SwiftUI
 import BitlatheCore
 
+public extension EnvironmentValues {
+    /// The options are in the inspector already, so a generator does not show them a second time.
+    @Entry var optionsInInspector = false
+}
+
 /// Every option for a tool, in the column beside it.
 public struct InspectorOptions: View {
     @Bindable var session: ToolSession
     public init(session: ToolSession) { self.session = session }
 
     public var body: some View {
-        content
-            .onAppear { session.showsOptionsInInspector = true }
-            .onDisappear { session.showsOptionsInInspector = false }
-    }
-
-    @ViewBuilder
-    private var content: some View {
         let fields = session.visibleOptions
         if fields.isEmpty {
             Text("No options for the current settings").foregroundStyle(.secondary)

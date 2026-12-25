@@ -122,6 +122,8 @@ public struct CodeEditor: NSViewRepresentable {
         tv.isAutomaticTextReplacementEnabled = false
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
+        // The system's button for rewriting prose floats over the text, and stays there after the text has gone.
+        if #available(macOS 15.0, *) { tv.writingToolsBehavior = .none }
         tv.isGrammarCheckingEnabled = false
         tv.smartInsertDeleteEnabled = false
         tv.importsGraphics = false

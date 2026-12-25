@@ -89,11 +89,7 @@ struct AnswerHeader: View {
             if error == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
                 Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
-            if error == nil {
-                ForEach(detail, id: \.label) { row in
-                    if let text = MetadataSummary.text([row]) { Text(text).foregroundStyle(row.style == .plain || row.style == .mono ? AnyShapeStyle(.secondary) : AnyShapeStyle(row.style == .danger ? Palette.danger : Palette.warning)) }
-                }
-            }
+            if error == nil, let line = MetadataSummary.line(detail) { line }
             if model.analysis?.isSensitive == true {
                 Label("Contains a secret", systemImage: "lock.fill").foregroundStyle(Palette.warning)
                     .help("Looks like a credential or key. It stays on this Mac; Bitlathe never sends anything anywhere.")

@@ -90,7 +90,7 @@ final class AppModel {
             }
             if let sec = defaults.string(forKey: "BLSecondary") { session(for: tool).secondaryText = sec.replacingOccurrences(of: "\\n", with: "\n") }
             if defaults.bool(forKey: "BLInspector") { showInspector = true }
-            switch defaults.string(forKey: "BLInspectorTab") { case "history": debugInspectorTab = 1; case "about": debugInspectorTab = 2; default: break }
+            switch defaults.string(forKey: "BLInspectorTab") { case "history": inspectorTab = 1; case "about": inspectorTab = 2; default: break }
             if defaults.bool(forKey: "BLSeedHistory"), StorePaths.isHarnessLaunch { Self.seedHistory(for: tool) }  // throwaway DB only
             if let path = defaults.string(forKey: "BLInputFile") { session(for: tool).load(urls: [URL(fileURLWithPath: path)]) }
         }
@@ -112,8 +112,8 @@ final class AppModel {
 
     func togglePalette() { showPalette.toggle(); if !showPalette { focusEditor() } }
     func closePalette(refocus: Bool = true) { guard showPalette else { return }; showPalette = false; if refocus { focusEditor() } }
-    /// DEBUG screenshot harness only: which inspector tab to open on.
-    var debugInspectorTab = 0
+    /// Options, history or about.
+    var inspectorTab = 0
 
     #if DEBUG
     // clipboard: seeds representative entries (screenshots only)

@@ -18,6 +18,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
     @State private var reader = EditorController()
     @State private var textHeight: CGFloat = 0
     @State private var isWide = false
+    @Environment(\.optionsInInspector) private var optionsInInspector
 
     /// `extras` stand with the other controls beside the title.
     public init(session: ToolSession, style: ToolPageStyle = .init(), @ViewBuilder extras: () -> Extras,
@@ -70,7 +71,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
     private var hasTitle: Bool { hasResult || (isInPlace && !session.inputPayload.isEmpty) }
 
     private func arrangement(_ shape: SourceShape) -> PageLayout.Arrangement {
-        if session.layout == .generator { return .beside(session.showsOptionsInInspector ? 0 : Layout.optionsColumn) }
+        if session.layout == .generator { return .beside(optionsInInspector ? 0 : Layout.optionsColumn) }
         if isInPlace { return session.inputPayload.isEmpty ? .above : .inPlace }
         return hasResult && shape == .open && session.orientation == .horizontal ? .beside(nil) : .above
     }
@@ -78,7 +79,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
     @ViewBuilder
     private func source(_ shape: SourceShape, place: PageLayout.Arrangement, column: CGFloat, height: CGFloat) -> some View {
         if session.layout == .generator {
-            if session.showsOptionsInInspector { Color.clear } else { OptionsColumn(session: session) }
+            if optionsInInspector { Color.clear } else { OptionsColumn(session: session) }
         } else {
             SourceField(session: session, shape: shape, place: place, isWide: isWide, column: column, isLong: textHeight > height * Layout.sourceShare,
                         folds: !style.keepsSource, placeholder: style.placeholder, editor: editor) { textHeight = $0 }
@@ -253,7 +254,7 @@ private struct PageBar<Extras: View>: View {
 
     private var showsOptions: Bool { !style.hidesOptions && session.layout != .generator && OptionBar.applies(to: session) }
 
-    private func title(_ detail: String?, showsVariants: Bool = true) -> some View {
+    private func title(_ detail: Text?, showsVariants: Bool = true) -> some View {
         HStack(spacing: Space.sm) {
             if let verdict {
                 Image(systemName: verdict.isGood ? "checkmark.circle.fill" : "xmark.circle.fill")
@@ -262,7 +263,7 @@ private struct PageBar<Extras: View>: View {
             Text(name).font(Typography.title).lineLimit(1).layoutPriority(1)
                 .contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
-            if let detail { Text(detail).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1).padding(.leading, Space.xs) }
+            if let detail { detail.font(.callout).lineLimit(1).padding(.leading, Space.xs) }
             ResultStatus(session: session).padding(.leading, Space.xs)
             Spacer(minLength: Space.md)
             HStack(spacing: Space.xs) {
@@ -300,7 +301,7 @@ private struct PageBar<Extras: View>: View {
         if let verdict { return verdict.title }
         if session.layout == .document {
             if showsError, session.mistake != nil, !session.inputPayload.isEmpty, session.option("query").stringValue.isEmpty { return "\(session.labels.source) with a mistake" }
-            if isOriginal { return "Original \(session.labels.source)" }
+            if isOriginal { return session.tool.isViewer ? "Original \(session.tool.id == "log.view" ? "log" : "code")" : "Original \(session.labels.source)" }
         }
         return style.title ?? session.labels.result
     }
@@ -310,14 +311,15 @@ private struct PageBar<Extras: View>: View {
     }
 
     /// A few facts about a text go beside its name; a table of them has its own place.
-    private var detail: String? {
-        if isOriginal { return SourceFacts.summary(session) }
+    private var detail: Text? {
+        if isOriginal { return SourceFacts.summary(session).map { Text($0).foregroundStyle(Palette.subtle) } }
         // The title is the language, and there is nothing to add.
         if session.tool.id == "code.view" { return nil }
         guard !isOwnScreen, let output = session.output, session.mistake == nil, session.selectedFacet == nil else { return nil }
         switch form {
-        case .image: return output.metadata.first { $0.label == "Result" }?.value ?? MetadataSummary.text(output.metadata)
-        case .text, .hero: return MetadataSummary.text(output.metadata)
+        case .image: return output.metadata.first { $0.label == "Result" }.map { Text($0.value).foregroundStyle(Palette.subtle) } ?? MetadataSummary.line(output.metadata)
+        // The filter line has the number of matches at its end.
+        case .text, .hero: return MetadataSummary.line(output.metadata.filter { $0.label != "Matches" })
         default: return nil
         }
     }
@@ -433,15 +435,36 @@ struct ResultStatus: View {
 public enum MetadataSummary {
     /// "4 rows, 3 columns": the short facts of a result on one line, or nil when they need more room than that.
     public static func text(_ rows: [MetaRow]) -> String? {
+        let words = facts(rows).map(\.words)
+        return words.isEmpty ? nil : words.joined(separator: separator)
+    }
+
+    /// The same with errors and warnings in their colours.
+    public static func line(_ rows: [MetaRow]) -> Text? {
+        let facts = facts(rows)
+        guard var line = facts.first.map({ coloured($0) }) else { return nil }
+        for fact in facts.dropFirst() { line = Text("\(line)\(Text(separator).foregroundStyle(Palette.subtle))\(coloured(fact))") }
+        return line
+    }
+
+    private static let separator = "  ·  "
+
+    private static func coloured(_ fact: (words: String, style: MetaRow.Style)) -> Text {
+        Text(fact.words).foregroundStyle(fact.style == .danger ? Palette.danger : fact.style == .warning ? Palette.warning : Palette.subtle)
+    }
+
+    private static func facts(_ rows: [MetaRow]) -> [(words: String, style: MetaRow.Style)] {
         // How big the text was before and after is not something anyone acts on.
         let telling = rows.filter { !["Source", "Result", "Decoded", "Documents", "Bytes", "Characters", "Generated", "Type", "Depth", "Modules", "Payload", "Error correction"].contains($0.label) }
-        guard !telling.isEmpty, MetadataStrip.fits(telling) else { return nil }
-        return telling.prefix(4).map { row in
-            // "PNG" and "1200 × 630" say what they are.
-            if ["Format", "Size", "File size", "Dimensions"].contains(row.label) { return row.value }
-            guard let n = Int(row.value), row.label.hasSuffix("s") else { return "\(row.label) \(row.value)" }
-            let name = row.label.dropFirst().first?.isLowercase == true ? row.label.prefix(1).lowercased() + row.label.dropFirst() : row.label
-            return "\(row.value) \(n == 1 ? String(name.dropLast(name.hasSuffix("ches") ? 2 : 1)) : name)"
-        }.joined(separator: "  ·  ")
+        guard MetadataStrip.fits(telling) else { return [] }
+        return telling.prefix(4).map { row in (words(row), row.style) }
+    }
+
+    private static func words(_ row: MetaRow) -> String {
+        // "PNG" and "1200 × 630" say what they are.
+        if ["Format", "Size", "File size", "Dimensions"].contains(row.label) { return row.value }
+        guard let n = Int(row.value), row.label.hasSuffix("s") else { return "\(row.label) \(row.value)" }
+        let name = row.label.dropFirst().first?.isLowercase == true ? row.label.prefix(1).lowercased() + row.label.dropFirst() : row.label
+        return "\(row.value) \(n == 1 ? String(name.dropLast(name.hasSuffix("ches") ? 2 : 1)) : name)"
     }
 }

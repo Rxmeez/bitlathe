@@ -129,8 +129,11 @@ extension SmartBox {
         let makesJSON = first.tool.id == "json.format" || (first.options["direction"]?.stringValue ?? "").hasSuffix("2json")
         let json = #"{"a":1,"b":[2]}"#
         guard let second = run(pieces[1], on: makesJSON ? json : "Sample text") ?? (orders[0].verb == .decode ? run(pieces[1], on: json) : nil), second.then == nil, second.secondaryInput == nil else { return nil }
-        let title = second.title.prefix(2).allSatisfy(\.isUppercase) ? second.title : second.title.prefix(1).lowercased() + second.title.dropFirst()
+        func lower(_ s: String) -> String { s.prefix(2).allSatisfy(\.isUppercase) ? s : s.prefix(1).lowercased() + s.dropFirst() }
+        // Its own headline may quote the stand-in.
+        let after = second.tool.id == "text.case" ? (second.title == "UPPERCASE" ? "uppercase" : second.title) : SmartBox.headline(second.tool, options: second.options) ?? second.title
+        let title = lower(second.title)
         return Action(key: key(first.tool.id, first.options) + ">" + key(second.tool.id, second.options), tool: first.tool, options: first.options, then: Step(tool: second.tool, options: second.options), inputOverride: first.inputOverride ?? data,
-                      opensTool: false, title: "\(first.title), then \(title)", detail: nil, reason: "Both of the things you asked for, in that order", confidence: 0.97, learned: 0, headline: "\(first.headline ?? first.title), then \(title)")
+                      opensTool: false, title: "\(first.title), then \(title)", detail: nil, reason: first.options["inputMode"] == .string("repair") ? first.reason : "Both of the things you asked for, in that order", confidence: 0.97, learned: 0, headline: "\(first.headline ?? first.title), then \(lower(after))")
     }
 }

@@ -218,14 +218,14 @@ extension SmartBox {
 
         /// "http code for too many requests".
         private func status(_ said: Set<String>) -> Command? {
-            guard said.contains("code") || said.contains("codes") || said.contains("status") || said.contains("http") || said.contains("error") || said.contains("response") || sentence.words.contains { $0.number.map { [400, 401, 403, 404, 409, 422, 301, 302, 307, 308, 502, 503].contains($0) } ?? false }, let tags = SmartBox.tags(Self.statusWords, sentence.words.filter { $0.number.map { !(100...599).contains($0) } ?? true }) else { return nil }
+            guard said.contains("code") || said.contains("codes") || said.contains("status") || said.contains("http") || said.contains("error") || said.contains("response") || sentence.words.contains { $0.number.map { [400, 401, 403, 404, 409, 422, 301, 302, 307, 308, 502, 503].contains($0) } ?? false } || sentence.words.count(where: { $0.number.map { (200...599).contains($0) } ?? false }) == 2, let tags = SmartBox.tags(Self.statusWords, sentence.words.filter { $0.number.map { !(100...599).contains($0) } ?? true }) else { return nil }
             let numbers = sentence.words.compactMap(\.number).filter { (100...599).contains($0) }, offered = numbers.isEmpty ? nil : numbers
             var codes = tags.compactMap(Int.init)
             // "is 422 right for failed validation", "401 or 403 when …": one of the codes said, if the words point at it.
             if !said.isEmpty, let offered { guard codes.isEmpty || codes.count == 1 && offered.contains(codes[0]) else { return nil }; if codes.isEmpty { guard offered.count == 1, tags.contains("asks") || tags.contains("http") else { return nil }; codes = offered } }
             if codes.isEmpty, tags.contains("redirect"), tags.contains("permanent") != tags.contains("temporary") { codes = [tags.contains("permanent") ? 301 : 302] }
             // "the code for forbidden" leaves open what code; "what's the code for forbidden" is still about HTTP for whoever asks here.
-            guard let code = codes.first, codes.count == 1, tags.contains("http") || tags.contains("code") && (tags.contains("asks") || offered != nil) else { return nil }
+            guard let code = codes.first, codes.count == 1, tags.contains("http") || tags.contains("code") && (tags.contains("asks") || offered != nil) || (offered?.count ?? 0) > 1 else { return nil }
             return command("http", SmartBox.requested(tools["http.reference"], [:], input: String(code), title: "HTTP status", headline: "HTTP status \(code)", reason: "Found by its name"))
         }
         private static let statusWords = Lexicon<String>([

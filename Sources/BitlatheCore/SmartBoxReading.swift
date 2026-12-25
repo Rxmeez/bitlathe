@@ -25,8 +25,38 @@ extension SmartBox {
         case .refused: return nil
         case .no: break
         }
-        if let r = pastItsName(text, tools: tools) { return r }
-        return forward(text, tools: tools) ?? afterItsData(text, tools: tools) ?? pointed(text, tools: tools) ?? loosely(text, tools: tools)
+        if let r = inCapitals(text, tools: tools) ?? pastItsName(text, tools: tools) { return r }
+        for read in [forward(text, tools: tools), afterItsData(text, tools: tools), pointed(text, tools: tools), loosely(text, tools: tools)] {
+            if let read { return leavesOut(read, of: text) ? nil : read }
+        }
+        return nil
+    }
+
+    /// "md5 of hello in uppercase": the hash is in capitals, and the text is "hello".
+    private static func inCapitals(_ text: String, tools: [String: AnyTool]) -> Reading? {
+        guard text.utf8.count <= 400, let m = text.wholeMatch(of: /(?i)(.+\S)\s+in\s+(?:uppercase|upper case|capitals|caps)\s*/), let i = forward(String(m.1), tools: tools)?.intent, i.data.count < 200,
+              let a = i.actions.first, a.tool.id == "hash.generate", a.then == nil, a.options["algorithm"] != nil else { return nil }
+        var options = a.options
+        options["uppercase"] = .bool(true)
+        return requested(a.tool, options, input: i.data, title: a.title, headline: a.headline.map { $0 + ", in capitals" }, reason: a.reason, confidence: a.confidence).map { (nil, Intent(name: i.name, data: i.data, actions: [$0], isExact: i.isExact)) }
+    }
+
+    /// "sort these but not the header", "encode only the first word: …": a condition no rule has read ends up in front of
+    /// the data. Every word of a request has to count, so this is not an answer.
+    private static func leavesOut(_ r: Reading, of text: String) -> Bool {
+        guard let data = r.intent?.data, !data.isEmpty, let start = text.range(of: data)?.lowerBound ?? text.range(of: data.prefix(40))?.lowerBound, start > text.startIndex else { return false }
+        let before = text[..<start]
+        // On a line of its own, after a colon or in quotes: marked as data by whoever wrote it.
+        guard !before.contains(where: \.isNewline), let last = before.last(where: { !$0.isWhitespace }), !":\"'“‘`=>".contains(last) else { return false }
+        let line = data.prefix(300).prefix { !$0.isNewline }
+        func has(_ s: Substring, _ words: Set<String>) -> Bool { s.lowercased().split { !$0.isLetter && $0 != "'" }.contains { words.contains(String($0)) } }
+        let limits: Set<String> = ["only", "except", "excluding", "ignoring", "unless", "but", "without", "everything", "anything", "just"]
+        if let colon = line.range(of: ":"), line[colon.upperBound...].contains(where: { !$0.isWhitespace }) || data.count > line.count {
+            let head = line[..<colon.lowerBound]
+            if head.split(separator: " ").count <= 9, has(head, limits), !head.contains(where: { "{[<\"=/".contains($0) }) { return true }
+        }
+        if data.count > line.count, line.split(separator: " ").count <= 9, has(line.split(separator: " ").first ?? "", limits) { return true }
+        return line.firstMatch(of: /(?i)\s(?:but\s+(?:only|not|keep|leave|without)|except\s+(?:for|the|that)|excluding\s+the|ignoring\s+(?:the|case))\b/) != nil && line.split(separator: " ").count <= 14
     }
 
     /// "sha256 of this file name: report.pdf", "url encode a plus sign: +": the words before the colon only name the data.

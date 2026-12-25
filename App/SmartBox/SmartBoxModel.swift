@@ -269,7 +269,7 @@ final class SmartBoxModel {
         showsModelPick = old.showsModelPick; isTyped = old.isTyped; isEditingSource = old.isTyped
         session = old.session; chainSession = old.chain; given = old.given
         shown = old.shown
-        wantsWindow = (old.chain ?? old.session).map { AnswerColumn.wantsWindow($0, source: text) }
+        wantsWindow = (old.chain ?? old.session).map { PageColumn.wantsWindow($0, source: text) }
         return true
     }
 
@@ -701,7 +701,7 @@ final class SmartBoxModel {
 
     private func settle(evenIfRunning: Bool = false) {
         guard let action = current, let session, evenIfRunning || isCurrent else { return }
-        if isCurrent, wantsWindow == nil { wantsWindow = AnswerColumn.wantsWindow(chainSession ?? session, source: text) }
+        if isCurrent, wantsWindow == nil { wantsWindow = PageColumn.wantsWindow(chainSession ?? session, source: text) }
         if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action {
             // The same thing done to other text: the title names that text ("SHA-256 of “hello”"), so it goes with it.
             self.shown = Shown(action: action, session: session, chain: chainSession)

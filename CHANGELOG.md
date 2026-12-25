@@ -5,10 +5,21 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
+
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
 - **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
 - **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.
+- **CSV is a table and Markdown a page**, on the home page as well. A click on a column's title sorts, and Copy CSV follows. Copy HTML copies the page.
+- **Validate answers with a verdict:** "Valid JSON", or "Not valid JSON" with the place.
+- **Long texts keep their colours**, however many megabytes.
+- **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions.
+- **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
+
+### Fixed
+- The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 
 ## [0.2.0] - 2026-12-25
 

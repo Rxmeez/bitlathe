@@ -197,7 +197,7 @@ public struct ErrorNote: View {
     let onJump: (() -> Void)?
     let onFix: ((ToolError.Fix) -> Void)?
 
-    /// `floats`: laid over a card, so nothing moves when it comes and goes.
+    /// `floats`: laid over the result, so nothing moves when it comes and goes.
     public init(_ error: ToolError, floats: Bool = false, onJump: (() -> Void)? = nil, onFix: ((ToolError.Fix) -> Void)? = nil) {
         self.error = error
         self.floats = floats
@@ -214,10 +214,9 @@ public struct ErrorNote: View {
         if floats {
             let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
             note
-                .background(Surface.result.color, in: shape)
+                .background(Surface.plain.color, in: shape)
                 .overlay(shape.strokeBorder(tint.opacity(0.35)))
                 .shadow(color: Palette.shadow, radius: Space.sm, y: Space.xxs)
-                .padding(.horizontal, Space.md)
                 .padding(.bottom, Space.md)
                 .transition(.opacity)
         } else {
@@ -299,17 +298,17 @@ public struct EmptyState: View {
     let title: String
     let detail: String?
     let samples: [ToolSample]
-    let acceptsClipboard: Bool
+    let onOpen: (() -> Void)?
     let onPaste: () -> Void
     let onSample: (ToolSample) -> Void
 
-    public init(symbol: String, title: String, detail: String? = nil, samples: [ToolSample], acceptsClipboard: Bool = true,
+    public init(symbol: String, title: String, detail: String? = nil, samples: [ToolSample], onOpen: (() -> Void)? = nil,
                 onPaste: @escaping () -> Void, onSample: @escaping (ToolSample) -> Void) {
         self.symbol = symbol
         self.title = title
         self.detail = detail
         self.samples = samples
-        self.acceptsClipboard = acceptsClipboard
+        self.onOpen = onOpen
         self.onPaste = onPaste
         self.onSample = onSample
     }
@@ -322,19 +321,20 @@ public struct EmptyState: View {
                     .foregroundStyle(Palette.subtle)
                     .frame(height: Space.xxxl)
                     .accessibilityHidden(true)
-                Text(title).font(Typography.resultTitle).multilineTextAlignment(.center)
+                Text(title).font(Typography.title).multilineTextAlignment(.center)
                 if let detail {
                     Text(detail).font(.callout).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: Layout.inspectorMax)
                 }
             }
-            if acceptsClipboard {
+            HStack(spacing: Space.sm) {
                 Button { onPaste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(.borderedProminent).tint(Palette.accent)
                     .help("Paste from the clipboard (⌘V)")
+                if let onOpen { Button("Open…", action: onOpen).help("Open a file (⌘O)") }
             }
+            .controlSize(.large)
             SampleChips(samples: samples, onSample: onSample)
         }
         .padding(Space.xl)
@@ -376,91 +376,6 @@ public struct SampleChips: View {
             }
         }
         .fixedSize()
-    }
-}
-
-public struct SectionCard<Content: View>: View {
-    let title: String
-    let content: Content
-    public init(_ title: String, @ViewBuilder content: () -> Content) {
-        self.title = title
-        self.content = content()
-    }
-    public var body: some View {
-        VStack(alignment: .leading, spacing: Space.sm) {
-            Text(title).font(Typography.headline)
-            content
-        }
-        .padding(Space.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
-    }
-}
-
-// MARK: - Split pane
-
-public struct SplitPane<First: View, Second: View>: View {
-    @Binding var orientation: SplitOrientation
-    @State private var ratio: CGFloat
-    @State private var dragStart: CGFloat?
-    let minFirst: CGFloat
-    let first: First
-    let second: Second
-
-    public init(orientation: Binding<SplitOrientation>, initialRatio: CGFloat = 0.5, minFirst: CGFloat = 120,
-                @ViewBuilder first: () -> First, @ViewBuilder second: () -> Second) {
-        _orientation = orientation
-        _ratio = State(initialValue: initialRatio)
-        self.minFirst = minFirst
-        self.first = first()
-        self.second = second()
-    }
-
-    public var body: some View {
-        GeometryReader { geo in
-            let horizontal = orientation == .horizontal
-            let total = horizontal ? geo.size.width : geo.size.height
-            let firstSize = max(minFirst, min(total - 120, total * ratio))
-            ZStack(alignment: .topLeading) {
-                if horizontal {
-                    HStack(spacing: 0) {
-                        first.frame(width: firstSize)
-                        divider(horizontal: true)
-                        second.frame(maxWidth: .infinity)
-                    }
-                } else {
-                    VStack(spacing: 0) {
-                        first.frame(height: firstSize)
-                        divider(horizontal: false)
-                        second.frame(maxHeight: .infinity)
-                    }
-                }
-            }
-            .gesture(DragGesture(minimumDistance: 1).onChanged { v in
-                let pos = horizontal ? v.location.x : v.location.y
-                let start = horizontal ? v.startLocation.x : v.startLocation.y
-                if dragStart == nil {
-                    guard abs(start - firstSize) < 8 else { return }
-                    dragStart = start
-                }
-                ratio = max(0.1, min(0.9, pos / total))
-            }.onEnded { _ in dragStart = nil })
-        }
-    }
-
-    func divider(horizontal: Bool) -> some View {
-        Rectangle()
-            .fill(Palette.separator)
-            .frame(width: horizontal ? 1 : nil, height: horizontal ? nil : 1)
-            .overlay {
-                Rectangle().fill(.clear)
-                    .frame(width: horizontal ? 9 : nil, height: horizontal ? nil : 9)
-                    .contentShape(Rectangle())
-                    .onHover { inside in
-                        if inside { horizontal ? NSCursor.resizeLeftRight.push() : NSCursor.resizeUpDown.push() } else { NSCursor.pop() }
-                    }
-            }
-            .zIndex(1)
     }
 }
 
@@ -588,24 +503,14 @@ public extension FocusedValues {
 
 // MARK: - Custom tool views
 
-/// Tools that need a bespoke body register a builder here. Everything else uses the generic screen.
+/// Tools whose screen is not quite the page they all share register it here. Such a screen has its own Copy button.
 @MainActor
 public enum ToolViewRegistry {
     public typealias Builder = @MainActor (ToolSession) -> AnyView
     private static var builders: [String: Builder] = [:]
-    private static var copying: Set<String> = []
-    private static var headed: Set<String> = []
 
-    /// `ownsCopy` says the view has its own Copy button beside its result, so the header does not add one.
-    /// `ownsHeader` says it draws the whole screen, the first row included.
-    public static func register(_ id: String, ownsCopy: Bool = false, ownsHeader: Bool = false, _ builder: @escaping Builder) {
-        if ownsHeader { headed.insert(id) } else { headed.remove(id) }
-        builders[id] = builder
-        if ownsCopy { copying.insert(id) } else { copying.remove(id) }
-    }
+    public static func register(_ id: String, _ builder: @escaping Builder) { builders[id] = builder }
     public static func builder(for id: String) -> Builder? { builders[id] }
-    static func ownsHeader(_ id: String) -> Bool { headed.contains(id) }
-    static func headerNeedsCopy(_ id: String) -> Bool { builders[id] != nil && !copying.contains(id) }
 }
 
 /// Views that draw one tool's result (a diagram rather than text), wherever results are shown: the tool's own screen,

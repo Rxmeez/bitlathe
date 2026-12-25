@@ -5,21 +5,19 @@ import BitlatheCore
 public enum ToolLayout: Equatable, Sendable {
     /// Formatters: one document, formatted where it stands, with its original a click away.
     case document
-    /// Source beside result (or above it, when the person chose that).
+    /// The source on top, in a field, and what was made of it below.
     case convert
-    /// A short source on top that grows with its text, and the result with the rest of the window.
-    case field
     /// Nothing goes in but options.
     case generator
 
     public static func of(_ tool: AnyTool, options: OptionValues = [:]) -> ToolLayout {
         if tool.io.input == .none || (tool.id == "id.generate" && mode(tool, options) == "generate") { return .generator }
         if tool.category == .format || tool.isViewer { return .document }
-        if tool.io.input == .text, !tool.io.dualInput {
-            if short.contains(tool.id) || ToolSession.prefersCompactInput(tool) { return .field }
-        }
         return .convert
     }
+
+    /// Whether an empty source asks for a line of text, rather than for a document.
+    public static func takesALine(_ tool: AnyTool) -> Bool { short.contains(tool.id) || ToolSession.prefersCompactInput(tool) }
 
     /// Tools whose samples run over several lines or a long one, but whose input is still a line of text.
     private static let short: Set<String> = ["useragent.parse", "qr.code", "image.placeholder", "punycode.idn", "id.generate"]

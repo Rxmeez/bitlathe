@@ -54,10 +54,7 @@ struct MarkdownPage: View {
     }
 
     private func page(_ assets: WebPreviewAssets.Bundle) -> String {
-        let theme = EditorTheme.named(Settings.shared.editorTheme), dark = scheme == .dark
-        let background = String(format: "#%06X", Surface.plain.background(theme, dark: dark))
-        let flush = "<style>html, body { background: \(background) !important; } body { max-width: none; margin: 0; padding: 0 0 \(Int(Space.xl))px; } body > :first-child { margin-top: 0; }</style>"
-        return MarkdownPreviewTool.page(html: output.text, session: session, assets: assets, dark: dark).replacingOccurrences(of: "</head>", with: flush + "</head>")
+        MarkdownPreviewTool.flush(MarkdownPreviewTool.page(html: output.text, session: session, assets: assets, dark: scheme == .dark), dark: scheme == .dark)
     }
 }
 

@@ -18,7 +18,13 @@ public struct PaneLabels: Equatable, Sendable {
     }
 
     /// What an empty source asks for.
-    public var invitation: String { "Paste or type \(source == "Source" ? "something to start" : source)" }
+    public var invitation: String {
+        guard source != "Source" else { return "Paste or type something to start" }
+        // "Text" is an ordinary word inside a sentence. "Markdown", "JSON" and "TypeScript" are names.
+        let first = source.prefix { $0 != " " }
+        let isName = first == "Markdown" || first.dropFirst().contains { !$0.isLowercase }
+        return "Paste or type \(isName ? source : source.prefix(1).lowercased() + source.dropFirst())"
+    }
 
     @MainActor
     public init(_ session: ToolSession) {
@@ -148,7 +154,7 @@ private struct Context {
         case "convert.units": return pair("Measurement", "Every unit")
         case "csv.viewer": return pair("CSV", "Table")
         case "log.view": return pair("Log text", ["errors": "Errors", "warnings": "Warnings"][value("level")] ?? "Log")
-        case "code.view": return pair("Code", output?.metadata.first.map { $0.value == "Not recognised" ? "Coloured code" : $0.value } ?? "Coloured code")
+        case "code.view": return pair("Code", output?.metadata.first.map { $0.value == "Not recognised" ? "Coloured code" : Detect.codeName(language: $0.value) } ?? "Coloured code")
         case "base64.image": return output?.payload.kindName.hasPrefix("image") == true ? pair("Base64", "Image") : pair("Image", ["datauri": "Data URI", "raw": "Base64", "img": "HTML image", "css": "CSS"][value("output")] ?? "Base64")
         case "time.unix": return pair("Time", "Every format")
         case "cron.parse": return pair("Cron expression", "Next runs")
@@ -169,7 +175,7 @@ private struct Context {
         case "string.inspect": return pair("Text", ["chars": "Characters", "issues": "Issues"][value("view")] ?? "Details")
         case "color.convert": return pair("Colour", "Every format")
         case "html.preview": return pair("HTML", "Preview")
-        case "markdown.preview": return pair("Markdown", "Preview")
+        case "markdown.preview": return pair("Markdown", "Rendered Markdown")
         case "hex.viewer": return pair("File or text", "Bytes")
         case "file.checksum": return pair("File", "Checksums")
         case "image.exif": return pair("Image", value("output") == "strip" ? "Image without metadata" : "Metadata")

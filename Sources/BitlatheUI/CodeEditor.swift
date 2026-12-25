@@ -16,9 +16,6 @@ public struct EditorConfig: Equatable {
     public var horizontalInset: CGFloat = Space.sm
     /// Space above the first line and below the last.
     public var verticalInset: CGFloat = Space.sm
-    /// Which level of the screen the editor sits on. It paints itself in that surface's colour, gutter included.
-    public var surface: Surface = .plain
-
     /// Text on a field that the screen draws: the editor paints nothing of its own behind it.
     public var isTransparent = false
     public var showsScroller = true
@@ -33,13 +30,6 @@ public struct EditorConfig: Equatable {
     fileprivate var typesetting: EditorConfig {
         var c = self
         c.isTransparent = false; c.showsScroller = true; c.staysAtTop = false
-        return c
-    }
-
-    /// This configuration for an editor on another surface.
-    public func on(_ surface: Surface) -> EditorConfig {
-        var c = self
-        c.surface = surface
         return c
     }
 
@@ -132,6 +122,8 @@ public struct CodeEditor: NSViewRepresentable {
         tv.isAutomaticTextReplacementEnabled = false
         tv.isAutomaticSpellingCorrectionEnabled = false
         tv.isContinuousSpellCheckingEnabled = false
+        // The system's button for rewriting prose floats over the text, and stays there after the text has gone.
+        if #available(macOS 15.0, *) { tv.writingToolsBehavior = .none }
         tv.isGrammarCheckingEnabled = false
         tv.smartInsertDeleteEnabled = false
         tv.importsGraphics = false
@@ -196,16 +188,7 @@ public struct CodeEditor: NSViewRepresentable {
         var isDark: Bool {
             textView?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         }
-        /// The theme's colours, moved onto the surface the editor sits on.
-        var colors: EditorTheme.Colors {
-            let theme = parent.config.theme, dark = isDark
-            var c = dark ? theme.dark : theme.light
-            guard parent.config.surface != .plain else { return c }
-            c.background = parent.config.surface.background(theme, dark: dark)
-            c.gutter = c.background
-            c.currentLine = c.background.mixed(with: c.text, dark ? 0.05 : 0.035)
-            return c
-        }
+        var colors: EditorTheme.Colors { isDark ? parent.config.theme.dark : parent.config.theme.light }
 
         func apply(_ p: CodeEditor, initial: Bool) {
             guard let tv = textView else { return }
@@ -578,6 +561,12 @@ public final class EditorTextView: NSTextView {
     var currentLineColor = NSColor.clear
 
     override public var acceptsFirstResponder: Bool { true }
+
+    /// Return with ⌘ belongs to the screen (copy, use as the source). A text that is only read would keep it for itself.
+    override public func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if event.keyCode == 36 || event.keyCode == 76, event.modifierFlags.contains(.command) { return false }
+        return super.performKeyEquivalent(with: event)
+    }
 
     override public func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()

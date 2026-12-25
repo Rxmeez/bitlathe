@@ -40,7 +40,7 @@ struct AnswerHeader: View {
                     }
                     more(result)
                 }
-                CopyAnswerButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
+                MainCopyButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
                     .disabled(!model.canAccept)
                     .padding(.leading, Space.sm)
             }
@@ -89,11 +89,7 @@ struct AnswerHeader: View {
             if error == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
                 Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
-            if error == nil {
-                ForEach(detail, id: \.label) { row in
-                    if let text = MetadataSummary.text([row]) { Text(text).foregroundStyle(row.style == .plain || row.style == .mono ? AnyShapeStyle(.secondary) : AnyShapeStyle(row.style == .danger ? Palette.danger : Palette.warning)) }
-                }
-            }
+            if error == nil, let line = MetadataSummary.line(detail) { line }
             if model.analysis?.isSensitive == true {
                 Label("Contains a secret", systemImage: "lock.fill").foregroundStyle(Palette.warning)
                     .help("Looks like a credential or key. It stays on this Mac; Bitlathe never sends anything anywhere.")
@@ -126,7 +122,7 @@ struct AnswerHeader: View {
         let tool = shown.action.then?.tool ?? shown.action.tool
         return HStack(spacing: Space.xs) {
             QuietIconButton("Open \(tool.name)", symbol: "arrow.up.forward.app", help: "Open in \(tool.name) (⌥↩)") { model.openTool() }
-            Menu {
+            QuietMenu {
                 Button("Use as the text (⇧⌘↩)", systemImage: "arrow.turn.left.up") { model.replace() }.disabled(!model.canAccept)
                 if let output = result?.output, !output.facets.isEmpty {
                     Menu("Copy as") {
@@ -137,17 +133,7 @@ struct AnswerHeader: View {
                 }
                 Divider()
                 Button("Save…", systemImage: "square.and.arrow.down") { result?.saveOutput() }.disabled(!model.canAccept)
-            } label: {
-                Image(systemName: "ellipsis").foregroundStyle(.secondary)
-                    .frame(width: SmartMetrics.iconButton, height: SmartMetrics.iconButton)
-                    .contentShape(Rectangle())
             }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .menuIndicator(.hidden)
-            .fixedSize()
-            .help("More")
-            .accessibilityLabel("More actions")
         }
     }
 }
@@ -164,88 +150,6 @@ private struct NotRight: View {
             Button("Not right?") { model.reconsider() }.buttonStyle(.link).help("See what else this could be")
         }
     }
-}
-
-private struct OriginalToggle: View {
-    let isOn: Bool
-    /// The text was changed by hand: the other way to see it is formatted again.
-    let formats: Bool
-    let action: () -> Void
-    @State private var hovering = false
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: Space.sm) {
-                Text(formats ? "Format" : "Original").foregroundStyle(isOn ? .primary : .secondary)
-                Keycap("⌘E")
-            }
-            .font(.callout)
-            .padding(.horizontal, Space.sm)
-            .frame(height: SmartMetrics.iconButton)
-            .background(isOn || hovering ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .help(formats ? "Format the text as you have changed it (⌘E)" : isOn ? "Back to the answer (⌘E)" : "See and edit the text as you pasted it (⌘E)")
-        .accessibilityAddTraits(isOn ? .isSelected : [])
-    }
-}
-
-private struct OptionsPopover: View {
-    let session: ToolSession
-    let hiding: Set<String>
-    var body: some View {
-        Form { OptionBar(session: session, asForm: true, hiding: hiding) }
-            .formStyle(.grouped)
-            .frame(width: Layout.inspectorIdeal)
-            .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// The one filled control on the screen. It answers a copy itself: the label turns into a tick, in place.
-struct CopyAnswerButton: View {
-    let title: String
-    let isCopied: Bool
-    let action: () -> Void
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                // Both labels are always laid out, so the button keeps its width.
-                HStack(spacing: Space.sm) {
-                    Text(title).fontWeight(.semibold)
-                    Text("⌘↩").font(.callout).opacity(0.85)
-                }
-                .opacity(isCopied ? 0 : 1)
-                Label("Copied", systemImage: "checkmark").fontWeight(.semibold)
-                    .opacity(isCopied ? 1 : 0)
-                    .scaleEffect(isCopied ? 1 : 0.9)
-            }
-            .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
-            .padding(.horizontal, Space.md)
-            .frame(height: SmartMetrics.iconButton + Space.xs)
-            // A shade under the accent, which alone is too light for white text (3.9:1).
-            .background(Color.black.opacity(!isEnabled ? 0 : isCopied ? 0.36 : hovering ? 0.12 : 0.2), in: shape)
-            // Nothing to copy: a plain button, still easy to read.
-            .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
-            .contentShape(shape)
-        }
-        .buttonStyle(AsDrawn())
-        .onHover { hovering = $0 }
-        .animation(Motion.animation(Motion.normal), value: isCopied)
-        .animation(Motion.animation(), value: isEnabled)
-        .help("Copy the answer (⌘↩)")
-        .accessibilityLabel(isCopied ? "Copied" : title)
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous) }
-}
-
-/// Leaves the label as it is. The plain style greys out what is disabled, on top of the quiet colours it already has.
-private struct AsDrawn: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.85 : 1) }
 }
 
 // MARK: - Footer

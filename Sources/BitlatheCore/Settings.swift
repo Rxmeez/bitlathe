@@ -125,7 +125,8 @@ public final class Settings {
     private var loading = false
 
     private func set(_ key: String, _ value: Any?) {
-        guard !loading else { return }
+        // A scripted run shares its preferences with the person's own copy of the dev app, and must not change them.
+        guard !loading, !StorePaths.isHarnessLaunch else { return }
         if let value { defaults.set(value, forKey: "bl." + key) } else { defaults.removeObject(forKey: "bl." + key) }
     }
 

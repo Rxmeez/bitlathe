@@ -57,8 +57,10 @@ struct BitlatheCommands: Commands {
             Button(atHome ? "Save Answer…" : "Save Result…") { session?.saveOutput() }.keyboardShortcut("s").disabled(!hasResult)
             Divider()
             Button("Run Again") { session?.again() }.keyboardShortcut("r").disabled(session == nil)
-            Button("Toggle Layout") { session?.orientation = session?.orientation == .horizontal ? .vertical : .horizontal }
-                .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session == nil || atHome)
+            // At home the box takes this key before the menu does.
+            Button("Show Source") { if let smartBox { smartBox.toggleSource() } else { session?.toggleSource() } }.keyboardShortcut("e").disabled(session == nil && smartBox == nil)
+            Button("Source Beside Result") { session?.turnLayout() }
+                .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session?.layout != .convert || atHome)
         }
         CommandGroup(after: .sidebar) {
             Button(model.showInspector ? "Hide Options and History" : "Show Options and History") { model.showInspector.toggle() }

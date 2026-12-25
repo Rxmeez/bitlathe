@@ -180,9 +180,80 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testAPasswordThatStartsWithAHashIsStillAPassword() {
+        XCTAssertEqual(AnswerRows.rows(for: ToolOutput(.text("#a;B1\n-----x")), tool: TT.tool("random.string"))?.count, 2)
+    }
+
+    func testTheInvitationReadsAsASentence() {
+        for (source, said) in [("Text", "Paste or type text"), ("Markdown", "Paste or type Markdown"), ("TOML or JSON", "Paste or type TOML or JSON"), (".env", "Paste or type .env")] {
+            XCTAssertEqual(PaneLabels(source: source, result: "").invitation, said)
+        }
+    }
+
     func testFactsReadAsPeopleSayThem() {
         XCTAssertEqual(MetadataSummary.text([MetaRow("Size", "1200 × 630"), MetaRow("Format", "PNG")]), "1200 × 630  ·  PNG")
         XCTAssertEqual(MetadataSummary.text([MetaRow("Top-level keys", "2")]), "2 top-level keys")
         XCTAssertEqual(MetadataSummary.text([MetaRow("Rows", "1")]), "1 row")
+        XCTAssertEqual(MetadataSummary.text([MetaRow("Matches", "1")]), "1 match")
+    }
+
+    // MARK: The source folds once there is something better to look at
+
+    private static let yaml = "a: 1\nb: 2\nc: 3\nd: 4\ne: 5\nf: 6\n"
+
+    private func shape(_ s: ToolSession) -> SourceShape { SourceShape(s, style: ToolPageStyle()) }
+
+    private func filled(_ id: String, _ text: String, typed: Bool = false) async throws -> ToolSession {
+        let s = session(id)
+        s.type(text, whole: !typed)
+        for _ in 0..<300 where s.output == nil && s.settledError == nil { try await Task.sleep(for: .milliseconds(20)) }
+        return s
+    }
+
+    func testAPastedTextFoldsAndATypedOneStays() async throws {
+        let pasted = try await filled("convert.yaml-json", Self.yaml)
+        XCTAssertEqual(shape(pasted), .folded)
+        pasted.toggleSource()
+        XCTAssertEqual(shape(pasted), .open)
+        XCTAssertTrue(pasted.foldSource(), "Esc folds it")
+        XCTAssertEqual(shape(pasted), .folded)
+        XCTAssertFalse(pasted.foldSource(), "and then goes back")
+        let typed = try await filled("convert.yaml-json", Self.yaml, typed: true)
+        XCTAssertEqual(shape(typed), .open)
+        XCTAssertFalse(typed.foldSource(), "Esc does not take away what is being typed")
+    }
+
+    func testAnEditKeepsTheSourceOpenAndAFreshPasteFoldsIt() async throws {
+        let s = try await filled("convert.yaml-json", Self.yaml)
+        s.toggleSource()
+        s.type(Self.yaml + "g: 7")
+        XCTAssertEqual(shape(s), .open)
+        s.type("z: 1\n" + Self.yaml, whole: true)
+        XCTAssertFalse(s.sourceIsOpen)
+    }
+
+    func testAMistakeOpensTheSource() async throws {
+        let s = try await filled("json.format", "{\"a\": 1,\n \"b\" 2}")
+        XCTAssertNotNil(s.settledError)
+        XCTAssertTrue(s.sourceIsOpen)
+    }
+
+    func testShortTextsStayInView() async throws {
+        let line = try await filled("url.encode", "a b&c")
+        XCTAssertEqual(shape(line), .line)
+        let twoWay = try await filled("convert.yaml-json", "a: 1\nb: 2\n")
+        XCTAssertEqual(shape(twoWay), .open, "both sides of a two-way tool are for going back and forth")
+        let oneWay = try await filled("json.to-code", "{\"a\": 1,\n\"b\": 2}")
+        XCTAssertEqual(shape(oneWay), .folded)
+    }
+
+    func testAnEmptyToolIsItsSourceField() {
+        XCTAssertEqual(shape(session("jwt.debug")), .empty)
+        XCTAssertEqual(shape(session("base64.text")), .line)
+    }
+
+    func testTheFilterIsNotAnOptionAsWell() {
+        XCTAssertFalse(session("json.format").visibleOptions.contains { $0.key == "query" })
+        XCTAssertTrue(OptionBar.applies(to: session("json.format")))
     }
 }

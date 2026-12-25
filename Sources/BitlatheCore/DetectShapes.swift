@@ -63,7 +63,7 @@ public extension Detect {
     /// The language of a piece of code, as a title ("Swift code", "Dockerfile"). Nil where `otherLanguage` is.
     static func codeName(_ s: String) -> String? { otherLanguage(s).map(codeName(language:)) }
 
-    private static func codeName(language: String) -> String {
+    public static func codeName(language: String) -> String {
         ["Shell script", "Dockerfile", "Makefile"].contains(language) ? language : language == "nginx" ? "nginx settings" : "\(language) code"
     }
 

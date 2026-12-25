@@ -97,7 +97,10 @@ struct SourceSlot: View {
                     .padding(.bottom, layout.isFolded ? Space.sm : 0)
                     .frame(maxHeight: .infinity)
             }
-            if isLong { SourceToggle(model: model, size: size) }
+            if isLong {
+                SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }
+                    .padding(.top, model.isEditingSource ? Space.sm : 0)
+            }
         }
         .padding(.trailing, isLong ? Space.sm : 0)
         .frame(height: slotHeight(layout))
@@ -112,50 +115,13 @@ struct SourceSlot: View {
         let text = layout.height(of: model.text, width: width, limit: available.height * SmartMetrics.maxSourceShare)
         return max(SmartMetrics.fieldHeight, text + Space.xs * 2)
     }
-
-    private var size: String {
-        let bytes = model.text.utf8.count
-        // Counting is asked for on every redraw: past this, the size in bytes says as much.
-        if bytes > 500_000 { return ByteFormatter.string(bytes) }
-        let lines = model.text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 } - (model.text.hasSuffix("\n") ? 1 : 0)
-        return lines == 1 ? "\(model.text.count.formatted()) characters" : "\(lines.formatted()) lines"
-    }
-}
-
-private struct SourceToggle: View {
-    let model: SmartBoxModel
-    let size: String
-    @State private var hovering = false
-
-    var body: some View {
-        Button { model.toggleSource() } label: {
-            HStack(spacing: Space.sm) {
-                Text(size).foregroundStyle(.secondary)
-                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondary)
-                    .rotationEffect(.degrees(model.isEditingSource ? 180 : 0))
-                Keycap("⌘E")
-            }
-            .font(.caption)
-            .monospacedDigit()
-            .padding(.horizontal, Space.sm)
-            .frame(height: SmartMetrics.iconButton)
-            .background(hovering ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .padding(.top, model.isEditingSource ? Space.sm : 0)
-        .onHover { hovering = $0 }
-        .help(model.isEditingSource ? "Fold the text away (⌘E)" : "Show and edit the whole text (⌘E)")
-        .accessibilityLabel(model.isEditingSource ? "Fold the text away" : "Show the whole text")
-    }
 }
 
 /// The width everything on the screen lines up with.
 @MainActor
 enum AnswerColumn {
     static func width(model: SmartBoxModel, available: CGFloat) -> CGFloat {
-        let full = max(available - Space.xl * 2, 1)
-        return isWide(model) ? full : min(full, min(max(SmartMetrics.columnWidth, available * SmartMetrics.columnShare), SmartMetrics.columnLimit))
+        PageColumn.width(available: available, isWide: isWide(model))
     }
 
     /// Pasted data whose answer is a long document gets the whole window. A typed request keeps the column it was typed in,
@@ -164,24 +130,5 @@ enum AnswerColumn {
         guard model.screen == .answer, !model.isTyped, model.analysis?.kind != .command, let shown = model.shown else { return false }
         guard let result = shown.result, let output = result.output else { return model.showsInPlace && model.needsWindow }
         return AnswerShape.of(output, tool: result.tool, input: result.inputText, facet: result.selectedFacet) == .document && model.needsWindow
-    }
-
-    static func wantsWindow(_ session: ToolSession, source: String) -> Bool {
-        guard session.error == nil, let output = session.output else { return isLong(source, tooWide: nil) }
-        // A table is as wide as its text; a page of prose reads best in the column, however long it is.
-        if session.tool.id == "csv.viewer" { return isLong(source, tooWide: SmartMetrics.shortDocument.width) }
-        if session.tool.id == "markdown.preview" { return false }
-        guard case .text(let text) = output.payload, ResultViewRegistry.builder(for: session.tool.id) == nil, MetadataStrip.fits(output.metadata) else { return true }
-        return isLong(text, tooWide: SmartMetrics.shortDocument.width)
-    }
-
-    /// Looks no further than it has to: the text may be megabytes.
-    private static func isLong(_ text: String, tooWide: Int?) -> Bool {
-        var lines = 1, column = 0
-        for byte in text.utf8 {
-            if byte == 10 { lines += 1; column = 0 } else { column += 1 }
-            if lines > SmartMetrics.shortDocument.lines || column > tooWide ?? .max { return true }
-        }
-        return false
     }
 }

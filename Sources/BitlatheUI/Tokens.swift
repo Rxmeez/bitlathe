@@ -31,10 +31,18 @@ public enum Layout {
     public static let inspectorIdeal: CGFloat = 300
     public static let inspectorMax: CGFloat = 380
     public static let minWindow = CGSize(width: 900, height: 600)
-    /// The header row of a card (its label, its actions).
+    /// A header over a comparison.
     public static let cardHeader: CGFloat = 44
-    /// The space between source and result, which holds the direction control.
-    public static let gutter: CGFloat = 36
+    /// The field a source stands in while it is one line, or folded to one.
+    public static let fieldHeight: CGFloat = 48
+    /// The row that says what an answer is, with Copy at its end.
+    public static let titleHeight: CGFloat = 56
+    /// An open source grows with its text up to this share of the window; the answer keeps the rest.
+    public static let sourceShare: CGFloat = 0.4
+    /// A line of text that is the whole source is set larger than code.
+    public static let lineFontSize: CGFloat = 17
+    /// The controls of a list of options, all as wide.
+    public static let optionControl: CGFloat = 148
     /// Facts and rows stop growing here, so a value never drifts away from its label in a big window.
     public static let readable: CGFloat = 860
     public static let optionsColumn: CGFloat = 288
@@ -63,10 +71,8 @@ public enum Typography {
     public static let body: Font = .body
     public static let caption: Font = .caption
     public static let captionMono: Font = .system(size: 11, design: .monospaced)
-    /// The name of what a result is ("YAML", "SHA-256"), at the top of its card.
+    /// The question a sheet or popover asks.
     public static let resultTitle: Font = .title3.weight(.semibold)
-    /// The name of what went in: quieter than the result's.
-    public static let sourceTitle: Font = .callout.weight(.medium)
     /// Short answers, as large as lets the longest stay on one line of `width`: one stands out more than a few do.
     /// Longer ones wrap. Many of them are a list to look through, in the code face when they are long.
     @MainActor
@@ -120,11 +126,7 @@ public enum Palette {
         a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.135, alpha: 1) : NSColor(white: 0.955, alpha: 1)
     })
 
-    /// Behind the cards of a tool screen.
-    public static let window = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.112, alpha: 1) : NSColor(white: 0.957, alpha: 1)
-    })
-    /// The one line around a result card: just enough of an edge to lift it off the window.
+    /// A hairline: just enough of an edge to tell two things apart.
     public static let edge = Color(nsColor: NSColor(name: nil) { a in
         a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.09) : NSColor(white: 0, alpha: 0.09)
     })
@@ -138,24 +140,12 @@ public enum Palette {
 
 // MARK: - Surfaces
 
-/// The three levels of a tool screen. The source sits below the window, the result above it, so which is which is
-/// clear before a word is read. Both take their tint from the editor theme.
+/// What every screen stands on: the editor theme's own background, so that a text lies on the window rather than in a
+/// box on it. What went in is a field on that (`Palette.raised`), what came out needs nothing behind it.
 public enum Surface: Sendable, Hashable {
-    /// The editor theme's own background, for editors that are not in a card.
     case plain
-    /// What went in: recessed and quieter.
-    case source
-    /// What came out: raised and brighter.
-    case result
 
-    public func background(_ theme: EditorTheme, dark: Bool) -> UInt32 {
-        let base = dark ? theme.dark.background : theme.light.background
-        return switch self {
-        case .plain: base
-        case .source: base.mixed(with: 0x000000, dark ? 0.36 : 0.072)
-        case .result: dark ? base.mixed(with: 0xFFFFFF, 0.05) : base
-        }
-    }
+    public func background(_ theme: EditorTheme, dark: Bool) -> UInt32 { dark ? theme.dark.background : theme.light.background }
 
     /// The same colour for SwiftUI, following the chosen editor theme and the appearance.
     @MainActor
@@ -236,11 +226,5 @@ public struct EditorTheme: Identifiable, Sendable, Hashable {
 public extension NSColor {
     convenience init(hex: UInt32) {
         self.init(srgbRed: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255, blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-    }
-}
-
-public extension View {
-    func cardStyle() -> some View {
-        self.background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
     }
 }

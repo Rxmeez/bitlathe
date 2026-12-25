@@ -83,10 +83,10 @@ final class ToolLayoutTests: XCTestCase {
 
     func testLayouts() throws {
         for id in ["json.format", "sql.format", "js.format", "text.lines"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .document, id) }
-        for id in ["time.unix", "color.convert", "cidr.calc", "url.parse", "text.case", "base64.text", "qr.code"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .field, id) }
+        for id in ["time.unix", "color.convert", "cidr.calc", "url.parse", "text.case", "base64.text", "qr.code"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .convert, id) }
         for id in ["convert.yaml-json", "jwt.debug", "cert.x509", "image.convert"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .convert, id) }
         for id in ["random.string", "key.generate", "fake.data", "id.generate"] { XCTAssertEqual(ToolLayout.of(try tool(id)), .generator, id) }
-        XCTAssertEqual(ToolLayout.of(try tool("id.generate"), options: ["mode": .string("decode")]), .field)
+        XCTAssertEqual(ToolLayout.of(try tool("id.generate"), options: ["mode": .string("decode")]), .convert)
     }
 
     func testToolsThatSayTheyNeedNoInputRunWithoutAny() async throws {
@@ -129,12 +129,13 @@ final class SurfaceTests: XCTestCase {
         return (l[1] + 0.05) / (l[0] + 0.05)
     }
 
-    func testCodeIsReadableOnBothSurfaces() {
+    func testCodeIsReadableOnThePageAndInTheSourceField() {
         let theme = EditorTheme.named("bitlathe")
         for dark in [false, true] {
             let c = dark ? theme.dark : theme.light
-            for surface in [Surface.source, .result] {
-                let back = surface.background(theme, dark: dark)
+            // The source field is a tint of the page (`Palette.raised`): 2.5% black, or 6% white when dark.
+            let page = Surface.plain.background(theme, dark: dark)
+            for (surface, back) in [("the page", page), ("the source field", mix(page, dark ? 255 : 0, dark ? 0.06 : 0.025))] {
                 for (name, colour) in [("text", c.text), ("keyword", c.keyword), ("string", c.string), ("number", c.number), ("comment", c.comment),
                                        ("key", c.key), ("punctuation", c.punctuation), ("tag", c.tag), ("attribute", c.attribute)] {
                     XCTAssertGreaterThanOrEqual(contrast(colour, back), 4.5, "\(name) on \(surface), dark: \(dark)")
@@ -143,12 +144,12 @@ final class SurfaceTests: XCTestCase {
         }
     }
 
-    func testTheResultIsAlwaysTheBrighterCard() {
-        for theme in EditorTheme.all {
-            for dark in [false, true] {
-                XCTAssertGreaterThan(luminance(Surface.result.background(theme, dark: dark)), luminance(Surface.source.background(theme, dark: dark)), theme.name)
-            }
+    private func mix(_ c: UInt32, _ other: Double, _ share: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let own = Double((c >> shift) & 0xFF)
+            return UInt32((own * (1 - share) + other * share).rounded()) << shift
         }
+        return channel(16) | channel(8) | channel(0)
     }
 }
 
@@ -204,7 +205,7 @@ final class ToolSessionBehaviourTests: XCTestCase {
     func testAnIDThatIsGivenIsReadUnderItsOwnName() async throws {
         let s = try session("id.generate", input: "0192f3a4-9b2c-7d3e-8f10-1a2b3c4d5e6f")
         try await wait("the details") { s.output != nil }
-        XCTAssertEqual(s.layout, .field)
+        XCTAssertEqual(s.layout, .convert)
         XCTAssertEqual(s.labels.source, "ID")
         s.setOption("mode", .string("generate"))
         XCTAssertEqual(s.inputText, "")

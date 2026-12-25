@@ -73,6 +73,8 @@ extension SmartBox {
             // anything is sent: the model learns that there is one, not what it says.
             let request = withoutTokens(firstLine)
             guard readsAsRequest(request, body: body) else { return nil }
+            // "def add(a, b):" is the first line of the code, not a request about it.
+            guard analysis.actions.first?.tool.isViewer != true || !opensDocument(firstLine) else { return nil }
             // A weak guess ("could be a file name") does not outweigh a sentence that reads as a request. Nor does a
             // fair one, when it is about a sentence with data under it: such a mixture is not one thing.
             guard analysis.kind == .words || analysis.confidence < (body.isEmpty ? 0.7 : 0.9) || overlooked(firstLine, body: body, by: analysis) else { return nil }
@@ -101,6 +103,13 @@ extension SmartBox {
             else if !material.hasData { prompt += "\n(The request came without any data.)" }
             return Query(kind: .request, text: trimmed, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
                          schema: json(schema), followUps: json(followUps), found: found, named: named)
+        }
+
+        /// Whether a line above code or a log belongs to it.
+        private static func opensDocument(_ line: String) -> Bool {
+            let keywords: Set<String> = ["import", "from", "package", "using", "class", "struct", "enum", "func", "def", "fn", "fun", "let", "var", "const", "pub", "public", "private", "type",
+                                         "module", "namespace", "protocol", "extension", "interface", "syntax", "resource", "FROM", "RUN", "if", "for", "while", "return", "end"]
+            return line.contains { "(){}[]=;<>#@\\".contains($0) } || line.hasSuffix(":") || Detect.startsLikeLog(line) || keywords.contains(String(line.prefix { !$0.isWhitespace }))
         }
 
         /// The rules lifted the data out of the text and answered for that, and the line above it asks for something:

@@ -49,8 +49,9 @@ public struct LogViewerTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if Detect.looksLikeStackTrace(s) { return DetectionScore(0.8, "Stack trace") }
+        let isTrace = Detect.looksLikeStackTrace(s)
         // One line is a message, and what it carries (JSON, a query) is worth more than the line.
-        return Detect.looksLikeLog(s) ? DetectionScore(s.contains("\n") ? 0.85 : 0.72, "Log") : nil
+        if Detect.looksLikeLog(s) || isTrace && Detect.startsLikeLog(s) { return DetectionScore(s.contains("\n") ? 0.85 : 0.72, "Log") }
+        return isTrace ? DetectionScore(0.85, "Stack trace") : nil
     }
 }

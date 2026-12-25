@@ -528,7 +528,7 @@ struct CSVNSTable: NSViewRepresentable {
     let model: CSVTableModel
     var showsRowNumbers = true
     /// From the edge of the table to the text of its first column.
-    static let cellInset = Space.md / 2 + Space.xxs
+    static let cellInset = Space.xs
     let onSort: (CSVSort?) -> Void
     let onCopy: (String, String) -> Void
 

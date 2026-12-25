@@ -78,6 +78,11 @@ public extension Detect {
         return hits > 0 && hits * 2 >= lines.count
     }
 
+    /// A log whose first entry is followed by a long trace is a log all the same; a trace on its own is not.
+    static func startsLikeLog(_ text: String) -> Bool {
+        String(text.prefix(200)).range(of: "^" + logPrefix, options: .regularExpression) != nil
+    }
+
     /// "Name: value" lines as HTTP (or e-mail) writes them, with or without the status line. YAML reads them too, but
     /// nobody wants headers reformatted as YAML.
     static func looksLikeHeaders(_ text: String) -> Bool {

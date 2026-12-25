@@ -471,7 +471,9 @@ extension SmartBox {
                 if let f = (order.mentioned.first ?? order.source).flatMap({ Self.formatters[$0] }) {
                     (id, name) = f
                     // "format json: the plan" has no JSON in it. A mistake in the JSON is another matter: its formatter shows where.
-                    guard detected(id) != nil || (["json.format", "xml.format", "html.format", "svg.optimize"].contains(id) ? bracketed : false) || clear && origin != .block && (data.contains("\n") || data.contains { ":={}<>;(".contains($0) } || mode == "validate") else { return nil }
+                    guard detected(id) != nil || (["json.format", "xml.format", "html.format", "svg.optimize"].contains(id) ? bracketed : false) || clear && origin != .block && (data.contains("\n") || data.contains { ":={}<>;(".contains($0) } || mode == "validate")
+                        // Asked whether it is valid YAML, "no, and here is why" is an answer: it need not look like YAML.
+                        || mode == "validate" && origin == .below(points: false) else { return nil }
                 } else {
                     guard order.mentioned.isEmpty, order.source == nil else { return nil }
                     var best: (tool: String, name: String, confidence: Double)?

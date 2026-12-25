@@ -19,7 +19,7 @@ struct CSVResultTable: View {
                    onSort: { sort in session.setOption("sort", .string(CSVViewerTool.sortText(sort, header: model.header))) },
                    onCopy: { Clipboard.copy($0, toast: $1) })
             // The first column's text starts where the title above it does.
-            .padding(.horizontal, Space.xl - CSVNSTable.cellInset)
+            .padding(.horizontal, -CSVNSTable.cellInset)
             .onAppear { load() }
             .onChange(of: source) { load() }
             .onChange(of: session.option("sort").stringValue) { sort() }
@@ -69,15 +69,14 @@ struct HTMLPage: View {
     var body: some View {
         WebPreview(html: output.text, javascript: session.option("javascript").boolValue, appearance: session.option("appearance").stringValue, waitsForPage: true)
             .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-            .padding(.horizontal, Space.xl)
     }
 }
 
 @MainActor
 enum ReadingViews {
     static func register() {
-        ResultViewRegistry.register(CSVViewerTool.id) { session, _ in AnyView(CSVResultTable(session: session)) }
-        ResultViewRegistry.register(MarkdownPreviewTool.id) { session, output in AnyView(MarkdownPage(session: session, output: output)) }
-        ResultViewRegistry.register(HTMLPreviewTool.id) { session, output in AnyView(HTMLPage(session: session, output: output)) }
+        ResultViewRegistry.register(CSVViewerTool.id, inMargins: true) { session, _ in AnyView(CSVResultTable(session: session)) }
+        ResultViewRegistry.register(MarkdownPreviewTool.id, inMargins: true) { session, output in AnyView(MarkdownPage(session: session, output: output)) }
+        ResultViewRegistry.register(HTMLPreviewTool.id, inMargins: true) { session, output in AnyView(HTMLPage(session: session, output: output)) }
     }
 }

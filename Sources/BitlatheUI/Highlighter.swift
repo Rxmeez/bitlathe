@@ -111,7 +111,7 @@ public struct Highlighter: Sendable {
         case .log:
             out = [
                 rule("\"[^\"\\n]*\"", .string),
-                rule("\\b[\\w.]+=(?=\\S)", .attribute),
+                rule("\\b[\\w.]+=(?=\\S)", .comment),
                 rule("^[ \\t]+(?:at |File |\\.\\.\\. )[^\\n]*", .comment, options: .anchorsMatchLines),
                 rule("^\\[?\\d{4}[-/]\\d{2}[-/]\\d{2}[T ]\\d{2}:\\d{2}\\S*|^[A-Z][a-z]{2} [ \\d]\\d \\d{2}:\\d{2}:\\d{2}|\\[\\d{2}/[A-Z][a-z]{2}/\\d{4}:[^\\]\\n]*\\]", .comment, options: .anchorsMatchLines),
                 rule("\\b(?:INFO|NOTICE)\\b|(?i:[\\[<](?:info|notice)[\\]>])|(?i:\\b(?:level|lvl|severity)[=:]\"?(?:info|notice)\\b)", .key),

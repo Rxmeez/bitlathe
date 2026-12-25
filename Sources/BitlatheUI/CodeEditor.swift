@@ -310,6 +310,21 @@ public struct CodeEditor: NSViewRepresentable {
             if scroll.hasVerticalScroller != needed { scroll.hasVerticalScroller = needed }
         }
 
+        private var lastClipHeight: CGFloat = 0
+        /// A note that comes up below takes its room from the end of the pane. The line being written stays in sight.
+        private func keepCaretInSight(_ clip: NSClipView) {
+            let before = lastClipHeight, now = clip.bounds.height
+            lastClipHeight = now
+            guard now < before, now > 0, !parent.config.staysAtTop, Date.now >= staysAtTopUntil, let tv = textView, tv.isEditable, tv.window?.firstResponder === tv,
+                  let lm = tv.layoutManager, let container = tv.textContainer else { return }
+            let glyphs = lm.glyphRange(forCharacterRange: tv.selectedRange(), actualCharacterRange: nil)
+            let caret = lm.boundingRect(forGlyphRange: glyphs, in: container).offsetBy(dx: 0, dy: tv.textContainerInset.height)
+            let top = clip.bounds.origin.y
+            guard caret.maxY > top + now, caret.maxY <= top + before + 1 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: caret.maxY + tv.textContainerInset.height - now))
+            clip.enclosingScrollView?.reflectScrolledClipView(clip)
+        }
+
         private func holdAtTop() {
             guard let scroll = textView?.enclosingScrollView, scroll.contentView.bounds.origin.y != 0 else { return }
             scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: 0))
@@ -361,6 +376,7 @@ public struct CodeEditor: NSViewRepresentable {
             if parent.config.staysAtTop { holdAtTop() } else if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
             updateScroller()
+            keepCaretInSight(clip)
             let insets = clip.contentInsets
             let width = clip.bounds.width - insets.left - insets.right
             if width > 0, abs(tv.frame.width - width) > 0.5 {

@@ -221,7 +221,7 @@ tune | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1,
 tune | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
 tune | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
 
-# --- blind: round two, written before the last changes were measured
+# --- blind: round two. Run once, on 25 December 2026: 36 of 44 right (82 %). Read since, so a later run says less.
 blind | time.unix | | 1655555555 | our logs show 1655555555, what day was that
 blind | time.unix | timeZone=Asia/Singapore | 2025-03-01T08:30:00Z | what will the clock say in singapore at 2025-03-01T08:30:00Z
 blind | jwt.debug | | | has this login run out yet\neyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlMTIz
@@ -274,7 +274,7 @@ blind | none | | | which laptop should I buy
 blind | none | | | why does my docker container keep restarting
 blind | none | | | turn off the wifi on my mac
 
-# --- quietblind: texts that ask for nothing, written with the set above
+# --- quietblind: texts that ask for nothing, written with the set above. Same run: 26 of 28 left alone.
 quietblind | none | | | The server room will be closed for maintenance on Saturday morning.
 quietblind | none | | | We hash every password with bcrypt before it reaches the database.
 quietblind | none | | | Standup is at 9:30 from now on

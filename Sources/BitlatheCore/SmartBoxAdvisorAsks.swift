@@ -30,7 +30,10 @@ extension SmartBox.Advisor {
             let line = trimmed[last...].trimmingCharacters(in: .whitespacesAndNewlines), above = trimmed[..<last].trimmingCharacters(in: .whitespacesAndNewlines)
             // People also paste first and say what they want afterwards.
             if !readsAsText(above, tools: tools), !isTaskList(above), isPlain(line), !isNote(line) {
-                let isAsking = signs(in: line, overData: true).contains { $0 == .question || $0 == .order || $0 == .wish }, isAboutIt = !remarks(line, on: above, tools: tools).isEmpty
+                let isAsking = signs(in: line, overData: true).contains { $0 == .question || $0 == .order || $0 == .wish }, isFormat = (DetectionEngine.detect(above, tools: tools).best?.score.confidence ?? 0) >= 0.6
+                // "Sort the recycling" under three other chores is one more of them: under a list, more than the first word
+                // has to be about it ("get rid of the dupes").
+                let isAboutIt = !remarks(isFormat ? line : line.split(separator: " ").dropFirst().joined(separator: " "), on: above, tools: tools).isEmpty
                 // Under a log, code or a stack trace the last line is more of the same, unless it is plainly a question.
                 if Detect.shape(above) != nil, !line.hasSuffix("?") { return nil }
                 // The end of a list looks like this too, so more is asked of it than of a first line: it has to

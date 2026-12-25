@@ -62,4 +62,7 @@ Format: date · decision · why · consequences.
   Quality is measured, not assumed: `scripts/eval-advisor.sh` runs `scripts/advisor-corpus.txt` through the real code and model, with a held-out part.
   First run on 29 phrases written last and not tuned for: the model named the right tool for 21 of the 25 it was asked about (84 %), against 97 % on the
   phrases used while working. Expect the lower number in use, which is why a pick is always marked as a suggestion.
+  Second run, after the changes of 25 December, on 51 new phrases: 36 of the 44 it was asked about (82 %), median 0.67 s, worst 5.3 s, and 26 of 28
+  texts that ask for nothing were left alone. The gap to the phrases used while working (94 %) is still there. What changed is the cost of a miss: most now end in
+  silence, because a pick is run before it is shown.
   Consequences: a new tool needs an entry in `SmartBoxAdvisorWords.swift` (a test says so); a change to instructions or words needs a run of the eval.

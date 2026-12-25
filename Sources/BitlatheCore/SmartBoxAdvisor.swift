@@ -81,7 +81,9 @@ extension SmartBox {
             // A weak guess ("could be a file name") does not outweigh a sentence that reads as a request. Nor does a
             // fair one, when it is about a sentence with data beside it: such a mixture is not one thing. And where the
             // rules lifted the data out and answered for that, they passed over what was asked ("my cluster wants yaml").
-            let overlooked = !body.isEmpty && analysis.kind == .data && analysis.actions.first?.inputOverride != nil
+            // JSON that is sound without the request had no mistake: repairing it would only throw the request away.
+            let answer = analysis.actions.first, repairs = answer?.options["inputMode"]?.stringValue == "repair"
+            let overlooked = !body.isEmpty && analysis.kind == .data && (answer?.inputOverride != nil || repairs && SmartBox.isWholeJSON(body))
             guard analysis.kind == .words || analysis.confidence < (body.isEmpty ? 0.7 : 0.9) || overlooked else { return nil }
             guard !looksSecret(request), !looksSecret(withoutTokens(body)) else { return nil }
             guard !analysis.isSensitive || withoutTokens(trimmed) != trimmed else { return nil }
@@ -108,8 +110,11 @@ extension SmartBox {
             if !body.isEmpty { prompt += "\nBelow the request: " + describe(body, material: material) }
             else if let name = material.named { prompt += "\n(It contains \(name).)" }
             else if !material.hasData { prompt += "\n(The request came without any data.)" }
+            // JSON with a mistake in it is still JSON: whatever is asked, it is not a name to restyle.
+            let dataTools: Set<String>? = (material.bodyDetections.first?.score.confidence ?? 0) >= 0.9 ? Set(material.fits.keys)
+                : SmartBox.looksLikeBrokenJSON(body) ? Set(material.fits.keys).union(["json.format"]).subtracting(["text.case"]) : nil
             return Query(kind: .request, text: trimmed, request: request, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
-                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: (material.bodyDetections.first?.score.confidence ?? 0) >= 0.9 ? Set(material.fits.keys) : nil, named: named)
+                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: dataTools, named: named)
         }
 
         /// The same query without the tools whose answer would be thrown away: they fail on this data, give it back

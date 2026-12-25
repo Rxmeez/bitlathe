@@ -202,7 +202,9 @@ final class SmartBoxAdvisorTests: XCTestCase {
 
     func testARequestBelowTheDataIsHeardAndTheDataStaysWhole() throws {
         let people = "[\n  {\"name\": \"Ada\", \"age\": 36},\n\n  {\"name\": \"Bob\", \"age\": 41}\n]", yaml = "name: web\nports:\n  - 80\n  - 443"
-        for (data, line, tool) in [(people, "my boss only opens spreadsheets", "convert.json-csv"), (people, "can you make this something a spreadsheet opens?", "convert.json-csv"),
+        let short = #"[{"name":"Ada","age":36},{"name":"Bob","age":41}]"#
+        XCTAssertNotNil(Advisor.query(for: short + "\nmy boss only opens spreadsheets", analysis: try analyse(short + "\nmy boss only opens spreadsheets"), tools: tools))
+        for (data, line, tool) in [(short, "my boss only opens spreadsheets", "convert.json-csv"), (people, "my boss only opens spreadsheets", "convert.json-csv"), (people, "can you make this something a spreadsheet opens?", "convert.json-csv"),
                                    (yaml, "the api only takes json, fix that", "convert.yaml-json"), (yaml, "I need this as json for the api", "convert.yaml-json")] {
             for text in [data + "\n" + line, data + "\n\n" + line] {
                 let analysis = try analyse(text)
@@ -217,9 +219,15 @@ final class SmartBoxAdvisorTests: XCTestCase {
             }
         }
         // The last line of a list, a letter or a log is part of it.
-        for text in ["milk\neggs\nsome bread", "Hello Ada,\nthe report is ready for you to read now.\nCan you check this?", "2024-03-10 14:30:01 ERROR no json\nwill retry this in 5 seconds"] {
+        for text in ["milk\neggs\nsome bread", "Water the plants\nFeed the cat\nPay the rent\nSort the recycling", "Hello Ada,\nthe report is ready for you to read now.\nCan you check this?", "2024-03-10 14:30:01 ERROR no json\nwill retry this in 5 seconds"] {
             XCTAssertNil(Advisor.query(for: text, analysis: try analyse(text), tools: tools), text)
         }
+    }
+
+    func testBrokenJSONIsNotRenamed() throws {
+        let query = try forced("something is off in here and I cannot find it\n{\"id\": 7, \"tags\": [\"a\", \"b\"}")
+        XCTAssertNil(Advisor.action(fromReply: #"{"tool":"text.case","target":"camel"}"#, query: query, tools: tools))
+        XCTAssertEqual(Advisor.action(fromReply: #"{"tool":"json.format"}"#, query: query, tools: tools)?.tool.id, "json.format")
     }
 
     func testToolsTheRequestSpeaksAgainstAreNotOffered() throws {

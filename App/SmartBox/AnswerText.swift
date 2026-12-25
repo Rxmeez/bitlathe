@@ -27,6 +27,8 @@ enum AnswerText {
 
     /// Short label for the row of alternatives. A formatter's own modes read as verbs next to each other.
     static func chip(_ action: SmartBox.Action) -> String {
+        // Sorting and removing duplicates are one tool, and side by side one name for both says nothing.
+        if action.tool.id == "text.lines", action.title != action.tool.name { return action.title }
         if action.reason == "Works on any text", let plain = plainTitles[action.tool.id] { return plain }
         if action.tool.category == .format, action.tool.id != "text.lines", action.then == nil, action.options["mode"] == nil, action.options["inputMode"]?.stringValue != "repair",
            action.title == action.tool.name { return "Format" }

@@ -159,6 +159,7 @@ extension SmartBox {
             // What the request says outright beats what the model made of it.
             let options = accepted(picked.options, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
 
+            let said = String(query.text.prefix { $0 != "\n" })
             // The data is the person's own text or nothing: a model may not supply it.
             var material = query.found[tool.id]
             if material == nil, vocabulary[tool.id]?.takesWords != false, let said = picked.data, let own = verbatim(said, in: query.text) { material = Material(input: own) }
@@ -169,7 +170,7 @@ extension SmartBox {
                        opensTool: opens, title: tool.name, detail: opens ? "Open" : modeLabel(tool, options), reason: reason, confidence: 0.9, learned: 0,
                        headline: opens ? nil : headline(tool, options, input: input), secondaryInput: opens ? nil : material?.second)
             }
-            if tool.io.input == .none { return make(input: "", opens: false) }
+            if tool.io.input == .none { let action = make(input: "", opens: false); return leavesNumbersOut(said, action) ? nil : action }
             if tool.id == "id.generate", options["mode"]?.stringValue != "decode" {
                 // It makes something from nothing. The session wants some text to run on, and the tool takes a long one for an id to decode.
                 return make(input: "new", opens: false)
@@ -178,7 +179,9 @@ extension SmartBox {
                 material = Material(input: "now")
             }
             guard let material else { return make(input: nil, opens: true) }
-            return make(input: material.input, opens: needsMore(tool, options, material))
+            let action = make(input: material.input, opens: needsMore(tool, options, material))
+            // "3 days after 2026-12-30" is not answered by 30 December.
+            return leavesNumbersOut(said, action) ? nil : action
         }
 
         /// The tool needs something only the person can give (a passphrase, a pattern, the other text). It is offered to

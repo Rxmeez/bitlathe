@@ -114,6 +114,7 @@ public struct UnitConverterTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
+        if let e = Currency.exchange(in: text + (options.to.isEmpty ? "" : " in " + options.to)) { return ToolOutput(text: "", metadata: Currency.rows(for: e)) }
         let m = text.replacingOccurrences(of: ",", with: "").captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/%]*)$")
         let value = m.flatMap { Double($0[1]) }, unit = m?[2].lowercased() ?? ""
         if let value, abs(value) > 1e60 { throw ToolError("That number is too large") }

@@ -10,6 +10,9 @@ The home page and the tool screens were redesigned around the answer.
 ### Added
 - **Plain English.** `give me 2 uuids`, `what time is it in tokyo`, `255 in hex`, `cron for weekdays at 9am`, `hash hello with sha256`. Rules read the request, with no model.
 - **Sums and quantities.** `17% of 240`, `(12+8)*3/4`, `sqrt 144`, `0xff + 1`, `72f in celsius`, `seconds in a fortnight`, `2026 in roman numerals`, `is 2028 a leap year`, `how old is someone born 17 may 1990`. There is a Calculator, and the unit converter knows length, weight, temperature, volume, area and speed.
+- **Dates and times that count from what you name.** `2 hours after 3:45pm`, `3 days after 2026-12-30`, `how many hours between 9am and 5:30pm`, `unix 1700000000 in new york`, with the clocks going forward and back.
+- **Everyday sums.** `split 128.50 between 3 people`, `15% tip on 48`, `add vat to 100`, `average of 3, 4 and 8`, `total the qty column` with a CSV. `random number between 1 and 100`, `roll a dice` and `flip a coin`. Currencies need live rates, so the box says it cannot do them.
+- **Nothing left out.** When part of a request would not be used, the box says it is not sure instead of answering the rest.
 - **Not sure.** For text it does not recognise, the box says so and offers choices, and runs nothing until you pick one or the on-device model suggests a tool. A likely answer is marked as a guess, with "Not right?" beside it.
 - **Data inside other text.** JSON in a code block, in quotes, after a label or in a log line is found and used. Two JSON documents in one paste can be compared.
 - **Ways to finish a request.** Type `give me 2` and the box lists what it could become ("give me 2 uuids", "give me 2 passwords"). `⇥` takes the first, `↓` and `↩` any other; every one listed works. Tools join the list by name.

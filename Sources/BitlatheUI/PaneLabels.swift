@@ -181,6 +181,7 @@ private struct Context {
         case "random.string":
             let names = ["password": "Password", "passphrase": "Passphrase", "pin": "PIN"]
             return pair("Options", (names[value("kind")] ?? "Random string") + (value("count") == "1" ? "" : "s"))
+        case "random.number": return pair("Options", ["dice": "Dice", "coin": "Coin"][value("kind")] ?? (value("count") == "1" ? "Number" : "Numbers"))
         case "lorem.ipsum": return pair("Options", "Placeholder text")
         case "fake.data": return pair("Options", "Fake data")
         case "key.generate": return pair("Options", value("kind") == "symmetric" ? "Secret key" : "Key pair")

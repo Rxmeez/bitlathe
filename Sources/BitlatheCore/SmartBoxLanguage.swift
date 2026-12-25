@@ -21,7 +21,13 @@ extension SmartBox {
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
             }
         }
-        if let sum = Command.sum(text, tools: tools) { return (sum, nil) }
+        let answer = understood(text, tools: tools)
+        return leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) ? (nil, nil) : answer
+    }
+
+    private static func understood(_ text: String, tools: [String: AnyTool]) -> Understood {
+        if let c = Command.chance(text, tools: tools) ?? Command.reckoned(text, tools: tools) ?? Command.sum(text, tools: tools) { return (c, nil) }
+        if let c = column(in: text, tools: tools) { return (nil, c) }
         return reading(of: text, tools: tools) ?? (nil, nil)
     }
 
@@ -368,6 +374,8 @@ extension SmartBox {
         private mutating func normalise() {
             for i in words.indices where !words[i].isData {
                 let t = words[i].text
+                // "9am + 2 hours" is a sum; "letters + digits" a list.
+                if t == "+", i + 2 < words.count, words[i + 1].number != nil || words[i + 1].text.contains("."), Moment.isUnit(words[i + 2].text) { continue }
                 if let known = Self.spelling[t] { words[i].text = known } else if t.count > 2, t.hasSuffix("s"), Self.singular.contains(String(t.dropLast())) { words[i].text = String(t.dropLast()) }
                 else if t == "dashes" || t == "hashes" { words[i].text = String(t.dropLast(2)) }
                 else if t == "people" { words[i].text = "person" }

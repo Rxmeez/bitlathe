@@ -12,21 +12,28 @@ struct DiffToolView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            DiffControls(state: state)
-            DiffHeaders(state: state)
-            ZStack {
-                switch state.mode {
-                case .collecting, .editing: DiffEditors(state: state).transition(.opacity)
-                case .comparing: DiffResultView(state: state).transition(.opacity)
+            DiffBar(state: state)
+            VStack(spacing: 0) {
+                DiffHeaders(state: state)
+                if let r = state.report, !r.mistakes.isEmpty { DiffMistakes(state: state, report: r) }
+                ZStack {
+                    switch state.mode {
+                    case .collecting, .editing: DiffEditors(state: state).transition(.opacity)
+                    case .comparing: DiffResultView(state: state).transition(.opacity)
+                    }
+                    if let pending = state.pending { DiffPastedCard(state: state, pending: pending).transition(.opacity) }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(DiffPointer { if state.hovered != $0 { state.hovered = $0 } })
         }
         .background(DiffTheme.background)
         .background(DiffKeys(state: state))
         .animation(Motion.animation(Motion.normal), value: state.mode)
+        .animation(Motion.animation(Motion.fast), value: state.pending)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { state.width = $0 }
         .onAppear { state.adoptSession() }
+        .onDisappear { state.leave() }
         // Restoring from history replaces every option, including the one that says this screen is showing.
         .onChange(of: state.session.options) { state.adoptSession() }
         .task(id: state.settings) { await compare() }
@@ -58,295 +65,6 @@ enum DiffTheme {
     static var background: Color { Color(nsColor: nsBackground) }
 }
 
-// MARK: - Control row
-
-/// One line that says how the texts differ, with the few controls that change how that is shown.
-private struct DiffControls: View {
-    @Bindable var state: DiffState
-
-    var body: some View {
-        HStack(spacing: Space.md) {
-            if state.pending != nil { pendingChoice } else {
-                switch state.mode {
-                case .collecting: collecting
-                case .editing: editing
-                case .comparing: comparing
-                }
-            }
-        }
-        .controlSize(.small)
-        .padding(.horizontal, Space.lg)
-        .frame(height: Layout.optionBarHeight + Space.xs)
-        .frame(maxWidth: .infinity)
-        .background(Palette.chrome)
-    }
-
-    private func sentence(_ s: String) -> some View {
-        Text(s).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
-            .accessibilityAddTraits(.updatesFrequently)
-    }
-
-    @ViewBuilder private var pendingChoice: some View {
-        sentence("Both sides have text. Where should this go?")
-        Spacer(minLength: Space.sm)
-        Button("Original") { state.resolvePending(.original) }.help("Replace the original with it")
-        Button("Changed") { state.resolvePending(.changed) }.help("Replace the changed version with it")
-        Button("New comparison") { state.resolvePending(nil) }.help("Clear both and start with it")
-        Button("Cancel") { state.pending = nil }.buttonStyle(.borderless).help("Leave both as they are (Esc)")
-    }
-
-    @ViewBuilder private var collecting: some View {
-        let none = state.text(.original).isEmpty && state.text(.changed).isEmpty
-        sentence(none ? "Add two texts to compare" : "Add the other version to compare")
-        Spacer(minLength: Space.sm)
-        if none {
-            Button("Try an example") { state.setBoth(DiffExample.original, DiffExample.changed) }.buttonStyle(.borderless)
-            Button("Open two files…") { state.open() }.help("Choose two files, or one after the other (⌘O)")
-        }
-    }
-
-    @ViewBuilder private var editing: some View {
-        sentence(state.report.map { $0.model.isIdentical ? "Identical" : DiffWording.summary($0) } ?? "")
-        Spacer(minLength: Space.sm)
-        Button { state.finishEditing() } label: { Text("Done") + Text("  esc").foregroundStyle(.secondary) }
-            .help("Back to the comparison (Esc)")
-            .accessibilityLabel("Done editing")
-    }
-
-    @ViewBuilder private var comparing: some View {
-        if let r = state.report {
-            // From roomy to tight: words become symbols first, the breakdown goes last. What is compared is always said.
-            ViewThatFits(in: .horizontal) {
-                row(r, short: false, basis: .full, icons: false)
-                row(r, short: false, basis: .full, icons: true)
-                row(r, short: false, basis: .brief, icons: true)
-                row(r, short: true, basis: .full, icons: true)
-                row(r, short: true, basis: .brief, icons: true)
-            }
-        } else { Spacer() }
-    }
-
-    private enum Room { case full, brief }
-
-    private func row(_ r: DiffReport, short: Bool, basis room: Room, icons: Bool) -> some View {
-        let all = r.model.isIdentical ? "Identical" : DiffWording.summary(r)
-        return HStack(spacing: Space.md) {
-            Text(short ? String(all.prefix { $0 != ":" }) : all).font(.callout.weight(.medium)).fixedSize()
-                .help(r.footnote ?? all).accessibilityLabel(all)
-            basis(r, room)
-            Spacer(minLength: 0)
-            steps(r)
-            if !r.model.isIdentical || state.showsIdenticalText { layouts(icons: icons) }
-            options(r)
-        }
-    }
-
-    /// How the texts are being read, and the way to read them differently.
-    @ViewBuilder private func basis(_ r: DiffReport, _ room: Room) -> some View {
-        HStack(spacing: Space.sm) {
-            if r.basis == .json {
-                aside(room == .full ? "Comparing as JSON" : "As JSON")
-                Button("Compare as text") { state.session.setOption("granularity", .string("word")) }
-                    .help("Compare the two texts exactly as they are written")
-            } else if let problem = r.jsonProblem {
-                aside(room == .full ? problem : "Not JSON").help(problem)
-            } else if r.bothJSON {
-                Button("Compare as JSON") { state.session.setOption("granularity", .string("auto")) }
-                    .help("Ignore spacing and the order of keys")
-            } else if let key = r.onlyDiffersBy {
-                if room == .full { aside(key == "ignoreCase" ? "Only capitals differ" : "Only spacing differs") }
-                Button(key == "ignoreCase" ? "Ignore case" : "Ignore whitespace") { state.session.setOption(key, .bool(true)) }
-            }
-        }
-        .fixedSize()
-    }
-
-    private func aside(_ s: String) -> some View { Text(s).font(.callout).foregroundStyle(.secondary).fixedSize() }
-
-    @ViewBuilder private func steps(_ r: DiffReport) -> some View {
-        if !r.model.isIdentical, state.layout != .paths {
-            HStack(spacing: Space.xs) {
-                if let i = state.currentBlock {
-                    Text("\(i + 1) of \(r.model.blockCount)").font(.callout.monospacedDigit()).foregroundStyle(.secondary).padding(.trailing, Space.xs)
-                }
-                Button { state.step(-1) } label: { Image(systemName: "chevron.up").frame(width: Space.lg, height: Space.lg).contentShape(Rectangle()) }
-                    .help("Previous change (⌥↑)").accessibilityLabel("Previous change")
-                Button { state.step(1) } label: { Image(systemName: "chevron.down").frame(width: Space.lg, height: Space.lg).contentShape(Rectangle()) }
-                    .help("Next change (⌥↓)").accessibilityLabel("Next change")
-            }
-            .buttonStyle(.borderless)
-            .fixedSize()
-        }
-    }
-
-    private func layouts(icons: Bool) -> some View {
-        Picker("Layout", selection: Binding(get: { state.layout }, set: { state.choose($0) })) {
-            if icons {
-                Image(systemName: "rectangle.split.2x1").accessibilityLabel("Side by side").help("Side by side").tag(DiffState.Layout.sideBySide)
-                Image(systemName: "rectangle").accessibilityLabel("Unified").help("Unified").tag(DiffState.Layout.unified)
-                if state.isJSON { Image(systemName: "list.bullet").accessibilityLabel("Paths").help("Paths").tag(DiffState.Layout.paths) }
-            } else {
-                Text("Side by side").tag(DiffState.Layout.sideBySide)
-                Text("Unified").tag(DiffState.Layout.unified)
-                if state.isJSON { Text("Paths").tag(DiffState.Layout.paths) }
-            }
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
-        .accessibilityLabel("Layout")
-    }
-
-    private func flag(_ key: String) -> Binding<Bool> {
-        Binding(get: { state.session.option(key).boolValue }, set: { state.session.setOption(key, .bool($0)) })
-    }
-
-    private func options(_ r: DiffReport) -> some View {
-        Menu {
-            if r.bothJSON || r.basis == .json {
-                Picker("Compare as", selection: Binding(get: { r.basis == .json }, set: { state.session.setOption("granularity", .string($0 ? "auto" : "word")) })) {
-                    Text("JSON").tag(true)
-                    Text("Text").tag(false)
-                }
-            }
-            if r.basis == .text {
-                Picker("Highlight", selection: Binding(get: { state.settings.granularity }, set: { state.session.setOption("granularity", .string($0)) })) {
-                    Text("Words").tag(["auto", "json"].contains(state.settings.granularity) ? state.settings.granularity : "word")
-                    Text("Characters").tag("char")
-                    Text("Whole lines").tag("line")
-                }
-            }
-            Picker("Unchanged lines", selection: Binding(get: { state.contextLines ?? -1 }, set: { n in
-                state.showsAllLines = n < 0
-                state.expanded = []
-                if n >= 0 { state.session.setOption("context", .int(n)) }
-            })) {
-                ForEach(Array(Set([0, 3, 10] + [state.contextLines ?? 3])).sorted(), id: \.self) { n in
-                    Text(n == 0 ? "Hide all" : "Show \(n) around each change").tag(n)
-                }
-                Text("Show all").tag(-1)
-            }
-            Divider()
-            if r.basis == .json { Toggle("Ignore array order", isOn: flag("ignoreOrder")) }
-            else { Toggle("Ignore whitespace", isOn: flag("ignoreWhitespace")) }
-            Toggle("Ignore case", isOn: flag("ignoreCase"))
-            Divider()
-            Button("Copy patch") { state.copyPatch() }
-            Button("Swap sides") { state.swap() }
-            Button("Clear both") { state.clearBoth() }
-        } label: { Image(systemName: "slider.horizontal.3") }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Comparison options").accessibilityLabel("Comparison options")
-    }
-}
-
-// MARK: - The two sides' headers
-
-private struct DiffHeaders: View {
-    @Bindable var state: DiffState
-
-    var body: some View {
-        HStack(spacing: 0) {
-            side(.original)
-            // One column below has no divider to continue.
-            Rectangle().fill(state.mode == .comparing && state.layout != .sideBySide ? Color.clear : Palette.separator).frame(width: 1)
-            side(.changed)
-            // Over the change map, so the divider is in line with the one below.
-            if state.mode == .comparing { Color.clear.frame(width: Space.md) }
-        }
-        .frame(height: Space.xxl)
-        .background(Palette.paneTitle)
-        .overlay {
-            if !(state.text(.original).isEmpty && state.text(.changed).isEmpty) {
-                Button { state.swap() } label: {
-                    Image(systemName: "arrow.left.arrow.right").font(.caption).frame(width: Space.xl, height: Space.xl)
-                        .background(Palette.chrome, in: Circle())
-                        .overlay(Circle().strokeBorder(Palette.separator))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .padding(.trailing, state.mode == .comparing ? Space.md : 0)
-                .help("Swap the two sides").accessibilityLabel("Swap the two sides")
-            }
-        }
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.separator).frame(height: 1) }
-    }
-
-    private func side(_ s: DiffSide) -> some View {
-        let text = state.text(s)
-        return HStack(spacing: Space.sm) {
-            Text(state.title(s)).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-                .help(state.name(s).map { "\(s.title): \($0)" } ?? s.title)
-            if !text.isEmpty {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.sm) { count(s, text); Spacer(minLength: 0); actions(s, labels: true) }
-                    HStack(spacing: Space.sm) { Spacer(minLength: 0); actions(s, labels: false) }
-                }
-            } else { Spacer(minLength: 0) }
-        }
-        .controlSize(.small)
-        .buttonStyle(.borderless)
-        .padding(.horizontal, Space.lg)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(s.title)
-    }
-
-    /// Not for JSON: the rows there are the formatted text, so the number would contradict them.
-    @ViewBuilder private func count(_ s: DiffSide, _ text: String) -> some View {
-        if state.mode != .comparing || state.report?.basis == .text {
-            let known = state.report.flatMap { $0.basis == .text ? (s == .original ? $0.model.leftCount : $0.model.rightCount) : nil }
-            Text(DiffWording.lines(known ?? DiffEngine.lines(text).count)).font(.callout).foregroundStyle(.secondary).fixedSize()
-        }
-    }
-
-    @ViewBuilder private func actions(_ s: DiffSide, labels: Bool) -> some View {
-        let word = s.title.lowercased()
-        HStack(spacing: Space.sm) {
-            if state.mode == .comparing {
-                button("Edit", "pencil", labels, "Edit the \(word) text (or double-click a line)") { state.edit(s) }
-            }
-            Menu {
-                Button("Paste") { state.paste(into: s) }
-                Button("Open file…") { state.open(into: s) }
-            } label: {
-                look("Replace", "clipboard", labels)
-            }
-            .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
-            .help("Replace the \(word) text").accessibilityLabel("Replace \(word)")
-            button("Clear", "xmark", false, "Clear the \(word) text") { state.clear(s) }
-            Menu {
-                Button("Copy \(word)") { state.copy(s) }
-                if state.isJSON, let r = state.report {
-                    Button("Copy \(word), formatted") { Clipboard.copy(s == .original ? r.left : r.right) }
-                }
-                Divider()
-                Button("Clear \(word)") { state.clear(s) }
-                Button("Clear both") { state.clearBoth() }
-            } label: { look("More", "ellipsis", false) }
-                .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
-                .help("More for the \(word) text").accessibilityLabel("More for \(word)")
-        }
-        .fixedSize()
-        // Keeps clear of the swap button on the divider.
-        .padding(.trailing, s == .original ? Space.sm : 0)
-    }
-
-    private func button(_ title: String, _ symbol: String, _ label: Bool, _ help: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) { look(title, symbol, label) }.help(help).accessibilityLabel(help)
-    }
-
-    /// Buttons and menus tint their labels differently by themselves; here they are one row of equals.
-    private func look(_ title: String, _ symbol: String, _ label: Bool) -> some View {
-        HStack(spacing: Space.xs) {
-            Image(systemName: symbol).imageScale(.small)
-            if label { Text(title) }
-        }
-        .font(.callout)
-        .foregroundStyle(Color.primary)   // not .primary, which a borderless button dims
-        .frame(minWidth: Space.lg, minHeight: Space.xl)
-        .contentShape(Rectangle())
-    }
-}
-
 // MARK: - Two places for text
 
 private struct DiffEditors: View {
@@ -366,7 +84,7 @@ private struct DiffEditors: View {
         let text = state.text(s)
         // One editor for both the empty and the filled side, so typing the first character does not lose the focus.
         return ZStack {
-            CodeEditor(text: Binding(get: { state.text(s) }, set: { state.typed(s, $0) }), language: .plain, isEditable: true,
+            CodeEditor(text: Binding(get: { state.text(s) }, set: { state.typed(s, $0) }), language: state.report?.syntax?.language ?? .plain, isEditable: true,
                        annotations: marks(s, text), config: .current, onDrop: { state.load($0, into: $0.count > 1 ? nil : s) }, controller: state.editors[s])
                 .accessibilityLabel("\(s.title) text")
             if text.isEmpty { DiffEmptySide(state: state, side: s) }
@@ -409,8 +127,9 @@ private struct DiffEmptySide: View {
                 }
                 .multilineTextAlignment(.center)
                 .allowsHitTesting(false)
-                if isNext {
-                    HStack(spacing: Space.sm) {
+                // The other side keeps the room for these, so that both titles are on one line.
+                HStack(spacing: Space.sm) {
+                    if isNext {
                         Button { state.paste(into: side) } label: { Text("Paste") + Text("  ⌘V").foregroundStyle(.white.opacity(0.8)) }
                             .buttonStyle(.borderedProminent).accessibilityLabel("Paste \(side.title.lowercased())")
                         Button("Open file…") { state.open(into: side) }
@@ -419,10 +138,14 @@ private struct DiffEmptySide: View {
                                 .help("Something you copied earlier")
                         }
                     }
-                    .fixedSize()
                 }
-                if let n = state.notice[side] {
-                    Label(n, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Palette.warning)
+                .fixedSize()
+                .frame(height: Space.xl)
+                .overlay(alignment: .top) {
+                    if let n = state.notice[side] {
+                        Label(n, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Palette.warning)
+                            .fixedSize().padding(.top, Space.xxl)
+                    }
                 }
             }
             .padding(Space.xxl)
@@ -531,7 +254,7 @@ private struct DiffIdentical: View {
         VStack(spacing: Space.md) {
             Image(systemName: "checkmark.circle").font(.system(size: Space.xxxl, weight: .light)).foregroundStyle(Palette.success).accessibilityHidden(true)
             VStack(spacing: Space.xs) {
-                Text("Identical").font(.title2.weight(.semibold))
+                Text(DiffWording.identicalTitle(report)).font(.title2.weight(.semibold))
                 Text(DiffWording.identical(report)).font(.body).foregroundStyle(.secondary)
                 if let note = report.footnote { Text(note).font(.callout).foregroundStyle(.secondary) }
             }
@@ -559,6 +282,12 @@ private struct DiffPathList: View {
         }
     }
 
+    /// Items that moved because of others keep their old place in sight: `$[2].mail` was `$[1].mail`.
+    private func place(_ c: DiffEngine.JSONChange) -> String? {
+        if let old = c.oldPath { return "was \(old)" }
+        return c.kind == .removed ? "in the original" : nil
+    }
+
     private func look(_ k: DiffEngine.JSONChange.Kind) -> (sign: String, word: String, tint: Color) {
         switch k {
         case .added: ("plus", "Added", Palette.success)
@@ -572,7 +301,10 @@ private struct DiffPathList: View {
         return HStack(alignment: .firstTextBaseline, spacing: Space.md) {
             Label(l.word, systemImage: l.sign).font(.callout.weight(.medium)).foregroundStyle(l.tint).frame(width: 90, alignment: .leading)
             VStack(alignment: .leading, spacing: Space.xxs) {
-                Text(c.path).font(Typography.mono)
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Text(c.path).font(Typography.mono)
+                    if let place = place(c) { Text(place).font(.callout).foregroundStyle(Palette.subtle) }
+                }
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                     if let b = c.before { Text(b).foregroundStyle(Palette.danger).strikethrough(c.after != nil) }
                     if c.before != nil, c.after != nil { Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary).accessibilityLabel("became") }
@@ -594,7 +326,7 @@ private struct DiffPathList: View {
     }
 }
 
-private enum DiffExample {
+enum DiffExample {
     static let original = "server:\n  host: localhost\n  port: 8080\n  debug: true\n\nfeatures:\n  - auth\n  - search\n\nlogging:\n  level: info\n"
     static let changed = "server:\n  host: example.com\n  port: 8080\n\nfeatures:\n  - auth\n  - search\n  - billing\n\nlogging:\n  level: info\n"
 }
@@ -604,6 +336,6 @@ private enum DiffExample {
 @MainActor
 enum DiffToolViewRegistration {
     static func register() {
-        ToolViewRegistry.register(DiffTool.id) { session in AnyView(DiffToolView(session: session)) }
+        ToolViewRegistry.register(DiffTool.id, ownsCopy: true, ownsHeader: true) { session in AnyView(DiffToolView(session: session)) }
     }
 }

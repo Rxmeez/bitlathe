@@ -260,7 +260,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `bl` id | Tool | What it does |
 |---|---|---|
 | `image.convert` | Image Convert & Resize | Convert between PNG, JPEG, HEIC, WebP, TIFF, GIF and BMP, resize, compress and strip metadata |
-| `ocr.text` | OCR — Text from Image | Extract text from screenshots and photos on-device with Vision, with per-line confidence |
+| `ocr.text` | Text from Image (OCR) | Extract text from screenshots and photos on-device with Vision, with per-line confidence |
 | `svg.optimize` | SVG Optimiser | Make an SVG smaller: drop what the editor left behind and round the numbers |
 
 </details>

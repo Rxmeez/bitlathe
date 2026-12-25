@@ -92,6 +92,9 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(DiffEngine.lines("a\r\nb"), ["a", "b"])
         XCTAssertEqual(DiffEngine.lines("a\n\nb"), ["a", "", "b"])
         XCTAssertEqual(DiffEngine.words("foo bar_baz, qux"), ["foo", " ", "bar_baz", ",", " ", "qux"])
+        XCTAssertEqual(DiffEngine.words("f(x)])"), ["f", "(", "x", ")", "]", ")"], "a bracket is a bracket, whatever is next to it")
+        XCTAssertEqual(DiffEngine.words("19.99, 1.2.3 a.b"), ["19.99", ",", " ", "1", ".", "2", ".", "3", " ", "a", ".", "b"])
+        XCTAssertEqual(DiffEngine.words("10.0.0.1").joined(), "10.0.0.1")
         XCTAssertEqual(DiffEngine.characters("héy"), ["h", "é", "y"])
     }
 
@@ -120,7 +123,7 @@ final class DiffTests: XCTestCase {
         let a = try JSONParser.parse(#"{"a":1,"b":[1,2,3],"c":{"d":"x"},"e":true}"#)
         let b = try JSONParser.parse(#"{"a":2,"b":[1,2,4],"c":{"d":"x","f":null},"g":1}"#)
         let described = Set(DiffEngine.jsonDiff(a, b).map { "\($0.kind.rawValue) \($0.path)" })
-        XCTAssertEqual(described, ["changed $.a", "removed $.b[2]", "added $.b[2]", "added $.c.f", "removed $.e", "added $.g"])
+        XCTAssertEqual(described, ["changed $.a", "changed $.b[2]", "added $.c.f", "removed $.e", "added $.g"])
         XCTAssertTrue(DiffEngine.jsonDiff(a, a).isEmpty)
         let t = DiffEngine.jsonDiff(try JSONParser.parse(#"{"a":1}"#), try JSONParser.parse(#"{"a":"1"}"#))
         XCTAssertEqual(t.first?.kind, .typeChanged)
@@ -153,8 +156,11 @@ final class DiffTests: XCTestCase {
 
     // MARK: Patches
 
-    /// Applies a patch with the system's `patch` and returns the result: the only real proof that it is valid.
-    private func apply(_ patch: String, to a: String, file: StaticString = #filePath, line: UInt = #line) throws -> Data {
+    private enum Applier: CaseIterable { case patch, git }
+
+    /// Applies a patch with the system's `patch` or with git and returns the result: the only real proof that it is valid.
+    /// The patch has to call its file "f".
+    private func apply(_ patch: String, to a: String, with applier: Applier = .patch, file: StaticString = #filePath, line: UInt = #line) throws -> Data {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("diff-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: dir) }
@@ -162,13 +168,21 @@ final class DiffTests: XCTestCase {
         try Data(a.utf8).write(to: target)
         try Data(patch.utf8).write(to: diff)
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/patch")
-        p.arguments = ["--binary", "-s", "-i", diff.path, target.path]
+        switch applier {
+        case .patch:
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/patch")
+            p.arguments = ["--binary", "-s", "-i", diff.path, target.path]
+        case .git:
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            p.arguments = ["-c", "core.autocrlf=false", "apply", "--whitespace=nowarn", diff.path]
+            p.currentDirectoryURL = dir
+            p.environment = ["GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_SYSTEM": "/dev/null", "HOME": dir.path, "PATH": "/usr/bin:/bin"]
+        }
         let out = Pipe(); p.standardOutput = out; p.standardError = out
         try p.run()
         let said = out.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
-        XCTAssertEqual(p.terminationStatus, 0, "patch refused: \(String(decoding: said, as: UTF8.self))\n\(patch)", file: file, line: line)
+        XCTAssertEqual(p.terminationStatus, 0, "\(applier) refused: \(String(decoding: said, as: UTF8.self))\n\(patch)", file: file, line: line)
         return (try? Data(contentsOf: target)) ?? Data()
     }
 
@@ -182,34 +196,54 @@ final class DiffTests: XCTestCase {
             ("a\nb", "a\nb\nc"),                          // lines after a last line without a newline
             ("a\nb", "a\nb\nc\n"),
             ("a\nb\nc\n", "a\nb\n"),
+            ("a\nb\n", "a\nb"),                           // only the last newline goes, or comes
+            ("a\nb", "a\nb\n"),
+            ("a\nb\nc\n", "a\nB\nc"),                     // an edit, and only one side ends with a newline
+            ("a\nb\nc", "a\nB\nc\n"),
             ("", "x\ny\n"),                               // an empty side is numbered 0
             ("a\r\nb\r\nc\r\n", "a\r\nX\r\nc\r\n"),    // Windows line endings
+            ("a\r\nb\r\nc\r\n", "a\nb\nc\n"),          // from Windows to Unix, and back
+            ("a\nb\nc\n", "a\r\nX\r\nc\r\n"),
+            ("a\r\nb\nc\r\n", "a\nb\nc\r\n"),          // a file with both
             ("a\n\n\nb\n", "a\n\n\n\nb\n"),
             ("--- x\n+++ y\n", "--- x\n+++ z\n"),
             (long.joined(separator: "\n") + "\n", edited.joined(separator: "\n") + "\n"),
         ]
         for (a, b) in cases {
             for context in [0, 1, 3] {
-                let u = DiffEngine.unified(a, b, context: context)
-                XCTAssertEqual(try apply(u, to: a), Data(b.utf8), "context \(context), \(a.debugDescription) to \(b.debugDescription)")
+                let u = DiffEngine.unified(a, b, nameA: "f", nameB: "f", context: context)
+                // git refuses patches without context, and one that fills an empty file it takes for a new one.
+                for applier in Applier.allCases where applier == .patch || (context == 3 && !a.isEmpty) {
+                    XCTAssertEqual(try apply(u, to: a, with: applier), Data(b.utf8), "\(applier), context \(context), \(a.debugDescription) to \(b.debugDescription)")
+                }
             }
         }
     }
 
-    func testPatchKeepsTheOriginalsLineEndings() throws {
-        let u = DiffEngine.unified("a\r\nb\r\nc\r\n", "a\nX\nc\n")
+    func testMissingNewlineIsSaidOnlyOfTheSideThatLacksIt() {
+        let gone = "\\ No newline at end of file\n"
+        XCTAssertEqual(DiffEngine.unified("a\nb\n", "a\nb"), "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n+b\n" + gone)
+        XCTAssertEqual(DiffEngine.unified("a\nb", "a\nb\n"), "--- a\n+++ b\n@@ -1,2 +1,2 @@\n a\n-b\n" + gone + "+b\n")
+        XCTAssertEqual(DiffEngine.unified("a\nb", "x\nb"), "--- a\n+++ b\n@@ -1,2 +1,2 @@\n-a\n+x\n b\n" + gone)
+    }
+
+    func testPatchIgnoringWhitespaceKeepsTheOriginalsLineEndings() throws {
+        let u = DiffEngine.unified("a\r\nb\r\nc\r\n", "a\nX\nc\n", nameA: "f", nameB: "f", ignoreWhitespace: true)
         XCTAssertEqual(try apply(u, to: "a\r\nb\r\nc\r\n"), Data("a\r\nX\r\nc\r\n".utf8))
-        XCTAssertEqual(DiffEngine.unified("a\r\nb\r\n", "a\nb"), "", "line endings alone are not a changed line")
+        XCTAssertEqual(DiffEngine.unified("a\r\nb\r\n", "a\nb", ignoreWhitespace: true), "", "line endings are whitespace")
     }
 
     func testRandomPatchesApply() throws {
         var rng = TT.SplitMix64(seed: 99)
-        for _ in 0..<40 {
-            func text() -> String { (0..<Int.random(in: 1...20, using: &rng)).map { _ in ["a", "b", "", "  c", "}"][Int.random(in: 0..<5, using: &rng)] }.joined(separator: "\n") + (Bool.random(using: &rng) ? "\n" : "") }
+        for n in 0..<60 {
+            func text() -> String {
+                let lines = (0..<Int.random(in: 1...20, using: &rng)).map { _ in ["a", "b", "", "  c", "}"][Int.random(in: 0..<5, using: &rng)] + (Int.random(in: 0..<5, using: &rng) == 0 ? "\r\n" : "\n") }
+                return Bool.random(using: &rng) ? lines.joined() : String(lines.joined().dropLast())
+            }
             let a = text(), b = text()
-            guard DiffEngine.lines(a) != DiffEngine.lines(b) else { continue }
-            let got = String(decoding: try apply(DiffEngine.unified(a, b), to: a), as: UTF8.self)
-            XCTAssertEqual(DiffEngine.lines(got), DiffEngine.lines(b), "\(a.debugDescription) to \(b.debugDescription)")
+            guard a != b, !a.isEmpty, !b.isEmpty else { continue }
+            let u = DiffEngine.unified(a, b, nameA: "f", nameB: "f")
+            XCTAssertEqual(try apply(u, to: a, with: n % 2 == 0 ? .patch : .git), Data(b.utf8), "\(a.debugDescription) to \(b.debugDescription)")
         }
     }
 
@@ -248,8 +282,8 @@ final class DiffTests: XCTestCase {
 
     func testSummarySentence() {
         let r = report("host: localhost\nport: 1\ndebug: true\nend\n", "host: example.com\nport: 1\nend\nmore\n")
-        XCTAssertEqual(DiffWording.summary(r), "3 changes: 1 line added, 1 edited, 1 removed")
-        XCTAssertEqual(DiffWording.summary(report("a\n", "a\nb\nc\n")), "1 change: 2 lines added")
+        XCTAssertEqual(DiffWording.summary(r), "3 lines changed: 1 added, 1 edited, 1 removed")
+        XCTAssertEqual(DiffWording.summary(report("a\n", "a\nb\nc\n")), "2 lines added")
     }
 
     func testEditedLineIsPairedWithTheLineItCameFrom() {
@@ -260,11 +294,59 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(pairs[1].right?.segs?.filter(\.changed).map(\.text), ["45"])
     }
 
-    func testUnrelatedLinesShareARowWithoutCountingAsEdited() {
+    /// Every row that is not the same on both sides counts once, as what it looks like.
+    func testSummaryAddsUpToTheRowsOnScreen() {
+        var rng = TT.SplitMix64(seed: 5)
+        for _ in 0..<200 {
+            func text() -> String { (0..<Int.random(in: 1...14, using: &rng)).map { _ in ["a: 1", "a: 2", "", "x y z", "}"][Int.random(in: 0..<5, using: &rng)] }.joined(separator: "\n") }
+            let m = report(text(), text()).model
+            let rows = DiffLayout.build(m, unified: false, context: nil, expanded: []).rows.count { $0.kind != .equal }
+            XCTAssertEqual(m.changed, rows)
+        }
+        XCTAssertEqual(DiffWording.summary(report("a: 1\nb: 2", "a: 3\nb: 4")), "2 lines edited")
+        XCTAssertEqual(DiffWording.summary(report("a: 1\nb\nc", "a: 3\nb"), brief: true), "2 lines changed")
+    }
+
+    // MARK: Marks
+
+    /// What is marked on each side of the first changed row.
+    private func marks(_ a: String, _ b: String, _ change: (inout DiffSettings) -> Void = { _ in }) -> [[String]] {
+        guard case .change(_, let pairs)? = report(a, b, change).model.parts.first(where: { if case .change = $0 { true } else { false } }), let p = pairs.first else { return [] }
+        return [p.left, p.right].map { $0?.segs?.filter(\.changed).map(\.text) ?? [] }
+    }
+
+    func testTheValueOfASettingIsAlwaysMarked() {
+        XCTAssertEqual(marks("host: localhost", "host: api.example.com"), [["localhost"], ["api.example.com"]])
+        XCTAssertEqual(marks("DEBUG=1", "DEBUG=off"), [["1"], ["off"]])
+        XCTAssertEqual(marks(#"  "name": "Ada","#, #"  "name": "Grace Hopper","#), [["Ada"], ["Grace Hopper"]])
+        XCTAssertEqual(marks("see http://a.b", "ftp://c"), [[], []], "a URL is not a setting")
+    }
+
+    func testPunctuationThatStayedIsNotMarked() {
+        XCTAssertEqual(marks("return sum([x for x in xs])", "return sum([y for y in xs if y])").flatMap { $0 }.filter { $0.contains("]") || $0.contains(")") }, [])
+        XCTAssertEqual(marks(#"print("total", total)"#, #"print(f"total {total}")"#).flatMap { $0 }.filter { $0.hasSuffix(")") }, [])
+    }
+
+    func testMarksDoNotJoinAcrossASpace() {
+        XCTAssertEqual(marks("GET /users 200 27ms", "GET /users 500 29ms"), [["200", "27ms"], ["500", "29ms"]])
+        XCTAssertEqual(marks("hello world", "hello there world"), [[], ["there"]])
+    }
+
+    func testMarkedPartsRebuildTheLine() {
+        var rng = TT.SplitMix64(seed: 21)
+        for _ in 0..<300 {
+            func line() -> String { "k: " + (0..<Int.random(in: 1...8, using: &rng)).map { _ in ["a", " ", "])", "1.5", ", ", "b(c)"][Int.random(in: 0..<6, using: &rng)] }.joined() }
+            let a = line(), b = line()
+            guard a != b, case .change(_, let pairs)? = report(a, b).model.parts.first else { continue }
+            for (cell, text) in [(pairs[0].left, a), (pairs[0].right, b)] { if let segs = cell?.segs { XCTAssertEqual(segs.map(\.text).joined(), text) } }
+        }
+    }
+
+    func testUnrelatedLinesShareARowAndCountOnce() {
         let r = report("alpha\n", "zebra crossing\n")
         guard case .change(_, let pairs)? = r.model.parts.first else { return XCTFail("no change") }
         XCTAssertEqual(pairs.map(\.kind), [.replaced])
-        XCTAssertEqual(DiffWording.summary(r), "1 change: 1 line added, 1 removed")
+        XCTAssertEqual(DiffWording.summary(r), "1 line edited")
     }
 
     func testRowsRebuildBothTexts() {
@@ -292,15 +374,52 @@ final class DiffTests: XCTestCase {
 
         let r = report(mini, pretty.replacingOccurrences(of: "[1, 2]", with: "[1, 2, 3]").replacingOccurrences(of: "993", with: "992"))
         XCTAssertEqual(Set(r.jsonChanges.map(\.path)), ["$.a.x[2]", "$.id"], "large ids differ even where doubles cannot tell")
-        XCTAssertEqual(DiffWording.summary(r), "2 changes: 1 value added, 1 edited", "the comma after 2 is not a change")
+        XCTAssertEqual(DiffWording.summary(r), "2 values changed: 1 added, 1 edited", "the comma after 2 is not a change")
 
         XCTAssertEqual(report(mini, "not json").basis, .text)
-        XCTAssertNil(report(mini, "not json").jsonProblem)
-        XCTAssertNotNil(report(mini, "not json") { $0.granularity = "json" }.jsonProblem)
+        XCTAssertEqual(report(mini, "not json").mistakes, [], "a text that never was JSON is no mistake")
+        XCTAssertEqual(report(mini, "not json") { $0.granularity = "json" }.mistakes.map(\.side), [.changed])
         XCTAssertEqual(report("1", "2").basis, .text, "a lone number is text")
         let asText = report(mini, pretty) { $0.granularity = "word" }
         XCTAssertEqual(asText.basis, .text)
         XCTAssertTrue(asText.bothJSON)
+    }
+
+    func testBrokenJSONSaysWhichSideAndWhere() {
+        let good = "{\n  \"a\": 1,\n  \"b\": 2\n}", bad = "{\n  \"a\": 1\n  \"b\": 2\n}"
+        let r = report(good, bad)
+        XCTAssertEqual(r.basis, .text)
+        XCTAssertFalse(r.model.isIdentical, "the texts are still compared")
+        XCTAssertEqual(r.mistakes.map(\.side), [.changed])
+        XCTAssertEqual(r.mistakes.first?.error.line, 3)
+        XCTAssertEqual(DiffWording.mistakes(r), "Changed is not valid JSON")
+        XCTAssertFalse(r.isLooseJSON)
+        XCTAssertTrue(report(good, "{a: 1, b: 2,}").isLooseJSON, "it can be read as JSON5")
+        XCTAssertEqual(report("[1] first", "[2] second").mistakes, [], "log lines are not JSON")
+    }
+
+    func testJSONNumbersStayAsWritten() {
+        let r = report(#"{"a":1.0,"b":1,"c":2,"d":1e3}"#, #"{"a":1.0,"b":1.0,"c":3,"d":1000}"#)
+        XCTAssertEqual(r.jsonChanges.map(\.path), ["$.c"])
+        XCTAssertTrue(r.left.contains("\"b\": 1,") && r.right.contains("\"b\": 1.0,"), r.right)
+        XCTAssertTrue(r.left.contains("1e3") && r.right.contains("1000"))
+        XCTAssertEqual(DiffWording.summary(r), "1 value edited")
+        XCTAssertEqual(r.model.changed, 1, "1 and 1.0 are the same, on screen too")
+    }
+
+    func testJSONPathsPointIntoTheChangedText() throws {
+        let a = try JSONParser.parse(#"[{"id":1,"mail":"a"},{"id":2,"mail":"b"},{"id":3,"mail":"c"}]"#)
+        let b = try JSONParser.parse(#"[{"id":0,"mail":"z"},{"id":1,"mail":"a"},{"id":2,"mail":"B"}]"#)
+        let changes = DiffEngine.jsonDiff(a, b)
+        XCTAssertEqual(changes.map { "\($0.kind.rawValue) \($0.path) \($0.oldPath ?? "")" }, ["added $[0] ", "changed $[2].mail $[1].mail", "removed $[2] "])
+    }
+
+    func testCodeIsRecognisedAndProseIsNot() {
+        XCTAssertEqual(DiffSyntax.guess("host: a\nport: 1", ""), .yaml)
+        XCTAssertEqual(DiffSyntax.guess("SELECT a FROM b\nWHERE c = 1", ""), .sql)
+        XCTAssertNotEqual(DiffSyntax.guess("func a() {\n  return 1\n}\nlet x = 2;", ""), .plain)
+        XCTAssertEqual(DiffSyntax.guess("Dear all,\nif you can, return the class list for me.", ""), .plain)
+        XCTAssertEqual(DiffSyntax.guess("anything", "", names: ["a.py"]), .python)
     }
 
     func testJSONArrayOrderCanBeIgnored() {
@@ -316,6 +435,9 @@ final class DiffTests: XCTestCase {
         let r = report("a\r\nb\r\n", "a\nb")
         XCTAssertTrue(r.model.isIdentical)
         XCTAssertEqual(r.footnote, "Original has Windows (CRLF) line endings, Changed has Unix (LF). Only Original ends with a new line")
+        XCTAssertEqual(DiffWording.identicalTitle(r), "Only the line endings differ")
+        XCTAssertEqual(DiffWording.identicalTitle(report("a\n", "a")), "Only the new line at the end differs")
+        XCTAssertEqual(DiffWording.identicalTitle(report("a", "a")), "Identical")
         XCTAssertEqual(report("a  b\nc", "a b\nc").onlyDiffersBy, "ignoreWhitespace")
         XCTAssertEqual(report("A\nc", "a\nc").onlyDiffersBy, "ignoreCase")
         XCTAssertNil(report("A\nc", "b\nc").onlyDiffersBy)
@@ -366,7 +488,49 @@ final class DiffTests: XCTestCase {
         let p = try await tool.run(ToolInput(.text("a b\n"), secondary: .text("a c\n")), options: words)
         XCTAssertEqual(p.text, "--- Original\n+++ Changed\n@@ -1,1 +1,1 @@\n-a b\n+a c\n")
         let j = try await tool.run(ToolInput(.text(#"{"a":1}"#), secondary: .text(#"{"a":2}"#)), options: on)
-        XCTAssertTrue(j.text.hasPrefix("--- Original (formatted)\n+++ Changed (formatted)\n@@ -1,3 +1,3 @@\n {\n-  \"a\": 1"), j.text)
+        XCTAssertTrue(j.text.hasPrefix("--- Original (formatted)\t\n+++ Changed (formatted)\t\n@@ -1,3 +1,3 @@\n {\n-  \"a\": 1"), j.text)
+    }
+
+    func testNothingToCopyWhenNothingDiffers() async throws {
+        let tool = TT.tool("text.diff")
+        let on: OptionValues = ["surface": .bool(true), "granularity": .string("auto")]
+        for (a, b) in [("same", "same"), (#"{"a":1,"b":2}"#, #"{"b":2.0,"a":1}"#)] {
+            let out = try await tool.run(ToolInput(.text(a), secondary: .text(b)), options: on)
+            XCTAssertTrue(out.payload.isEmpty, out.text)
+        }
+        let endings = try await tool.run(ToolInput(.text("a\r\n"), secondary: .text("a\n")), options: on)
+        XCTAssertEqual(endings.text, "--- Original\n+++ Changed\n@@ -1,1 +1,1 @@\n-a\r\n+a\n", "line endings are a difference a patch can carry")
+        XCTAssertEqual(DiffPreview.lineText("hello world", "hello there world"), "- hello world\n+ hello there world")
+        XCTAssertNil(DiffPreview.lineText("a\nb", "a"))
+    }
+
+    @MainActor
+    func testThePointerShowsTheSideItIsOver() {
+        let v = DiffPointer.Tracker(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+        var seen: [DiffSide?] = []
+        v.onChange = { seen.append($0) }
+        for x in [100.0, 300.0] {
+            v.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: x, y: 50), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+        }
+        XCTAssertEqual(seen, [.original, .changed])
+        XCTAssertNil(v.hitTest(NSPoint(x: 10, y: 10)), "clicks go to what is under it")
+    }
+
+    // MARK: Undo
+
+    @MainActor
+    func testClearingBothSidesCanBeUndoneWithoutTheScreen() {
+        let session = ToolSession(tool: TT.tool("text.diff"))
+        var state: DiffState? = DiffState(session: session)
+        state?.adoptSession()
+        state?.setBoth("one", "two")
+        session.clear()
+        XCTAssertEqual(session.inputText + session.secondaryText, "")
+        state?.leave()
+        state = nil
+        XCTAssertEqual(session.bringBack?(), true)
+        XCTAssertEqual([session.inputText, session.secondaryText], ["one", "two"])
+        XCTAssertNil(session.clearAction)
     }
 
     // MARK: The drawn comparison: mouse, selection, position

@@ -41,8 +41,8 @@ public enum StorePaths {
 
     #if DEBUG
     /// One database per harness launch, so launches side by side do not see each other's history, and none learns from
-    /// an earlier one. What launches that have ended left behind is removed: "no such process", not merely "not
-    /// permitted", which is what the sandbox answers for a launch that is still running.
+    /// an earlier one. What launches that have ended left behind is removed. Ended means "no such process": the sandbox
+    /// refuses to signal another launch that is still running, and its database must stay.
     private static let harnessDatabase: URL = {
         let folder = FileManager.default.temporaryDirectory
         for file in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where file.hasPrefix("bitlathe-harness-") {

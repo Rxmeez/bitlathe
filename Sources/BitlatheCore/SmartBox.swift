@@ -158,6 +158,12 @@ public enum SmartBox {
         // The Base64 image tool takes pictures, but reads one from text as well.
         let usable = tools.filter { ($0.io.input == .text || $0.id == "base64.image") && !$0.sideEffects && $0.kind != .pipeline }
         var report = DetectionEngine.detect(text, tools: usable, ignoring: ignoring)
+        // Tools are shown the start of a long text, where a JSON document is cut off and can only look like one. Here it
+        // is read to its end, and a parse that succeeds settles the matter.
+        if report.truncated, isWholeJSON(trimmed), !ignoring.contains("json.format"), let json = byID["json.format"] {
+            report.results.removeAll { $0.tool.id == json.id }
+            report.results.insert(DetectionResult(tool: json, score: DetectionScore(0.95, "Valid JSON")), at: 0)
+        }
         // A user script claims text with a regex alone ("has a capital in it"), at a fixed 60 %. A built-in tool that
         // recognises the same text has looked harder, so it leads and the script follows.
         func weight(_ r: DetectionResult) -> Double { r.score.confidence - (r.tool.kind == .script ? 0.25 : 0) }
@@ -405,6 +411,13 @@ public enum SmartBox {
             .filter { labels.insert(label($0)).inserted }
             .prefix(limit)
             .map { $0 }
+    }
+
+    /// A JSON object or array that parses from start to end. For texts too long for `AnyTool.detect`.
+    static func isWholeJSON(_ s: String) -> Bool {
+        guard let first = s.utf8.first, let last = s.utf8.last, s.utf8.count <= DetectionEngine.maxInputBytes,
+              first == UInt8(ascii: "{") && last == UInt8(ascii: "}") || first == UInt8(ascii: "[") && last == UInt8(ascii: "]") else { return false }
+        return (try? JSONSerialization.jsonObject(with: Data(s.utf8))) != nil
     }
 
     /// Starts like JSON and has JSON's punctuation, whether or not it parses. Also a piece out of the middle of an

@@ -22,6 +22,7 @@ final class AppModel {
         didSet {
             guard selectedToolID != oldValue else { return }
             screenChanged(from: oldValue)
+            emptied = nil
             guard let id = selectedToolID, id != ClipboardMonitor.sidebarID, id != Self.homeID else { return } // clipboard/home: not tools
             settings.lastToolID = id
             Task { try? await DataStore.shared.recordUse(id); await refreshUsage() }
@@ -49,6 +50,8 @@ final class AppModel {
     private var isTravelling = false
     /// Tools opened with what was in the box: emptying one of those empties the box too, so home is the home page.
     private var openedFromBox: Set<String> = []
+    /// The tool that was cleared to get here, for as long as nothing else has been started.
+    @ObservationIgnored var emptied: ToolSession?
     /// Editors of the screen being left. They stay on screen while it fades, and must not get the keyboard back.
     let outgoingEditors = NSHashTable<EditorTextView>.weakObjects()
     @ObservationIgnored var focusTask: Task<Void, Never>?
@@ -177,6 +180,8 @@ final class AppModel {
     func open(toolID: String, input: String? = nil, secondary: String? = nil, options: OptionValues = [:]) {
         guard let tool = registry.tool(toolID) else { return }
         let s = session(for: tool)
+        var options = options
+        let secondary = secondary ?? ToolSession.takeSecond(from: &options)     // a comparison from the history has it with its options
         for (k, v) in options { s.setOption(k, v) }
         if let input { s.inputText = input }
         if let secondary { s.secondaryText = secondary }
@@ -231,6 +236,16 @@ final class AppModel {
         guard selectedToolID == session.tool.id else { return }
         if openedFromBox.remove(session.tool.id) != nil { smartBox.clear() }
         goHome()
+        if session.bringBack != nil { emptied = session }
+    }
+
+    /// ⌘Z on the home page right after a tool was cleared: back to the tool, with what was in it.
+    func returnToEmptied() -> Bool {
+        guard let session = emptied else { return false }
+        emptied = nil
+        guard session.bringBack?() == true else { return false }
+        selectedToolID = session.tool.id
+        return true
     }
 
     /// The main window was closed: the next one opens at home, with nowhere to go back to.

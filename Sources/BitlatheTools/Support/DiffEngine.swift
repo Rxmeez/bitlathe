@@ -125,6 +125,45 @@ public enum DiffEngine {
         }
     }
 
+    // MARK: Pairing what went with what came
+
+    /// Above this many comparisons things are matched by position instead: a long rewrite has no better answer worth the wait.
+    private static let pairLimit = 10_000
+
+    /// Pairs `m` removed things with `n` added ones by likeness, keeping both in order: (old, new) for one that was edited,
+    /// one side only for the others.
+    static func pair(_ m: Int, _ n: Int, atLeast threshold: Double, likeness: (Int, Int) -> Double) -> [(Int?, Int?)] {
+        guard m > 0, n > 0 else { return (0..<m).map { ($0, nil) } + (0..<n).map { (nil, $0) } }
+        var matches: [(Int, Int)] = []
+        if m * n > pairLimit {
+            for k in 0..<Swift.min(m, n) where likeness(k, k) >= threshold { matches.append((k, k)) }
+        } else {
+            // Longest common subsequence, weighted by likeness.
+            var score = [[Double]](repeating: [Double](repeating: 0, count: n + 1), count: m + 1)
+            var like = [[Double]](repeating: [Double](repeating: 0, count: n), count: m)
+            for i in stride(from: m - 1, through: 0, by: -1) {
+                for j in stride(from: n - 1, through: 0, by: -1) {
+                    let l = likeness(i, j)
+                    like[i][j] = l
+                    score[i][j] = Swift.max(score[i + 1][j], score[i][j + 1], l >= threshold ? l + score[i + 1][j + 1] : 0)
+                }
+            }
+            var i = 0, j = 0
+            while i < m, j < n {
+                if like[i][j] >= threshold, score[i][j] == like[i][j] + score[i + 1][j + 1] { matches.append((i, j)); i += 1; j += 1 }
+                else if score[i][j] == score[i + 1][j] { i += 1 } else { j += 1 }
+            }
+        }
+        var out: [(Int?, Int?)] = []
+        var i = 0, j = 0
+        for (mi, mj) in matches + [(m, n)] {
+            while i < mi { out.append((i, nil)); i += 1 }
+            while j < mj { out.append((nil, j)); j += 1 }
+            if mi < m { out.append((mi, mj)); i = mi + 1; j = mj + 1 }
+        }
+        return out
+    }
+
     // MARK: Tokenisers
 
     public static func lines(_ s: String) -> [String] { rawLines(s).map(\.text) }
@@ -171,15 +210,28 @@ public enum DiffEngine {
     struct LineRules: Sendable, Equatable {
         var ignoreWhitespace = false
         var ignoreCase = false
-        /// Formatted JSON: adding a last item puts a comma on the line before it, which is not a change anyone made.
-        var ignoreTrailingComma = false
+        /// Formatted JSON: adding a last item puts a comma on the line before it, which is not a change anyone made, and
+        /// 1.0 is the same number as 1.
+        var isJSON = false
 
         func key(_ line: String) -> String {
             var t = line
             if ignoreWhitespace { t = Self.collapsed(t) }
             if ignoreCase { t = t.lowercased() }
-            if ignoreTrailingComma, t.utf8.last == 0x2C { t.removeLast() }
+            if isJSON {
+                if t.utf8.last == 0x2C { t.removeLast() }
+                t = Self.plainNumber(t)
+            }
             return t
+        }
+
+        /// A line of formatted JSON that ends in a number, with the number written the plain way.
+        private static func plainNumber(_ line: String) -> String {
+            let u = line.utf8
+            guard let last = u.last, last >= 0x30, last <= 0x39 else { return line }
+            var start = u.endIndex
+            while start > u.startIndex, case let c = u[u.index(before: start)], (c >= 0x30 && c <= 0x39) || [0x2B, 0x2D, 0x2E, 0x45, 0x65].contains(c) { start = u.index(before: start) }
+            return line[..<start] + DiffEngine.plain(String(line[start...]))
         }
 
         /// Runs of whitespace become one space and the ends are trimmed. Not a regular expression: this runs for every line.
@@ -243,35 +295,42 @@ public enum DiffEngine {
         return e + best
     }
 
+    /// Words and numbers, and every space and punctuation mark on its own: "])" in one text and "], x)" in the other share
+    /// both brackets.
     public static func words(_ s: String) -> [String] {
+        let c = Array(s)
+        func isWord(_ i: Int) -> Bool { i < c.count && (c[i].isLetter || c[i].isNumber || c[i] == "_") }
+        func isDigit(_ i: Int) -> Bool { i < c.count && c[i].isASCII && c[i].isNumber }
         var out: [String] = []
-        var current = ""
-        var currentIsWord: Bool?
-        for c in s {
-            let isWord = c.isLetter || c.isNumber || c == "_"
-            if c.isWhitespace || c.isNewline {
-                if !current.isEmpty { out.append(current); current = "" }
-                out.append(String(c))
-                currentIsWord = nil
-                continue
+        var i = 0
+        while i < c.count {
+            var j = i + 1
+            if isWord(i) {
+                while isWord(j) { j += 1 }
+                // 19.99 is one number; the parts of 1.2.3 and of 10.0.0.1 are not.
+                if j < c.count, c[j] == ".", isDigit(j + 1), i == 0 || c[i - 1] != ".", (i..<j).allSatisfy(isDigit) {
+                    var k = j + 1
+                    while isDigit(k) { k += 1 }
+                    if !isWord(k), !(k < c.count && c[k] == "." && isDigit(k + 1)) { j = k }
+                }
             }
-            if let w = currentIsWord, w != isWord, !current.isEmpty { out.append(current); current = "" }
-            current.append(c)
-            currentIsWord = isWord
+            out.append(String(c[i..<j]))
+            i = j
         }
-        if !current.isEmpty { out.append(current) }
         return out
     }
 
     public static func characters(_ s: String) -> [String] { s.map { String($0) } }
 
-    /// Unified diff text that `patch` and `git apply` accept, or "" when no line differs.
+    /// Unified diff text that `patch` and `git apply` accept, or "" when there is no difference.
     ///
-    /// Line endings and a missing newline at the very end do not count as differences on their own, but the patch still
-    /// states them where they matter, so applying it to `a` works for Windows files and files without a final newline.
+    /// Applied to `a` it gives exactly `b`, line endings and a missing newline at the very end included. With a rule that
+    /// ignores something, lines that only differ in that stay as they are in `a`; line endings are whitespace.
     public static func unified(_ a: String, _ b: String, nameA: String = "a", nameB: String = "b", context: Int = 3, ignoreWhitespace: Bool = false, ignoreCase: Bool = false) -> String {
         let la = rawLines(a), lb = rawLines(b)
-        var edits = lineEdits(la.map(\.text), lb.map(\.text), rules: LineRules(ignoreWhitespace: ignoreWhitespace, ignoreCase: ignoreCase))
+        let rules = LineRules(ignoreWhitespace: ignoreWhitespace, ignoreCase: ignoreCase)
+        func key(_ l: RawLine) -> String { ignoreWhitespace ? rules.key(l.text) : rules.key(l.text) + l.ending }
+        var edits = lineEdits(la.map(key), lb.map(key))
         guard edits.contains(where: { $0.op != .equal }) else { return "" }
         // The last line of `a` has no newline but `b` goes on after it: it has to be rewritten with one, or whatever is
         // added next would be glued to it.
@@ -281,15 +340,18 @@ public enum DiffEngine {
             edits.replaceSubrange(i...i, with: [Edit(op: .delete, token: e.token, oldIndex: e.oldIndex, newIndex: nil),
                                                 Edit(op: .insert, token: e.token, oldIndex: nil, newIndex: e.newIndex)])
         }
+        edits = removalsFirst(edits)
         let endingA = lineEnding(la), endingB = lineEnding(lb)
-        let addedEnding: String? = endingA != nil && endingB != nil && endingA != endingB ? (endingA == "LF" ? "\n" : "\r\n") : nil
+        let addedEnding: String? = ignoreWhitespace && endingA != nil && endingB != nil && endingA != endingB ? (endingA == "LF" ? "\n" : "\r\n") : nil
 
         var hunks: [Range<Int>] = []
         for (i, e) in edits.enumerated() where e.op != .equal {
             let lo = Swift.max(0, i - context), hi = Swift.min(edits.count, i + context + 1)
             if let last = hunks.last, lo <= last.upperBound { hunks[hunks.count - 1] = last.lowerBound..<hi } else { hunks.append(lo..<hi) }
         }
-        var out = "--- \(nameA)\n+++ \(nameB)\n"
+        // A name with a space in it ends at a tab, as git writes it; without one `patch` would stop at the space.
+        func header(_ name: String) -> String { name.contains(" ") ? name + "\t" : name }
+        var out = "--- \(header(nameA))\n+++ \(header(nameB))\n"
         var oldBefore = 0, newBefore = 0, at = 0
         func count(_ r: Range<Int>) -> (Int, Int) {
             var o = 0, n = 0
@@ -318,72 +380,115 @@ public enum DiffEngine {
         return out
     }
 
+    /// Within each change, what went and then what came, the order every patch has. "No newline at end of file" belongs to
+    /// the last line of its side, so nothing of the same side may follow it.
+    private static func removalsFirst(_ edits: [Edit<String>]) -> [Edit<String>] {
+        var out: [Edit<String>] = [], added: [Edit<String>] = []
+        out.reserveCapacity(edits.count)
+        for e in edits {
+            switch e.op {
+            case .delete: out.append(e)
+            case .insert: added.append(e)
+            case .equal: out += added; added = []; out.append(e)
+            }
+        }
+        return out + added
+    }
+
     // MARK: JSON structural diff
 
     public struct JSONChange: Sendable, Equatable {
         public enum Kind: String, Sendable { case added, removed, changed, typeChanged, moved }
+        /// Where it is in the second document; for something removed, where it was in the first.
         public var path: String
         public var kind: Kind
         public var before: String?
         public var after: String?
+        /// Where it was in the first document, when items added or removed before it have moved it since.
+        public var oldPath: String?
     }
 
     public static func jsonDiff(_ a: JSONValue, _ b: JSONValue, path: String = "$", ignoreOrder: Bool = false) -> [JSONChange] {
         var out: [JSONChange] = []
+        jsonDiff(a, b, old: path, new: path, ignoreOrder: ignoreOrder, into: &out)
+        return out
+    }
+
+    private static func jsonDiff(_ a: JSONValue, _ b: JSONValue, old: String, new: String, ignoreOrder: Bool, into out: inout [JSONChange]) {
+        func text(_ v: JSONValue) -> String { JSONSerializer.string(v, options: .minified) }
+        let moved = old == new ? nil : old
         switch (a, b) {
         case (.object(let oa), .object(let ob)):
             // Dictionaries, not scans: an object can have thousands of keys.
             let inB = Dictionary(ob.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
             let inA = Set(oa.map(\.key))
             for (k, va) in oa {
-                let p = "\(path).\(k)"
-                if let vb = inB[k] { out += jsonDiff(va, vb, path: p, ignoreOrder: ignoreOrder) }
-                else { out.append(JSONChange(path: p, kind: .removed, before: JSONSerializer.string(va, options: .minified), after: nil)) }
+                if let vb = inB[k] { jsonDiff(va, vb, old: "\(old).\(k)", new: "\(new).\(k)", ignoreOrder: ignoreOrder, into: &out) }
+                else { out.append(JSONChange(path: "\(old).\(k)", kind: .removed, before: text(va), after: nil)) }
             }
-            for (k, vb) in ob where !inA.contains(k) {
-                out.append(JSONChange(path: "\(path).\(k)", kind: .added, before: nil, after: JSONSerializer.string(vb, options: .minified)))
-            }
+            for (k, vb) in ob where !inA.contains(k) { out.append(JSONChange(path: "\(new).\(k)", kind: .added, before: nil, after: text(vb))) }
             if !ignoreOrder, oa.map(\.key).filter({ inB[$0] != nil }) != ob.map(\.key).filter({ inA.contains($0) }) {
-                out.append(JSONChange(path: path, kind: .moved, before: "keys reordered", after: nil))
+                out.append(JSONChange(path: new, kind: .moved, before: "keys reordered", after: nil, oldPath: moved))
             }
         case (.array(let aa), .array(let ab)):
-            if ignoreOrder {
-                var remaining = ab
-                for (i, va) in aa.enumerated() {
-                    if let idx = remaining.firstIndex(of: va) { remaining.remove(at: idx) }
-                    else { out.append(JSONChange(path: "\(path)[\(i)]", kind: .removed, before: JSONSerializer.string(va, options: .minified), after: nil)) }
-                }
-                for vb in remaining { out.append(JSONChange(path: "\(path)[]", kind: .added, before: nil, after: JSONSerializer.string(vb, options: .minified))) }
-            } else {
-                let edits = diff(aa.map { JSONSerializer.string($0, options: .minified) }, ab.map { JSONSerializer.string($0, options: .minified) })
-                var pendingDeletes: [(Int, JSONValue)] = []
-                func flushDeletes() {
-                    for d in pendingDeletes { out.append(JSONChange(path: "\(path)[\(d.0)]", kind: .removed, before: JSONSerializer.string(d.1, options: .minified), after: nil)) }
-                    pendingDeletes.removeAll()
-                }
-                for e in edits {
-                    switch e.op {
-                    case .equal: flushDeletes()   // deletions not paired with an insert are real removals
-                    case .delete: pendingDeletes.append((e.oldIndex!, aa[e.oldIndex!]))   // swiftlint:disable:this force_unwrapping
-                    case .insert:
-                        let vb = ab[e.newIndex!]   // swiftlint:disable:this force_unwrapping
-                        if let (oi, va) = pendingDeletes.first, case .object = va, case .object = vb {
-                            pendingDeletes.removeFirst()
-                            out += jsonDiff(va, vb, path: "\(path)[\(oi)]", ignoreOrder: ignoreOrder)
-                        } else {
-                            out.append(JSONChange(path: "\(path)[\(e.newIndex!)]", kind: .added, before: nil, after: JSONSerializer.string(vb, options: .minified)))   // swiftlint:disable:this force_unwrapping
-                        }
+            /// Items that are not the same on both sides: one that is still recognisable was edited.
+            func compare(_ went: [Int], _ came: [Int]) {
+                for (i, j) in pair(went.count, came.count, atLeast: JSONLikeness.edited, likeness: { JSONLikeness.of(aa[went[$0]], ab[came[$1]]) }) {
+                    switch (i.map { went[$0] }, j.map { came[$0] }) {
+                    case (let x?, let y?): jsonDiff(aa[x], ab[y], old: "\(old)[\(x)]", new: "\(new)[\(y)]", ignoreOrder: ignoreOrder, into: &out)
+                    case (let x?, nil): out.append(JSONChange(path: "\(old)[\(x)]", kind: .removed, before: text(aa[x]), after: nil))
+                    case (nil, let y?): out.append(JSONChange(path: "\(new)[\(y)]", kind: .added, before: nil, after: text(ab[y])))
+                    default: break
                     }
                 }
-                flushDeletes()
             }
+            let keysA = aa.map { text($0.sortedKeys()) }, keysB = ab.map { text($0.sortedKeys()) }
+            var went: [Int] = [], came: [Int] = []
+            if ignoreOrder {
+                var places: [String: [Int]] = [:]
+                for (j, k) in keysB.enumerated().reversed() { places[k, default: []].append(j) }
+                for (i, k) in keysA.enumerated() where places[k]?.popLast() == nil { went.append(i) }
+                came = places.values.flatMap { $0 }.sorted()
+            } else {
+                for e in diff(keysA, keysB) {
+                    switch (e.oldIndex, e.newIndex) {
+                    case (let i?, let j?):
+                        compare(went, came)
+                        went = []; came = []
+                        if case .object = aa[i] { jsonDiff(aa[i], ab[j], old: "\(old)[\(i)]", new: "\(new)[\(j)]", ignoreOrder: false, into: &out) }   // its keys may have moved
+                    case (let i?, nil): went.append(i)
+                    case (nil, let j?): came.append(j)
+                    default: break
+                    }
+                }
+            }
+            compare(went, came)
         default:
             if !isSame(a, b) {
                 let kind: JSONChange.Kind = a.typeName != b.typeName && !(a.typeName == "integer" && b.typeName == "number") && !(a.typeName == "number" && b.typeName == "integer") ? .typeChanged : .changed
-                out.append(JSONChange(path: path, kind: kind, before: JSONSerializer.string(a, options: .minified), after: JSONSerializer.string(b, options: .minified)))
+                out.append(JSONChange(path: new, kind: kind, before: text(a), after: text(b), oldPath: moved))
             }
         }
-        return out
+    }
+
+    /// Whether an item of a list is another one, edited.
+    private enum JSONLikeness {
+        static let edited = 0.3
+
+        static func of(_ a: JSONValue, _ b: JSONValue) -> Double {
+            switch (a, b) {
+            case (.object(let oa), .object(let ob)):
+                let inB = Dictionary(ob.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
+                var keys = 0.0, values = 0.0
+                for (k, v) in oa { if let w = inB[k] { keys += 1; if v == w { values += 1 } } }
+                let size = Double(Swift.max(oa.count, ob.count, 1))
+                return 0.35 * keys / size + 0.65 * values / size
+            case (.array(let aa), .array(let ab)):
+                return 0.35 + 0.65 * Double(zip(aa, ab).count { $0 == $1 }) / Double(Swift.max(aa.count, ab.count, 1))
+            case (.object, _), (.array, _), (_, .object), (_, .array): return 0
+            default: return isSame(a, b) ? 1 : 0.35      // one value took the place of another
+            }
+        }
     }
 
     // MARK: JSON as comparable text
@@ -401,8 +506,9 @@ public enum DiffEngine {
         }
         guard let va = parse(a), let vb = parse(b) else { return nil }
         let aligned = align(vb, to: va, ignoreOrder: ignoreOrder)
-        // Key order is not a change here, so "keys reordered" never appears in the list either.
-        let changes = jsonDiff(va, aligned, ignoreOrder: ignoreOrder).filter { $0.kind != .moved }
+        // The list is made from the text as it was given, so its paths are the ones to look up there. Key order is not a
+        // change here, so "keys reordered" never appears in it.
+        let changes = jsonDiff(va, vb, ignoreOrder: ignoreOrder).filter { $0.kind != .moved }
         return (JSONSerializer.string(va) + "\n", JSONSerializer.string(aligned) + "\n", changes)
     }
 
@@ -448,16 +554,20 @@ public enum DiffEngine {
             }
             return .array(out + rest)
         default:
-            return isSame(a, b) ? a : b   // 1.0 and 1 are the same number: show it one way
+            return b
         }
     }
 
     /// `==` compares numbers as doubles, which cannot tell large ids apart (9007199254740993 and 9007199254740992).
     private static func isSame(_ a: JSONValue, _ b: JSONValue) -> Bool {
-        if case .number(let x) = a, case .number(let y) = b, x != y {
-            func isInteger(_ s: String) -> Bool { s.utf8.allSatisfy { ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x2D } }
-            if isInteger(x), isInteger(y) { return false }
-        }
+        if case .number(let x) = a, case .number(let y) = b { return x == y || plain(x) == plain(y) }
         return a == b
+    }
+
+    /// A number the way most people write it: 1.0 and 1e0 are 1. Digits alone stay as they are, however many.
+    fileprivate static func plain(_ number: String) -> String {
+        if number.utf8.allSatisfy({ ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x2D }) { return number }
+        guard let d = Double(number), d.isFinite else { return number }
+        return d == d.rounded() && abs(d) < 1e15 ? String(Int64(d)) : String(d)
     }
 }

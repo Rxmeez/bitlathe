@@ -19,6 +19,23 @@ public struct EditorConfig: Equatable {
     /// Which level of the screen the editor sits on. It paints itself in that surface's colour, gutter included.
     public var surface: Surface = .plain
 
+    /// Text on a field that the screen draws: the editor paints nothing of its own behind it.
+    public var isTransparent = false
+    public var showsScroller = true
+    /// Shows the first lines and nothing else, wherever the caret is: text folded down to a strip.
+    public var staysAtTop = false
+
+    /// Lines are a little over one and a half times the type size. Whoever makes room for a number of lines asks here.
+    @MainActor
+    public var lineHeight: CGFloat { CodeEditor.Coordinator.lineHeight(font) }
+
+    /// Without what can change at no cost: only the rest makes the editor lay its text out again.
+    fileprivate var typesetting: EditorConfig {
+        var c = self
+        c.isTransparent = false; c.showsScroller = true; c.staysAtTop = false
+        return c
+    }
+
     /// This configuration for an editor on another surface.
     public func on(_ surface: Surface) -> EditorConfig {
         var c = self
@@ -198,7 +215,13 @@ public struct CodeEditor: NSViewRepresentable {
             announceErrorIfNeeded(p.error, in: tv)
             tv.highlightCurrentLine = p.config.highlightCurrentLine && p.isEditable
 
-            let configChanged = lastConfig != p.config
+            defer { updateScroller() }
+            if initial || lastConfig?.isTransparent != p.config.isTransparent {
+                tv.drawsBackground = !p.config.isTransparent
+                tv.enclosingScrollView?.drawsBackground = !p.config.isTransparent
+            }
+            defer { if p.config.staysAtTop { holdAtTop() } }
+            let configChanged = lastConfig?.typesetting != p.config.typesetting
             if configChanged || initial {
                 tv.font = p.config.font
                 tv.backgroundColor = NSColor(hex: colors.background)
@@ -214,8 +237,13 @@ public struct CodeEditor: NSViewRepresentable {
                 tv.textContainerInset = CGSize(width: p.config.lineNumbers ? Space.xs : p.config.horizontalInset, height: p.config.verticalInset)
                 setWrap(p.config.wrap, tv)
                 ruler?.update(font: p.config.font, colors: colors)
-                lastConfig = p.config
+                // The font reaches the text that is already there; its line spacing has to be told. Lines set for a
+                // larger font sat too low, and in a strip one line high their lower half was cut off.
+                if let storage = tv.textStorage, storage.length > 0 {
+                    storage.addAttribute(.paragraphStyle, value: tv.defaultParagraphStyle!, range: NSRange(location: 0, length: storage.length))
+                }
             }
+            lastConfig = p.config
 
             if tv.string != p.text {
                 // Text that arrives from outside (a paste, a sample, the result put back in) leaves the caret at its end,
@@ -266,6 +294,24 @@ public struct CodeEditor: NSViewRepresentable {
             }
         }
 
+        /// A short text that fits has no scroll bar to show. AppKit works that out a frame late while a pane grows or
+        /// shrinks, and where scroll bars are always visible one flashed by.
+        private func updateScroller() {
+            guard let tv = textView, let scroll = tv.enclosingScrollView else { return }
+            var needed = parent.config.showsScroller
+            if needed, (tv.textStorage?.length ?? 0) <= 8_000, let lm = tv.layoutManager, let container = tv.textContainer {
+                lm.ensureLayout(for: container)
+                needed = lm.usedRect(for: container).height + tv.textContainerInset.height * 2 > scroll.contentView.bounds.height
+            }
+            if scroll.hasVerticalScroller != needed { scroll.hasVerticalScroller = needed }
+        }
+
+        private func holdAtTop() {
+            guard let scroll = textView?.enclosingScrollView, scroll.contentView.bounds.origin.y != 0 else { return }
+            scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: 0))
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
+
         static func paragraphStyle(font: NSFont, tabWidth: Int) -> NSParagraphStyle {
             let ps = NSMutableParagraphStyle()
             let charWidth = (" " as NSString).size(withAttributes: [.font: font]).width
@@ -308,8 +354,9 @@ public struct CodeEditor: NSViewRepresentable {
         /// On macOS 14+ the scroll view makes room for the line-number ruler with a content inset, so "fully left"
         /// is x = -contentInsets.left (not 0); forcing 0 slides the first columns underneath the ruler.
         @objc func clipFrameChanged(_ note: Notification) {
-            if Date.now < staysAtTopUntil { toTop() }
+            if parent.config.staysAtTop { holdAtTop() } else if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
+            updateScroller()
             let insets = clip.contentInsets
             let width = clip.bounds.width - insets.left - insets.right
             if width > 0, abs(tv.frame.width - width) > 0.5 {
@@ -410,6 +457,7 @@ public struct CodeEditor: NSViewRepresentable {
             staysAtTopUntil = .distantPast
             ruler?.invalidateLineIndex()
             measure()
+            updateScroller()
             parent.text = tv.string
             scheduleHighlight()
         }

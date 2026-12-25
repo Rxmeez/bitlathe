@@ -5,6 +5,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+- **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is offered and not run, with "Not done:" and the words it leaves out.
+- **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
+- **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.
+
 ## [0.2.0] - 2026-12-25
 
 The home page and the tool screens were redesigned around the answer.

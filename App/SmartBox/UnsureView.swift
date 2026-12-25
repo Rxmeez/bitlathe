@@ -55,13 +55,16 @@ struct UnsureView: View {
         model.analysis.map { SmartBox.introduction(to: model.text, $0) } ?? ("", "")
     }
 
+    /// Once the choices are up, the place above them says that the model is still busy.
+    private var isWaiting: Bool { model.isAskingModel && model.late == nil }
+
     private var title: String {
         if model.isReconsidering { return "What is it, then?" }
-        return model.isAskingModel ? "Working out what you mean" : introduction.title
+        return isWaiting ? "Working out what you mean" : introduction.title
     }
 
     private var detail: String {
-        if model.isAskingModel { return "Asking the model on this Mac" }
+        if isWaiting { return "Asking the model on this Mac" }
         if model.isReconsidering { return "Pick what you would like instead." }
         if let label = model.modelLabel { return "Perhaps: \(label)" }
         return introduction.detail

@@ -243,6 +243,63 @@ final class SmartBoxAdvisorTests: XCTestCase {
         }
     }
 
+    // MARK: Conditions and suggestions
+
+    func testAConditionNoOptionMeetsIsNeverAnAnswer() async throws {
+        for (text, reply, condition) in [
+            ("could you uppercase this but not the last word: we open at nine", #"{"tool":"text.case","options":{"target":"upper"},"data":"we open at nine"}"#, "but not the last word"),
+            ("I want these sorted except the header\nname\nzoe\nadam", #"{"tool":"text.lines","options":{"operation":"sort"}}"#, "except the header"),
+        ] {
+            let pick = await Advisor.pick(for: try forced(text), in: text, analysis: .notUnderstood, tools: tools) { _ in reply }
+            let made = try XCTUnwrap(pick, text)
+            XCTAssertFalse(made.isAnswer, text)
+            XCTAssertEqual(made.action.unmet, condition)
+        }
+    }
+
+    func testAnotherFormatIsNotACondition() {
+        XCTAssertNil(Advisor.condition(in: "can I have this without the yaml"))
+        XCTAssertNil(Advisor.condition(in: "sort these please"))
+        XCTAssertEqual(Advisor.condition(in: "uppercase only the first word: hello big world"), "only the first word")
+    }
+
+    func testToolsTheRequestSpeaksOfLeadTheChoices() async throws {
+        let text = "something my phone camera can open for https://example.com"
+        let screen = await Advisor.withSuggestions(.notUnderstood, for: text, tools: tools)
+        XCTAssertEqual(screen.actions.first?.tool.id, "qr.code")
+        XCTAssertEqual(screen.actions.first?.inputOverride, "https://example.com")
+        // The model may pick the link's own tool. The request speaks of a camera, so the code stays in front.
+        let url = try XCTUnwrap(pick(#"{"tool":"url.parse","data":"https://example.com"}"#, try forced(text)))
+        XCTAssertEqual(Advisor.choices(screen.actions, with: url, request: text).prefix(2).map(\.tool.id), ["qr.code", "url.parse"])
+    }
+
+    func testTextThatAsksForNothingGetsNoSuggestions() async throws {
+        for text in ["The QR code on the poster was printed upside down.", "hello"] {
+            let rules = try analyse(text), screen = await Advisor.withSuggestions(rules, for: text, tools: tools)
+            XCTAssertEqual(screen.actions.map(\.key), rules.actions.map(\.key), text)
+        }
+    }
+
+    func testDataWithARequestNobodyActedOnSaysSo() async throws {
+        let text = "my cluster wants yaml not this\n{\"replicas\":3}"
+        let screen = await Advisor.withSuggestions(try analyse(text), for: text, tools: tools)
+        XCTAssertEqual(screen.actions.first?.tool.id, "json.format", "what is known keeps its place")
+        XCTAssertNotNil(screen.actions.first?.unmet)
+        XCTAssertEqual(screen.actions.dropFirst().first?.tool.id, "convert.yaml-json")
+        let token = "is this token still good\n" + Self.jwt
+        let decoded = await Advisor.withSuggestions(try analyse(token), for: token, tools: tools)
+        XCTAssertNil(decoded.actions.first?.unmet, "a decoded token is about the token")
+    }
+
+    func testAPickBesideDataMovesNothingOnceItMayBeRead() throws {
+        let q = try forced("my cluster wants yaml not this\n{\"replicas\":3}")
+        let yaml = try XCTUnwrap(pick(#"{"tool":"convert.yaml-json"}"#, q)), json = try analyse(#"{"replicas":3}"#).actions
+        XCTAssertEqual(Advisor.beside(json, with: yaml, isFresh: true).dropFirst().first?.key, yaml.key)
+        let late = Advisor.beside(json, with: yaml, isFresh: false, limit: json.count + 1)
+        XCTAssertEqual(late.map(\.key), json.map(\.key) + [yaml.key])
+        XCTAssertEqual(Advisor.beside(json, with: yaml, isFresh: false, limit: json.count).map(\.key), json.map(\.key), "no room")
+    }
+
     func testAGuessAtTheKindDoesNotContradictTheRules() throws {
         let text = "AB-1023-XZ / lot 77 / rev C", query = try XCTUnwrap(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools))
         XCTAssertEqual(Advisor.identification(fromReply: #"{"label":"Item code"}"#, query: query), "Item code")

@@ -18,6 +18,7 @@ enum SmartMetrics {
     /// An edited source grows with its text up to this share of the window; the answer keeps the rest.
     static let maxSourceShare: CGFloat = 0.4
     static let requestFontSize: CGFloat = 17
+    static let landingTime: Duration = .milliseconds(200)
     /// After this long without a key, half-typed text is taken as it stands and what is wrong with it is said.
     static let typingPause: Duration = .milliseconds(1500)
 }

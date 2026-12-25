@@ -64,6 +64,8 @@ final class SmartBoxModel {
     private(set) var stillToClose: String?
     /// Someone was typing a moment ago. What is wrong with the text now may be mended by the next key.
     private(set) var isTypingNow = false
+    /// Text just arrived whole in an empty box, and its answer is a moment away.
+    private var isLanding = false
     /// The filter under a JSON result is open.
     var showsFilter = false
     /// What was just copied, for the tick on the button that did it. -1 is the whole answer, otherwise a row.
@@ -83,6 +85,7 @@ final class SmartBoxModel {
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
     @ObservationIgnored private var restTask: Task<Void, Never>?
+    @ObservationIgnored private var landTask: Task<Void, Never>?
     /// The options and the second step the running sessions were started with, to tell whether they still fit.
     @ObservationIgnored private var given: (options: OptionValues, then: SmartBox.Step?) = ([:], nil)
     /// Answers whose text was cleared or replaced. Undoing that brings back the very answer, not new random values.
@@ -113,6 +116,8 @@ final class SmartBoxModel {
 
     var screen: Screen {
         if isEmpty { return .home }
+        // What was pasted lies in the field for the blink it takes to know it, and the answer comes straight from there.
+        if isLanding, shown == nil, analysis?.kind != .words { return .home }
         guard let analysis else { return .waiting }
         if stillToClose != nil { return .waiting }
         if isReconsidering { return .unsure }
@@ -173,9 +178,20 @@ final class SmartBoxModel {
             if analysis?.kind == .words { isReconsidering = false }
         }
         noteTyping(!arrived && change <= 4)
+        if arrived, wasEmpty, !isEmpty { land() }
         // Whatever this turns out to be, the model is ready by the time it is known. Without one this does nothing.
         if wasEmpty, !isEmpty, modelIsReady { ModelAdvisor.prewarm() }
         scheduleAnalysis(typing: !arrived && change <= 4)
+    }
+
+    private func land() {
+        landTask?.cancel()
+        isLanding = true
+        landTask = Task { [weak self] in
+            try? await Task.sleep(for: SmartMetrics.landingTime)
+            guard !Task.isCancelled else { return }
+            self?.isLanding = false
+        }
     }
 
     private func noteTyping(_ typing: Bool) {
@@ -276,6 +292,7 @@ final class SmartBoxModel {
         isReconsidering = false; isEditingSource = false; isTyped = false; showsModelPick = false
         showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
         restTask?.cancel(); isTypingNow = false
+        landTask?.cancel(); isLanding = false
     }
 
     private func apply(_ result: SmartBox.Analysis?, of snapshot: String, unfinished: String?, completions: [SmartBox.Completion]) {
@@ -652,8 +669,13 @@ final class SmartBoxModel {
     }
 
     func clear() {
+        // Straight into the history, so the home page has it from its first frame and its list does not jump later.
+        let done = isCurrent ? session : nil
         setText("")
-        Task { await refreshRecent() }
+        Task {
+            await done?.saveHistory()
+            await refreshRecent()
+        }
     }
 
     func paste(_ s: String) {

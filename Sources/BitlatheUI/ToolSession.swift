@@ -218,11 +218,22 @@ public final class ToolSession: Identifiable {
         historyTask?.cancel()
         let toolID = tool.id
         let opts = options
-        historyTask = Task {
+        unsaved = { try? await DataStore.shared.addHistory(toolID: toolID, input: s, options: opts) }
+        historyTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            try? await DataStore.shared.addHistory(toolID: toolID, input: s, options: opts)
+            await self?.saveHistory()
         }
+    }
+
+    /// The latest run, on its way to the history. It waits two seconds, so that half-typed text is not kept.
+    private var unsaved: (@Sendable () async -> Void)?
+
+    /// Puts the latest run in the history now: the person is done with it.
+    public func saveHistory() async {
+        guard let save = unsaved else { return }
+        unsaved = nil
+        await save()
     }
 
     // MARK: Actions

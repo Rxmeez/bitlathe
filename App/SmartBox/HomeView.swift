@@ -38,6 +38,8 @@ struct HomeEmptyState: View {
     /// The row the arrow keys are on. Nil: the keyboard is in the field, and Return takes the clipboard if it is on offer.
     @State private var selection: String?
     @State private var examples: [HomeExample] = []
+    /// The page has faded in. Until then a row that joins the list is simply there; sliding is for later changes.
+    @State private var hasArrived = false
 
     var body: some View {
         let rows = self.rows
@@ -69,6 +71,8 @@ struct HomeEmptyState: View {
             examples = HomeExample.understood()
             app.forgetOwnCopy()
             await model.refreshRecent()
+            try? await Task.sleep(for: .milliseconds(300))
+            hasArrived = true
             // What was in the box a moment ago is written to the history two seconds after it ran.
             try? await Task.sleep(for: .milliseconds(2300))
             if !Task.isCancelled { await model.refreshRecent() }
@@ -97,7 +101,7 @@ struct HomeEmptyState: View {
                 }
             }
         }
-        .animation(Motion.animation(Motion.normal), value: rows.map(\.id))
+        .animation(hasArrived ? Motion.animation(Motion.normal) : nil, value: rows.map(\.id))
     }
 
     private var rows: [HomeRow] {

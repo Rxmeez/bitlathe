@@ -129,7 +129,7 @@ func emit(_ output: ToolOutput, outPath: String?, quiet: Bool, json: Bool) throw
     if json {
         var obj: [String: Any] = ["ok": true, "type": output.payload.kindName]
         if let t = output.payload.text { obj["output"] = t } else if let d = output.payload.data { obj["base64"] = d.base64EncodedString() }
-        if !output.metadata.isEmpty { obj["metadata"] = output.metadata.map { [$0.label: $0.value] } }
+        if !output.metadata.isEmpty { obj["metadata"] = output.metadata.map { [$0.label: $0.copyText] } }
         if !output.facets.isEmpty { obj["facets"] = output.facets.reduce(into: [String: String]()) { $0[$1.title] = $1.payload.text ?? "" } }
         if !output.warnings.isEmpty { obj["warnings"] = output.warnings }
         if let v = output.isValid { obj["valid"] = v }
@@ -147,10 +147,10 @@ func emit(_ output: ToolOutput, outPath: String?, quiet: Bool, json: Bool) throw
     case .text(let t):
         print(t)
         if t.isEmpty, !output.metadata.isEmpty {
-            for m in output.metadata { print("\(m.label): \(m.value)") }
+            for m in output.metadata { print("\(m.label): \(m.copyText)") }
         }
     case .none:
-        for m in output.metadata { print("\(m.label): \(m.value)") }
+        for m in output.metadata { print("\(m.label): \(m.copyText)") }
     case .image(let d, _), .data(let d):
         if isatty(STDOUT_FILENO) != 0 {
             throw CLIError.usage("Output is binary (\(ByteFormatter.string(d.count))). Use --out <file> or pipe it somewhere.")

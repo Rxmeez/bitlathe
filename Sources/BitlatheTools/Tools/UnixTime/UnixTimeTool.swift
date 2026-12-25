@@ -12,11 +12,14 @@ public struct UnixTimeTool: DevTool {
     public static let optionFields: [OptionField] = [
         .picker("unit", "Input unit", [.init("auto", "Auto"), .init("s", "Seconds"), .init("ms", "Milliseconds"), .init("us", "Microseconds"), .init("ns", "Nanoseconds")], default: "auto"),
         .text("timeZone", "Time zone", placeholder: "Europe/London", default: "", help: "IANA identifier; blank = system zone"),
+        .picker("countIn", "Count in", [.init("off", "Off"), .init("auto", "Auto"), .init("minutes", "Minutes"), .init("hours", "Hours"), .init("days", "Days"), .init("weeks", "Weeks"), .init("months", "Months")], default: "off"),
         .text("cities", "Compare", placeholder: "America/New_York, Asia/Tokyo", default: "America/Los_Angeles, America/New_York, Europe/London, Europe/Berlin, Asia/Kolkata, Asia/Tokyo, Australia/Sydney", advanced: true),
     ]
     public struct Options: ToolOptions {
         public var unit = "auto"
         public var timeZone = ""
+        /// "days": lead with how many there are from now until then, or since.
+        public var countIn = "off"
         public var cities = "America/Los_Angeles, America/New_York, Europe/London, Europe/Berlin, Asia/Kolkata, Asia/Tokyo, Australia/Sydney"
         public init() {}
     }
@@ -117,7 +120,10 @@ public struct UnixTimeTool: DevTool {
             MetaRow("Unix milliseconds", Self.whole((t * 1000).rounded(.down)), style: .mono),
             MetaRow("Unix microseconds", Self.whole((t * 1e6).rounded(.down)), style: .mono),
             MetaRow("Unix nanoseconds", Self.whole((t * 1e9).rounded(.down)), style: .mono),
-            MetaRow("Day", "\(weekday), day \(dayOfYear) of the year, ISO week \(comps.weekOfYear ?? 0) of \(comps.yearForWeekOfYear ?? 0)"),
+            MetaRow("Date", Self.day(date, zone)),
+            MetaRow("Day", weekday),
+            MetaRow("ISO week", "Week \(comps.weekOfYear ?? 0) of \(comps.yearForWeekOfYear ?? 0)", copy: String(comps.weekOfYear ?? 0)),
+            MetaRow("Day of the year", String(dayOfYear)),
             MetaRow("UTC offset", Self.offset(zone, date) + (zone.isDaylightSavingTime(for: date) ? " (DST)" : "")),
             MetaRow("Excel serial", String(format: "%.6f", t / 86400 + 25569), style: .mono),
             MetaRow("Mac absolute time", String(format: "%.3f", date.timeIntervalSinceReferenceDate), style: .mono),
@@ -133,6 +139,29 @@ public struct UnixTimeTool: DevTool {
             rows.append(MetaRow("🌍 " + city, cityFmt.string(from: date) + "  " + Self.offset(tz, date)))
         }
         return rows
+    }
+
+    /// "25 December 2027".
+    static func day(_ date: Date, _ zone: TimeZone) -> String {
+        var style = Date.FormatStyle(locale: Locale(identifier: "en_GB")).day().month(.wide).year()
+        style.timeZone = zone
+        return date.formatted(style)
+    }
+
+    /// "366 days" from now until then, in whole units. Whole days are counted from midnight to midnight: tomorrow is one
+    /// day away, whatever the time is now. A unit too long to say anything gives way to a shorter one ("0 weeks").
+    static func count(to date: Date, in unit: String, zone: TimeZone, now: Date = .now) -> MetaRow {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = zone
+        let hours = abs(date.timeIntervalSince(now)) / 3600
+        var u: Calendar.Component = ["minutes": .minute, "hours": .hour, "days": .day, "weeks": .weekOfYear, "months": .month][unit] ?? (hours < 48 ? .hour : .day)
+        if u == .weekOfYear && hours < 24 * 7 || u == .month && hours < 24 * 31 { u = .day }
+        if u == .hour && hours < 2 || hours < 1 && u != .day { u = .minute }
+        let from = u == .day ? cal.startOfDay(for: now) : now, to = u == .day ? cal.startOfDay(for: date) : date
+        let n = abs(cal.dateComponents([u], from: from, to: to).value(for: u) ?? 0)
+        let name = [.day: "day", .hour: "hour", .weekOfYear: "week", .month: "month"][u] ?? "minute"
+        // Asked in days, the number is the answer; asked "how long", its unit is part of it.
+        return MetaRow(date < now ? "How long since" : "How long until", Readable.count(n, name), copy: unit == name + "s" ? String(n) : nil)
     }
 
     public static func offset(_ zone: TimeZone, _ date: Date) -> String {
@@ -163,6 +192,7 @@ public struct UnixTimeTool: DevTool {
         }
         var rows = [MetaRow("Interpreted as", parsed.source)]
         rows += Self.rows(for: parsed.date, zone: zone, cities: cities)
+        if options.countIn != "off" { rows.insert(Self.count(to: parsed.date, in: options.countIn, zone: zone), at: 1) }
         let iso = ISO8601DateFormatter()
         iso.formatOptions = [.withInternetDateTime]
         iso.timeZone = zone

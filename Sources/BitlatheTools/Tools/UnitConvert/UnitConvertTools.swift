@@ -4,13 +4,18 @@ import BitlatheCore
 public struct ByteSizeTool: DevTool {
     public static let id = "convert.bytesize"
     public static let name = "Byte Size Converter"
-    public static let summary = "Bytes, KB/KiB, MB/MiB, GB/GiB, TB/TiB and bits — decimal and binary at once"
+    public static let summary = "Bytes, KB/KiB, MB/MiB, GB/GiB, TB/TiB and bits, decimal and binary at once"
     public static let category = ToolCategory.convert
     public static let symbol = "externaldrive"
     public static let keywords = ["bytes", "kb", "mb", "gb", "kib", "mib", "gib", "size", "storage", "bits", "convert"]
     public static let samples = [ToolSample("Gigabytes", "1.5 GB"), ToolSample("Bytes", "1073741824"), ToolSample("Mebibytes", "512 MiB")]
-    public static let optionFields: [OptionField] = [.stepper("precision", "Decimals", min: 0, max: 10, default: 3)]
+    public static let optionFields: [OptionField] = [
+        .picker("to", "Convert to", [.init("", "Every unit"), .init("bytes", "Bytes"), .init("bits", "Bits")] + units.dropFirst().map { .init($0.0, $0.0) }, default: ""),
+        .stepper("precision", "Decimals", min: 0, max: 10, default: 3),
+    ]
     public struct Options: ToolOptions {
+        /// The unit to lead with: "MB".
+        public var to = ""
         public var precision = 3
         public init() {}
     }
@@ -24,28 +29,46 @@ public struct ByteSizeTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed().replacingOccurrences(of: ",", with: "")
         guard let m = text.captures("^((?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-z]*)$") else { throw ToolError("Enter a size like 1.5 GB, 512 MiB or 1024") }
-        guard let value = Double(m[1]) else { throw ToolError("Invalid number") }
-        var unit = m[2].isEmpty ? "B" : m[2]
-        var bytes: Double
-        let lower = unit.lowercased()
-        if lower == "bit" || lower == "bits" || lower == "b" && unit == "b" { bytes = value / 8; unit = "bits" }
-        else if lower.hasSuffix("bit") { 
-            let prefix = String(lower.dropLast(3))
-            let mult: Double = ["k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "ki": 1024, "mi": 1048576, "gi": 1073741824][prefix] ?? 1
+        guard let value = Double(m[1]), value < 1e60 else { throw ToolError("That number is too large") }
+        let unit = m[2].isEmpty ? "B" : m[2], lower = unit.lowercased()
+        let bytes: Double
+        if lower == "bit" || lower == "bits" || unit == "b" { bytes = value / 8 }
+        else if lower.hasSuffix("bit") || lower.hasSuffix("bits") {
+            let prefix = lower.removingSuffix("s").removingSuffix("bit")
+            guard let mult = ["k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "ki": 1024, "mi": 1048576, "gi": 1073741824][prefix] else { throw ToolError("Unknown unit \"\(unit)\"") }
             bytes = value * mult / 8
         } else {
             let normalized = lower.hasSuffix("ib") ? (lower.prefix(1).uppercased() + "iB") : (lower == "b" || lower == "bytes" || lower == "byte" ? "B" : lower.prefix(1).uppercased() + "B")
             guard let u = Self.units.first(where: { $0.0 == normalized }) else { throw ToolError("Unknown unit \"\(unit)\"", hint: "Use B, KB, MB, GB, TB, KiB, MiB, GiB, TiB or bits") }
             bytes = value * u.1
         }
-        func f(_ d: Double) -> String {
-            let s = String(format: "%.\(options.precision)f", d)
-            return s.contains(".") ? s.replacingOccurrences(of: "0+$", with: "", options: .regularExpression).replacingOccurrences(of: "\\.$", with: "", options: .regularExpression) : s
+        /// "1,500 MB", which copies as 1500. What is too small for the chosen decimals keeps its first digits instead of reading "0".
+        func row(_ label: String, _ amount: Double, _ unit: String) -> MetaRow {
+            let scale = pow(10, Double(options.precision))
+            let rounded = amount >= 1 || options.precision == 0 ? (amount * scale).rounded() / scale : amount
+            let shown = rounded.isFinite && (rounded > 0 || amount == 0) ? rounded : amount
+            return MetaRow(label, "\(Readable.number(shown)) \(unit)\(["byte", "bit"].contains(unit) && Readable.number(shown) != "1" ? "s" : "")", style: .mono, copy: Readable.plain(shown))
         }
-        var rows = [MetaRow("Bytes", f(bytes.rounded()), style: .mono), MetaRow("Bits", f((bytes * 8).rounded()), style: .mono)]
-        for u in Self.units.dropFirst() { rows.append(MetaRow(u.0, f(bytes / u.1), style: .mono)) }
-        rows.append(MetaRow("Human (decimal)", ByteFormatter.string(Int(bytes))))
-        rows.append(MetaRow("Human (binary)", ByteFormatter.string(Int(bytes), binary: true)))
+        func size(_ label: String, in table: ArraySlice<(String, Double)>) -> MetaRow {
+            guard let u = table.last(where: { bytes >= $0.1 }) else { return row(label, bytes, "byte") }
+            let two = (bytes / u.1 * 100).rounded() / 100
+            return MetaRow(label, "\(Readable.number(two)) \(u.0)", copy: "\(Readable.plain(two)) \(u.0)")
+        }
+        let decimal = Self.units[1...5], binary = Self.units[6...]
+        var rows = [row("Bytes", bytes, "byte")] + Self.units.dropFirst().map { row($0.0, bytes / $0.1, $0.0) } + [row("Bits", bytes * 8, "bit")]
+        // Rows that would say 0.0000015 of something help nobody, unless it is the unit that was asked for.
+        let wanted = options.to.isEmpty ? nil : rows.first { $0.label.lowercased() == options.to.lowercased() }
+        if !options.to.isEmpty, wanted == nil { throw ToolError("Unknown unit \"\(options.to)\"", hint: "Use bytes, bits, KB, MB, GB, TB, KiB, MiB, GiB or TiB") }
+        rows = zip(rows, [1] + Self.units.dropFirst().map(\.1) + [0.125]).filter { bytes == 0 || bytes / $1 >= 0.001 }.map(\.0)
+        let sizes = [size("Size", in: decimal), size("Size (binary)", in: binary)]
+        if let wanted {
+            let factor = wanted.label == "Bytes" ? 1 : wanted.label == "Bits" ? 0.125 : Self.units.first { $0.0 == wanted.label }?.1 ?? 1
+            let exact = Readable.exactly(bytes / factor).flatMap { $0 == wanted.copyText ? nil : MetaRow("Exactly", $0, style: .mono) }
+            rows = [wanted] + (exact.map { [$0] } ?? []) + rows.filter { $0.label != wanted.label } + sizes
+        } else if ["b", "byte", "bytes", "bit", "bits"].contains(lower) {
+            // Bytes are what they came as; the readable size is what is new.
+            rows = (bytes < 1000 ? rows : [sizes[0], sizes[1]] + rows)
+        } else { rows += sizes }
         return ToolOutput(text: "", metadata: rows)
     }
 
@@ -58,106 +81,157 @@ public struct ByteSizeTool: DevTool {
 
 public struct UnitConverterTool: DevTool {
     public static let id = "convert.units"
-    public static let name = "Developer Units"
-    public static let summary = "Time durations, data rates and CSS px/pt/rem/em"
+    public static let name = "Unit Converter"
+    public static let summary = "Time, length, weight, temperature, volume, area and speed, plus data rates and CSS px/pt/rem/em"
     public static let category = ToolCategory.convert
     public static let symbol = "ruler"
-    public static let keywords = ["units", "duration", "milliseconds", "seconds", "data rate", "mbps", "px", "pt", "rem", "em", "css", "convert"]
-    public static let samples = [ToolSample("Duration", "90061001 ms"), ToolSample("Data rate", "100 Mbps"), ToolSample("CSS", "24px", options: ["kind": .string("css")])]
+    public static let keywords = ["units", "duration", "milliseconds", "seconds", "data rate", "mbps", "px", "pt", "rem", "em", "css", "convert",
+                                  "length", "miles", "km", "weight", "kg", "pounds", "temperature", "celsius", "fahrenheit", "litres", "speed", "area"]
+    public static let samples = [ToolSample("Duration", "90061001 ms"), ToolSample("Length", "26.2 miles"), ToolSample("Temperature", "72 °F"), ToolSample("Data rate", "100 Mbps"),
+                                 ToolSample("CSS", "24px", options: ["kind": .string("css")])]
     public static let optionFields: [OptionField] = [
-        .segmented("kind", "Kind", [.init("auto", "Auto"), .init("duration", "Duration"), .init("rate", "Data rate"), .init("css", "CSS units")], default: "auto"),
+        .picker("kind", "Kind", [.init("auto", "Auto"), .init("duration", "Duration"), .init("length", "Length"), .init("weight", "Weight"), .init("temperature", "Temperature"), .init("volume", "Volume"),
+                                 .init("area", "Area"), .init("speed", "Speed"), .init("rate", "Data rate"), .init("css", "CSS units")], default: "auto"),
+        .text("to", "Convert to", placeholder: "km", default: "", help: "Blank shows every unit"),
         .stepper("baseFont", "Base px", min: 8, max: 32, default: 16, visibleWhen: ("kind", ["css", "auto"])),
     ]
     public struct Options: ToolOptions {
         public var kind = "auto"
+        /// The unit to lead with: "km", "celsius", "rem".
+        public var to = ""
         public var baseFont = 16
         public init() {}
     }
     public init() {}
 
-    static let durations: [(String, [String], Double)] = [
-        ("Nanoseconds", ["ns", "nanosecond", "nanoseconds"], 1e-9), ("Microseconds", ["us", "µs", "μs", "microsecond", "microseconds"], 1e-6),
-        ("Milliseconds", ["ms", "millisecond", "milliseconds"], 1e-3), ("Seconds", ["s", "sec", "secs", "second", "seconds"], 1),
-        ("Minutes", ["m", "min", "mins", "minute", "minutes"], 60), ("Hours", ["h", "hr", "hrs", "hour", "hours"], 3600),
-        ("Days", ["d", "day", "days"], 86400), ("Weeks", ["w", "wk", "week", "weeks"], 604800), ("Years", ["y", "yr", "year", "years"], 31557600),
-    ]
     static let rates: [(String, [String], Double)] = [
         ("bit/s", ["bps", "bit/s"], 1), ("Kbit/s", ["kbps", "kbit/s"], 1e3), ("Mbit/s", ["mbps", "mbit/s"], 1e6), ("Gbit/s", ["gbps", "gbit/s"], 1e9),
         ("B/s", ["b/s", "bytes/s"], 8), ("KB/s", ["kb/s", "kbs"], 8e3), ("MB/s", ["mb/s", "mbs"], 8e6), ("GB/s", ["gb/s", "gbs"], 8e9),
         ("KiB/s", ["kib/s"], 8 * 1024), ("MiB/s", ["mib/s"], 8 * 1048576), ("GiB/s", ["gib/s"], 8 * 1073741824),
     ]
+    private static let css = ["px", "pt", "rem", "em", "pc", "vw", "vh", "%"]
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        let text = input.text.trimmed().replacingOccurrences(of: ",", with: "")
-        guard let m = text.captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/]*)$") else { throw ToolError("Enter a value with a unit, e.g. 1500 ms, 100 Mbps or 24px") }
-        guard let value = Double(m[1]) else { throw ToolError("Invalid number") }
-        let unit = m[2].lowercased()
-        var kind = options.kind
-        if kind == "auto" {
-            if ["px", "pt", "rem", "em", "%", "vw", "vh"].contains(unit) || unit.isEmpty && value < 200 { kind = "css" }
-            else if unit.contains("/") || unit.hasSuffix("bps") || unit.hasSuffix("bs") { kind = "rate" }
-            else { kind = "duration" }
-        }
-        func f(_ d: Double) -> String {
-            if d == 0 { return "0" }
-            if abs(d) >= 1e15 || abs(d) < 1e-6 { return String(format: "%.4g", d) }
-            let s = String(format: "%.6f", d)
-            return s.replacingOccurrences(of: "0+$", with: "", options: .regularExpression).replacingOccurrences(of: "\\.$", with: "", options: .regularExpression)
-        }
-        switch kind {
-        case "css":
-            let base = Double(options.baseFont)
-            let px: Double = switch unit {
-            case "pt": value * 4 / 3
-            case "rem", "em": value * base
-            case "pc": value * 16
-            case "in": value * 96
-            case "cm": value * 96 / 2.54
-            case "mm": value * 96 / 25.4
-            case "", "px": value
-            default: throw ToolError("Unknown CSS unit \"\(unit)\"", hint: "Supported: px, pt, rem, em, pc, in, cm, mm")
+        let text = input.text.trimmed()
+        guard !text.isEmpty else { throw ToolError.emptyInput }
+        let m = text.replacingOccurrences(of: ",", with: "").captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/%]*)$")
+        let value = m.flatMap { Double($0[1]) }, unit = m?[2].lowercased() ?? ""
+        if let value, abs(value) > 1e60 { throw ToolError("That number is too large") }
+        switch options.kind {
+        case "css": guard let value else { throw ToolError("Enter a size like 24px or 1.5rem") }; return try css(value, unit, options)
+        case "rate": guard let value else { throw ToolError("Enter a rate like 100 Mbps") }; return try rate(value, unit, to: options.to)
+        case "auto":
+            if let value {
+                if Self.css.contains(unit) || unit.isEmpty && abs(value) < 200 { return try css(value, unit, options) }
+                if Self.rates.contains(where: { $0.1.contains(unit) }) { return try rate(value, unit, to: options.to) }
+                if unit.isEmpty { return try quantity(text + " s", .duration, to: options.to) }
             }
-            return ToolOutput(text: "", metadata: [
-                MetaRow("px", f(px), style: .mono), MetaRow("pt", f(px * 3 / 4), style: .mono), MetaRow("rem (base \(options.baseFont))", f(px / base), style: .mono),
-                MetaRow("em (base \(options.baseFont))", f(px / base), style: .mono), MetaRow("pc", f(px / 16), style: .mono), MetaRow("in", f(px / 96), style: .mono),
-                MetaRow("cm", f(px / 96 * 2.54), style: .mono), MetaRow("mm", f(px / 96 * 25.4), style: .mono), MetaRow("@2x px", f(px * 2), style: .mono), MetaRow("@3x px", f(px * 3), style: .mono),
-            ])
-        case "rate":
-            guard let r = Self.rates.first(where: { $0.1.contains(unit) }) else { throw ToolError("Unknown data rate unit \"\(unit)\"", hint: "Supported: bps, Kbps, Mbps, Gbps, B/s, KB/s, MB/s, GB/s, MiB/s") }
-            let bits = value * r.2
-            var rows = Self.rates.map { MetaRow($0.0, f(bits / $0.2), style: .mono) }
-            rows.append(MetaRow("1 GB takes", Self.human(seconds: 8e9 / bits)))
-            rows.append(MetaRow("1 GiB takes", Self.human(seconds: 8 * 1073741824 / bits)))
-            return ToolOutput(text: "", metadata: rows)
+            return try quantity(text, nil, to: options.to)
         default:
-            guard let d = Self.durations.first(where: { $0.1.contains(unit) }) ?? (unit.isEmpty ? Self.durations[3] : nil) else {
-                throw ToolError("Unknown duration unit \"\(unit)\"", hint: "Supported: ns, µs, ms, s, min, h, d, w, y")
-            }
-            let seconds = value * d.2
-            var rows = Self.durations.map { MetaRow($0.0, f(seconds / $0.2), style: .mono) }
-            rows.append(MetaRow("Human", Self.human(seconds: seconds)))
-            rows.append(MetaRow("HH:MM:SS", Self.clock(seconds: seconds), style: .mono))
-            rows.append(MetaRow("ISO 8601", Self.iso(seconds: seconds), style: .mono))
-            return ToolOutput(text: "", metadata: rows)
+            let d = Quantity.Dimension(rawValue: options.kind) ?? .duration
+            // A bare number takes the first unit of its kind; for a duration that is seconds.
+            let usual = d == .duration ? "s" : Quantity.units(of: d)[0].symbol
+            return try quantity(unit.isEmpty && value != nil ? "\(text) \(usual)" : text, d, to: options.to)
         }
     }
 
-    static func human(seconds: Double) -> String {
-        guard seconds.isFinite else { return "∞" }
-        if seconds < 1e-3 { return String(format: "%.0f µs", seconds * 1e6) }
-        if seconds < 1 { return String(format: "%.0f ms", seconds * 1e3) }
-        var rem = seconds
-        var parts: [String] = []
-        for (name, secs) in [("y", 31557600.0), ("d", 86400.0), ("h", 3600.0), ("m", 60.0)] {
-            let n = floor(rem / secs)
-            if n > 0 { parts.append("\(Int(n))\(name)"); rem -= n * secs }
+    // MARK: Everything with a dimension
+
+    private func quantity(_ text: String, _ dimension: Quantity.Dimension?, to: String) throws -> ToolOutput {
+        guard let amount = Quantity.amount(text, in: dimension) else {
+            throw ToolError("Could not read \"\(text.prefix(60))\"", hint: "Enter a value with a unit, such as 1500 ms, 26.2 miles, 72 °F or 100 Mbps")
         }
-        if rem > 0 || parts.isEmpty { parts.append(rem == rem.rounded() ? "\(Int(rem))s" : String(format: "%.3fs", rem)) }
-        return parts.joined(separator: " ")
+        let base = amount.base, d = amount.dimension
+        guard base.isFinite else { throw ToolError("That number is too large") }
+        if d == .temperature, base < 0 { throw ToolError("Nothing is colder than absolute zero (-273.15 °C)") }
+        func row(_ u: Quantity.Unit) -> MetaRow {
+            let v = u.value(ofBase: base)
+            return MetaRow(u.label, u.text(v), style: .mono, copy: u.plain(v))
+        }
+        let own = amount.parts.count == 1 ? amount.parts[0].unit : nil
+        var target: Quantity.Unit?
+        if !to.isEmpty {
+            target = Quantity.unit(to, in: d)
+            guard target != nil else { throw ToolError("\(to) does not measure \(d == .duration ? "time" : d.rawValue)", hint: "Try \(Quantity.units(of: d).prefix(4).map(\.symbol).joined(separator: ", "))") }
+        }
+        // Tiny and huge readings are noise, unless they are what was asked for.
+        let others = Quantity.units(of: d).filter { u in
+            let size = abs(u.value(ofBase: base))
+            return u != target && (d == .temperature || base == 0 || (0.001..<1e15).contains(size))
+        }
+        var rows = others.map(row)
+        if let target {
+            rows.insert(row(target), at: 0)
+            if d != .temperature, let exact = Readable.exactly(target.value(ofBase: base)) { rows.insert(MetaRow("Exactly", exact, style: .mono), at: 1) }
+        } else if d == .duration, base >= 0, case let words = Readable.duration(base), own.map({ $0.text(amount.parts[0].value) != words }) ?? true {
+            rows.insert(MetaRow("In words", words), at: 0)
+        } else if let own, let natural = Self.counterpart[own.symbol], let i = rows.firstIndex(where: { $0.label == Quantity.unit(natural, in: d)?.label }) {
+            rows.insert(rows.remove(at: i), at: 0)
+        } else if let own, let i = rows.firstIndex(where: { $0.label != own.label }) {
+            rows.insert(rows.remove(at: i), at: 0)
+        }
+        if d == .duration, base >= 0, base < 1e12 {
+            if target != nil { rows.append(MetaRow("In words", Readable.duration(base))) }
+            rows.append(MetaRow("HH:MM:SS", Self.clock(seconds: base), style: .mono))
+            rows.append(MetaRow("ISO 8601", Self.iso(seconds: base), style: .mono))
+        }
+        return ToolOutput(text: "", metadata: rows)
     }
+
+    /// What someone who gives one unit usually wants to know.
+    private static let counterpart = ["km": "miles", "miles": "km", "m": "ft", "ft": "m", "in": "cm", "cm": "in", "mm": "in", "yd": "m", "nmi": "km", "light years": "km", "kg": "lb", "lb": "kg", "g": "oz", "oz": "g", "st": "kg", "mg": "g", "t": "kg", "US tons": "kg",
+                                      "°C": "°F", "°F": "°C", "K": "°C", "l": "US gal", "ml": "US fl oz", "US gal": "l", "UK gal": "l", "US pt": "ml", "UK pt": "ml", "US cups": "ml", "US fl oz": "ml", "tbsp": "ml", "tsp": "ml", "m³": "l",
+                                      "m²": "ft²", "ft²": "m²", "acres": "ha", "ha": "acres", "km²": "sq mi", "sq mi": "km²", "km/h": "mph", "mph": "km/h", "m/s": "km/h", "knots": "km/h",
+                                      "d": "h", "h": "min", "min": "s", "s": "ms", "wk": "d", "y": "d", "fortnights": "d", "decades": "y", "centuries": "y"]
+
+    // MARK: CSS and data rates
+
+    private func css(_ value: Double, _ unit: String, _ options: Options) throws -> ToolOutput {
+        let base = Double(min(max(options.baseFont, 1), 1000))
+        let px: Double = switch unit {
+        case "pt": value * 4 / 3
+        case "rem", "em": value * base
+        case "pc": value * 16
+        case "in": value * 96
+        case "cm": value * 96 / 2.54
+        case "mm": value * 96 / 25.4
+        case "", "px": value
+        default: throw ToolError("\(unit) depends on the page and cannot be converted", hint: "Supported: px, pt, rem, em, pc, in, cm, mm")
+        }
+        /// A length is pasted into a style sheet, so its unit comes along.
+        func row(_ label: String, _ v: Double, _ unit: String) -> MetaRow { MetaRow(label, "\(Readable.number(v))\(unit)", style: .mono, copy: "\(Readable.plain(v))\(unit)") }
+        let note = "(base \(options.baseFont))"
+        var rows = [row("px", px, "px"), row("pt", px * 3 / 4, "pt"), row("rem \(note)", px / base, "rem"), row("em \(note)", px / base, "em"), row("pc", px / 16, "pc"), row("in", px / 96, "in"),
+                    row("cm", px / 96 * 2.54, "cm"), row("mm", px / 96 * 25.4, "mm"), row("@2x px", px * 2, "px"), row("@3x px", px * 3, "px")]
+        // Pixels are wanted in rem, everything else in pixels.
+        let lead = options.to.isEmpty ? ["px", ""].contains(unit) ? "rem" : "px" : options.to.lowercased()
+        guard let i = rows.firstIndex(where: { $0.label == lead || $0.label.hasPrefix(lead + " (") }) else { throw ToolError("Unknown CSS unit \"\(options.to)\"") }
+        rows.insert(rows.remove(at: i), at: 0)
+        return ToolOutput(text: "", metadata: rows)
+    }
+
+    private func rate(_ value: Double, _ unit: String, to: String) throws -> ToolOutput {
+        guard let r = Self.rates.first(where: { $0.1.contains(unit) }) else { throw ToolError("Unknown data rate unit \"\(unit)\"", hint: "Supported: bps, Kbps, Mbps, Gbps, B/s, KB/s, MB/s, GB/s, MiB/s") }
+        let bits = value * r.2
+        func row(_ u: (String, [String], Double)) -> MetaRow { MetaRow(u.0, "\(Readable.number(bits / u.2)) \(u.0)", style: .mono, copy: Readable.plain(bits / u.2)) }
+        // A line in bits a second is wanted in bytes a second, and the other way round.
+        let usual = r.2 >= 8 && r.0.hasSuffix("B/s") ? "Mbit/s" : bits >= 8e6 ? "MB/s" : "KB/s"
+        guard let lead = Self.rates.first(where: { to.isEmpty ? $0.0 == usual : $0.0.lowercased() == to.lowercased() || $0.1.contains(to.lowercased()) }) else { throw ToolError("Unknown data rate unit \"\(to)\"") }
+        var rows = [row(lead)] + Self.rates.filter { $0.0 != lead.0 && (bits == 0 || abs(bits / $0.2) >= 0.001) }.map(row)
+        if bits > 0 {
+            rows.append(MetaRow("1 GB takes", Self.roughly(8e9 / bits)))
+            rows.append(MetaRow("1 GiB takes", Self.roughly(8 * 1073741824 / bits)))
+        }
+        return ToolOutput(text: "", metadata: rows)
+    }
+
+    /// How long a download takes: nobody needs the fraction of a second after a minute.
+    private static func roughly(_ seconds: Double) -> String { Readable.duration(seconds >= 60 ? seconds.rounded() : (seconds * 100).rounded() / 100) }
+
+    // MARK: Machine forms
+
     static func clock(seconds: Double) -> String {
-        let total = Int(seconds)
-        let ms = Int((seconds - Double(total)) * 1000)
+        let total = Int((seconds * 1000).rounded()) / 1000, ms = Int((seconds * 1000).rounded()) % 1000
         return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60) + (ms > 0 ? String(format: ".%03d", ms) : "")
     }
     static func iso(seconds: Double) -> String {
@@ -175,10 +249,10 @@ public struct UnitConverterTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.utf8.count <= 40 else { return nil }
+        guard s.utf8.count <= 40, s.contains(where: \.isNumber) else { return nil }
         if s.range(of: "^-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+)\\s*(ms|ns|µs|us|sec|secs|seconds?|mins?|minutes?|hours?|hrs?|days?|weeks?|[KMG]?bps|[KMG]i?B/s|px|pt|rem|em)$", options: [.regularExpression, .caseInsensitive]) != nil {
             return DetectionScore(0.75, "Value with a unit")
         }
-        return nil
+        return Quantity.isUnmistakable(s) ? DetectionScore(0.75, "Value with a unit") : nil
     }
 }

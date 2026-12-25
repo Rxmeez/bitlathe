@@ -93,6 +93,13 @@ public struct HTTPReferenceTool: DevTool {
         ("QUERY", "Safe request with a body (draft)."), ("PROPFIND", "WebDAV: retrieve properties."), ("MKCOL", "WebDAV: create a collection."), ("COPY", "WebDAV: copy a resource."), ("MOVE", "WebDAV: move a resource."), ("LOCK", "WebDAV: lock a resource."),
     ].map { Entry(kind: "method", name: $0.0, title: $0.0, detail: $0.1, spec: "RFC 9110 / 4918") }
 
+    /// "502", "502 Bad Gateway", "bad gateway", "ETag", "PATCH".
+    static func exact(_ query: String, scope: String) -> Entry? {
+        let q = query.trimmed().lowercased()
+        let pool = (scope == "all" || scope == "status" ? statuses : []) + (scope == "all" || scope == "headers" ? headers : []) + (scope == "all" || scope == "methods" ? methods : [])
+        return pool.first { $0.name.lowercased() == q || $0.kind == "status" && ($0.title.lowercased() == q || "\($0.name) \($0.title)".lowercased() == q) }
+    }
+
     public static func search(_ query: String, scope: String = "all") -> [Entry] {
         var pool: [Entry] = []
         if scope == "all" || scope == "status" { pool += statuses }
@@ -118,6 +125,15 @@ public struct HTTPReferenceTool: DevTool {
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
+        // One code, header or method was named: say what it is, and nothing about its neighbours.
+        if let e = Self.exact(text, scope: options.scope) {
+            let isStatus = e.kind == "status", code = Int(e.name) ?? 0
+            let kinds = [1: "Informational", 2: "Success", 3: "Redirection", 4: "Client error", 5: "Server error"]
+            var rows = [MetaRow("Meaning", isStatus ? "\(e.title). \(e.detail)" : e.detail, style: code >= 500 ? .danger : code >= 400 ? .warning : (200..<300).contains(code) ? .success : .plain)]
+            if isStatus { rows += [MetaRow("Name", "\(e.name) \(e.title)"), MetaRow("Kind", kinds[code / 100] ?? "Other")] }
+            if !e.spec.isEmpty { rows.append(MetaRow(e.kind == "header" ? "Example" : "Defined in", e.spec, style: e.kind == "header" ? .mono : .plain)) }
+            return ToolOutput(text: "\(e.name)\(isStatus ? " \(e.title)" : ""): \(e.detail)", metadata: rows)
+        }
         let results = Self.search(text, scope: options.scope)
         if results.isEmpty { throw ToolError("Nothing matches \"\(text)\"", hint: "Try a status code (404), a header name (ETag) or a word (cache)") }
         let rows = results.prefix(60).map { e -> MetaRow in

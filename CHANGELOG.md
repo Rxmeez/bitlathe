@@ -23,6 +23,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **A colour shows its swatch** on the home page as well.
 
 ### Fixed
+- **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 - Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
 

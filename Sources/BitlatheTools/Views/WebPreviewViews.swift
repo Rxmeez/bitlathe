@@ -173,7 +173,7 @@ struct WebPreview: NSViewRepresentable {
 
 // MARK: - Shared screen
 
-/// Editor | live preview with a small toolbar on the preview pane.
+/// The page, with what changes how it is shown beside its title.
 private struct WebPreviewScreen<Badges: View, Menus: View>: View {
     @Bindable var session: ToolSession
     let document: String?
@@ -185,36 +185,33 @@ private struct WebPreviewScreen<Badges: View, Menus: View>: View {
     @ViewBuilder var optionMenu: Menus
 
     @State private var reloadToken = 0
-    @State private var editor = EditorController()
 
     var body: some View {
-        SourceResultLayout(session: session, stacked: session.orientation == .vertical,
-                           showsResult: session.output != nil || session.settledError != nil, initialRatio: 0.44) {
-            SourceCard(session: session, controller: editor)
-        } result: {
-            SurfaceCard(.result) {
-                VStack(spacing: 0) {
-                    CardHeader("Preview", surface: .result) { toolbar }
-                    ZStack(alignment: .top) {
-                        if let document {
-                            WebPreview(html: document, javascript: javascript, appearance: appearance, reloadToken: reloadToken)
-                                .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
-                                .padding(.horizontal, Space.md)
-                                .opacity(session.settledError == nil ? 1 : 0.35)
-                        }
-                        if let error = session.settledError { ErrorNote(error: error, session: session, onJump: { editor.reveal($0) }) }
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    if hasBadges {
-                        HStack(spacing: Space.lg) { badges; Spacer(minLength: 0) }
-                            .font(.callout).lineLimit(1)
-                            .padding(.horizontal, Space.lg)
-                            .frame(height: Layout.optionBarHeight)
-                    } else { Color.clear.frame(height: Space.md) }
+        ToolPage(session: session, style: style) { toolbar } result: { _, _ in
+            VStack(spacing: 0) {
+                if let document {
+                    WebPreview(html: document, javascript: javascript, appearance: appearance, reloadToken: reloadToken)
+                        .clipShape(RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                        .padding(.horizontal, Space.xl)
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                if hasBadges {
+                    HStack(spacing: Space.lg) { badges; Spacer(minLength: 0) }
+                        .font(.callout).lineLimit(1)
+                        .padding(.horizontal, Space.xl)
+                        .frame(height: Layout.optionBarHeight)
+                } else { Color.clear.frame(height: Space.xl) }
             }
         }
+    }
+
+    private var style: ToolPageStyle {
+        var s = ToolPageStyle()
+        s.title = "Preview"
+        s.copyTitle = "Copy HTML"
+        s.copy = { if let document { Clipboard.copy(document, toast: nil) } }
+        s.hidesOptions = true
+        s.isWide = true
+        return s
     }
 
     private var toolbar: some View {
@@ -227,17 +224,14 @@ private struct WebPreviewScreen<Badges: View, Menus: View>: View {
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .help("Appearance of the preview")
-            Menu {
+            QuietMenu("Preview options", symbol: "slider.horizontal.3") {
                 optionMenu
                 Divider()
                 Button("Reload", systemImage: "arrow.clockwise") { reloadToken += 1 }.disabled(document == nil)
                 Button("Save as HTML…", systemImage: "square.and.arrow.down") {
                     if let document { FilePanels.save(Data(document.utf8), suggestedName: exportName, type: .html) }
                 }.disabled(document == nil)
-            } label: { Image(systemName: "slider.horizontal.3") }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .help("Preview options").accessibilityLabel("Preview options")
-            CopyAnswerButton(session: session, title: "Copy HTML") { if let document { Clipboard.copy(document) } }
+            }
         }
     }
 }
@@ -314,8 +308,8 @@ private struct MarkdownPreviewView: View {
 @MainActor
 enum WebPreviewViews {
     static func register() {
-        ToolViewRegistry.register(HTMLPreviewTool.id, ownsCopy: true) { AnyView(HTMLPreviewView(session: $0)) }
-        ToolViewRegistry.register(MarkdownPreviewTool.id, ownsCopy: true) { AnyView(MarkdownPreviewView(session: $0)) }
+        ToolViewRegistry.register(HTMLPreviewTool.id) { AnyView(HTMLPreviewView(session: $0)) }
+        ToolViewRegistry.register(MarkdownPreviewTool.id) { AnyView(MarkdownPreviewView(session: $0)) }
     }
 }
 

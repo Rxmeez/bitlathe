@@ -48,7 +48,6 @@ struct DirectionNote: View {
                 Spacer(minLength: 0)
             }
             .font(.callout)
-            .padding(.horizontal, Space.lg)
             .padding(.bottom, Space.sm)
             .accessibilityElement(children: .contain)
             .transition(.opacity)

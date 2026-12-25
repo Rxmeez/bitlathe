@@ -215,7 +215,6 @@ final class CSVTableModel {
 struct CSVTableView: View {
     @Bindable var session: ToolSession
     @State private var model = CSVTableModel()
-    @State private var editorCollapsed = false
     @State private var showStats = false
 
     private var source: [String] {
@@ -223,24 +222,17 @@ struct CSVTableView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            OptionBar(session: session)
-            VStack(spacing: Space.md) {
-                sourceCard
-                if model.table != nil { tableCard }
-            }
-            .padding(.horizontal, Space.lg)
-            .padding(.bottom, Space.lg)
-        }
-        .onAppear {
-            reload(immediate: true)
-            if !session.inputText.isEmpty { editorCollapsed = true }
-        }
-        .onChange(of: source) { _, _ in reload(immediate: false) }
-        .onChange(of: session.inputText) { old, new in
-            if new.count - old.count > 20 { editorCollapsed = true }
-            if new.isEmpty { editorCollapsed = false }
-        }
+        ToolPage(session: session, style: style) { toolbar } result: { _, _ in table }
+            .onAppear { reload(immediate: true) }
+            .onChange(of: source) { _, _ in reload(immediate: false) }
+    }
+
+    private var style: ToolPageStyle {
+        var s = ToolPageStyle()
+        s.copyTitle = "Copy CSV"
+        s.copy = { Clipboard.copy(model.text(for: model.visibleRows, as: .csv), toast: nil) }
+        s.isWide = true
+        return s
     }
 
     func reload(immediate: Bool) {
@@ -248,92 +240,32 @@ struct CSVTableView: View {
                    header: session.option("header").boolValue, immediate: immediate)
     }
 
-    // MARK: Source
-
-    /// The table is the thing to look at, so once there is one the text it came from folds away to a line.
-    @ViewBuilder var sourceCard: some View {
-        let folded = editorCollapsed && model.table != nil
-        SurfaceCard(.source) {
-            VStack(spacing: 0) {
-                CardHeader("CSV", detail: folded ? summary : nil, surface: .source) {
-                    if model.table != nil {
-                        Button(folded ? "Edit" : "Done") { withAnimation(Motion.animation(Motion.normal)) { editorCollapsed.toggle() } }
-                            .help(folded ? "Edit the text the table comes from" : "Fold the text away")
-                    }
-                    if !session.inputText.isEmpty {
-                        Button { session.clear() } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).foregroundStyle(Palette.subtle).help("Clear (⌘⌫)").accessibilityLabel("Clear")
-                    }
-                }
-                if !folded {
-                    ZStack {
-                        CodeEditor(text: $session.inputText, language: .plain, isEditable: true, error: session.settledError,
-                                   config: EditorConfig.current.on(.source), selection: $session.selection, onDrop: { session.load(urls: $0) })
-                        if session.inputText.isEmpty {
-                            EmptyState(symbol: session.tool.symbol, title: "Paste or type CSV", samples: session.tool.samples,
-                                       onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
-                        }
-                    }
-                    .overlay(alignment: .bottom) {
-                        if let error = session.settledError { ErrorNote(error: error, session: session) }
-                    }
-                }
-            }
-        }
-        .frame(maxHeight: folded ? Layout.cardHeader : (model.table != nil ? Layout.sidebarMin : .infinity), alignment: .top)
-        .onDrop(of: [.fileURL], isTargeted: nil) { providers in dropFiles(providers) }
-    }
-
     // MARK: Table
 
-    var tableCard: some View {
-        SurfaceCard(.result) {
-            VStack(spacing: 0) {
-                toolbar
-                Rectangle().fill(Palette.edge).frame(height: 1)
-                HStack(spacing: 0) {
-                    CSVNSTable(model: model,
-                               onSort: { model.sort = $0 },
-                               onCopy: { Clipboard.copy($0, toast: $1) })
-                    if showStats {
-                        Rectangle().fill(Palette.edge).frame(width: 1)
-                        CSVStatsPanel(stats: model.stats, rowCount: model.rowCount)
-                            .frame(width: Layout.inspectorIdeal)
-                    }
-                }
-                .overlay {
-                    if model.isWorking {
-                        ProgressView().controlSize(.small).padding(Space.md)
-                            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.medium))
-                    }
-                }
+    private var table: some View {
+        HStack(spacing: 0) {
+            CSVNSTable(model: model,
+                       onSort: { model.sort = $0 },
+                       onCopy: { Clipboard.copy($0, toast: $1) })
+            if showStats {
+                Rectangle().fill(Palette.edge).frame(width: 1)
+                CSVStatsPanel(stats: model.stats, rowCount: model.rowCount)
+                    .frame(width: Layout.inspectorIdeal)
             }
         }
-    }
-
-    var summary: String {
-        guard let t = model.table else { return "" }
-        let delim = ["\t": "tabs", ",": "commas", ";": "semicolons", "|": "pipes"][t.delimiter] ?? String(t.delimiter)
-        let name = session.inputFileName.map { "\($0) · " } ?? ""
-        return "\(name)\(t.rows.count.formatted()) rows × \(t.header.count) columns, separated by \(delim)"
-    }
-
-    func dropFiles(_ providers: [NSItemProvider]) -> Bool {
-        var handled = false
-        for p in providers where p.hasItemConformingToTypeIdentifier("public.file-url") {
-            handled = true
-            p.loadItem(forTypeIdentifier: "public.file-url") { item, _ in
-                guard let data = item as? Data, let url = URL(dataRepresentation: data, relativeTo: nil) else { return }
-                Task { @MainActor in session.load(urls: [url]) }
+        .padding(.horizontal, Space.lg)
+        .overlay {
+            if model.isWorking {
+                ProgressView().controlSize(.small).padding(Space.md)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.medium))
             }
         }
-        return handled
     }
 
     // MARK: Toolbar
 
     var toolbar: some View {
-        CardHeader("Table", surface: .result) {
+        Group {
             // Beside the filter rather than in the header's facts: those come and go with the room, and the field would
             // lose the keyboard with them.
             Text(count).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
@@ -354,23 +286,17 @@ struct CSVTableView: View {
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             .frame(width: Layout.sidebarMin)
 
-            Toggle(isOn: $showStats) { Label("Column statistics", systemImage: "chart.bar.doc.horizontal") }
-                .labelStyle(.iconOnly)
-                .toggleStyle(.button)
-                .buttonStyle(.borderless)
+            Button { showStats.toggle() } label: { Image(systemName: "chart.bar.doc.horizontal") }
+                .buttonStyle(QuietButtonStyle(isOn: showStats))
                 .help("Statistics for each column")
-            Menu {
+                .accessibilityLabel("Column statistics")
+                .accessibilityAddTraits(showStats ? .isSelected : [])
+            QuietMenu("Copy or export the rows you see", symbol: "square.and.arrow.up") {
                 Button("Copy as JSON") { Clipboard.copy(model.text(for: model.visibleRows, as: .json)) }
                 Divider()
                 Button("Export as CSV…") { export(.csv) }
                 Button("Export as JSON…") { export(.json) }
-            } label: { Image(systemName: "square.and.arrow.up") }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("Copy or export the rows you see")
-                .accessibilityLabel("Export")
-            CopyAnswerButton(session: session, title: "Copy CSV") { Clipboard.copy(model.text(for: model.visibleRows, as: .csv)) }
+            }
         }
     }
 

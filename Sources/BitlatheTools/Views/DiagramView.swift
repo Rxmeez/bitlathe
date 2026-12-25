@@ -95,23 +95,6 @@ struct DiagramResultView: View {
     /// Below this the cards' small print stops being legible.
     static let readable: CGFloat = 0.72
 
-    /// The tool screen for the visualisers: the usual two cards, with most of the room for the drawing.
-    struct Screen: View {
-        @Bindable var session: ToolSession
-        @State private var editor = EditorController()
-        var body: some View {
-            VStack(spacing: 0) {
-                OptionBar(session: session)
-                SourceResultLayout(session: session, stacked: session.orientation == .vertical,
-                                   showsResult: session.output != nil || session.settledError != nil, initialRatio: session.orientation == .vertical ? 0.2 : 0.32) {
-                    SourceCard(session: session, controller: editor)
-                } result: {
-                    ResultCard(session: session, onJump: { editor.reveal($0) })
-                }
-            }
-        }
-    }
-
     private func zoomTo(_ z: CGFloat) { chosenZoom = Self.clamp(z) }
 
     private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry, zoom: CGFloat) -> some View {
@@ -133,14 +116,14 @@ struct DiagramResultView: View {
         .buttonStyle(.borderless)
         .foregroundStyle(Palette.subtle)
         .controlSize(.small)
-        .padding(.horizontal, Space.lg)
+        .padding(.horizontal, Space.xl)
         .padding(.bottom, Space.sm)
     }
 
     private func copyImage(_ d: Diagram, _ g: DiagramGeometry) {
         let content = DiagramCanvas(diagram: d, geometry: g, selection: nil) { _ in }
             .frame(width: g.size.width, height: g.size.height)
-            .background(Surface.result.color)
+            .background(Surface.plain.color)
             .environment(\.colorScheme, scheme)
         let renderer = ImageRenderer(content: content)
         renderer.scale = 2
@@ -304,7 +287,7 @@ struct DiagramCanvas: View {
         }
         let size2 = text.measure(in: CGSize(width: 400, height: 20))
         let box = CGRect(x: mid.x - size2.width / 2 - 4, y: mid.y - size2.height / 2 - 1, width: size2.width + 8, height: size2.height + 2)
-        ctx.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(Surface.result.color))
+        ctx.fill(Path(roundedRect: box, cornerRadius: 4), with: .color(Surface.plain.color))
         ctx.draw(text, at: mid)
     }
 }
@@ -342,7 +325,7 @@ struct DiagramCard: View {
         }
         .padding(DiagramMetrics.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Surface.result.color, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        .background(Surface.plain.color, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .background(tone.opacity(hovering || selected ? 0.14 : 0.07), in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)

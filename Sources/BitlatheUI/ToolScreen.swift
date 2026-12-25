@@ -1,102 +1,23 @@
 import SwiftUI
 import BitlatheCore
 
-/// A tool's own screen: what it is called, its options, then the source and the result as cards that cannot be
-/// mistaken for one another. Tools with a view of their own replace everything below the header.
+/// A tool's own screen: the page they all share, or a view of the tool's own.
 public struct ToolScreen: View {
     @Bindable var session: ToolSession
 
     public init(session: ToolSession) { self.session = session }
 
     public var body: some View {
-        VStack(spacing: 0) {
-            if !ToolViewRegistry.ownsHeader(session.tool.id) { ToolHeader(session: session) }
-            if let custom = ToolViewRegistry.builder(for: session.tool.id) {
-                custom(session)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                switch session.layout {
-                case .generator: GeneratorScreen(session: session)
-                case .document: DocumentScreen(session: session)
-                case .field, .convert:
-                    OptionBar(session: session)
-                    DirectionNote(session: session)
-                    ConversionScreen(session: session)
-                }
-            }
+        Group {
+            if let custom = ToolViewRegistry.builder(for: session.tool.id) { custom(session) } else { ToolPage(session: session) }
         }
         // Asked how small it can be, wrapping text answers with a column one letter wide and very tall, and the window
         // would believe it. The screen takes the room it is given.
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .focusedSceneValue(\.toolSession, session)
         .environment(\.copyAnswer, { session.copyOutput() })
-        .background(Palette.window)
+        .background(Surface.plain.color)
         .background(ReturnKey([.command, .shift], enabled: session.tool.io.input != .none && session.copyPayload != nil) { session.swapInputOutput() })
-    }
-}
-
-/// One quiet row: what the tool does (its name is in the window's title already) and the two things that are about the
-/// tool rather than its result.
-public struct ToolHeader: View {
-    @Bindable var session: ToolSession
-
-    public init(session: ToolSession) { self.session = session }
-
-    public var body: some View {
-        HStack(spacing: Space.sm) {
-            Image(systemName: session.tool.symbol)
-                .font(.callout)
-                .foregroundStyle(Palette.subtle)
-                .frame(width: Space.xl)
-                .accessibilityHidden(true)
-            Text(session.tool.summary).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
-                .help(session.tool.summary)
-            Spacer(minLength: Space.md)
-            if session.isRunning {
-                ProgressView().controlSize(.small)
-                Button("Cancel") { session.cancel() }.controlSize(.small)
-            }
-            FavouriteButton(tool: session.tool)
-            moreMenu
-            if ToolViewRegistry.headerNeedsCopy(session.tool.id) {
-                CopyAnswerButton(session: session, title: "Copy")
-            }
-        }
-        .padding(.leading, Space.md)
-        .padding(.trailing, Space.lg)
-        .frame(height: Layout.headerHeight)
-    }
-
-    private var moreMenu: some View {
-        Menu {
-            if session.tool.io.input != .none {
-                Button("Paste", systemImage: "doc.on.clipboard") { session.pasteFromClipboard() }
-                Button("Open file…", systemImage: "folder") { session.openFile() }
-                Divider()
-            }
-            Button("Save result…", systemImage: "square.and.arrow.down") { session.saveOutput() }.disabled(session.copyPayload == nil)
-            if session.tool.io.input == .text, session.tool.io.output == .text {
-                Button("Use the result as the source", systemImage: "arrow.uturn.left") { session.swapInputOutput() }.disabled(session.copyPayload == nil)
-            }
-            if ToolViewRegistry.builder(for: session.tool.id) == nil, [.convert, .field].contains(session.layout) {
-                Button(session.orientation == .horizontal ? "Source above result" : "Source beside result",
-                       systemImage: session.orientation == .horizontal ? "rectangle.split.1x2" : "rectangle.split.2x1") {
-                    withAnimation(Motion.animation(Motion.normal)) { session.orientation = session.orientation == .horizontal ? .vertical : .horizontal }
-                }
-            }
-            if session.tool.io.input != .none {
-                Divider()
-                Button("Clear", systemImage: "trash", role: .destructive) { session.clear() }.disabled(session.inputPayload.isEmpty)
-            }
-        } label: {
-            Image(systemName: "ellipsis.circle")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .foregroundStyle(Palette.subtle)
-        .fixedSize()
-        .help("More actions")
-        .accessibilityLabel("More actions")
     }
 }
 
@@ -136,24 +57,6 @@ public extension Notification.Name {
     static let bitlatheFavouritesChanged = Notification.Name("bitlathe.favouritesChanged")
     static let bitlathePipelinesChanged = Notification.Name("bitlathe.pipelinesChanged")
     static let bitlatheScriptsChanged = Notification.Name("bitlathe.scriptsChanged")
-}
-
-public struct PaneTitle<Trailing: View>: View {
-    let title: String
-    let trailing: Trailing
-    public init(title: String, @ViewBuilder trailing: () -> Trailing) {
-        self.title = title
-        self.trailing = trailing()
-    }
-    public var body: some View {
-        HStack {
-            Text(title).font(Typography.sourceTitle).foregroundStyle(Palette.subtle)
-            Spacer()
-            trailing
-        }
-        .padding(.horizontal, Space.lg)
-        .frame(height: Layout.optionBarHeight)
-    }
 }
 
 public enum HexDump {

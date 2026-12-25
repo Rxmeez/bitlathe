@@ -49,42 +49,35 @@ enum ResultForm: Equatable {
     static func hasTextVariant(_ output: ToolOutput, tool: AnyTool) -> Bool {
         output.language == .json && output.metadata.count >= 5 && !["jwt.debug", "env.inspect"].contains(tool.id) && tool.category != .convert
     }
-
-    /// Whether the card should be only as tall as this needs, when nothing beside it asks for more.
-    var hugs: Bool {
-        switch self {
-        case .rows, .facts, .hero: true
-        default: false
-        }
-    }
-}
-
-extension EnvironmentValues {
-    /// Set by cards that shrink to a short result. Elsewhere a result fills the space it is given, from the top.
-    @Entry var hugsResult = false
 }
 
 /// Renders a tool's result (text, facts, rows, image, binary). Shared by the tool screen and the Smart Box. It draws
-/// no background of its own; pass a `config` on the surface it is placed on (`EditorConfig.current.on(.result)`).
+/// no background of its own.
 public struct OutputContent: View {
     let payload: ToolPayload
     let output: ToolOutput
     @Bindable var session: ToolSession
     let config: EditorConfig
     let showsFacts: Bool
-    @Environment(\.hugsResult) private var hugs
+    let column: CGFloat
+    let reader: EditorController?
 
-    /// `showsFacts: false` leaves out the line of short facts under a text, for screens that show it themselves.
-    public init(payload: ToolPayload, output: ToolOutput, session: ToolSession, config: EditorConfig, showsFacts: Bool = true) {
+    /// - `showsFacts: false` leaves out the line of short facts under a text, for screens that show it themselves.
+    /// - `column`: the width values and facts keep to, in the middle.
+    /// - `reader`: a handle on the text; with one, pasting over the result starts afresh, as it would in any editor.
+    public init(payload: ToolPayload, output: ToolOutput, session: ToolSession, config: EditorConfig, showsFacts: Bool = true,
+                column: CGFloat = Layout.readable, reader: EditorController? = nil) {
         self.payload = payload
         self.output = output
         self.session = session
         self.config = config
         self.showsFacts = showsFacts
+        self.column = column
+        self.reader = reader
     }
 
     public var body: some View {
-        content.frame(maxWidth: .infinity, maxHeight: hugs ? nil : .infinity, alignment: .top)
+        content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     @ViewBuilder
@@ -102,12 +95,12 @@ public struct OutputContent: View {
         case .rows(let rows):
             // A schedule in words, above the times it gives.
             let words = session.tool.id == "cron.parse" ? output.metadata.first { $0.label == "Description" }?.value : nil
-            AnswerRows(rows, headline: words, isInWords: true)
+            AnswerRows(rows, headline: words, isInWords: true, column: column)
         case .facts(let headline):
-            AnswerRows(output.metadata, headline: headline)
+            AnswerRows(output.metadata, headline: headline, column: column)
         case .hero(let text):
             VStack(spacing: 0) {
-                AnswerRows([], headline: text)
+                AnswerRows([], headline: text, column: column)
                 facts
             }
         case .text:
@@ -116,30 +109,30 @@ public struct OutputContent: View {
                 facts
             }
         case .textAndFacts:
-            // With room they sit side by side, each at full height. Without, the table gets the lower part.
+            // With room they sit side by side, each at full height. Without, the facts get the lower part.
             GeometryReader { geo in
-                let beside = geo.size.width >= Layout.sidebarMax * 2.4
-                let layout = beside ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
+                let isRoomy = geo.size.width >= Layout.sidebarMax * 2.4
+                let side = isRoomy ? min(geo.size.width * 0.46, Layout.readable * 0.75) : geo.size.width
+                let layout = isRoomy ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
                 layout {
                     editor
-                    Rectangle().fill(Palette.edge).frame(width: beside ? 1 : nil, height: beside ? nil : 1)
                     // What is already in the text beside it is not said again.
-                    AnswerRows(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true })
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .frame(width: beside ? min(geo.size.width * 0.46, Layout.readable * 0.7) : nil, height: beside ? nil : geo.size.height * 0.44)
+                    AnswerRows(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true }, column: max(side - Space.xl * 2, 1))
+                        .frame(width: side, height: isRoomy ? nil : geo.size.height * 0.45)
                 }
             }
         case .data:
             if case .data(let data) = payload { BinaryOutputCard(data: data, output: output, session: session, config: config) }
         case .file:
-            if case .file(let url) = payload { FileCard(url: url, session: nil) }
+            if case .file(let url) = payload { FileCard(url: url) }
         case .nothing: Color.clear
         }
     }
 
     private var editor: some View {
         CodeEditor(text: .constant(payload.text ?? ""), language: session.outputLanguage, isEditable: false,
-                   annotations: session.selectedFacet == nil ? output.annotations.filter { $0.target == .output } : [], config: editorConfig)
+                   annotations: session.selectedFacet == nil ? output.annotations.filter { $0.target == .output } : [], config: editorConfig,
+                   onPaste: reader == nil ? nil : { session.inputText = $0 }, onDrop: reader == nil ? nil : { session.load(urls: $0) }, controller: reader)
     }
 
     /// A dump is read in columns, which wrapping would break up.
@@ -173,7 +166,7 @@ public struct ResultVariants: View {
             .accessibilityLabel("Show")
             // In a narrow header the choice shortens rather than the title beside it.
             if titles.count == 2, !compact { picker.pickerStyle(.segmented).fixedSize() }
-            else { picker.pickerStyle(.menu).fixedSize(horizontal: !compact, vertical: true).frame(maxWidth: compact ? Layout.gutter * 3 : nil) }
+            else { picker.pickerStyle(.menu).fixedSize(horizontal: !compact, vertical: true).frame(maxWidth: compact ? Layout.optionControl : nil) }
         }
     }
 

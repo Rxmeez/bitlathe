@@ -5,7 +5,6 @@ import BitlatheUI
 /// The RegExp Tester: the pattern on top, the text it runs on with its matches marked, and what it found.
 struct RegexView: View {
     @Bindable var session: ToolSession
-    @State private var editor = EditorController()
     @State private var tab: Tab = .matches
     @State private var result: RegexTool.Result?
     @State private var hoveredMatch: Int?
@@ -34,13 +33,26 @@ struct RegexView: View {
     }
 
     var body: some View {
-        VStack(spacing: Space.md) {
-            patternBar
-                .padding(.horizontal, Space.lg)
-            SourceResultLayout(session: session, stacked: session.orientation == .vertical, showsResult: true, initialRatio: 0.5) {
-                testCard
-            } result: {
-                resultsCard
+        VStack(spacing: 0) {
+            GeometryReader { geo in
+                patternBar.frame(width: PageColumn.width(available: geo.size.width, isWide: false)).frame(maxWidth: .infinity)
+            }
+            .frame(height: Layout.fieldHeight)
+            .padding(.top, Space.md)
+            // An error is about the pattern, so it hangs from the pattern, over what is below rather than pushing it down.
+            .zIndex(1)
+            ToolPage(session: session, style: style) { TabPicker(tab: $tab) } result: { frame, _ in
+                Group {
+                    switch tab {
+                    case .matches: matchesTab
+                    case .replace: replaceTab
+                    case .explain: explainTab
+                    case .cheat: cheatTab
+                    }
+                }
+                .frame(width: frame.column, alignment: .topLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .opacity(shownError == nil || tab == .cheat ? 1 : 0.35)
             }
         }
         .task(id: session.runCount) { recompute() }
@@ -68,35 +80,31 @@ struct RegexView: View {
     // MARK: Pattern bar
 
     private var patternBar: some View {
-        SurfaceCard(.source) {
-            VStack(alignment: .leading, spacing: 0) {
-                CardHeader("Pattern", surface: .source) {
-                    ForEach(Self.flagInfo, id: \.0) { f in flagChip(f.0, help: f.1) }
-                    Picker("Engine", selection: engine) {
-                        Text("ICU").tag("icu")
-                        Text("JavaScript").tag("js")
-                    }
-                    .labelsHidden()
-                    .fixedSize()
-                    .padding(.leading, Space.sm)
-                    .help("Regex engine: ICU (as in Swift and close to PCRE) or JavaScript")
-                    .accessibilityLabel("Regex engine")
-                }
-                HStack(spacing: Space.xs) {
-                    Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                    TextField("Pattern", text: pattern, prompt: Text(verbatim: "(\\w+)@(\\w+)\\.com"))
-                        .textFieldStyle(.plain)
-                        .autocorrectionDisabled()
-                        .focused($patternFocused)
-                        .accessibilityLabel("Regular expression pattern")
-                    Text("/" + flags).foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                }
-                .font(.system(.title3, design: .monospaced))
-                .padding(.horizontal, Space.lg)
-                .padding(.bottom, Space.lg)
+        HStack(spacing: Space.xs) {
+            Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+            TextField("Pattern", text: pattern, prompt: Text(verbatim: "(\\w+)@(\\w+)\\.com"))
+                .textFieldStyle(.plain)
+                .autocorrectionDisabled()
+                .focused($patternFocused)
+                .accessibilityLabel("Regular expression pattern")
+            Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+            ForEach(Self.flagInfo, id: \.0) { f in flagChip(f.0, help: f.1) }
+            Picker("Engine", selection: engine) {
+                Text("ICU").tag("icu")
+                Text("JavaScript").tag("js")
             }
+            .labelsHidden()
+            .fixedSize()
+            .font(.callout)
+            .padding(.leading, Space.sm)
+            .help("Regex engine: ICU (as in Swift and close to PCRE) or JavaScript")
+            .accessibilityLabel("Regex engine")
         }
-        // An error is about the pattern, so it hangs from the pattern, over what is below rather than pushing it down.
+        .font(.system(size: Layout.lineFontSize, design: .monospaced))
+        .padding(.leading, Space.lg)
+        .padding(.trailing, Space.sm)
+        .frame(height: Layout.fieldHeight)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .overlay(alignment: .bottom) {
             if let error = shownError {
                 ErrorNote(error: error, session: session)
@@ -104,7 +112,20 @@ struct RegexView: View {
                     .alignmentGuide(.bottom) { $0[.top] - Space.xs }
             }
         }
-        .zIndex(1)
+    }
+
+    private var style: ToolPageStyle {
+        var s = ToolPageStyle()
+        s.title = title
+        s.copy = copy
+        s.hidesOptions = true
+        s.keepsSource = true
+        s.alwaysShowsResult = true
+        s.showsOwnErrors = true
+        s.takesKeyboard = false
+        s.isWide = false
+        s.placeholder = "Text to test the pattern on"
+        return s
     }
 
     private func flagChip(_ flag: String, help: String) -> some View {
@@ -132,54 +153,7 @@ struct RegexView: View {
         session.setOption("flags", .string(Self.flagInfo.map(\.0).filter { set.contains(Character($0)) }.joined()))
     }
 
-    // MARK: Test text
-
-    private var testCard: some View {
-        SurfaceCard(.source) {
-            VStack(spacing: 0) {
-                CardHeader("Test text", surface: .source) {
-                    if !session.inputText.isEmpty {
-                        Button { session.clear(); editor.focus() } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).foregroundStyle(Palette.subtle).help("Clear (⌘⌫)").accessibilityLabel("Clear")
-                    }
-                }
-                ZStack(alignment: .topLeading) {
-                    CodeEditor(text: $session.inputText, language: .plain, placeholder: "Text to test the pattern on",
-                               annotations: session.error == nil ? (session.output?.annotations ?? []) : [],
-                               config: EditorConfig.current.on(.source), selection: $session.selection,
-                               onDrop: { session.load(urls: $0) }, controller: editor)
-                    if session.inputText.isEmpty {
-                        SampleChips(samples: session.tool.samples) { session.useSample($0) }
-                            .padding(.horizontal, Space.lg)
-                            .padding(.top, Space.xxl + Space.sm)
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: Results
-
-    private var resultsCard: some View {
-        SurfaceCard(.result) {
-            VStack(spacing: 0) {
-                CardHeader(title, surface: .result) {
-                    TabPicker(tab: $tab)
-                    CopyAnswerButton(session: session) { copy() }
-                }
-                Group {
-                    switch tab {
-                    case .matches: matchesTab
-                    case .replace: replaceTab
-                    case .explain: explainTab
-                    case .cheat: cheatTab
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .opacity(shownError == nil || tab == .cheat ? 1 : 0.35)
-            }
-        }
-    }
 
     private struct TabPicker: View {
         @Binding var tab: Tab
@@ -206,7 +180,7 @@ struct RegexView: View {
 
     private func copy() {
         guard let r = result else { return }
-        if tab == .replace, let replaced = r.replaced { Clipboard.copy(replaced) } else { Clipboard.copy(r.matches.map(\.text).joined(separator: "\n")) }
+        if tab == .replace, let replaced = r.replaced { Clipboard.copy(replaced, toast: nil) } else { Clipboard.copy(r.matches.map(\.text).joined(separator: "\n"), toast: nil) }
     }
 
     private func placeholder(_ symbol: String, _ text: String) -> some View {
@@ -254,8 +228,7 @@ struct RegexView: View {
                             }
                         }
                         .font(Typography.mono)
-                        .padding(.horizontal, Space.lg)
-                        .padding(.bottom, Space.lg)
+                                    .padding(.bottom, Space.lg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
@@ -289,9 +262,8 @@ struct RegexView: View {
                     .textFieldStyle(.roundedBorder)
                     .font(Typography.mono)
             }
-            .padding(.horizontal, Space.lg)
             if let replaced = result?.replaced {
-                CodeEditor(text: .constant(replaced), isEditable: false, config: EditorConfig.current.on(.result))
+                CodeEditor(text: .constant(replaced), isEditable: false, config: .page(isWide: false, language: .plain)).padding(.leading, -5)
             } else {
                 placeholder("arrow.2.squarepath", "Type a replacement to see the result")
             }
@@ -315,8 +287,7 @@ struct RegexView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .padding(.horizontal, Space.lg)
-                    .padding(.bottom, Space.lg)
+                            .padding(.bottom, Space.lg)
                 }
             }
         }
@@ -345,7 +316,6 @@ struct RegexView: View {
                     }
                 }
             }
-            .padding(.horizontal, Space.lg)
             .padding(.bottom, Space.lg)
         }
     }

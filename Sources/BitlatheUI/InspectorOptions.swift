@@ -1,18 +1,13 @@
 import SwiftUI
 import BitlatheCore
 
-/// Every option for a tool, stacked vertically for a narrow inspector column.
-/// Unlike `Form`, it never asks for more width than the column offers.
+/// Every option for a tool, in the column beside it.
 public struct InspectorOptions: View {
     @Bindable var session: ToolSession
     public init(session: ToolSession) { self.session = session }
 
-    private func visible(_ f: OptionField) -> Bool {
-        f.isVisible(among: session.tool.optionFields) { session.option($0).stringValue }
-    }
-
     public var body: some View {
-        let fields = session.tool.optionFields.filter(visible)
+        let fields = session.visibleOptions
         if fields.isEmpty {
             Text("No options for the current settings").foregroundStyle(.secondary)
                 .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,25 +29,37 @@ public struct InspectorOptions: View {
             VStack(alignment: .leading, spacing: Space.sm) {
                 Text(title).font(Typography.headline)
                 OptionRows(fields: fields, session: session)
-                    .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).strokeBorder(Palette.edge))
             }
         }
     }
 }
 
-/// Options one under another, label left and control right.
+/// The same, from a button, at home and in a tool.
+public struct OptionsPopover: View {
+    @Bindable var session: ToolSession
+    let fields: [OptionField]
+
+    init(session: ToolSession, fields: [OptionField]) { self.session = session; self.fields = fields }
+
+    /// The options most people need. `hiding`: those that the screen offers in another way.
+    public init(session: ToolSession, hiding: Set<String> = []) {
+        self.init(session: session, fields: session.visibleOptions.filter { !$0.advanced && !hiding.contains($0.key) })
+    }
+
+    public var body: some View {
+        OptionRows(fields: fields, session: session)
+            .padding(.horizontal, Space.lg)
+            .padding(.vertical, Space.md)
+            .frame(width: Layout.inspectorIdeal)
+    }
+}
+
+/// Options one under another: names on the left, controls in a column on the right.
 struct OptionRows: View {
     let fields: [OptionField]
     @Bindable var session: ToolSession
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(fields) { f in
-                InspectorOptionRow(field: f, session: session)
-                    .padding(.horizontal, Space.md)
-                    .padding(.vertical, Space.sm)
-            }
-        }
+        VStack(alignment: .leading, spacing: 0) { ForEach(fields) { OptionRow(field: $0, session: session) } }
     }
 }
 
@@ -62,123 +69,114 @@ struct OptionsColumn: View {
     @State private var showsAdvanced = false
 
     var body: some View {
-        let fields = session.tool.optionFields.filter { f in f.isVisible(among: session.tool.optionFields) { session.option($0).stringValue } }
-        let advanced = fields.filter(\.advanced)
-        VStack(spacing: 0) {
-            CardHeader("Options", surface: .source)
-            ScrollView {
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    OptionRows(fields: fields.filter { !$0.advanced }, session: session)
-                    if !advanced.isEmpty {
-                        Button { withAnimation(Motion.animation(Motion.normal)) { showsAdvanced.toggle() } } label: {
-                            Label(showsAdvanced ? "Fewer options" : "More options", systemImage: showsAdvanced ? "chevron.up" : "chevron.down")
-                                .font(.callout)
-                        }
-                        .buttonStyle(.borderless).foregroundStyle(Palette.subtle)
-                        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
-                        if showsAdvanced { OptionRows(fields: advanced, session: session) }
-                    }
-                }
-                .padding(.horizontal, Space.xs)
-                .padding(.bottom, Space.md)
-            }
-            .scrollBounceBehavior(.basedOnSize)
+        // No taller than its options, and scrolling when the window is too low for them.
+        ViewThatFits(in: .vertical) {
+            list
+            ScrollView { list }.scrollBounceBehavior(.basedOnSize)
         }
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var list: some View {
+        let advanced = session.visibleOptions.filter(\.advanced)
+        return VStack(alignment: .leading, spacing: 0) {
+            OptionRows(fields: session.visibleOptions.filter { !$0.advanced }, session: session)
+            if !advanced.isEmpty {
+                if showsAdvanced { OptionRows(fields: advanced, session: session) }
+                Button { withAnimation(Motion.animation(Motion.normal)) { showsAdvanced.toggle() } } label: {
+                    HStack(spacing: Space.xs) {
+                        Text(showsAdvanced ? "Fewer options" : "More options")
+                        Image(systemName: "chevron.down").imageScale(.small).rotationEffect(.degrees(showsAdvanced ? 180 : 0))
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, Space.sm)
+                }
+                .buttonStyle(QuietButtonStyle())
+                .padding(.leading, -Space.sm)
+                .padding(.top, Space.xs)
+            }
+        }
+        .padding(.horizontal, Space.lg)
+        .padding(.vertical, Space.md)
     }
 }
 
-struct InspectorOptionRow: View {
+private struct OptionRow: View {
     let field: OptionField
     @Bindable var session: ToolSession
 
-    private var string: Binding<String> {
-        Binding(get: { session.option(field.key).stringValue }, set: { session.setOption(field.key, .string($0)) })
-    }
-    private var bool: Binding<Bool> {
-        Binding(get: { session.option(field.key).boolValue }, set: { session.setOption(field.key, .bool($0)) })
-    }
-    private var int: Binding<Int> {
-        Binding(get: { session.option(field.key).intValue }, set: { session.setOption(field.key, .int($0)) })
-    }
-    private var double: Binding<Double> {
-        Binding(get: { session.option(field.key).doubleValue }, set: { session.setOption(field.key, .double($0)) })
-    }
-
     var body: some View {
+        let value = session.binding(field.key)
         Group {
             switch field.kind {
-            case .toggle:
-                Toggle(isOn: bool) { Text(field.label).frame(maxWidth: .infinity, alignment: .leading) }
-                    .toggleStyle(.switch)
-                    .controlSize(.small)
+            case .toggle: beside(width: nil) { Toggle(field.label, isOn: value.bool).toggleStyle(.switch).controlSize(.small).labelsHidden() }
             case .picker(let choices), .segmented(let choices):
-                let picker = Picker(field.label, selection: string) { ForEach(choices) { Text($0.label).tag($0.value) } }
-                    .labelsHidden()
-                    .pickerStyle(.menu)
-                // Label beside the control, or above it where the column is too narrow for both.
-                ViewThatFits(in: .horizontal) {
-                    beside { picker.fixedSize() }
-                    VStack(alignment: .leading, spacing: Space.xs) {
-                        Text(field.label)
-                        picker.frame(maxWidth: .infinity, alignment: .leading)
+                beside {
+                    Picker(field.label, selection: value.string) { ForEach(choices) { Text($0.label).tag($0.value) } }
+                        .labelsHidden().pickerStyle(.menu).fillsItsPlace()
+                }
+            case .stepper(let low, let high, let step): beside { NumberField(field: field, value: value.int, range: low...high, step: step) }
+            case .slider(let low, let high):
+                beside {
+                    HStack(spacing: Space.sm) {
+                        Slider(value: value.double, in: low...high).labelsHidden()
+                        Text(String(format: "%.2f", value.wrappedValue.doubleValue)).monospacedDigit().foregroundStyle(Palette.subtle)
                     }
                 }
-            case .stepper(let lo, let hi, let step):
-                let number = HStack {
-                    TextField("", value: int, format: .number)
-                        .textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 64)
-                    Stepper("", value: int, in: lo...hi, step: step).labelsHidden()
-                }
-                ViewThatFits(in: .horizontal) {
-                    beside { number }
-                    VStack(alignment: .leading, spacing: Space.xs) { Text(field.label); number }
-                }
-            case .slider(let lo, let hi):
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    HStack { Text(field.label); Spacer(); Text(String(format: "%.2f", double.wrappedValue)).monospacedDigit().foregroundStyle(.secondary) }
-                    Slider(value: double, in: lo...hi).labelsHidden()
-                }
             case .text(let placeholder):
-                stacked { TextField(field.label, text: string, prompt: Text(placeholder)).textFieldStyle(.roundedBorder).font(.system(.callout, design: .monospaced)).labelsHidden() }
+                below { TextField(field.label, text: value.string, prompt: Text(verbatim: placeholder)).textFieldStyle(.roundedBorder).font(.system(.callout, design: .monospaced)) }
             case .secret(let placeholder):
-                stacked { SecureField(field.label, text: string, prompt: Text(placeholder)).textFieldStyle(.roundedBorder).labelsHidden() }
+                below { SecureField(field.label, text: value.string, prompt: Text(verbatim: placeholder)).textFieldStyle(.roundedBorder) }
             case .multiline(let placeholder):
-                stacked {
-                    TextEditor(text: string)
+                below {
+                    TextEditor(text: value.string)
                         .font(.system(.callout, design: .monospaced))
                         .scrollContentBackground(.hidden)
                         .padding(Space.xs)
-                        .frame(minWidth: 0, maxWidth: .infinity, minHeight: 90, maxHeight: 180)
-                        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small))
+                        .frame(minHeight: 90, maxHeight: 180)
+                        .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                         .overlay(alignment: .topLeading) {
-                            if string.wrappedValue.isEmpty {
-                                Text(placeholder).font(.callout).foregroundStyle(Palette.subtle).padding(Space.sm).allowsHitTesting(false)
+                            if value.wrappedValue.stringValue.isEmpty {
+                                Text(placeholder).foregroundStyle(Palette.subtle).padding(Space.sm).allowsHitTesting(false)
                             }
                         }
                 }
             }
         }
         .font(.callout)
-        .frame(maxWidth: .infinity, alignment: .leading)
         .help(field.help ?? field.label)
     }
 
-    private func beside<C: View>(@ViewBuilder _ control: () -> C) -> some View {
-        HStack {
-            Text(field.label).lineLimit(1).fixedSize()
-            Spacer(minLength: Space.sm)
-            control()
+    private func beside<C: View>(width: CGFloat? = Layout.optionControl, @ViewBuilder _ control: () -> C) -> some View {
+        HStack(spacing: Space.sm) {
+            Text(field.label).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            control().frame(width: width, alignment: .trailing)
         }
+        .frame(minHeight: Layout.optionBarHeight)
     }
 
-    private func stacked<C: View>(@ViewBuilder _ control: () -> C) -> some View {
+    /// Text needs the whole width.
+    private func below<C: View>(@ViewBuilder _ control: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
             Text(field.label)
-            control().frame(maxWidth: .infinity, alignment: .leading)
+            control().labelsHidden()
             if let help = field.help { Text(help).font(.caption).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true) }
         }
+        .padding(.vertical, Space.sm)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+private extension View {
+    /// Menus as wide as one another, rather than each as wide as what is chosen in it.
+    @ViewBuilder
+    func fillsItsPlace() -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) { buttonSizing(.flexible) } else { self }
+        #else
+        self
+        #endif
     }
 }

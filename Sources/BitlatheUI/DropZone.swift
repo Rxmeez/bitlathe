@@ -49,58 +49,20 @@ extension View {
 // MARK: - Empty drop zone
 
 struct DropZone: View {
-    @Bindable var session: ToolSession
-    @State private var isTargeted = false
-
-    private var isImage: Bool { session.tool.io.input == .image }
-    private var title: String { isImage ? "Drop an image here" : "Drop a file here" }
-    private var accepted: String {
-        isImage ? "PNG, JPEG, HEIC, GIF, TIFF, WebP, BMP, SVG" : "Any file, or paste text"
-    }
-    private var symbol: String { isImage ? "photo.on.rectangle.angled" : "arrow.down.doc" }
+    let session: ToolSession
+    let isTargeted: Bool
 
     var body: some View {
-        ZStack {
-            Color.clear
-            VStack(spacing: Space.lg) {
-                Image(systemName: symbol)
-                    .font(.system(size: 40, weight: .light))
-                    .foregroundStyle(isTargeted ? Palette.accent : Color.secondary)
-                    .scaleEffect(isTargeted ? 1.1 : 1)
-                VStack(spacing: Space.xs) {
-                    Text(isTargeted ? "Release to open" : title).font(.headline)
-                    Text(accepted).font(.caption).foregroundStyle(.secondary)
-                }
-                HStack(spacing: Space.sm) {
-                    Button("Choose…") { session.openFile() }
-                        .buttonStyle(.borderedProminent)
-                    Button { session.pasteFromClipboard() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                }
-                .controlSize(.regular)
-                .fixedSize()
-                SampleChips(samples: session.tool.samples) { session.useSample($0) }
-                if let notice = session.inputNotice {
-                    InputNotice(text: notice)
-                }
-            }
-            .padding(Space.xl)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
-                    .fill(isTargeted ? Palette.accent.opacity(0.08) : Color.clear)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
-                    .strokeBorder(isTargeted ? Palette.accent : Palette.separator,
-                                  style: StrokeStyle(lineWidth: isTargeted ? 2 : 1.5, dash: [7, 5]))
-            }
-            .padding(.horizontal, Space.lg)
-            .padding(.bottom, Space.lg)
+        let isImage = session.tool.io.input == .image
+        VStack(spacing: Space.lg) {
+            EmptyState(symbol: isImage ? "photo.on.rectangle.angled" : "arrow.down.doc",
+                       title: isTargeted ? "Release to open" : isImage ? "Drop an image here" : "Drop a file here, or paste text",
+                       detail: session.tool.summary, samples: session.tool.samples, onOpen: { session.openFile() },
+                       onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
+            if let notice = session.inputNotice { InputNotice(text: notice).padding(.bottom, Space.lg) }
         }
-        .animation(Motion.animation(), value: isTargeted)
-        .inputDropTarget(session, isTargeted: $isTargeted)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
     }
 }
 
@@ -119,124 +81,24 @@ struct InputNotice: View {
     }
 }
 
-// MARK: - Loaded image
-
-struct LoadedImageInput: View {
-    @Bindable var session: ToolSession
-    let data: Data
-    let format: ImageFormat
-    @State private var isTargeted = false
-
-    var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: Space.sm) {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(session.inputFileName ?? "Image").font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                    Text(details).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
-                }
-                Spacer(minLength: Space.sm)
-                Button("Replace…") { session.openFile() }.fixedSize()
-            }
-            .controlSize(.small)
-            .padding(.horizontal, Space.lg)
-            .padding(.bottom, Space.sm)
-            if let notice = session.inputNotice {
-                InputNotice(text: notice).padding(Space.sm)
-            }
-            PayloadImageView(data)
-        }
-        .overlay {
-            if isTargeted {
-                RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
-                    .strokeBorder(Palette.accent, lineWidth: 2)
-                    .background(Palette.accent.opacity(0.08))
-                    .overlay { Label("Drop to replace", systemImage: "arrow.down.doc").font(.headline).foregroundStyle(Palette.accent) }
-                    .padding(Space.sm)
-                    .allowsHitTesting(false)
-            }
-        }
-        .animation(Motion.animation(), value: isTargeted)
-        .inputDropTarget(session, isTargeted: $isTargeted)
-    }
-
-    var details: String {
-        var parts: [String] = []
-        if let img = NSImage(data: data), let rep = img.representations.first {
-            parts.append("\(max(rep.pixelsWide, 1)) × \(max(rep.pixelsHigh, 1)) px")
-        }
-        parts.append(format.rawValue.uppercased())
-        parts.append(ByteFormatter.string(data.count))
-        return parts.joined(separator: " · ")
-    }
-}
-
 // MARK: - File card
 
 struct FileCard: View {
     let url: URL
-    /// Nil for read-only display (e.g. a file output); then only Reveal is offered.
-    var session: ToolSession?
-    @State private var isTargeted = false
 
     var body: some View {
-        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey, .localizedTypeDescriptionKey])
-        ZStack {
-            Color.clear
-            VStack(spacing: Space.lg) {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: url.path))
-                    .resizable().interpolation(.high)
-                    .frame(width: 72, height: 72)
-                VStack(spacing: Space.xs) {
-                    Text(url.lastPathComponent).font(.headline).lineLimit(2).multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                    Text(facts(values)).font(.callout).foregroundStyle(.secondary)
-                    if let date = values?.contentModificationDate {
-                        Text("Modified \(date.formatted(date: .abbreviated, time: .shortened))").font(.caption).foregroundStyle(Palette.subtle)
-                    }
-                    Text(url.deletingLastPathComponent().path).font(.caption).foregroundStyle(Palette.subtle)
-                        .lineLimit(1).truncationMode(.head)
-                }
-                VStack(spacing: Space.sm) {
-                    Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
-                        Label("Reveal in Finder", systemImage: "folder")
-                    }
-                    if let session {
-                        Button("Replace…") { session.openFile() }
-                    }
-                }
-                .controlSize(.regular)
-                .fixedSize()
-                if let notice = session?.inputNotice { InputNotice(text: notice) }
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .localizedTypeDescriptionKey])
+        VStack(spacing: Space.lg) {
+            Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().interpolation(.high).frame(width: 72, height: 72).accessibilityHidden(true)
+            VStack(spacing: Space.xs) {
+                Text(url.lastPathComponent).font(.headline).lineLimit(2).multilineTextAlignment(.center).textSelection(.enabled)
+                Text([values?.localizedTypeDescription, values?.fileSize.map { ByteFormatter.string($0) }].compactMap { $0 }.joined(separator: " · "))
+                    .font(.callout).foregroundStyle(.secondary)
             }
-            .padding(Space.xl)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .overlay {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
-                        .strokeBorder(Palette.accent, style: StrokeStyle(lineWidth: 2, dash: [7, 5]))
-                        .background(Palette.accent.opacity(0.08))
-                        .padding(Space.lg)
-                        .allowsHitTesting(false)
-                }
-            }
+            Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Label("Reveal in Finder", systemImage: "folder") }
         }
-        .animation(Motion.animation(), value: isTargeted)
-        .modifier(OptionalDrop(session: session, isTargeted: $isTargeted))
-    }
-
-    func facts(_ v: URLResourceValues?) -> String {
-        var parts: [String] = []
-        if let kind = v?.localizedTypeDescription { parts.append(kind) }
-        if let size = v?.fileSize { parts.append(ByteFormatter.string(size)) }
-        return parts.joined(separator: " · ")
-    }
-}
-
-private struct OptionalDrop: ViewModifier {
-    let session: ToolSession?
-    @Binding var isTargeted: Bool
-    func body(content: Content) -> some View {
-        if let session { content.inputDropTarget(session, isTargeted: $isTargeted) } else { content }
+        .padding(Space.xl)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

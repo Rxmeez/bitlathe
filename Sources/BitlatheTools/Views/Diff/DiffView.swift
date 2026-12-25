@@ -336,6 +336,6 @@ enum DiffExample {
 @MainActor
 enum DiffToolViewRegistration {
     static func register() {
-        ToolViewRegistry.register(DiffTool.id, ownsCopy: true, ownsHeader: true) { session in AnyView(DiffToolView(session: session)) }
+        ToolViewRegistry.register(DiffTool.id) { session in AnyView(DiffToolView(session: session)) }
     }
 }

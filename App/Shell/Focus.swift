@@ -60,6 +60,8 @@ extension AppModel {
             }
             if text.isFieldEditor { focusEditor(); return }
         }
+        // A source opened to look at is folded again before the tool is left.
+        if currentSession?.foldSource() == true { return }
         goBack()
     }
 }

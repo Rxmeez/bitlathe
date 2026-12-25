@@ -1,7 +1,7 @@
 import SwiftUI
 import BitlatheCore
 
-/// A result as a list, on the home page and in a tool's card: short values on their own in large type (five UUIDs),
+/// A result as a list, on the home page and in a tool: short values on their own in large type (five UUIDs),
 /// or facts with a name for each (a URL's parts). The value that matters most can stand above them. Every row has its
 /// own Copy, which turns into a tick.
 public struct AnswerRows: View {
@@ -10,10 +10,9 @@ public struct AnswerRows: View {
     let headline: String?
     let isInWords: Bool
     let notes: [MetaRow]
-    let column: CGFloat?
+    let column: CGFloat
     let copy: (String) -> Void
 
-    @State private var cardWidth = Layout.readable
     @State private var isOpen = false
     @State private var labelWidth: CGFloat = 0
     @State private var copied: Int?
@@ -27,9 +26,8 @@ public struct AnswerRows: View {
     ///     row when it has one.
     ///   - notes: a line of short facts under the values (a password's strength).
     ///   - column: the width of the centred column the rows stand in, scrolling at the edge of the space they are given.
-    ///     Without one they are as tall as they need to be, as cards want them, and scroll once there is no room.
     ///   - copy: what a row's Copy does.
-    public init(_ rows: [MetaRow], more: [MetaRow] = [], headline: String? = nil, isInWords: Bool? = nil, notes: [MetaRow] = [], column: CGFloat? = nil,
+    public init(_ rows: [MetaRow], more: [MetaRow] = [], headline: String? = nil, isInWords: Bool? = nil, notes: [MetaRow] = [], column: CGFloat,
                 copy: @escaping (String) -> Void = { Clipboard.copy($0, toast: nil) }) {
         self.rows = rows
         self.more = more
@@ -41,29 +39,16 @@ public struct AnswerRows: View {
     }
 
     public var body: some View {
-        Group {
-            if let column {
-                // The scroll bar belongs at the window's edge, the text in the column. The column is placed from the full
-                // width, so a scroll bar that takes up room does not push the text out of line with its title.
-                GeometryReader { geo in
-                    ScrollView {
-                        list.frame(width: column + inset * 2, alignment: .leading)
-                            .padding(.bottom, Space.xl)
-                            .padding(.leading, (geo.size.width - column) / 2 - inset)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .scrollBounceBehavior(.basedOnSize)
-                }
-            } else {
-                HuggingScroll(isLong: isLong) {
-                    // Copy at the end of a row lines up with the card's own; a fact's value stays near its name.
-                    list.frame(maxWidth: isLabelled || rows.isEmpty ? Layout.readable : .infinity, alignment: .leading)
-                        .padding(.horizontal, Space.sm)
-                        .padding(.bottom, Space.sm)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
+        // The scroll bar belongs at the window's edge, the text in the column. The column is placed from the full width, so
+        // a scroll bar that takes up room does not push the text out of line with its title.
+        GeometryReader { geo in
+            ScrollView {
+                list.frame(width: column + inset * 2, alignment: .leading)
+                    .padding(.bottom, Space.xl)
+                    .padding(.leading, (geo.size.width - column) / 2 - inset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize)
         }
         // Measured with the folded rows, so that opening them moves nothing sideways.
         .onChange(of: rows + more, initial: true) { labelWidth = Self.labelWidth(rows + more) }
@@ -72,9 +57,7 @@ public struct AnswerRows: View {
 
     /// The room between a row's edge, which shows on hover, and its text.
     private var inset: CGFloat { Space.sm }
-    private var isLabelled: Bool { rows.contains { !$0.label.isEmpty } }
     private var isLong: Bool { rows.count > 60 }
-    private var textWidth: CGFloat { column ?? cardWidth - (Space.sm + inset) * 2 }
 
     @ViewBuilder
     private var list: some View {
@@ -84,14 +67,14 @@ public struct AnswerRows: View {
     @ViewBuilder
     private var content: some View {
         if let headline {
-            AnswerHeadline(text: headline, isInWords: isInWords, width: textWidth)
+            AnswerHeadline(text: headline, isInWords: isInWords, width: column)
                 .padding(.horizontal, inset)
                 .padding(.top, Space.xs)
                 .padding(.bottom, rows.isEmpty && notes.isEmpty ? Space.sm : Space.lg)
         }
         // Only the fact the headline comes from: another may happen to have the same value.
         let answering = headline.flatMap { h in rows.firstIndex { $0.value == h } }
-        let font = Typography.values(longest: rows.map(\.value.count).max() ?? 0, count: rows.count, width: textWidth - Layout.iconButton - Space.md)
+        let font = Typography.values(longest: rows.map(\.value.count).max() ?? 0, count: rows.count, width: column - Layout.iconButton - Space.md)
         ForEach(Array((isOpen ? rows + more : rows).enumerated()), id: \.offset) { i, row in
             if row.isHeading {
                 Text(row.label.trimmingCharacters(in: ["─", " "]))
@@ -99,7 +82,7 @@ public struct AnswerRows: View {
                     .padding(.horizontal, inset).padding(.top, Space.lg).padding(.bottom, Space.xs)
                     .accessibilityAddTraits(.isHeader)
             } else if i != answering {
-                AnswerRowView(row: row, valueFont: font, labelWidth: min(labelWidth, textWidth * 0.4), isStacked: textWidth < Layout.inspectorMax, inset: inset,
+                AnswerRowView(row: row, valueFont: font, labelWidth: min(labelWidth, column * 0.4), isStacked: column < Layout.inspectorMax, inset: inset,
                               isCopied: copied == i) { copy(row, at: i) }
             }
         }
@@ -255,23 +238,5 @@ private struct AnswerRowView: View {
         .buttonStyle(.plain)
         .animation(Motion.animation(), value: isCopied)
         .help(title)
-    }
-}
-
-/// Rows as tall as they need to be, that scroll once there is not room for all of them.
-private struct HuggingScroll<Rows: View>: View {
-    /// Long lists are lazy, which cannot be measured to see whether they fit.
-    let isLong: Bool
-    @ViewBuilder let rows: Rows
-
-    var body: some View {
-        if isLong {
-            ScrollView { rows }
-        } else {
-            ViewThatFits(in: .vertical) {
-                rows
-                ScrollView { rows }
-            }
-        }
     }
 }

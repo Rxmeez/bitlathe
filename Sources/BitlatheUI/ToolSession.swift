@@ -12,13 +12,14 @@ public final class ToolSession: Identifiable {
     public var inputText = "" { didSet {
         guard inputText != oldValue else { return }
         inputPayloadOverride = nil
+        textArrived()
         guard !isBatching else { return }
         followText(from: oldValue)
         scheduleRun()
     } }
     public var secondaryText = "" { didSet { if secondaryText != oldValue { scheduleRun() } } }
     /// Non-text input (image, binary, file). Set by drops/opens; cleared when text is edited.
-    public var inputPayloadOverride: ToolPayload? { didSet { if inputPayloadOverride != oldValue { scheduleRun(immediate: true) } } }
+    public var inputPayloadOverride: ToolPayload? { didSet { if inputPayloadOverride != oldValue { textArrived(); scheduleRun(immediate: true) } } }
     public var inputFileName: String?
     /// Inline message shown in the input pane when a drop or open could not be used.
     public var inputNotice: String?
@@ -38,6 +39,7 @@ public final class ToolSession: Identifiable {
     public var selectedFacet: String?
     /// The `selectedFacet` that means "as text", for results that show as a list of facts unless asked.
     public static let asText = "JSON"
+    /// Where a long source is opened: above the result, or beside it.
     public var orientation: SplitOrientation {
         didSet { Settings.shared.setSplitOrientation(orientation, for: tool.id) }
     }
@@ -81,20 +83,18 @@ public final class ToolSession: Identifiable {
         self.tool = tool
         self.options = tool.optionFields.defaults.merging(options) { _, new in new }
         self.followsText = input.isEmpty && options.isEmpty
-        self.orientation = Settings.shared.storedSplitOrientation(for: tool.id) ?? (Self.stacks(tool) ? .vertical : .horizontal)
+        self.orientation = Settings.shared.storedSplitOrientation(for: tool.id) ?? (Self.isWrittenHere(tool) ? .horizontal : .vertical)
         if !input.isEmpty {
             self.inputText = input
+            isWhole = true
             scheduleRun(immediate: true)
         } else if runsWithoutInput {
             scheduleRun(immediate: true)
         }
     }
 
-    /// Whether the source goes above the result until the person says otherwise: it is a line, or the result is wide.
-    private static func stacks(_ tool: AnyTool) -> Bool {
-        if case .field = ToolLayout.of(tool, options: ["mode": .string("decode")]) { return true }
-        return prefersCompactInput(tool) || ["regex.test", "hex.viewer", "gha.visualize", "k8s.visualize"].contains(tool.id)
-    }
+    /// A page is written while looking at it, so its text opens beside it.
+    private static func isWrittenHere(_ tool: AnyTool) -> Bool { ["html.preview", "markdown.preview"].contains(tool.id) }
 
     /// Tools whose inputs are a single short line (a timestamp, a colour, a CIDR block) get a short input strip
     /// above a tall output instead of a half-empty side-by-side split.
@@ -102,8 +102,6 @@ public final class ToolSession: Identifiable {
         guard tool.io.input == .text, !tool.io.dualInput, !tool.samples.isEmpty else { return false }
         return tool.samples.allSatisfy { !$0.input.contains("\n") && $0.input.count <= 120 }
     }
-
-    public var compactInput: Bool { Self.prefersCompactInput(tool) }
 
     public var inputPayload: ToolPayload {
         if let o = inputPayloadOverride { return o }
@@ -134,6 +132,60 @@ public final class ToolSession: Identifiable {
     public var currentOutputPayload: ToolPayload? {
         if let f = selectedFacet, let facet = output?.facets.first(where: { $0.title == f }) { return facet.payload }
         return output?.payload
+    }
+
+    // MARK: The source
+
+    /// The text came whole (a paste, a file, an example, from home) and has not been typed in since. Then what was made
+    /// of it is what to look at.
+    public private(set) var isWhole = false
+    /// Opened or folded by hand, which goes for as long as this text does.
+    private var choseOpen: Bool?
+    private var isTyping = false
+
+    /// Whether all of the source is in view, to read or change, rather than folded to a line.
+    public var sourceIsOpen: Bool { choseOpen ?? (!isWhole || sourceIsWrong) }
+
+    /// The mistake is in the text rather than in what was asked of it, or there is nothing else to look at. A filter that
+    /// matches nothing is no mistake in the text.
+    private var sourceIsWrong: Bool {
+        guard let settledError, option("query").stringValue.isEmpty else { return false }
+        return settledError.location != nil || output == nil
+    }
+
+    private func textArrived() {
+        isWhole = !isTyping && !inputPayload.isEmpty
+        if !isTyping || choseOpen == false { choseOpen = nil }
+    }
+
+    public func toggleSource() {
+        guard !inputPayload.isEmpty else { return }
+        withAnimation(Motion.animation(Motion.normal)) { choseOpen = !sourceIsOpen }
+    }
+
+    /// Opens the source at the mistake in it.
+    func showMistake() { choseOpen = true }
+
+    public func turnLayout() {
+        withAnimation(Motion.animation(Motion.normal)) {
+            orientation = orientation == .horizontal ? .vertical : .horizontal
+            // It is about an open source, so there should be one to see it by.
+            if !inputPayload.isEmpty { choseOpen = true }
+        }
+    }
+
+    /// Esc: folds a source that was opened to look at. False when there was nothing to fold.
+    public func foldSource() -> Bool {
+        guard choseOpen == true, output != nil else { return false }
+        toggleSource()
+        return true
+    }
+
+    /// Text from the keyboard, as opposed to `inputText` set from anywhere else. `whole`: it took the place of all there was.
+    func type(_ text: String, whole: Bool = false) {
+        isTyping = !whole
+        inputText = text
+        isTyping = false
     }
 
     // MARK: Running
@@ -350,8 +402,13 @@ public final class ToolSession: Identifiable {
 
     public func copyOutput() {
         guard let p = copyPayload else { return }
-        Clipboard.copy(p, toast: output?.whole == p ? "Copied, secrets included" : "Copied")
+        // The Copy button says that it is done; that the secrets hidden on screen went along is worth words.
+        Clipboard.copy(p, toast: output?.whole == p ? "Copied, secrets included" : nil)
+        copyCount += 1
+        NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
     }
+    /// Goes up with every copy of the result, for the button that ticks.
+    public private(set) var copyCount = 0
 
     public func replaceClipboardWithOutput() {
         guard let p = copyPayload else { return }

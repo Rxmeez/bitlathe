@@ -214,11 +214,28 @@ final class JSONTreeModel {
 
 // MARK: - Views
 
-/// The formatter's own screen, with the document as a tree as a third way to see it.
+/// The formatter's own screen, with the document as a tree as another way to see it.
 struct JSONFormatterView: View {
     @Bindable var session: ToolSession
+    @State private var showsTree = false
     var body: some View {
-        DocumentScreen(session: session, alternateTitle: "Tree") { JSONTreeFace(session: session) }
+        ToolPage(session: session) {
+            // While the original is shown there is nothing to choose between.
+            if !session.sourceIsOpen, session.output != nil {
+                Picker("Show as", selection: $showsTree) { Text("Text").tag(false); Text("Tree").tag(true) }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    .padding(.trailing, Space.xs)
+                    .help("Show the JSON as text or as a tree")
+                    .accessibilityLabel("Show as")
+            }
+        } result: { frame, reader in
+            if showsTree {
+                VStack(spacing: 0) {
+                    JSONTreeFace(session: session).frame(maxWidth: frame.isWide ? .infinity : frame.column)
+                    QueryBar(session: session)
+                }
+            } else { ResultBody(session: session, frame: frame, reader: reader) }
+        }
     }
 }
 
@@ -438,6 +455,6 @@ private struct TypeBadge: View {
 @MainActor
 enum JSONTreeViewRegistration {
     static func register() {
-        ToolViewRegistry.register(JSONFormatTool.id, ownsCopy: true) { session in AnyView(JSONFormatterView(session: session)) }
+        ToolViewRegistry.register(JSONFormatTool.id) { session in AnyView(JSONFormatterView(session: session)) }
     }
 }

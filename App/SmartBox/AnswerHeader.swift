@@ -76,6 +76,7 @@ struct AnswerHeader: View {
         if isOriginal { return shown.action.tool.isViewer ? "Copy filtered" : "Copy formatted" }
         // What is on screen is a table or a page; what is copied is a text, and which one is worth saying.
         if let s = shown.result, s.selectedFacet == nil, let name = ["csv.viewer": "Copy CSV", "markdown.preview": "Copy HTML", "html.preview": "Copy HTML"][s.tool.id] { return name }
+        if shown.error == nil, shown.action.asksForSeveral { return "Copy all" }
         if shown.action.isComparison, let s = shown.session { return (s.inputText + s.secondaryText).contains(where: \.isNewline) ? "Copy patch" : "Copy" }
         if case .values(let values)? = shown.result.flatMap({ s in s.output.map { AnswerShape.of($0, tool: s.tool, input: s.inputText, facet: s.selectedFacet) } }), values.count > 1 { return "Copy all" }
         return "Copy"

@@ -38,6 +38,8 @@ struct DiffShownLine {
         let end = visual + 1 < starts.count ? starts[visual + 1] : length
         return NSRange(location: starts[visual], length: end - starts[visual])
     }
+    /// The other way: where a position of the original line is drawn.
+    func shown(_ original: Int) -> Int { origins.map { $0.firstIndex { $0 >= original } ?? length } ?? original }
     func original(_ shown: Int) -> Int { origins.map { $0[min(max(shown, 0), $0.count - 1)] } ?? shown }
 
     /// The number of visual lines, without building anything for the usual case of a short plain line: a comparison needs

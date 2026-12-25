@@ -53,11 +53,7 @@ extension AppModel {
         if let text = window.firstResponder as? NSTextView {
             if text.hasMarkedText(), let event = NSApp.currentEvent { text.interpretKeyEvents([event]); return }
             // The find bar, or a field in the options: back to the text.
-            if let finding = Self.editors(in: window.contentView ?? NSView()).first(where: { $0.enclosingScrollView?.isFindBarVisible == true }) {
-                finding.enclosingScrollView?.isFindBarVisible = false
-                window.makeFirstResponder(finding)
-                return
-            }
+            if TextFinding.close(in: window) { return }
             if text.isFieldEditor { focusEditor(); return }
         }
         // A source opened to look at is folded again before the tool is left.

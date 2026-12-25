@@ -94,6 +94,7 @@ struct SmartBoxKeys {
         if event.keyCode == 53, flags.isEmpty {
             if inField { closeFilterIfEmpty(); return false }
             guard !model.text.isEmpty else { return false }
+            if TextFinding.close(in: window) { return true }
             model.clear()
             editor.focus()
             return true

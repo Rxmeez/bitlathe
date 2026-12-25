@@ -28,6 +28,14 @@ struct BitlatheCommands: Commands {
             Button("Select All") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }.keyboardShortcut("a")
             Divider()
             Button("Smart Paste") { model.smartPaste() }.keyboardShortcut("v", modifiers: [.command, .option])
+            Divider()
+            // ⌘E shows the source here, so the selection is looked for without a key.
+            Menu("Find") {
+                Button("Find…") { find(.showFindInterface) }.keyboardShortcut("f")
+                Button("Find Next") { find(.nextMatch) }.keyboardShortcut("g")
+                Button("Find Previous") { find(.previousMatch) }.keyboardShortcut("g", modifiers: [.command, .shift])
+                Button("Use Selection for Find") { find(.setSearchString) }
+            }
         }
         // pipelines:
         CommandGroup(after: .newItem) {
@@ -78,6 +86,8 @@ struct BitlatheCommands: Commands {
 
     private var atHome: Bool { smartBox != nil }
     private var hasResult: Bool { smartBox.map(\.canAccept) ?? (session?.copyPayload != nil) }
+
+    private func find(_ action: NSTextFinder.Action) { TextFinding.perform(action, in: NSApp.keyWindow) }
 
     private func search() {
         if let scratchpad { scratchpad.openPicker() } else { model.togglePalette() }

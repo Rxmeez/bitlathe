@@ -67,4 +67,39 @@ final class KeyboardTests: XCTestCase {
         view.insertBacktab(nil)
         XCTAssertEqual(view.string, "one\n\ntwo\nthree")
     }
+
+    // MARK: Find
+
+    func testFindLooksInTheTextThatIsOnScreen() throws {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 600), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let root = try XCTUnwrap(window.contentView)
+        func add(_ text: String, _ frame: NSRect) -> EditorTextView {
+            let (view, _) = editor(text)
+            guard let scroll = view.enclosingScrollView else { return view }
+            scroll.removeFromSuperview()
+            scroll.translatesAutoresizingMaskIntoConstraints = true
+            scroll.frame = frame
+            view.frame = NSRect(origin: .zero, size: frame.size)
+            root.addSubview(scroll)
+            return view
+        }
+        let line = add("a source folded to one line", NSRect(x: 0, y: 560, width: 600, height: 40))
+        let result = add("the result, which is long enough", NSRect(x: 0, y: 200, width: 600, height: 300))
+        let small = add("another text", NSRect(x: 0, y: 0, width: 600, height: 150))
+        XCTAssertIdentical(TextFinding.place(in: root, responder: line), result, "one line has no room for a find bar")
+        XCTAssertIdentical(TextFinding.place(in: root, responder: small), small)
+        result.enclosingScrollView?.alphaValue = 0
+        XCTAssertIdentical(TextFinding.place(in: root, responder: result), small, "a text that is not shown is not searched")
+    }
+
+    func testFindReadsTheTextAsItIsNow() {
+        let (view, _) = editor("one two one")
+        let client = EditorSearchClient(view)
+        XCTAssertEqual(client.string, "one two one")
+        client.textWillChange()
+        view.string = "three"
+        XCTAssertEqual(client.string, "three")
+        XCTAssertEqual(client.rects(forCharacterRange: NSRange(location: 0, length: 5))?.count, 1)
+    }
 }

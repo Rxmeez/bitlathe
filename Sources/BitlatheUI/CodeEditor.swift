@@ -115,8 +115,6 @@ public struct CodeEditor: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.isRichText = false
         tv.allowsUndo = true
-        tv.usesFindBar = true
-        tv.isIncrementalSearchingEnabled = true
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticTextReplacementEnabled = false
@@ -241,6 +239,7 @@ public struct CodeEditor: NSViewRepresentable {
                 let old = tv.selectedRange(), oldLen = (tv.string as NSString).length
                 let wasAtEnd = old.location >= oldLen || abs((p.text as NSString).length - oldLen) > 1
                 tv.isBeingWritten = false
+                tv.searchedTextWillChange()
                 tv.textStorage?.setAttributedString(NSAttributedString(string: p.text, attributes: tv.typingAttributes))
                 ruler?.invalidateLineIndex()
                 if p.config.wrap, let clip = tv.enclosingScrollView?.contentView, clip.bounds.origin.x != -clip.contentInsets.left {
@@ -563,6 +562,9 @@ public final class EditorTextView: NSTextView {
     var placeholder = "" { didSet { needsDisplay = true } }
     var highlightCurrentLine = true
     var currentLineColor = NSColor.clear
+    /// The find bar, once it has been asked for.
+    var search: TextSearch?
+    var searchClient: EditorSearchClient?
 
     override public var acceptsFirstResponder: Bool { true }
 
@@ -599,6 +601,7 @@ public final class EditorTextView: NSTextView {
             lineRect.fill()
         }
         super.draw(dirtyRect)
+        if isSearched { search?.drawMatches(in: shownCharacters) }
         if string.isEmpty, !placeholder.isEmpty {
             let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.placeholderTextColor]
             let size = (placeholder as NSString).size(withAttributes: attrs)
@@ -606,6 +609,17 @@ public final class EditorTextView: NSTextView {
             let origin = NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height + (lineHeight - size.height) / 2)
             (placeholder as NSString).draw(at: origin, withAttributes: attrs)
         }
+    }
+
+    // Services and other apps' menus use the same action.
+    override public func performTextFinderAction(_ sender: Any?) {
+        if let action = NSTextFinder.Action(rawValue: (sender as? NSValidatedUserInterfaceItem)?.tag ?? 0) { find(action) }
+    }
+
+    override public func shouldChangeText(inRanges ranges: [NSValue], replacementStrings: [String]?) -> Bool {
+        let may = super.shouldChangeText(inRanges: ranges, replacementStrings: replacementStrings)
+        if may { searchedTextWillChange() }
+        return may
     }
 
     override public func becomeFirstResponder() -> Bool {

@@ -154,5 +154,10 @@ or clicked into since it got its text is Tab a character of the text: it indents
 ⇧Tab takes the indent away. ⌃Tab moves the focus from there as well. In a list of
 choices Tab goes to the next one, and in the box it takes a completion.
 
+**Find** (⌘F, ⌘G, ⇧⌘G) opens the standard find bar over the text on screen: the
+one with the keyboard, or the largest when that is a single line. Views with a text
+of their own take part through `SearchableView`. ⌘E is the source, not "Use
+Selection for Find", which is in the menu without a key.
+
 Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. All
 signals have text or icon.

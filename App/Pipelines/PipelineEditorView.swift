@@ -146,7 +146,7 @@ struct PipelineEditorView: View {
             hint("Paste some input above to run the pipeline.")
         } else if let run {
             if let failed = run.steps.enumerated().first(where: { $0.element.error != nil }), let e = failed.element.error {
-                ErrorBanner(e).clipShape(RoundedRectangle(cornerRadius: Radius.small))
+                ErrorNote(e)
                 Text("Step \(failed.offset + 1) failed, so there is no final output.").font(.caption).foregroundStyle(.secondary)
             } else if let out = run.finalOutput {
                 if case .image(let data, _) = out.payload {

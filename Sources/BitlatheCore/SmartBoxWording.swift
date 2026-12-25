@@ -31,11 +31,15 @@ extension SmartBox {
     // MARK: Headlines
 
     /// What the answer is, in plain words: "Formatted JSON", "Decoded token".
-    static func headline(_ a: Action) -> String? {
+    public static func headline(_ a: Action) -> String? {
         if a.opensTool { return nil }
         if a.key.hasSuffix("&lines") { return "Joined into one array" }
-        let mode = (a.options["mode"] ?? a.options["direction"] ?? a.options["operation"])?.stringValue
-        if a.options["inputMode"]?.stringValue == "repair" { return "Repaired JSON" }
+        return headline(a.tool, options: a.options)
+    }
+
+    public static func headline(_ tool: AnyTool, options: OptionValues) -> String? {
+        let mode = (options["mode"] ?? options["direction"] ?? options["operation"])?.stringValue
+        if options["inputMode"]?.stringValue == "repair" { return "Repaired JSON" }
         switch mode {
         case "json2csv": return "Converted to CSV"
         case "json2yaml": return "Converted to YAML"
@@ -52,17 +56,17 @@ extension SmartBox {
         case "range": return "Version range"
         default: break
         }
-        if a.tool.category == .format, a.tool.id != "text.lines" {
-            let name = a.tool.name.replacingOccurrences(of: " Formatter", with: "")
+        if tool.category == .format, tool.id != "text.lines" {
+            let name = tool.name.replacingOccurrences(of: " Formatter", with: "")
             switch mode {
             case "minify": return "Minified \(name)"
             case "validate": return "Checked \(name)"
             default: return "Formatted \(name)"
             }
         }
-        if mode == "decode" || mode == "decompress" || mode == "unescape", let name = decoded[a.tool.id] { return name }
-        if mode == nil || mode == "encode" || mode == "escape", let name = encoded[a.tool.id] { return name }
-        return headlines[a.tool.id] ?? (a.tool.io.input == .none ? a.tool.name : nil)
+        if mode == "decode" || mode == "decompress" || mode == "unescape", let name = decoded[tool.id] { return name }
+        if mode == nil || mode == "encode" || mode == "escape", let name = encoded[tool.id] { return name }
+        return headlines[tool.id] ?? (tool.io.input == .none ? tool.name : nil)
     }
 
     private static let decoded = [

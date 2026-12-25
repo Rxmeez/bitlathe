@@ -701,6 +701,8 @@ final class SmartBoxModel {
 
     private func settle(evenIfRunning: Bool = false) {
         guard let action = current, let session, evenIfRunning || isCurrent else { return }
+        // The result is about something else than its title says. Better no answer than that one.
+        if isCurrent, !userChose, let output = session.output, session.error == nil, SmartBox.contradicts(action, output) { reconsider(); return }
         if isCurrent, wantsWindow == nil { wantsWindow = PageColumn.wantsWindow(chainSession ?? session, source: text) }
         if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action {
             // The same thing done to other text: the title names that text ("SHA-256 of “hello”"), so it goes with it.

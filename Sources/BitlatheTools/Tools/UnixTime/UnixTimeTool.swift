@@ -139,15 +139,17 @@ public struct UnixTimeTool: DevTool {
             MetaRow("Julian day", String(format: "%.5f", t / 86400 + 2440587.5), style: .mono),
         ]
         _ = utc
-        let cityFmt = DateFormatter()
-        cityFmt.locale = Locale.current
-        cityFmt.dateFormat = "EEE HH:mm (dd MMM)"
-        for tz in cities {
-            cityFmt.timeZone = tz
-            let city: String = tz.identifier.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? tz.identifier
-            rows.append(MetaRow("🌍 " + city, cityFmt.string(from: date) + "  " + Self.offset(tz, date)))
-        }
-        return rows
+        return rows + cities.map { row(for: date, in: $0, name: nil) }
+    }
+
+    /// The time in another place.
+    static func row(for date: Date, in zone: TimeZone, name: String?) -> MetaRow {
+        let f = DateFormatter()
+        f.locale = Locale.current
+        f.dateFormat = "EEE HH:mm (dd MMM)"
+        f.timeZone = zone
+        let city: String = zone.identifier.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? zone.identifier
+        return MetaRow(name ?? "🌍 " + city, f.string(from: date) + "  " + Self.offset(zone, date))
     }
 
     /// "16:34".
@@ -196,7 +198,11 @@ public struct UnixTimeTool: DevTool {
         let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
         let zone = options.timeZone.isEmpty ? TimeZone.current : (TimeZone(identifier: options.timeZone) ?? TimeZone(abbreviation: options.timeZone))
         guard let zone else { throw ToolError("Unknown time zone \"\(options.timeZone)\"", hint: "Use an IANA name like Europe/Paris or an abbreviation like EST") }
-        let cities = options.cities.split(separator: ",").compactMap { TimeZone(identifier: $0.trimmed()) }
+        // "San Francisco=America/Los_Angeles" has the name it was asked by.
+        let cities: [(name: String?, zone: TimeZone)] = options.cities.split(separator: ",").compactMap { part in
+            let pair = part.split(separator: "=").map { $0.trimmed() }
+            return pair.last.flatMap { TimeZone(identifier: $0) }.map { (pair.count > 1 ? pair[0] : nil, $0) }
+        }
         if lines.count > 1 {
             // Batch mode: one line per timestamp.
             let iso = ISO8601DateFormatter()
@@ -211,7 +217,8 @@ public struct UnixTimeTool: DevTool {
             throw ToolError("Could not understand \"\(text)\" as a time", hint: "Try a Unix timestamp, ISO 8601, RFC 2822 or 'now'")
         }
         var rows = [MetaRow("Interpreted as", parsed.source)]
-        rows += Self.rows(for: parsed.date, zone: zone, cities: cities)
+        rows += Self.rows(for: parsed.date, zone: zone, cities: [])
+        rows += cities.map { Self.row(for: parsed.date, in: $0.zone, name: $0.name) }
         if options.countIn != "off" {
             // "In 11 months" beside "365 days" only raises a question.
             rows.removeAll { $0.label == "Relative" }

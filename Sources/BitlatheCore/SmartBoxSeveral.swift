@@ -70,7 +70,9 @@ extension SmartBox {
 
         // "upper and lower": one undoes the other.
         if orders.filter({ $0.style != nil }).count > 1 { return .refused }
-        if orders.allSatisfy({ $0.algorithm != nil }), let a = requested(tools["hash.generate"], [:], input: data, title: "Hash", headline: "Hashes of \(quote(data))", reason: "You asked for more than one", confidence: 0.97) {
+        let algorithms = orders.flatMap(\.algorithms).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+        if orders.allSatisfy({ $0.algorithm != nil }), let both = hashes(algorithms, tools: tools), var a = requested(tools["hash.generate"], [:], input: data, title: "Hash", headline: "\(both.names) of \(quote(data))", reason: "You asked for more than one", confidence: 0.97) {
+            a.answerFact = both.fact
             return .done(Intent(name: "hash", data: data, actions: [a]))
         }
         if let a = onLines(orders, data: data, tools: tools) { return .done(Intent(name: "lines", data: data, actions: [a])) }

@@ -250,7 +250,10 @@ public enum SmartBox {
             }
             let key = best.tool.id
             // Part of a log is never what a paste opens with, however often it was chosen: the rest would be missing unseen.
-            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") }
+            // Neither is the other reading of a date, which only a date with slashes has.
+            let dates = key == "time.unix" ? slashed(trimmed, best.tool, confidence: best.score.confidence) : []
+            if !dates.isEmpty { actions = dates + actions.filter { $0.tool.id != best.tool.id } }
+            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") && (!$0.key.hasSuffix("&other") || dates.count > 1) }
             let sensitive = !best.tool.historyEnabledByDefault || looksSecret(trimmed)
             return Analysis(kind: .data, formatKey: key, formatName: name, confidence: best.score.confidence,
                             actions: headlined(rank(actions, learned: learned, tools: byID, limit: limit)), isSensitive: sensitive)
@@ -258,6 +261,12 @@ public enum SmartBox {
 
         // Not data. Say what it looks like, and offer what helps with that kind of text.
         let shape = Detect.shape(trimmed)
+        if shape == .number, let number = NumberFacts.plain(trimmed), !ignoring.contains("math.calc"), let tool = byID["math.calc"] {
+            var about = Action(key: "math.calc", tool: tool, options: [:], then: nil, inputOverride: trimmed, opensTool: false, title: "About this number", detail: nil, reason: "A number by itself", confidence: 0.75, learned: 0, headline: trimmed)
+            about.answerFact = NumberFacts.names(for: number)
+            let others = textActions(for: trimmed, shape: shape, isList: false, tools: byID).filter { !ignoring.contains($0.tool.id) }
+            return Analysis(kind: .data, formatKey: "number", formatName: "Number", confidence: 0.75, actions: headlined(rank([about] + others, learned: learned["number"] ?? [:], tools: byID, limit: limit)), isSensitive: false)
+        }
         let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []
         // A sentence that happens to mention a format is not looking for its tool.

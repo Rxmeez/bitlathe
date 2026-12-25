@@ -11,11 +11,14 @@ public struct ByteSizeTool: DevTool {
     public static let samples = [ToolSample("Gigabytes", "1.5 GB"), ToolSample("Bytes", "1073741824"), ToolSample("Mebibytes", "512 MiB")]
     public static let optionFields: [OptionField] = [
         .picker("to", "Convert to", [.init("", "Every unit"), .init("bytes", "Bytes"), .init("bits", "Bits")] + units.dropFirst().map { .init($0.0, $0.0) }, default: ""),
+        .text("also", "And to", placeholder: "KB, GiB", default: "", help: "More units to lead with", advanced: true),
         .stepper("precision", "Decimals", min: 0, max: 10, default: 3),
     ]
     public struct Options: ToolOptions {
         /// The unit to lead with: "MB".
         public var to = ""
+        /// Others to put beside it: "KB, GiB".
+        public var also = ""
         public var precision = 3
         public init() {}
     }
@@ -58,13 +61,17 @@ public struct ByteSizeTool: DevTool {
         var rows = [row("Bytes", bytes, "byte")] + Self.units.dropFirst().map { row($0.0, bytes / $0.1, $0.0) } + [row("Bits", bytes * 8, "bit")]
         // Rows that would say 0.0000015 of something help nobody, unless it is the unit that was asked for.
         let wanted = options.to.isEmpty ? nil : rows.first { $0.label.lowercased() == options.to.lowercased() }
+        let also = try options.also.split(separator: ",").map { $0.trimmed() }.filter { !$0.isEmpty }.map { name in
+            guard let row = rows.first(where: { $0.label.lowercased() == name.lowercased() }) else { throw ToolError("Unknown unit \"\(name)\"", hint: "Use bytes, bits, KB, MB, GB, TB, KiB, MiB, GiB or TiB") }
+            return row
+        }
         if !options.to.isEmpty, wanted == nil { throw ToolError("Unknown unit \"\(options.to)\"", hint: "Use bytes, bits, KB, MB, GB, TB, KiB, MiB, GiB or TiB") }
         rows = zip(rows, [1] + Self.units.dropFirst().map(\.1) + [0.125]).filter { bytes == 0 || bytes / $1 >= 0.001 }.map(\.0)
         let sizes = [size("Size", in: decimal), size("Size (binary)", in: binary)]
         if let wanted {
             let factor = wanted.label == "Bytes" ? 1 : wanted.label == "Bits" ? 0.125 : Self.units.first { $0.0 == wanted.label }?.1 ?? 1
             let exact = Readable.exactly(bytes / factor).flatMap { $0 == wanted.copyText ? nil : MetaRow("Exactly", $0, style: .mono) }
-            rows = [wanted] + (exact.map { [$0] } ?? []) + rows.filter { $0.label != wanted.label } + sizes
+            rows = [wanted] + (also.isEmpty ? exact.map { [$0] } ?? [] : also) + rows.filter { r in r.label != wanted.label && !also.contains { $0.label == r.label } } + sizes
         } else if ["b", "byte", "bytes", "bit", "bits"].contains(lower) {
             // Bytes are what they came as; the readable size is what is new.
             rows = (bytes < 1000 ? rows : [sizes[0], sizes[1]] + rows)
@@ -150,20 +157,22 @@ public struct UnitConverterTool: DevTool {
             return MetaRow(u.label, u.text(v), style: .mono, copy: u.plain(v))
         }
         let own = amount.parts.count == 1 ? amount.parts[0].unit : nil
-        var target: Quantity.Unit?
-        if !to.isEmpty {
-            target = Quantity.unit(to, in: d)
-            guard target != nil else { throw ToolError("\(to) does not measure \(d == .duration ? "time" : d.rawValue)", hint: "Try \(Quantity.units(of: d).prefix(4).map(\.symbol).joined(separator: ", "))") }
+        var targets: [Quantity.Unit] = []
+        for to in to.split(separator: ",").map({ $0.trimmed() }) where !to.isEmpty {
+            guard let target = Quantity.unit(to, in: d) else { throw ToolError("\(to) does not measure \(d == .duration ? "time" : d.rawValue)", hint: "Try \(Quantity.units(of: d).prefix(4).map(\.symbol).joined(separator: ", "))") }
+            if !targets.contains(target) { targets.append(target) }
         }
         // Tiny and huge readings are noise, unless they are what was asked for.
         let others = Quantity.units(of: d).filter { u in
             let size = abs(u.value(ofBase: base))
-            return u != target && (d == .temperature || base == 0 || (0.01..<1e15).contains(size))
+            return !targets.contains(u) && (d == .temperature || base == 0 || (0.01..<1e15).contains(size))
         }
         var rows = others.map(row)
-        if let target {
-            rows.insert(row(target), at: 0)
-            if d != .temperature, let exact = Readable.exactly(target.value(ofBase: base)) { rows.insert(MetaRow("Exactly", exact, style: .mono), at: 1) }
+        if let target = targets.first {
+            rows = targets.map(row) + rows
+            // "5 ft 10.87 in"
+            if let name = Quantity.together(targets) { rows.insert(MetaRow(name, Quantity.text(ofBase: base, in: targets)), at: 0) }
+            if targets.count == 1, d != .temperature, let exact = Readable.exactly(target.value(ofBase: base)) { rows.insert(MetaRow("Exactly", exact, style: .mono), at: 1) }
         } else if d == .duration, base >= 0, case let words = Readable.duration(base), own.map({ $0.text(amount.parts[0].value) != words }) ?? true {
             rows.insert(MetaRow("In words", words), at: 0)
         } else if let own, let natural = Self.counterpart[own.symbol], let i = rows.firstIndex(where: { $0.label == Quantity.unit(natural, in: d)?.label }) {
@@ -172,7 +181,7 @@ public struct UnitConverterTool: DevTool {
             rows.insert(rows.remove(at: i), at: 0)
         }
         if d == .duration, base >= 0, base < 1e12 {
-            if target != nil { rows.append(MetaRow("In words", Readable.duration(base))) }
+            if !targets.isEmpty { rows.append(MetaRow("In words", Readable.duration(base))) }
             rows.append(MetaRow("HH:MM:SS", Self.clock(seconds: base), style: .mono))
             rows.append(MetaRow("ISO 8601", Self.iso(seconds: base), style: .mono))
         }
@@ -213,9 +222,11 @@ public struct UnitConverterTool: DevTool {
         var rows = [row("px", px, "px"), row("pt", px * 3 / 4, "pt"), row("rem \(note)", px / base, "rem"), row("em \(note)", px / base, "em"), row("pc", px / 16, "pc"), row("in", px / 96, "in"),
                     row("cm", px / 96 * 2.54, "cm"), row("mm", px / 96 * 25.4, "mm"), row("@2x px", px * 2, "px"), row("@3x px", px * 3, "px")]
         // Pixels are wanted in rem, everything else in pixels.
-        let lead = options.to.isEmpty ? ["px", ""].contains(unit) ? "rem" : "px" : options.to.lowercased()
-        guard let i = rows.firstIndex(where: { $0.label == lead || $0.label.hasPrefix(lead + " (") }) else { throw ToolError("Unknown CSS unit \"\(options.to)\"") }
-        rows.insert(rows.remove(at: i), at: 0)
+        let leads = options.to.isEmpty ? [["px", ""].contains(unit) ? "rem" : "px"] : options.to.lowercased().split(separator: ",").map { $0.trimmed() }
+        for lead in leads.reversed() {
+            guard let i = rows.firstIndex(where: { $0.label == lead || $0.label.hasPrefix(lead + " (") }) else { throw ToolError("Unknown CSS unit \"\(lead)\"") }
+            rows.insert(rows.remove(at: i), at: 0)
+        }
         return ToolOutput(text: "", metadata: rows)
     }
 
@@ -225,8 +236,11 @@ public struct UnitConverterTool: DevTool {
         func row(_ u: (String, [String], Double)) -> MetaRow { MetaRow(u.0, "\(Readable.number(bits / u.2)) \(u.0)", style: .mono, copy: Readable.plain(bits / u.2)) }
         // A line in bits a second is wanted in bytes a second, and the other way round.
         let usual = r.2 >= 8 && r.0.hasSuffix("B/s") ? "Mbit/s" : bits >= 8e6 ? "MB/s" : "KB/s"
-        guard let lead = Self.rates.first(where: { to.isEmpty ? $0.0 == usual : $0.0.lowercased() == to.lowercased() || $0.1.contains(to.lowercased()) }) else { throw ToolError("Unknown data rate unit \"\(to)\"") }
-        var rows = [row(lead)] + Self.rates.filter { $0.0 != lead.0 && (bits == 0 || abs(bits / $0.2) >= 0.001) }.map(row)
+        let leads = try (to.isEmpty ? [usual] : to.split(separator: ",").map { $0.trimmed() }).map { name in
+            guard let lead = Self.rates.first(where: { $0.0.lowercased() == name.lowercased() || $0.1.contains(name.lowercased()) }) else { throw ToolError("Unknown data rate unit \"\(name)\"") }
+            return lead
+        }
+        var rows = leads.map(row) + Self.rates.filter { u in !leads.contains { $0.0 == u.0 } }.filter { (bits == 0 || abs(bits / $0.2) >= 0.001) }.map(row)
         if bits > 0 {
             rows.append(MetaRow("1 GB takes", Self.roughly(8e9 / bits)))
             rows.append(MetaRow("1 GiB takes", Self.roughly(8 * 1073741824 / bits)))

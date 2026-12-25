@@ -121,7 +121,7 @@ final class SmartBoxAnswerTests: XCTestCase {
 
     /// Whatever was said has to be used, or nothing is answered.
     func testNothingIsLeftOut() {
-        for text in ["2 hours after lunch", "3 business days after 2026-12-30", "1700000000 in london and new york", "time in tokyo and london", "how many hours between 9am and 5pm in tokyo", "30 february 2027 plus 2 days",
+        for text in ["2 hours after lunch", "3 business hours after 2026-12-30", "how long until friday in london and new york", "how many hours between 9am and 5pm in tokyo", "30 february 2027 plus 2 days",
                      "vat on 100 in france", "add 10% vat at 20% to 50", "random number between 1 and 10 and 50", "average of 3, 4 and x", "split 100 between 0", "total sales by region: region,sales\neu,3\nus,4", "1.5 months after 1 jan 2027"] {
             let a = SmartBox.analyse(text, tools: tools)
             XCTAssertFalse(a?.kind == .command, "\(text) → \(a?.actions.first?.headline ?? "")")

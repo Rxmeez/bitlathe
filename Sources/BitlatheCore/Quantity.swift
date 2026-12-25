@@ -114,8 +114,44 @@ public enum Quantity {
 
     // MARK: - Reading a request
 
-    /// "72f in celsius", "how many km in 26.2 miles", "miles to km", "seconds in a fortnight".
-    public struct Request: Sendable, Equatable { public let amount: Amount; public let target: Unit }
+    /// "72f in celsius", "how many km in 26.2 miles", "miles to km", "seconds in a fortnight", "5 miles in km and m".
+    public struct Request: Sendable, Equatable {
+        public let amount: Amount
+        public let targets: [Unit]
+        init(amount: Amount, targets: [Unit]) { self.amount = amount; self.targets = targets }
+        init(amount: Amount, target: Unit) { self.init(amount: amount, targets: [target]) }
+    }
+
+    /// "km and metres", "feet, inches": each of them has to be a unit of this dimension.
+    private static func units(_ list: String, in d: Dimension) -> [Unit]? {
+        let names = list.replacing(/\s*(?:,|&|\band\b)\s*/, with: "|").split(separator: "|").map(String.init)
+        let found = names.compactMap { unit($0, in: d) }
+        guard names.count > 1, found.count == names.count else { return nil }
+        return found.reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
+    }
+
+    /// "feet and inches", "hours and minutes": one amount said in two units, from large to small, and not two amounts.
+    public static func together(_ units: [Unit]) -> String? {
+        let pairs: Set<String> = ["yd ft", "ft in", "st lb", "lb oz", "wk d", "d h", "h min", "min s"]
+        guard units.count > 1, zip(units, units.dropFirst()).allSatisfy({ pairs.contains("\($0.symbol) \($1.symbol)") }) else { return nil }
+        let name = SmartBox.list(units.map { $0.label.lowercased() })
+        return name.prefix(1).uppercased() + name.dropFirst()
+    }
+
+    /// "5 ft 10.87 in": whole ones of each unit but the last.
+    public static func text(ofBase base: Double, in units: [Unit]) -> String {
+        guard let last = units.last else { return "" }
+        // Counted in hundredths of the last unit, so that 59.999 minutes become an hour and not 60 minutes.
+        let step = last.factor / 100
+        var rest = (abs(base) / step).rounded(), parts: [String] = []
+        for u in units.dropLast() {
+            let size = u.factor / step, n = (rest / size + 1e-9).rounded(.down)
+            if n > 0 { parts.append(u.text(n)) }
+            rest = max(0, rest - n * size)
+        }
+        if rest >= 0.5 || parts.isEmpty { parts.append(last.text(rest.rounded() / 100)) }
+        return (base < 0 ? "-" : "") + parts.joined(separator: " ")
+    }
 
     public static func request(_ text: String) -> Request? {
         guard text.utf8.count <= 120, !text.contains(where: \.isNewline) else { return nil }
@@ -137,6 +173,9 @@ public enum Quantity {
                 for d in Dimension.allCases {
                     // "72 f in c"
                     if let u = unit(r, in: d), let a = amount(l, in: d) { return Request(amount: a, target: u) }
+                    // "5 miles in km and metres", "how many feet and inches in 180 cm"
+                    if let u = units(r, in: d), let a = amount(l, in: d) { return Request(amount: a, targets: u) }
+                    if words[i] != "to", let u = units(l, in: d), let a = amount(r, in: d) { return Request(amount: a, targets: u) }
                     // "km in 26.2 miles"
                     if words[i] != "to", let u = unit(l, in: d), let a = amount(r, in: d) { return Request(amount: a, target: u) }
                     // "seconds in a fortnight"

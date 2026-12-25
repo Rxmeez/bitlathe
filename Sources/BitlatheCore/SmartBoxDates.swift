@@ -52,6 +52,8 @@ extension SmartBox.Moment {
             let found = units.compactMap { digits, unit, size in digits.flatMap { Int($0) }.map { (step: (unit: unit, count: $0) as Step, size: size) } }
             return found.last.map { (found.map(\.step), $0.size) }
         }
+        // "3 business days": on their own, not part of a longer length.
+        if start < w.count, let n = w[start].number ?? (["a", "one"].contains(text(start)) ? 1 : nil), let used = workingDays(w, at: start + 1) { return ([(workingDay, n)], used + 1) }
         var out: [Step] = [], k = start, smallest = Int.max
         while true {
             var i = k
@@ -107,6 +109,10 @@ extension SmartBox.Moment {
             let k = i + 1 + l.length + (text(i + 1 + l.length) == "away" || text(i + 1 + l.length) == "off" ? 1 : 0)
             if ["from", "before"].contains(text(k)) { return based(shift(l.steps, by: -1), at: k + 1) }
             return text(k - 1) == "off" ? based(shift(l.steps, by: -1), at: k) : nil
+        }
+        // "the next working day after friday"
+        if ["next", "first", "previous", "last"].contains(text(i)), let used = workingDays(w, at: i + 1), ["after", "before", "from"].contains(text(i + 1 + used)) {
+            return based([(workingDay, text(i + 1 + used) == "before" ? -1 : 1)], at: i + 2 + used)
         }
         let ahead = text(i) == "in"
         var k = ahead ? i + 1 : i, steps: [Step]
@@ -168,7 +174,7 @@ extension SmartBox.Moment {
     static func span(_ a: Self, _ b: Self, in zone: TimeZone, now: Date = Date()) -> (from: Date, to: Date, inDays: Bool)? {
         var a = a, b = b
         // "between 9am and 5pm tomorrow", "from 1 march 9am to 5pm": one day for both.
-        func onlyClock(_ m: Self) -> Bool { m.clock != nil && m.day == nil && m.weekday == nil && m.dayOffset == nil && m.absolute == nil }
+        func onlyClock(_ m: Self) -> Bool { m.clock != nil && m.day == nil && m.weekday == nil && m.dayOffset == nil && m.absolute == nil && m.place == nil }
         let bothClocks = onlyClock(a) && onlyClock(b)
         if onlyClock(a), !onlyClock(b), b.clock != nil { a.day = b.day; a.weekday = b.weekday; a.weekdayShift = b.weekdayShift; a.dayOffset = b.dayOffset }
         else if onlyClock(b), !onlyClock(a), a.clock != nil { b.day = a.day; b.weekday = a.weekday; b.weekdayShift = a.weekdayShift; b.dayOffset = a.dayOffset }

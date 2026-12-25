@@ -6,6 +6,9 @@ import Foundation
 
 extension SmartBox.Advisor {
 
+    /// Seconds after an answer comes up in which another thing to do may still join in front of the others.
+    public static let freshFor = 1.2
+
     // MARK: Suggestions from the words
 
     /// Tools the request speaks of, that do something with the data it brings, best first.
@@ -34,7 +37,11 @@ extension SmartBox.Advisor {
         return named
     }
 
-    private static func wordsNaming(_ id: String, in request: String) -> Set<String> { vocabularyHits(request, for: [id]).filter { $0.contains(where: \.isLetter) } }
+    private static func wordsNaming(_ id: String, in request: String) -> Set<String> {
+        // "opens" is what the boss does, not what a code to scan is for.
+        let idle = Set(smallTalk.map(stem))
+        return vocabularyHits(request, for: [id]).filter { $0.contains(where: \.isLetter) && !idle.contains($0) }
+    }
 
     /// How plainly the request speaks of a tool: "bcrypt" belongs to one tool and says it all, "read" to many and says little.
     static func strength(of id: String, in request: String) -> Double {
@@ -76,7 +83,7 @@ extension SmartBox.Advisor {
         var known = Set<String>()
         for field in action.tool.optionFields {
             let value = action.options[field.key] ?? field.defaultValue
-            if case .toggle = field.kind, value == .bool(true) { known.formUnion(tokens(field.label).map(stem)) }
+            if case .toggle = field.kind, value == .bool(true) || action.options[field.key] != nil { known.formUnion(tokens(field.label).map(stem)) }
             if case .text = field.kind, let given = action.options[field.key]?.stringValue { known.formUnion(tokens(given).map(stem)) }
         }
         let limits: Set<String> = ["but", "not", "only", "keep", "keeping", "leave", "leaving", "without", "skip", "skipping", "ignore", "ignoring", "except", "excluding", "unless", "apart", "other", "any"]
@@ -88,10 +95,20 @@ extension SmartBox.Advisor {
     /// The analysis with the tools a request speaks of put where they are seen: first among choices, second beside data that
     /// has an answer of its own. Unchanged when the text asks for nothing.
     public static func withSuggestions(_ analysis: SmartBox.Analysis, for text: String, tools: [AnyTool], limit: Int = 6) async -> SmartBox.Analysis {
+        var analysis = analysis
+        // "prettify this except the nested part": the data was seen, and a part of the request passed over.
+        if analysis.kind == .data, let answer = analysis.actions.first, let request = reading(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)?.request {
+            analysis.actions[0] = withCondition(answer, request)
+        }
         guard let query = query(for: text, analysis: analysis, tools: tools) else { return analysis }
         let found = await suggestions(for: query, tools: tools)
-        guard !found.isEmpty else { return analysis }
         var result = analysis
+        // The data keeps its answer. When the request says nothing of that tool, or speaks more plainly of another, the answer
+        // owns up to not being about it.
+        let other = found.first.map { strength(of: $0.tool.id, in: query.request) } ?? 0
+        if analysis.kind == .data, let answer = result.actions.first, found.first?.tool.id != answer.tool.id,
+           wordsNaming(answer.tool.id, in: query.request).isEmpty || other >= strength(of: answer.tool.id, in: query.request) + 1 { result.actions[0].unmet = query.request }
+        guard !found.isEmpty else { return result }
         if analysis.kind == .data {
             let more = found.filter { s in !analysis.actions.contains { $0.tool.id == s.tool.id } }.prefix(1)
             result.actions.insert(contentsOf: more, at: min(1, result.actions.count))
@@ -100,6 +117,15 @@ extension SmartBox.Advisor {
         }
         result.actions = Array(result.actions.prefix(max(limit, analysis.actions.count)))
         return result
+    }
+
+    /// Data that has its answer, with the model's pick right behind it, or, once someone may be reading, where nothing moves.
+    public static func beside(_ actions: [SmartBox.Action], with pick: SmartBox.Action, isFresh: Bool, limit: Int = 6) -> [SmartBox.Action] {
+        // The same tool set another way ("take the whitespace out" is Minify) is another thing to do.
+        guard let answer = actions.first, answer.key != pick.key else { return actions }
+        let there = actions.contains { $0.key == pick.key }
+        guard isFresh else { return there || actions.count >= limit ? actions : actions + [pick] }
+        return Array(([answer, pick] + actions.dropFirst().filter { $0.key != pick.key }).prefix(max(limit, actions.count)))
     }
 
     /// The choices once the model has spoken. Its pick leads, unless the request says nothing of that tool and speaks plainly of

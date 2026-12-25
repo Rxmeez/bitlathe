@@ -115,6 +115,12 @@ private struct SourceEditor: View {
     let frame: CGRect?
     let window: CGSize
 
+    /// Where a repair changed the text.
+    private var marks: [Annotation] {
+        guard model.showsText, !model.isEditedInPlace, model.mistake == nil, let session = model.shown?.session, session.inputText == model.text else { return [] }
+        return session.output?.annotations.filter { $0.target == .input } ?? []
+    }
+
     var body: some View {
         let layout = SourceLayout(model: model)
         let visible = frame != nil && layout.isVisible
@@ -122,7 +128,7 @@ private struct SourceEditor: View {
         let place = frame.map { model.screen == .home ? layout.frame(aroundText: $0) : $0 } 
             ?? CGRect(x: 0, y: 0, width: window.width, height: SmartMetrics.fieldHeight)
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
-                   error: layout.isDocument ? model.mistake : nil, config: layout.config, controller: controller)
+                   error: layout.isDocument ? model.mistake : nil, annotations: marks, config: layout.config, controller: controller)
             .accessibilityLabel("Smart Box text")
             .frame(width: max(place.width, 1), height: max(place.height, 1))
             .opacity(visible ? 1 : 0)

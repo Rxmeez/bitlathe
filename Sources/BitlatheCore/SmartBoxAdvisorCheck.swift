@@ -14,7 +14,9 @@ extension SmartBox.Advisor {
 
     /// "split 128.50 between 3 people" is not answered by a tool that saw 128.
     static func answers(_ action: SmartBox.Action, request: String, body: String) -> Bool {
-        !action.opensTool && action.unmet == nil && action.reason == reason && givesWhatIsAsked(action, request) && leftOver(of: request, body: body, by: action).isEmpty
+        !action.opensTool && action.unmet == nil && action.reason == reason && givesWhatIsAsked(action, request)
+            // "3 days after 2026-12-30" is not answered by 30 December.
+            && !SmartBox.leavesNumbersOut(request, action) && leftOver(of: request, body: body, by: action).isEmpty
     }
 
     /// Words and numbers of the request that the tool, its options and its data do not account for.
@@ -36,8 +38,15 @@ extension SmartBox.Advisor {
 
         // Numbers are read whole: "128.50" is not 128 and 50.
         var left = numbers(in: request).filter { n in !given.contains(n) && !(n == "1" && action.options["count"] == .int(1)) }.sorted()
+        // "a password I can remember" means a passphrase. A plain password has not used that word.
+        let ignored = Set((SmartBox.Advisor.vocabulary[action.tool.id]?.means ?? [:]).filter { setting, _ in
+            let pair = setting.split(separator: "=", maxSplits: 1).map(String.init)
+            let set = action.options[pair[0]] ?? action.tool.optionFields.first { $0.key == pair[0] }?.defaultValue
+            return set?.stringValue != pair[1]
+        }.flatMap { tokens($0.value).map(stem) })
         for word in tokens(request) where word.contains(where: \.isLetter) {
             let w = stem(word)
+            if ignored.contains(w), !data.contains(word), !quietWords.contains(word) { left.append(word); continue }
             if quietWords.contains(word) || smallTalk.contains(word) || data.contains(word) || known.contains(w) || vocabulary[w] != nil { continue }
             if let n = numberWords[word], given.contains(String(n)) { continue }
             // "sha-256" is said in two words and is one name.
@@ -52,7 +61,7 @@ extension SmartBox.Advisor {
     }
 
     private static func numbers(in s: String) -> Set<String> {
-        guard let regex = try? NSRegularExpression(pattern: "(?<![\\p{L}\\d.,])\\d+(?:[.,:]\\d+)*(?![\\p{L}\\d])") else { return [] }
+        guard let regex = try? NSRegularExpression(pattern: "(?<![\\p{L}\\d.,])(?<!\\p{L}-)\\d+(?:[.,:]\\d+)*(?![\\p{L}\\d])") else { return [] }
         return Set(regex.matches(in: s, range: NSRange(s.startIndex..., in: s)).compactMap { Range($0.range, in: s).map { String(s[$0]) } })
     }
 
@@ -68,7 +77,7 @@ extension SmartBox.Advisor {
     }
 
     /// Who wants it, and the talk around it. It changes nothing about what is asked.
-    private static let smallTalk: Set<String> = [
+    static let smallTalk: Set<String> = [
         "someone", "somebody", "person", "people", "friend", "friends", "boss", "manager", "colleague", "colleagues", "client", "clients", "team", "designer", "developer", "everyone", "anyone", "nobody", "folks",
         "sent", "send", "sends", "said", "says", "told", "gave", "gives", "came", "comes", "found", "received", "got", "getting", "think", "thought", "believe", "guess", "trying", "try", "tried", "going", "goes", "go", "went",
         "really", "very", "still", "again", "only", "even", "maybe", "quick", "quickly", "bit", "kind", "exactly", "possibly", "possible", "properly", "simply", "nice", "nicely", "good", "better", "thanks", "ok", "okay", "hey", "hi",

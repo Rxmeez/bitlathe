@@ -141,7 +141,7 @@ final class AdvisorEvalTests: XCTestCase {
                 }
                 waits.append(seconds(sent))
                 if let pick {
-                    if rules.kind == .data { if !actions.contains(where: { $0.tool.id == pick.action.tool.id }) { actions.append(pick.action) } }
+                    if rules.kind == .data { actions = SmartBox.Advisor.beside(actions, with: pick.action, isFresh: true) }
                     else if pick.isAnswer { answer = pick.action }
                     else { actions = SmartBox.Advisor.choices(actions, with: pick.action, request: query.request) }
                 }
@@ -160,14 +160,14 @@ final class AdvisorEvalTests: XCTestCase {
                 continue
             }
             n += 1
-            let sawData = rules.kind == .data && answer?.inputOverride == nil
             if let answer, c.data != "suggest" || answer.unmet != nil, isRight(answer) { first += 1; continue }
-            if answer == nil || sawData, let hit = actions.prefix(3).first(where: isRight) {
+            if answer == nil || answer?.unmet != nil, let hit = actions.prefix(3).first(where: isRight) {
                 among += 1
                 if c.data == "suggest", hit.unmet == nil { lines.append("NOT SAID     \(name): \(shown)") }
                 continue
             }
-            if let answer { wrong += 1; lines.append("WRONG ANSWER \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(30))”; \(shown)") } else { missed += 1; lines.append("UNANSWERED   \(name): \(shown)") }
+            // An answer that says itself what it did not do misleads nobody, but it is no help either: it counts as unanswered.
+            if let answer, answer.unmet == nil { wrong += 1; lines.append("WRONG ANSWER \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(30))”; \(shown)") } else { missed += 1; lines.append("UNANSWERED   \(name): \(shown)") }
         }
         if useModel { await helper.stop() }
         lines.append("== whole \(set)\(useModel ? "" : ", without the model"): of \(n) requests, right first \(first) (\(percent(first, n))), right among the first three \(among) (\(percent(among, n))), unanswered \(missed) (\(percent(missed, n))), confidently wrong \(wrong) (\(percent(wrong, n))); of \(others) no tool can do, \(othersQuiet) not answered")

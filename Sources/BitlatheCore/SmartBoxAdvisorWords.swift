@@ -47,7 +47,7 @@ extension SmartBox.Advisor {
         "graphql.format": Entry(about: "tidy a GraphQL query or schema", words: "graphql gql query schema mutation beautify format tidy"),
         "yaml.format": Entry(about: "tidy or check YAML", words: "yaml yml config compose manifest beautify format indent tidy lint validate valid check error broken wrong", means: ["mode=validate": "valid validate lint"]),
         "toml.format": Entry(about: "tidy or check TOML", words: "toml cargo pyproject config beautify format tidy validate check", means: ["mode=validate": "valid validate lint"]),
-        "text.lines": Entry(about: "sort, deduplicate, reverse, shuffle, number, join or split lines", words: "trim lists dupe dupes repeats order line list sort order alphabetical alphabetically ascending descending unique duplicate dedupe repeat repeated twice same double reverse backwards flip shuffle random randomise mix trim blank empty number numbered bullet prefix suffix quote join merge comma separate split row item name", phrases: ["a to z", "z to a", "only once", "one per line"], means: ["operation=dedupe": "duplicate dedupe unique once twice repeated repeat", "operation=sort": "sort alphabetical alphabetically alphabetic", "operation=reverse": "reverse backwards upside", "operation=shuffle": "shuffle random randomise randomize randomly", "operation=join": "join comma"], asks: ["operation"]),
+        "text.lines": Entry(about: "sort, deduplicate, reverse, shuffle, number, join or split lines", words: "trim lists dupe dupes repeats order line list sort order alphabetical alphabetically ascending descending unique duplicate dedupe repeat repeated twice same double reverse backwards flip shuffle random randomise mix trim blank empty number numbered bullet prefix suffix quote join merge comma separate split row item name", phrases: ["a to z", "z to a", "only once", "one per line"], means: ["operation=dedupe": "duplicate dedupe unique once twice repeated repeat", "operation=sort": "sort alphabetical alphabetically alphabetic", "operation=reverse": "reverse backwards upside", "operation=shuffle": "shuffle random randomise randomize randomly", "operation=join": "join comma", "operation=number": "number numbered numbering"], asks: ["operation"]),
         // Convert
         "convert.yaml-json": Entry(about: "YAML to JSON or JSON to YAML", words: "yaml yml json convert translate rewrite config kubernetes compose"),
         "convert.json-csv": Entry(about: "JSON to CSV, or CSV and spreadsheet rows to JSON", words: "spreadsheets json csv tsv excel spreadsheet sheet numbers table row column convert export import"),
@@ -63,14 +63,15 @@ extension SmartBox.Advisor {
         "svg.to-code": Entry(about: "SVG to a SwiftUI shape or a React component", words: "svg swiftui shape path react component icon vector convert", means: ["target=react": "jsx"]),
         "curl.to-code": Entry(about: "a curl command as code in Python, JavaScript, Go or Swift", words: "more curl request http api call command python javascript fetch axios node go rust php ruby swift code snippet script program", means: ["target=fetch": "javascript js browser", "target=axios": "node", "target=go": "golang"]),
         "code.to-curl": Entry(about: "a curl command from fetch(), axios or raw HTTP", words: "curl command terminal request http fetch axios shell run replay"),
-        "text.case": Entry(about: "words in UPPER CASE or Title Case; a name in camelCase, snake_case", words: "rename restyle words variable function file lower slug python constant case camel camelcase pascal snake kebab constant title sentence upper uppercase lower lowercase capital capitals capitalise capitalize caps shout shouting slug hyphen hyphenated underscore dash variable name identifier rename heading url", phrases: ["all caps", "file name", "variable name", "function name", "url friendly", "web address"], means: ["target=upper": "uppercase caps shout shouting", "target=lower": "lowercase", "target=slug": "slug permalink", "target=snake": "underscore underscores python ruby", "target=camel": "javascript java swift kotlin", "target=kebab": "hyphenated dashes"], asks: ["target"], takesWords: true),
+        "text.case": Entry(about: "words in UPPER CASE or Title Case; a name in camelCase, snake_case", words: "rename restyle words variable function file lower slug python constant case camel camelcase pascal snake kebab constant title sentence upper uppercase lower lowercase capital capitals capitalise capitalize caps shout shouting slug hyphen hyphenated underscore dash variable name identifier rename heading url", phrases: ["all caps", "file name", "variable name", "function name", "url friendly", "web address"], means: ["target=upper": "uppercase caps shout shouting", "target=lower": "lowercase", "target=slug": "slug permalink friendly", "target=snake": "underscore underscores python ruby", "target=camel": "javascript java swift kotlin", "target=kebab": "hyphenated dashes"], asks: ["target"], takesWords: true),
         "number.base": Entry(about: "a number in hex, binary, octal and decimal", words: "binary hex hexadecimal octal decimal base radix number bit bits integer two's complement convert"),
         "hex.text": Entry(about: "text to hex or binary bytes, or hex bytes back to text", words: "hex hexadecimal byte bytes ascii utf8 binary letter character spell decode encode dump ones zeros", phrases: ["ones and zeros"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain", "format=binary": "binary ones zeros"], takesWords: true),
         "convert.bytesize": Entry(about: "file and memory sizes in bytes, KB, MB, GB, GiB", words: "byte kilobyte megabyte gigabyte terabyte kb mb gb tb kib mib gib size storage disk memory ram big large many"),
         "convert.units": Entry(about: "length, weight, temperature, volume, speed; time in hours or days; CSS px", words: "data rates mile km kilometre metre foot inch kg kilogram pound ounce stone celsius fahrenheit litre gallon pint cup acre mph distance unit duration millisecond ms second minute hour day week long mbps rate bandwidth px pixel pt point rem em css many", takesWords: true),
         "csv.viewer": Entry(about: "show CSV as a table you can read, with column statistics", words: "csv tsv table column row spreadsheet excel view grid average total stat statistics readable"),
         "convert.markdown-html": Entry(about: "Markdown to HTML code or HTML to Markdown", words: "markdown md html convert readme wiki github"),
-        "math.calc": Entry(about: "work out a sum: percentages, powers, roots; age from a birth date", words: "bracket year calculate calculator sum add plus minus subtract multiply times divide divided percent percentage square root power modulo leap age birthday math maths", takesWords: true),
+        "math.calc": Entry(about: "work out a sum: percentages, powers, roots; age from a birth date; tips, VAT, splitting a bill, averages", words: "bracket year calculate calculator sum add plus minus subtract multiply times divide divided percent percentage square root power modulo leap age birthday math maths tip vat tax split bill share average mean median total", takesWords: true),
+        "random.number": Entry(about: "a random number in a range, dice, a coin flip", words: "random number dice die roll coin flip toss heads tails pick draw lottery chance luck integer range between"),
         // Encode
         "base64.text": Entry(about: "encode or decode Base64, as in a basic auth header", words: "base64 b64 encode decode gibberish garbage scrambled encoded unreadable equals mean says header basic auth hidden", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
         "url.encode": Entry(about: "percent-encode text for a URL, or decode %20 and the like", words: "url link percent encode decode escape query param parameter address space safe %20 20", phrases: ["safe for a url", "in a url", "in a link", "web address", "percent signs"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
@@ -321,6 +322,7 @@ extension SmartBox.Advisor {
         private static let documentLooks = 6
         private static let regexes: [(Look, NSRegularExpression)] = looks.compactMap { look in (try? NSRegularExpression(pattern: look.pattern)).map { (look, $0) } }
         private static let quoted = try? NSRegularExpression(pattern: "\"([^\"]+)\"|“([^”]+)”|`([^`]+)`|(?<!\\w)'([^']+)'(?!\\w)|‘([^’]+)’")
+        private static let spoken = try? NSRegularExpression(pattern: "\\bthe word ([\\p{L}\\d_-]+)")
         private static let quote = Look(pattern: "quoted", tools: [])
 
         init(request: String, body: String, tools: [AnyTool]) {
@@ -345,6 +347,12 @@ extension SmartBox.Advisor {
             for piece in Self.pieces(in: String(body.prefix(400))) where ["cidr.calc", "semver.compare"].contains(piece.kind.tools.first) {
                 for id in piece.kind.tools { fits[id] = max(fits[id] ?? 0, 0.6) }
             }
+        }
+
+        /// "caf%C3%A9", "&eacute;": looks like what this tool makes, as a whole.
+        static func isEncoded(_ data: String, for id: String) -> Bool {
+            guard ["url.encode", "html.entities", "unicode.escape", "punycode.idn"].contains(id) else { return false }
+            return pieces(in: data).contains { $0.kind != Self.quote && $0.kind.tools.first == id && $0.kind.name != "a web address" }
         }
 
         /// The request with the data taken out: only the words around it.
@@ -407,6 +415,8 @@ extension SmartBox.Advisor {
             for m in quoted?.matches(in: s, range: whole) ?? [] {
                 if let group = (1..<m.numberOfRanges).map({ m.range(at: $0) }).first(where: { $0.location != NSNotFound }) { add(group, quote) }
             }
+            // "the word marmalade" marks its data as well as quotes would.
+            for m in spoken?.matches(in: s, range: whole) ?? [] { add(m.range(at: 1), quote) }
             for (look, regex) in regexes.dropFirst(documentLooks) { for m in regex.matches(in: s, range: whole) { add(m.range, look) } }
             return found.sorted { $0.range.location < $1.range.location }.map { ($0.kind, $0.text) }
         }

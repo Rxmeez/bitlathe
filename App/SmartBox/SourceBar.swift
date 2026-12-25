@@ -9,7 +9,7 @@ import BitlatheUI
 struct SourceLayout {
     let isOneLine: Bool
     let isExpanded: Bool
-    /// The original fills the body instead of the formatted document.
+    /// The body is the text's: it shows there, or waits behind the document made from it, set in the same way.
     let isDocument: Bool
     let isVisible: Bool
     /// More text than the open strip can show at once in a window of the usual size.
@@ -22,9 +22,9 @@ struct SourceLayout {
         isOneLine = model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
         isExpanded = model.isEditingSource
         isLong = model.text.utf8.count > 800 || model.text.utf8.lazy.filter { $0 == 10 }.count > 8
-        isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.mistake != nil)
+        isDocument = model.screen == .answer && model.showsInPlace
         isWide = AnswerColumn.isWide(model)
-        isVisible = !(model.screen == .answer && model.showsInPlace) || isDocument
+        isVisible = !isDocument || model.showsText
     }
 
     var config: EditorConfig {

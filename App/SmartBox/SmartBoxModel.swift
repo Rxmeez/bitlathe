@@ -21,7 +21,7 @@ final class SmartBoxModel {
         let session: ToolSession?
         let chain: ToolSession?
         var result: ToolSession? { chain ?? session }
-        @MainActor var error: ToolError? { session?.error ?? chain?.error }
+        @MainActor var error: ToolError? { SmartBoxModel.mistake(in: session) ?? SmartBoxModel.mistake(in: chain) }
     }
 
     /// The box. Every change re-analyses; typing waits a little longer than pasting.
@@ -61,6 +61,9 @@ final class SmartBoxModel {
     private(set) var isReconsidering = false
     /// The person is working on the source, so it is shown in full. Pasting folds it away again.
     private(set) var isEditingSource = false
+    /// The formatted text was clicked into and changed. From then on it is the text in the box, and stays as it is
+    /// written: nothing is formatted under the caret.
+    private(set) var isEditedInPlace = false
     /// The text was typed into an empty box rather than pasted: it stays in view above its answer as it grows.
     private(set) var isTyped = false
     /// Ways to finish the request being typed.
@@ -85,6 +88,8 @@ final class SmartBoxModel {
 
     /// Replaces the editor's text as one step that ⌘Z can undo. Set by the view while there is an editor.
     @ObservationIgnored var replaceInEditor: ((String) -> Bool)?
+    /// The formatted document on screen, when it can be edited where it stands.
+    @ObservationIgnored let document = EditorController()
     /// Whose closures these are.
     @ObservationIgnored weak var editorOnScreen: EditorController?
     /// The editor is undoing or redoing the change it is reporting.
@@ -108,6 +113,10 @@ final class SmartBoxModel {
     /// ⌘↩ pressed before the answer to the latest text was in: done as soon as it is.
     @ObservationIgnored private var pending: Accept?
     @ObservationIgnored private var arrivesByPaste = false
+    /// The caret and the scroll position of the document when someone began to write in it.
+    @ObservationIgnored private var leftAt: (selection: [NSRange], top: CGFloat)?
+    /// The text is changing only because the formatted document takes the place of what was pasted.
+    @ObservationIgnored private var isAdopting = false
     @ObservationIgnored private var modelIsReady = false
     @ObservationIgnored private var movedHighlight = false
     /// The model's own pick is showing as the answer.
@@ -145,14 +154,29 @@ final class SmartBoxModel {
     /// The session whose output is the final result (the second step for chains).
     var resultSession: ToolSession? { chainSession ?? session }
     var resultText: String { resultSession.map { AnswerShape.copyText($0, wants: current?.answerFact) } ?? "" }
+    /// Only a part of the document shows.
+    var isFiltering: Bool { shown?.result?.option("query").stringValue.isEmpty == false }
+    /// The text in the box fills the body as it is, in place of the document made from it.
+    var showsText: Bool { showsInPlace && (isEditingSource && !(isEditedInPlace && isFiltering) || mistake != nil) }
+    /// What shows is what someone is writing, and that is what Copy copies.
+    var showsEdited: Bool { isEditedInPlace && showsText }
+    /// The formatted document can be typed into: all of it is there, and it belongs to the text in the box.
+    var canEditInPlace: Bool {
+        guard screen == .answer, showsInPlace, !showsText, !isFiltering, isCurrent, let result = shown?.result, result.error == nil, result.selectedFacet == nil,
+              case .text(let text)? = result.output?.payload else { return false }
+        return !text.isEmpty
+    }
     private var resultImage: ToolPayload? {
         guard case .image(let data, let format)? = resultSession?.currentOutputPayload, format != .svg, error == nil else { return nil }
         return .image(data, format)
     }
-    var canAccept: Bool { screen == .answer && error == nil && (!resultText.isEmpty || resultImage != nil) }
+    var canAccept: Bool { screen == .answer && (showsEdited || error == nil && (!resultText.isEmpty || resultImage != nil)) }
     /// Stops at the first visible character: this is asked on every redraw, and the box may hold megabytes.
     var isEmpty: Bool { !text.contains { !$0.isWhitespace } }
-    var error: ToolError? { session?.error ?? chainSession?.error }
+    var error: ToolError? { Self.mistake(in: session) ?? Self.mistake(in: chainSession) }
+    /// What is wrong with the text. A filter that is not finished yet is the filter line's own business, and the last
+    /// result stays up while it is written.
+    static func mistake(in session: ToolSession?) -> ToolError? { session?.error.flatMap { $0.option == "query" ? nil : $0 } }
     /// The error on screen, once it is worth showing: not while the text is still being typed.
     var mistake: ToolError? { isTypingNow ? nil : shown?.error }
 
@@ -173,6 +197,7 @@ final class SmartBoxModel {
         copiedRow = nil
         let pasted = arrivesByPaste
         arrivesByPaste = false
+        if isAdopting { return }
         let change = abs(text.utf8.count - old.utf8.count)
         let wasEmpty = !old.contains { !$0.isWhitespace }
         if change > 4 || isEmpty { keep(old) }
@@ -183,6 +208,7 @@ final class SmartBoxModel {
             wantsWindow = nil
             isTyped = false
             isEditingSource = false
+            isEditedInPlace = false
         } else if change <= 4 {
             if wasEmpty { isTyped = true }
             isEditingSource = true
@@ -230,6 +256,9 @@ final class SmartBoxModel {
     /// Puts a remembered answer back. False when there is none for the text in the box.
     private func restore() -> Bool {
         guard let old = kept.last(where: { $0.text == text }) else { return false }
+        // Back from changes made in the document: it shows where it was left.
+        let place = isEditedInPlace ? leftAt : nil
+        defer { document.startsAt = place }
         analyseTask?.cancel(); adviseTask?.cancel(); revealTask?.cancel()
         reset()
         analysis = old.analysis; analysedText = text; selected = old.selected; userChose = old.userChose
@@ -238,6 +267,38 @@ final class SmartBoxModel {
         shown = old.shown
         wantsWindow = (old.chain ?? old.session).map { AnswerColumn.wantsWindow($0, source: text) }
         return true
+    }
+
+    /// The formatted document becomes the text in the box, and the editor takes its place with the caret where it was. The
+    /// next key does the rest. Undoing goes back to the text as it was pasted, and so to its document.
+    func editInPlace() -> Bool {
+        guard canEditInPlace, let editor = editorOnScreen, let formatted = shown?.result?.outputText else { return false }
+        let isPlaced = document.isFocused
+        let caret = isPlaced ? document.selectedRanges : [NSRange(location: (formatted as NSString).length, length: 0)]
+        let top = document.scrollTop
+        leftAt = isPlaced ? (caret, top) : nil
+        keep(text)
+        if formatted != text {
+            isAdopting = true
+            let isDone = replaceInEditor?(formatted) == true
+            isAdopting = false
+            guard isDone else { return false }
+        }
+        isEditedInPlace = true
+        isEditingSource = true
+        editor.scrollTop = top
+        editor.setSelectedRanges(caret)
+        editor.focus()
+        // The first key scrolls to its caret, by a guess while the text is still being laid out. It was in sight already.
+        if isPlaced { DispatchQueue.main.async { editor.scrollTop = top } }
+        return true
+    }
+
+    /// The way past a mistake that the tool offers ("Repair").
+    func apply(_ fix: ToolError.Fix) {
+        isEditedInPlace = false
+        isEditingSource = false
+        shown?.session?.setOption(fix.option, fix.value)
     }
 
     /// Puts text in the box through the editor when there is one, so ⌘Z brings back what was there.
@@ -269,7 +330,7 @@ final class SmartBoxModel {
             guard !Task.isCancelled else { return }
             let (result, unfinished, completions) = await Task.detached(priority: .userInitiated) {
                 var result = SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
-                if let r = result, r.kind != .command { result = await SmartBox.Advisor.withSuggestions(r, for: snapshot, tools: tools) }
+                if let r = result, r.kind != .command { result = await SmartBox.Advisor.withSuggestions(r, for: snapshot, tools: tools.filter { !ignoring.contains($0.id) }) }
                 // Only for what is typed. A paste is whole, so something missing from it is a mistake.
                 guard isTyped, result?.kind != .command else { return (result, String?.none, [SmartBox.Completion]()) }
                 return (result, SmartBox.stillToClose(snapshot), result?.kind == .words ? SmartBox.completions(for: snapshot, tools: tools) : [])
@@ -303,14 +364,16 @@ final class SmartBoxModel {
         session = nil; chainSession = nil; shown = nil; awaited = [:]
         revealTask?.cancel()
         stopAsking(); late = nil; modelLabel = nil; pending = nil
-        isReconsidering = false; isEditingSource = false; isTyped = false; showsModelPick = false
+        isReconsidering = false; isEditingSource = false; isEditedInPlace = false; isTyped = false; showsModelPick = false
         showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
         restTask?.cancel(); isTypingNow = false
         landTask?.cancel(); isLanding = false
-        wantsWindow = nil
+        wantsWindow = nil; document.startsAt = nil
     }
 
     private func apply(_ result: SmartBox.Analysis?, of snapshot: String, unfinished: String?, completions: [SmartBox.Completion]) {
+        if isEditedInPlace, goOnEditing(result, of: snapshot) { return }
+        isEditedInPlace = false
         let previousKey = current?.key
         let previousFormat = analysis?.formatKey
         analysis = result
@@ -346,6 +409,29 @@ final class SmartBoxModel {
             stopAsking()
             runCurrent(keepSession: current?.key == previousKey)
         }
+    }
+
+    /// Someone is at work in a document. It stays what it was, with the same things to do with it, however broken it is for
+    /// the moment; only a request written under it ("to yaml") makes it something else.
+    private func goOnEditing(_ result: SmartBox.Analysis?, of snapshot: String) -> Bool {
+        guard var a = analysis, let action = current, result?.kind != .command else { return false }
+        analysedText = snapshot
+        stopAsking()
+        // The document was mended, or read as JSON5. What came out of that is plain JSON, and new mistakes in it are to be
+        // shown, not mended behind someone's back.
+        let read = session?.option("inputMode").stringValue ?? ""
+        if !read.isEmpty, read != "json" {
+            guard let result, let i = result.actions.firstIndex(where: { $0.tool.id == action.tool.id && $0.formatsInPlace && $0.options["inputMode"] == nil }) else { return false }
+            analysis = result
+            selected = i
+            userChose = true
+            runCurrent(keepSession: false)
+            return true
+        }
+        if let result { a.isSensitive = result.isSensitive }
+        analysis = a
+        runCurrent(keepSession: true)
+        return true
     }
 
     private func dropSessions() {
@@ -417,15 +503,17 @@ final class SmartBoxModel {
         return SmartBox.Advisor.query(for: snapshot, analysis: result, tools: ToolRegistry.shared.tools)
     }
 
-    /// Recognised data keeps its answer. The model's idea about the words beside it joins the other things to do, at the end.
+    /// Recognised data keeps its answer. The model's idea about the words beside it joins the other things to do:
+    /// first among them while the answer has only just come up, and at the end once someone may be reading.
     private func askBeside(_ query: SmartBox.Advisor.Query, about result: SmartBox.Analysis) {
         adviseTask?.cancel()
-        let snapshot = text
+        let snapshot = text, start = Date()
         adviseTask = Task { [weak self] in
             guard let pick = await Self.pick(for: query, in: snapshot, about: result, tools: ToolRegistry.shared.tools, timeout: 6)?.action,
                   !Task.isCancelled, let self, self.text == snapshot, var a = self.analysis, a.formatKey == result.formatKey, !self.isReconsidering,
-                  !a.actions.contains(where: { $0.tool.id == pick.tool.id }), a.actions.count < SmartMetrics.maxActionsWithShortcuts else { return }
-            a.actions.append(pick)
+                  self.selected == 0 else { return }
+            let isFresh = Date().timeIntervalSince(start) < SmartBox.Advisor.freshFor && !self.userChose
+            a.actions = SmartBox.Advisor.beside(a.actions, with: pick, isFresh: isFresh, limit: SmartMetrics.maxActionsWithShortcuts)
             withAnimation(Motion.animation(Motion.normal)) { self.analysis = a }
         }
     }
@@ -662,6 +750,7 @@ final class SmartBoxModel {
         guard !isEmpty else { return }
         isTypingNow = false          // asking for the answer: what is wrong shows now
         if stillToClose != nil, analysedText == text { stillToClose = nil; runCurrent(keepSession: false) }
+        if what == .copy, showsEdited { perform(what); return }
         if isCurrent || (analysedText == text && session == nil) { perform(what) } else { pending = what }
     }
 
@@ -669,11 +758,11 @@ final class SmartBoxModel {
         switch what {
         case .copy:
             guard canAccept else { return }
-            if let image = resultImage { Clipboard.copy(image, toast: nil) } else { Clipboard.copy(resultText, toast: nil) }
+            if showsEdited { Clipboard.copy(text, toast: nil) } else if let image = resultImage { Clipboard.copy(image, toast: nil) } else { Clipboard.copy(resultText, toast: nil) }
             markCopied(Self.wholeAnswer)
             learn()
         case .replace:
-            guard canAccept, !resultText.isEmpty else { return }
+            guard canAccept, error == nil, !resultText.isEmpty else { return }
             learn()
             // Already tidy: replacing it by itself would only leave a step in ⌘Z that seems to do nothing.
             guard resultText != text else {
@@ -739,6 +828,11 @@ final class SmartBoxModel {
     func toggleSource() {
         guard screen != .home else { return }
         if shown?.action.formatsInPlace == true { isTyped = false }
+        if isEditedInPlace {
+            // What was written is now the source, and its document shows. There is none while it has a mistake.
+            guard error == nil else { return }
+            isEditedInPlace = false
+        }
         isEditingSource.toggle()
     }
 

@@ -24,7 +24,7 @@ extension SmartBox {
             /// The whole text in the box.
             public let text: String
             /// The line of it that asks.
-            let request: String
+            public let request: String
             /// System instructions for the model. The same for every query of a kind, so the helper can read them ahead of time.
             public let instructions: String
             public let prompt: String
@@ -409,9 +409,11 @@ extension SmartBox {
                 case .segmented(let choices), .picker(let choices):
                     // A value said outright beats a word that implies one, and the default is not news: "a password I can
                     // remember" says password, and means a passphrase.
+                    // "make this title url friendly": there the title is the data.
+                    let nouns = Set(zip(tokens(request), tokens(request).dropFirst()).filter { ["this", "my", "the", "our", "that"].contains($0.0) }.map(\.1))
                     let outright = choices.filter { c in
                         c.value.count >= 2 && !["all", "auto", "none", "custom", "text"].contains(c.value)
-                            && said.contains { $0 == c.value.lowercased() || $0 == c.label.lowercased() }
+                            && said.subtracting(tool.id == "text.case" ? nouns : []).contains { $0 == c.value.lowercased() || $0 == c.label.lowercased() }
                     }
                     let implied = choices.filter { c in
                         entry?.means["\(f.key)=\(c.value)"].map { !stems.isDisjoint(with: tokens($0).map(stem)) } ?? false
@@ -423,6 +425,9 @@ extension SmartBox {
                 default: break
                 }
             }
+            // Something encoded is there to be read, unless the request says to encode it.
+            if tool.category == .encode, options["mode"] == nil, let data, stems.isDisjoint(with: ["encode", "escape"].map(stem)), Finder.isEncoded(data, for: tool.id),
+               tool.optionFields.contains(where: { $0.key == "mode" }) { options["mode"] = .string("decode") }
             if tool.io.input == .none || tool.id == "id.generate" { options.merge(numbers(of: tool, in: request)) { _, n in n } }
             // One thing was asked for unless the request says otherwise; these tools make five.
             if ["id.generate", "random.string"].contains(tool.id), options["count"] == nil { options["count"] = .int(1) }

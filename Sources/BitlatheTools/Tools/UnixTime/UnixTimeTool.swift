@@ -81,11 +81,19 @@ public struct UnixTimeTool: DevTool {
     }
 
     public static func relative(_ date: Date, to now: Date = .now) -> String {
-        let f = RelativeDateTimeFormatter()
-        f.unitsStyle = .full
-        let delta = date.timeIntervalSince(now)
-        if abs(delta) < 5 { return "just now" }
-        return f.localizedString(fromTimeInterval: delta)
+        let delta = date.timeIntervalSince(now), size = abs(delta)
+        if size < 5 { return "just now" }
+        // To the nearest of what is left, never cut short: three weeks less a second is not "2 weeks", nor 9½ hours "9 hours".
+        func many(_ n: Double, _ one: String) -> String { Readable.count(Int(n), one) }
+        let minutes = (size / 60).rounded(), days = (size / 86_400).rounded(), months = (size / 2_629_746).rounded()
+        let said: String
+        if size < 59.5 { said = many(size.rounded(), "second") }
+        else if minutes < 60 { said = many(minutes, "minute") }
+        else if minutes < 1440 { said = many((minutes / 60).rounded(.down), "hour") + (minutes.truncatingRemainder(dividingBy: 60) > 0 ? " " + many(minutes.truncatingRemainder(dividingBy: 60), "minute") : "") }
+        else if days < 60 { said = days >= 14 && days.truncatingRemainder(dividingBy: 7) == 0 ? many(days / 7, "week") : many(days, "day") }
+        else if months < 24 { said = many(months, "month") }
+        else { said = many((size / 31_556_952).rounded(), "year") }
+        return delta < 0 ? said + " ago" : "in " + said
     }
 
     public static func rows(for date: Date, zone: TimeZone, cities: [TimeZone]) -> [MetaRow] {
@@ -121,7 +129,7 @@ public struct UnixTimeTool: DevTool {
             MetaRow("Unix milliseconds", Self.whole((t * 1000).rounded(.down)), style: .mono),
             MetaRow("Unix microseconds", Self.whole((t * 1e6).rounded(.down)), style: .mono),
             MetaRow("Unix nanoseconds", Self.whole((t * 1e9).rounded(.down)), style: .mono),
-            MetaRow("Date", Self.day(date, zone)),
+            MetaRow("Date", "\(weekday), \(Self.day(date, zone))"),
             MetaRow("Day", weekday),
             MetaRow("ISO week", "Week \(comps.weekOfYear ?? 0) of \(comps.yearForWeekOfYear ?? 0)", copy: String(comps.weekOfYear ?? 0)),
             MetaRow("Day of the year", String(dayOfYear)),
@@ -165,11 +173,15 @@ public struct UnixTimeTool: DevTool {
         var u: Calendar.Component = ["minutes": .minute, "hours": .hour, "days": .day, "weeks": .weekOfYear, "months": .month][unit] ?? (hours < 48 ? .hour : .day)
         if u == .weekOfYear && hours < 24 * 7 || u == .month && hours < 24 * 31 { u = .day }
         if u == .hour && hours < 2 || hours < 1 && u != .day { u = .minute }
-        let from = u == .day ? cal.startOfDay(for: now) : now, to = u == .day ? cal.startOfDay(for: date) : date
-        let n = abs(cal.dateComponents([u], from: from, to: to).value(for: u) ?? 0)
-        let name = [.day: "day", .hour: "hour", .weekOfYear: "week", .month: "month"][u] ?? "minute"
+        let whole = u != .hour && u != .minute, from = whole ? cal.startOfDay(for: now) : now, to = whole ? cal.startOfDay(for: date) : date
+        // What is left over is part of the answer: 8 hours 44 minutes is not "8 hours", nor 22 weeks 4 days "22 weeks".
+        let next: Calendar.Component? = [.hour: .minute, .weekOfYear: .day, .month: .day][u]
+        let parts = cal.dateComponents(next.map { [u, $0] } ?? [u], from: min(from, to), to: max(from, to))
+        let n = parts.value(for: u) ?? 0, rest = next.flatMap { parts.value(for: $0) } ?? 0
+        let names: [Calendar.Component: String] = [.day: "day", .hour: "hour", .weekOfYear: "week", .month: "month"]
+        let name = names[u] ?? "minute", left = rest > 0 ? " " + Readable.count(rest, next.flatMap { names[$0] } ?? "minute") : ""
         // Asked in days, the number is the answer; asked "how long", its unit is part of it.
-        return MetaRow(date < now ? "How long since" : "How long until", Readable.count(n, name), copy: unit == name + "s" ? String(n) : nil)
+        return MetaRow(date < now ? "How long since" : "How long until", Readable.count(n, name) + left, copy: unit == name + "s" && rest == 0 ? String(n) : nil)
     }
 
     public static func offset(_ zone: TimeZone, _ date: Date) -> String {

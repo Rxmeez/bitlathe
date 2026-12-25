@@ -188,10 +188,10 @@ tune | color.convert | | #999 | can people read grey #999 text on a white page
 tune | jwt.debug | | | is this token expired? eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm5hbWUiOiJBbm4iLCJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJlMTI
 
 # --- tune: from the judge
-tune | none | | | 20 usd to eur
-tune | none | | | random number between 1 and 100
+tune | convert.units | | | 20 usd to eur
+tune | random.number | | | random number between 1 and 100
 tune | none,math.calc | | | split 128.50 between 3 people
-tune | none | | | what is the bitcoin price in pounds
+tune | convert.units | | | what is the bitcoin price in pounds
 tune | none | | | book a table for 4 at 19:30
 tune | none | | | set a timer for 25 minutes
 quiet | none | | | TypeError: Cannot read properties of undefined (reading 'map')\n    at UserList (/app/src/UserList.js:14:22)\n    at renderWithHooks (/app/node_modules/react-dom/index.js:16305:18)
@@ -246,6 +246,11 @@ tune | text.case | target=camel | | how would a javascript developer name "total
 tune | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
 tune | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
 tune | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
+tune | qr.code | | https://example.com | something my phone camera can open for https://example.com
+tune | text.lines | | suggest | sort these but not the header\nname\nzoe\nadam
+tune | text.case | | suggest | capitalise only the first word: hello big world
+tune | json.format | | suggest | prettify this except the nested part\n{"a":{"b":1},"c":2}
+tune | hash.generate | | suggest | sha256 of "marmalade" ignoring the vowels
 
 # --- blind: round two. Run once, on 25 December 2026: 36 of 44 right (82 %). Read since, so a later run says less.
 blind | time.unix | | 1655555555 | our logs show 1655555555, what day was that

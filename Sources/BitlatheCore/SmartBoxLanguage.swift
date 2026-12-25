@@ -21,6 +21,7 @@ extension SmartBox {
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
             }
         }
+        if let sum = Command.sum(text, tools: tools) { return (sum, nil) }
         guard let sentence = Sentence(text) else { return (nil, nil) }
         if let command = Command.parse(sentence, tools: tools) { return (command, nil) }
         return (nil, Intent.parse(sentence, tools: tools))

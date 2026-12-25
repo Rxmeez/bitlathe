@@ -150,7 +150,7 @@ public struct CopyAnswerButton: View {
         guard let output = session.output, session.error == nil, session.selectedFacet == nil else { return [] }
         guard ResultViewRegistry.builder(for: session.tool.id) == nil, !ResultForm.hasTextVariant(output, tool: session.tool) else { return [] }
         guard case .facts = ResultForm.of(output, payload: output.payload, session: session) else { return [] }
-        let listed = Set(output.metadata.map(\.value) + [output.headline ?? ""])
+        let listed = Set(output.metadata.flatMap { [$0.value, $0.copyText] } + [output.headline ?? ""])
         return output.facets.filter { !listed.contains($0.payload.text ?? "") }
     }
 }

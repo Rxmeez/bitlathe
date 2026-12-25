@@ -65,33 +65,29 @@ enum AnswerShape: Equatable {
     /// One or a few short values (a hash, two UUIDs): large type, one row each.
     case values([String])
     /// A list of facts, under the value that matters most, if there is one (a timestamp, a colour, a URL).
-    case facts(headline: String?)
+    case facts(headline: String?, rows: [MetaRow], more: [MetaRow] = [])
     /// The same, where the tool wrote them as lines of text ("camelCase   helloWorld").
     case pairs([MetaRow])
     /// Text to read or scroll, a picture, a diagram.
     case document
 
-    private static let repeatsInput: Set<String> = ["url.parse", "string.inspect"]
     private static let maxValues = 24
     private static let maxValueLength = 240
 
-    static func of(_ output: ToolOutput, tool: AnyTool, facet: String?, wants fact: String? = nil) -> AnswerShape {
-        // A moment in time is answered in words a person reads; the machine formats are in the rows below.
-        let fact = fact ?? (tool.id == "time.unix" ? "Local (" : nil)
-        if facet == nil, let fact, let row = output.metadata.first(where: { $0.label == fact || (fact.hasSuffix("(") && $0.label.hasPrefix(fact)) }) { return .facts(headline: row.value) }
+    static func of(_ output: ToolOutput, tool: AnyTool, input: String, facet: String?, wants fact: String? = nil) -> AnswerShape {
+        // Which fact is the answer is settled in the engine, for the screen and for Copy alike.
+        if facet == nil, let answer = SmartBox.answer(output, tool: tool, input: input, wants: fact) { return .facts(headline: answer.headline, rows: answer.rows, more: answer.more) }
         guard facet == nil, ResultViewRegistry.builder(for: tool.id) == nil else { return .document }
         switch output.payload {
-        case .none: return output.metadata.isEmpty ? .document : .facts(headline: nil)
+        case .none: return output.metadata.isEmpty ? .document : .facts(headline: nil, rows: output.metadata)
         case .text(let text):
-            // The text these tools return is the input again (or the facts as JSON): the facts are the answer.
-            if repeatsInput.contains(tool.id), !output.metadata.isEmpty, tool.id == "url.parse" || !text.contains("\n") { return .facts(headline: nil) }
-            if text.isEmpty { return output.metadata.isEmpty ? .document : .facts(headline: output.facets.first?.payload.text) }
+            if text.isEmpty { return output.metadata.isEmpty ? .document : .facts(headline: output.facets.first?.payload.text, rows: output.metadata) }
             guard text.utf8.count <= maxValues * maxValueLength, output.language == .plain else { return .document }
             let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            if lines.count == 1, output.metadata.count > 6 { return .facts(headline: text.count <= maxValueLength ? text : nil) }
+            if lines.count == 1, output.metadata.count > 6 { return .facts(headline: text.count <= maxValueLength ? text : nil, rows: output.metadata) }
             // Every line is also a labelled fact (all hashes of a text): the labels make the better list.
             let facts = Set(output.metadata.map(\.value))
-            if lines.count > 1, lines.allSatisfy({ line in facts.contains { !$0.isEmpty && line.hasSuffix($0) } }) { return .facts(headline: nil) }
+            if lines.count > 1, lines.allSatisfy({ line in facts.contains { !$0.isEmpty && line.hasSuffix($0) } }) { return .facts(headline: nil, rows: output.metadata) }
             if let pairs = pairs(in: lines) { return .pairs(pairs) }
             guard lines.count <= maxValues, lines.allSatisfy({ $0.count <= maxValueLength }) else { return .document }
             if lines.count == 1 { return .values(lines) }
@@ -119,12 +115,10 @@ enum AnswerShape: Equatable {
     /// What Copy puts on the clipboard: what the screen shows as the answer.
     static func copyText(_ session: ToolSession, wants fact: String? = nil) -> String {
         guard session.error == nil, let output = session.output else { return "" }
+        if session.selectedFacet == nil, let answer = SmartBox.answer(output, tool: session.tool, input: session.inputText, wants: fact) { return answer.copyText }
         let facts = output.metadata.filter { !$0.value.isEmpty }
-            .map { "\($0.label.trimmingCharacters(in: .whitespaces)): \($0.value)" }.joined(separator: "\n")
-        if case .facts(let headline) = of(output, tool: session.tool, facet: session.selectedFacet, wants: fact) {
-            if let headline { return headline }
-            if repeatsInput.contains(session.tool.id) { return facts }
-        }
+            .map { "\($0.label.trimmingCharacters(in: .whitespaces)): \($0.copyText)" }.joined(separator: "\n")
+        if case .facts(let headline?, _, _) = of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: fact) { return headline }
         let text = session.outputText
         return text.isEmpty ? facts : text
     }

@@ -49,13 +49,13 @@ private struct AnswerBody: View {
             VStack(spacing: 0) {
                 let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
                 if !warnings.isEmpty { WarningNote(warnings).frame(width: width).padding(.bottom, Space.md) }
-                switch AnswerShape.of(output, tool: session.tool, facet: session.selectedFacet, wants: shown.action.answerFact) {
+                switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
                     // One value stands on its own: the button above copies it.
                     AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 ? values[0] : nil,
                                notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
-                case .facts(let headline):
-                    AnswerRows(output.metadata, headline: headline, column: width, copy: model.copyValue)
+                case .facts(let headline, let rows, let more):
+                    AnswerRows(rows, more: more, headline: headline, column: width, copy: model.copyValue)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:

@@ -106,7 +106,7 @@ public struct JWTTool: DevTool {
                     value = "\(XMLJSON.scalar(v)) → \(Self.describeTime(v))"
                     if k == "exp", let t = v.doubleValue {
                         if t < now { value += "  ⚠️ EXPIRED"; warnings.append("Token expired \(UnixTimeTool.relative(Date(timeIntervalSince1970: t)))") }
-                        else { value += "  ⏳ expires in \(UnitConverterTool.human(seconds: t - now))" }
+                        else { value += "  ⏳ expires in \(Readable.duration((t - now).rounded()))" }
                     }
                     if k == "nbf", let t = v.doubleValue, t > now + 60 { warnings.append("Token is not valid yet (nbf is in the future)") }
                     if k == "iat", let t = v.doubleValue, t > now + 300 { warnings.append("iat is in the future — check clock skew") }

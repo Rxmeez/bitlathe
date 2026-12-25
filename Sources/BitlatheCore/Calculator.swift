@@ -18,6 +18,10 @@ public enum Calculator {
         public let isBitwise: Bool
         public let usesAngles: Bool
 
+        public init(value: Double, exact: Decimal?, sum: String, isBitwise: Bool, usesAngles: Bool) {
+            self.value = value; self.exact = exact; self.sum = sum; self.isBitwise = isBitwise; self.usesAngles = usesAngles
+        }
+
         public var wholeNumber: Int? {
             if let exact { var e = exact, r = Decimal(); NSDecimalRound(&r, &e, 0, .plain); return r == exact && abs(exact) <= Decimal(Int.max) ? Int(NSDecimalNumber(decimal: r).stringValue) : nil }
             return value == value.rounded() && abs(value) < 9e15 ? Int(value) : nil
@@ -40,6 +44,27 @@ public enum Calculator {
     }
 
     // MARK: - Is it a sum?
+
+    /// "what is 17% of 240?" → "17% of 240", and that it was a question.
+    public static func withoutQuestion(_ text: String) -> (sum: String, asked: Bool) {
+        var s = text.trimmingCharacters(in: .whitespacesAndNewlines), asked = false
+        for end in ["please", "thanks", "?", "=", "equals", "="] {
+            s = s.trimmingCharacters(in: .whitespaces)
+            // "5 = 5?" says something; a trailing "=" is the key people press last.
+            if s.lowercased().hasSuffix(end) { s = String(s.dropLast(end.count)); asked = true }
+        }
+        s = s.trimmingCharacters(in: .whitespaces)
+        var changed = true
+        while changed {
+            changed = false
+            for lead in leads where s.lowercased().hasPrefix(lead + " ") || lead.hasSuffix("=") && s.hasPrefix(lead) {
+                s = s.dropFirst(lead.count).trimmingCharacters(in: .whitespaces); asked = true; changed = true
+                break
+            }
+        }
+        return (s, asked)
+    }
+    private static let leads = ["what is", "what's", "whats", "how much is", "calculate", "calc", "compute", "work out", "evaluate", "solve", "please", "can you", "could you", "the answer to", "the result of", "tell me", "hey", "="]
 
     public enum Likeness: Sendable { case no, probably, surely }
 

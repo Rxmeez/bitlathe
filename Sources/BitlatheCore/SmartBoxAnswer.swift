@@ -10,9 +10,33 @@ extension SmartBox {
         public let headline: String?
         /// What Copy puts on the clipboard: the headline, with numbers as plain digits.
         public let copyText: String
-        /// The facts below it.
-        public let rows: [MetaRow]
+        /// The facts below it: the few that matter.
+        public private(set) var rows: [MetaRow]
+        /// The others, for whoever asks for them.
+        public private(set) var more: [MetaRow] = []
+
+        init(headline: String?, copyText: String, rows: [MetaRow]) {
+            self.headline = headline; self.copyText = copyText; self.rows = rows
+        }
+
+        /// Keeps the named rows, in that order. Folding away one or two would hide more than it helps.
+        func keeping(_ names: [String]) -> Answer {
+            let rest = rows.filter { $0.value != headline || $0.label.hasPrefix("──") }
+            var kept: [Int] = []
+            for name in names {
+                guard let i = rest.indices.first(where: { rest[$0].label == name || SmartBox.isStart(name) && rest[$0].label.hasPrefix(name) }), !kept.contains(i), !rest[i].value.isEmpty else { continue }
+                kept.append(i)
+            }
+            guard !kept.isEmpty, rest.count - kept.count > 2 else { return self }
+            var out = self
+            out.rows = rows.filter { $0.value == headline }.prefix(1) + kept.map { rest[$0] }
+            out.more = rest.indices.filter { !kept.contains($0) }.map { rest[$0] }
+            return out
+        }
     }
+
+    /// "next 5 runs of …": the tool's text lists them, and the list is the answer.
+    static let allRuns = "Runs"
 
     /// How a tool's answer is found among its facts, when the request did not name one (`Action.answerFact`).
     enum Pick: Sendable {
@@ -51,14 +75,45 @@ extension SmartBox {
         "string.inspect": .all,
     ]
 
+    /// The facts worth showing at once, where a tool has many. The rest wait behind "More".
+    static func keyRows(_ tool: AnyTool, _ output: ToolOutput, wants: String?) -> [String] {
+        switch tool.id {
+        case "time.unix":
+            // "just now" says nothing about now.
+            let isNow = fact("Interpreted as", in: output)?.value == "now"
+            return (isNow ? [] : ["Relative"]) + ["Local (", "Day", "UTC offset", "ISO 8601 (local)", "Unix seconds"]
+        case "convert.units": return output.metadata.prefix(6).map(\.label)
+        case "convert.bytesize": return ["Exactly", "Size", "Size (binary)", "Bytes", "MB", "GB", "MiB", "GiB"]
+        case "number.base": return ["Decimal", "Hex", "Binary", "Octal", "Roman numeral"]
+        case "color.convert":
+            return wants == "Contrast vs " ? ["Normal text (AA 4.5, AAA 7)", "Large text (AA 3, AAA 4.5)", "UI components (3)", "Best text colour"] : ["HEX", "RGB", "HSL", "OKLCH", "SwiftUI", "Tailwind (nearest)"]
+        case "cidr.calc": return ["Address range", "Netmask", "Host range", "Usable hosts", "Total addresses", "Type"]
+        case "cron.parse": return ["Description", "Expression", "Next run", "After that", "Interval"]
+        case "string.inspect": return ["Characters (", "Letters", "Words", "Lines", "UTF-8 bytes", "Issues"]
+        case "cert.x509": return ["Subject", "Issuer", "Valid from", "Valid until", "Subject Alt Names", "Public key"]
+        case "id.generate": return ["Kind", "  Timestamp", "  Unix milliseconds", "  Hex"]
+        case "mime.lookup": return ["MIME type", "Extensions", "Description", "UTI"]
+        default: return []
+        }
+    }
+
+    static func isStart(_ name: String) -> Bool { name.hasSuffix(" ") || name.hasSuffix("(") }
+
     /// The fact with this name. One that ends in a space or a bracket is the start of a name.
     static func fact(_ name: String, in output: ToolOutput) -> MetaRow? {
-        output.metadata.first { $0.label == name && !$0.value.isEmpty } ?? (name.hasSuffix(" ") || name.hasSuffix("(") ? output.metadata.first { $0.label.hasPrefix(name) && !$0.value.isEmpty } : nil)
+        output.metadata.first { $0.label == name && !$0.value.isEmpty } ?? (isStart(name) ? output.metadata.first { $0.label.hasPrefix(name) && !$0.value.isEmpty } : nil)
     }
 
     /// Nil when the tool's text is the answer. `wants` is the fact the request named.
     public static func answer(_ output: ToolOutput, tool: AnyTool, input: String, wants: String? = nil) -> Answer? {
+        let answer = whole(output, tool: tool, input: input, wants: wants)
+        // The colours of a palette were all asked for.
+        return wants == "Palette" ? answer : answer?.keeping(keyRows(tool, output, wants: wants))
+    }
+
+    private static func whole(_ output: ToolOutput, tool: AnyTool, input: String, wants: String?) -> Answer? {
         guard !output.metadata.isEmpty else { return nil }
+        if wants == allRuns { return nil }
         if let wants {
             // "tints of #3D7BFF": a whole section is asked for, and a tab has it ready to paste.
             if let section = section(wants, in: output) { return section }

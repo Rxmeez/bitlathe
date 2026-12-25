@@ -152,3 +152,23 @@ final class CronTests: XCTestCase {
         XCTAssertNil(CronTool.detect("hello world foo bar baz"))
     }
 }
+
+final class CronWordingTests: XCTestCase {
+    private func rows(_ s: String) async throws -> [String: String] {
+        Dictionary(try await TT.run("cron.parse", s, ["timeZone": .string("UTC")]).metadata.map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })
+    }
+    func testWordsAndIntervals() async throws {
+        for (s, words, interval) in [
+            ("30 7 * * 1-5", "At 07:30, Monday through Friday.", nil), ("0 9 * * *", "At 09:00.", "1 day"), ("*/15 * * * *", "Every 15 minutes.", "15 minutes"), ("0,15,30,45 9-17 * * 1-5", "Every 15 minutes between 09:00 and 17:59, Monday through Friday.", nil),
+            ("0,15 * * * *", "At 0 and 15 minutes past every hour.", nil), ("0 9-17 * * *", "Every hour from 09:00 to 17:00.", nil), ("0 0 1 * *", "At 00:00, on day 1st of the month.", nil), ("* 9 * * *", "Every minute between 09:00 and 09:59.", nil),
+        ] as [(String, String, String?)] {
+            let r = try await rows(s)
+            XCTAssertEqual(r["Description"], words, s); XCTAssertEqual(r["Interval"], interval, s)
+        }
+    }
+    func testRepairSaysWhatAndWhere() {
+        XCTAssertEqual(JSONRepair.repair("{\n  \"a\": 1,\n  \"b\": 2,\n}")?.summary, "Removed a trailing comma on line 3")
+        XCTAssertEqual(JSONRepair.repair("{\"a\": 1 \"b\": 2}")?.summary, "Added a missing comma at character 9")
+        XCTAssertEqual(JSONRepair.repair("[1, 2")?.summary, "Closed a bracket left open")
+    }
+}

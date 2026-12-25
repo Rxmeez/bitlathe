@@ -7,7 +7,7 @@ extension SmartBox.Command {
     /// Sums are read from the text as typed, before it is cut into words: "(12+8)*3/4" has none.
     static func sum(_ text: String, tools: [String: AnyTool]) -> SmartBox.Command? {
         guard text.utf8.count <= 200, let tool = tools["math.calc"], text.contains(where: { $0.isASCII && $0.isNumber }) || text.contains("π") else { return nil }
-        let (said, asked) = withoutQuestion(text)
+        let (said, asked) = Calculator.withoutQuestion(text)
         let likeness = asked ? (try? Calculator.evaluate(said)).map { _ in Calculator.Likeness.surely } ?? .no : Calculator.looksLikeSum(said)
         guard likeness == .surely, let result = try? Calculator.evaluate(said) else { return nil }
         // "what is 1700000000" and "what is 0xff" are about a number, not a sum. "what is 555-1234" was asked, but not of a calculator.
@@ -17,30 +17,11 @@ extension SmartBox.Command {
 
     /// "10/12/2026" and "10/12": asked about or not, not a sum.
     private static func isDate(_ s: String) -> Bool { s.wholeMatch(of: /\d{1,4}\/\d{1,2}(\/\d{1,4})?|\d{1,4}-\d{1,2}-\d{1,4}/) != nil }
-
-    /// "what is 17% of 240?" → "17% of 240", and that it was a question.
-    static func withoutQuestion(_ text: String) -> (String, Bool) {
-        var s = text.trimmingCharacters(in: .whitespacesAndNewlines), asked = false
-        for end in ["please", "thanks", "?", "=", "equals", "="] {
-            s = s.trimmingCharacters(in: .whitespaces)
-            // "5 = 5?" says something; a trailing "=" is the key people press last.
-            if s.lowercased().hasSuffix(end) { s = String(s.dropLast(end.count)); asked = true }
-        }
-        s = s.trimmingCharacters(in: .whitespaces)
-        var changed = true
-        while changed {
-            changed = false
-            for lead in leads where s.lowercased().hasPrefix(lead + " ") || lead.hasSuffix("=") && s.hasPrefix(lead) {
-                s = s.dropFirst(lead.count).trimmingCharacters(in: .whitespaces); asked = true; changed = true
-                break
-            }
-        }
-        return (s, asked)
-    }
-    private static let leads = ["what is", "what's", "whats", "how much is", "calculate", "calc", "compute", "work out", "evaluate", "solve", "please", "can you", "could you", "the answer to", "the result of", "tell me", "hey", "="]
 }
 
 extension SmartBox.Kit {
+    /// Tried last: these know fewer words than the other rules.
+    func numbers() -> SmartBox.Command? { amount() ?? roman() ?? life() }
 
     /// Amounts in units the time, size and CSS rules do not know, and the ones they do in other words ("1h 30m in minutes").
     func amount() -> SmartBox.Command? {

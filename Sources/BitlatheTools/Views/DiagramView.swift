@@ -17,11 +17,12 @@ struct DiagramResultView: View {
         nil
         #endif
     }()
-    @State private var zoom: CGFloat = 1
+    /// The zoom the person chose. Until then the diagram follows the size of the window.
+    @State private var chosenZoom: CGFloat?
+    /// The person asked for all of it, however small.
+    @State private var showsWhole = false
     @State private var pinchBase: CGFloat?
-    @State private var fittedFor: String?
-    /// The person zoomed, so the diagram no longer follows the size of the window.
-    @State private var choseZoom = false
+    @State private var viewport = CGSize.zero
     @Environment(\.colorScheme) private var scheme
 
     private var diagram: Diagram? {
@@ -32,8 +33,9 @@ struct DiagramResultView: View {
         if let diagram, !diagram.nodes.isEmpty {
             let geometry = DiagramGeometry(diagram)
             let key = diagram.nodes.map(\.id).joined(separator: "|")
+            let zoom = chosenZoom ?? Self.fitting(geometry, in: viewport, whole: showsWhole)
             VStack(spacing: 0) {
-                toolbar(diagram, geometry)
+                toolbar(diagram, geometry, zoom: zoom)
                 HStack(spacing: 0) {
                     GeometryReader { viewport in
                         ScrollView([.horizontal, .vertical]) {
@@ -50,16 +52,11 @@ struct DiagramResultView: View {
                             .onChanged { value in
                                 let base = pinchBase ?? zoom
                                 pinchBase = base
-                                choseZoom = true
-                                zoom = Self.clamp(base * value.magnification)
+                                chosenZoom = Self.clamp(base * value.magnification)
                             }
                             .onEnded { _ in pinchBase = nil })
-                        .onAppear { fit(geometry, in: viewport.size, key: key) }
-                        .onChange(of: key) { choseZoom = false; fit(geometry, in: viewport.size, key: key) }
-                        .onChange(of: viewport.size) { _, size in if !choseZoom { fittedFor = key; zoom = Self.fitting(geometry, in: size) } }
-                        // The button: all of it, however small.
-                        .onChange(of: fittedFor) { if fittedFor == nil { fit(geometry, in: viewport.size, key: key, whole: true) } }
                     }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
                     if let id = selection, let node = diagram.nodes.first(where: { $0.id == id }) {
                         Divider()
                         DiagramInspector(diagram: diagram, node: node) { next in
@@ -75,7 +72,11 @@ struct DiagramResultView: View {
                     MetadataStrip(rows: Array(output.metadata.filter { $0.value.count <= 60 }.prefix(6)))
                 }
             }
-            .onChange(of: key) { if let s = selection, !diagram.nodes.contains(where: { $0.id == s }) { selection = nil } }
+            .onChange(of: key) {
+                chosenZoom = nil
+                showsWhole = false
+                if let s = selection, !diagram.nodes.contains(where: { $0.id == s }) { selection = nil }
+            }
         } else {
             Text("Nothing to draw").foregroundStyle(Palette.subtle).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -83,15 +84,10 @@ struct DiagramResultView: View {
 
     static func clamp(_ z: CGFloat) -> CGFloat { min(max(z, 0.3), 2.5) }
 
-    /// Fits a new diagram to the window, but never so small that the cards cannot be read (or past 100 %): a wide
-    /// diagram scrolls instead. A diagram whose nodes did not change keeps the zoom the person chose.
-    private func fit(_ geometry: DiagramGeometry, in viewport: CGSize, key: String, whole: Bool = false) {
-        guard fittedFor != key, viewport.width > 0 else { return }
-        fittedFor = key
-        zoom = Self.fitting(geometry, in: viewport, whole: whole)
-    }
-
+    /// Fits the diagram to the window, but never so small that the cards cannot be read (or past 100 %): a wide
+    /// diagram scrolls instead.
     private static func fitting(_ geometry: DiagramGeometry, in viewport: CGSize, whole: Bool = false) -> CGFloat {
+        guard viewport.width > 0, viewport.height > 0 else { return 1 }
         let scale = min(viewport.width / geometry.size.width, viewport.height / geometry.size.height)
         return clamp(min(1, whole ? scale : max(scale, readable)))
     }
@@ -116,9 +112,9 @@ struct DiagramResultView: View {
         }
     }
 
-    private func zoomTo(_ z: CGFloat) { choseZoom = true; zoom = Self.clamp(z) }
+    private func zoomTo(_ z: CGFloat) { chosenZoom = Self.clamp(z) }
 
-    private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry) -> some View {
+    private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry, zoom: CGFloat) -> some View {
         HStack(spacing: Space.sm) {
             Text(selection == nil ? "Click a card for its details" : "").font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
             Spacer(minLength: Space.sm)
@@ -128,7 +124,7 @@ struct DiagramResultView: View {
                 .font(.caption.monospacedDigit()).frame(minWidth: 40).help("Actual size")
             Button { zoomTo(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
                 .help("Zoom in").accessibilityLabel("Zoom in")
-            Button { choseZoom = true; fittedFor = nil } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
+            Button { chosenZoom = nil; showsWhole = true } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
                 .help("Fit to window").accessibilityLabel("Fit to window")
             Divider().frame(height: 14)
             Button { copyImage(diagram, geometry) } label: { Label("Copy image", systemImage: "photo") }

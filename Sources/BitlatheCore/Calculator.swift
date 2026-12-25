@@ -97,6 +97,8 @@ public enum Calculator {
             // Going up it is a range; two years are a span; 555-1234 is a phone number.
             if values[0] <= values[1] || isYear && (1900...2100).contains(values[1]) { return .no }
             if spaced { return .surely }
+            // "2-1" and "21-14" are scores.
+            guard values[0] >= 100 || numbers.contains(where: { $0.text.contains(".") }) else { return .no }
             return isYear || numbers[0].text.count == 3 && numbers[1].text.count >= 3 ? .no : .probably
         }
         if distinct == [.divide], !spaced, list.allSatisfy({ if case .sign = $0.kind { true } else if case .number = $0.kind { true } else { false } }) {

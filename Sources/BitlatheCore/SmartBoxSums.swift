@@ -15,8 +15,8 @@ extension SmartBox.Command {
         return SmartBox.requested(tool, [:], input: said, title: "Calculator", headline: result.sum, reason: "Worked out on this Mac").map { .init(name: "sum", actions: [$0], isExact: true) }
     }
 
-    /// "10/12/2026" and "10/12": asked about or not, not a sum.
-    private static func isDate(_ s: String) -> Bool { s.wholeMatch(of: /\d{1,4}\/\d{1,2}(\/\d{1,4})?|\d{1,4}-\d{1,2}-\d{1,4}/) != nil }
+    /// "10/12/2026" and "2026-12-10": asked about or not, not a sum. "What is 10/12" is one.
+    private static func isDate(_ s: String) -> Bool { s.wholeMatch(of: /\d{1,4}\/\d{1,2}\/\d{1,4}|\d{1,4}-\d{1,2}-\d{1,4}/) != nil }
 }
 
 extension SmartBox.Kit {
@@ -55,7 +55,7 @@ extension SmartBox.Kit {
             guard Roman.read(literal) != nil, said || literal == literal.uppercased() && literal.count >= 4 && words.count > 1 else { return nil }
         }
         var found = action("number.base", toRoman == nil ? ["inputBase": .string("roman")] : [:], input: literal, title: "Roman numerals", headline: toRoman == nil ? "\(literal.uppercased()) as a number" : "\(literal) in Roman numerals", reason: "Roman numerals, both ways")
-        found?.answerFact = toRoman == nil ? "Decimal" : "Roman"
+        found?.answerFact = toRoman == nil ? "Decimal" : "Roman numeral"
         return command("base", found, exact: true)
     }
 

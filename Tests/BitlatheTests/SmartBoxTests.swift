@@ -224,12 +224,12 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertEqual(a.kind, .data)
         XCTAssertEqual(a.formatName, "JSON with a mistake")
         XCTAssertEqual(a.actions.map(\.title).prefix(2), ["Repair JSON", "JSON Formatter"])
-        XCTAssertEqual(a.actions.first?.reason, "Added 1 missing comma, closed 1 bracket")
+        XCTAssertEqual(a.actions.first?.reason, "Added a missing comma at character 34, closed a bracket left open")
         XCTAssertFalse(a.actions.contains { $0.title == "Minify" }, "no point offering modes that cannot run")
         let repair = try XCTUnwrap(a.actions.first)
         let out = try await repair.tool.run(text: broken, options: repair.options)
         XCTAssertEqual(out.text, "{\n  \"name\": \"Bitlathe\",\n  \"tags\": [\n    \"a\",\n    \"b\"\n  ]\n}")
-        XCTAssertTrue(out.warnings.first?.hasPrefix("Repaired: added 1 missing comma") == true, out.warnings.joined())
+        XCTAssertTrue(out.warnings.first?.hasPrefix("Repaired: added a missing comma") == true, out.warnings.joined())
         // Balanced but wrong ("looks like JSON with errors" at 55 %) must not lose to a script's regex either.
         XCTAssertEqual(try analyse(#"{"a": 1 "b": 2}"#).actions.first?.title, "Repair JSON")
         // One value per line is JSON Lines, not a mistake; even someone who usually formats JSON gets the join first.
@@ -268,7 +268,7 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertNil(fix(""))
         // Strings are left alone: brackets and commas inside them are data.
         XCTAssertEqual(fix(#"{"a": "x, [y] {z}" "b": "it's"}"#), #"{"a":"x, [y] {z}","b":"it's"}"#)
-        XCTAssertEqual(JSONRepair.repair(#"{'a': 1, 'b': 2"#)?.summary, "Closed 1 bracket, changed 2 strings to double quotes")
+        XCTAssertEqual(JSONRepair.repair(#"{'a': 1, 'b': 2"#)?.summary, "Closed a bracket left open, changed 2 strings to double quotes")
     }
 
     func testListsGetTheFixTheyNeed() async throws {

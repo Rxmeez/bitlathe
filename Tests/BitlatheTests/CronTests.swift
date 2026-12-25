@@ -168,7 +168,7 @@ final class CronWordingTests: XCTestCase {
     }
     func testRepairSaysWhatAndWhere() {
         XCTAssertEqual(JSONRepair.repair("{\n  \"a\": 1,\n  \"b\": 2,\n}")?.summary, "Removed a trailing comma on line 3")
-        XCTAssertEqual(JSONRepair.repair("{\"a\": 1 \"b\": 2}")?.summary, "Added a missing comma at character 9")
+        XCTAssertEqual(JSONRepair.repair("{\"a\": 1 \"b\": 2}")?.summary, "Added a missing comma at character 8")
         XCTAssertEqual(JSONRepair.repair("[1, 2")?.summary, "Closed a bracket left open")
     }
 }

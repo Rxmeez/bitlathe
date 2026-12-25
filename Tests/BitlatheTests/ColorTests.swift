@@ -90,14 +90,14 @@ final class ColorTests: XCTestCase {
 
     func testToolOutputAndContrastGrades() async throws {
         let out = try await TT.run("color.convert", "#777")
-        XCTAssertEqual(TT.meta(out, "Contrast vs #FFFFFF"), "4.48 : 1")
+        XCTAssertEqual(TT.meta(out, "Contrast vs #FFFFFF"), "4.48:1")
         XCTAssertEqual(TT.meta(out, "Normal text (AA 4.5, AAA 7)"), "Fail")
         XCTAssertEqual(TT.meta(out, "Large text (AA 3, AAA 4.5)"), "AA")
         XCTAssertEqual(TT.meta(out, "HEX"), "#777777")
         let dark = try await TT.run("color.convert", "#595959", ["against": .string("#FFFFFF")])
         XCTAssertEqual(TT.meta(dark, "Normal text (AA 4.5, AAA 7)"), "AAA")
         let onBlack = try await TT.run("color.convert", "#FFFFFF", ["against": .string("#000")])
-        XCTAssertEqual(TT.meta(onBlack, "Contrast vs #000000"), "21.00 : 1")
+        XCTAssertEqual(TT.meta(onBlack, "Contrast vs #000000"), "21.00:1")
         let r = try await TT.run("color.convert", "rgb(255 0 0)")
         XCTAssertEqual(TT.meta(r, "HEX"), "#FF0000")
         let g = try await TT.run("color.convert", "hsl(120 100% 50%)")

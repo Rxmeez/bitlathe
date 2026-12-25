@@ -636,7 +636,7 @@ extension SmartBox.Kit {
             }
             // "date of the …" never gets here; "what is the" has no gate. A place without "in" needs the word "time" beside it.
             let place = places.last
-            let headline = place.map { "\(unix ? "Unix time" : readable && !words.contains { $0.text == "time" } ? "Date" : "Time") in \($0.name)" } ?? (unix ? "Unix time now" : timePart().map { $0 == "Date" ? "Today" : "\($0) today" } ?? "Current time")
+            let headline = place.map { "\(unix ? "Unix time" : readable && !words.contains { $0.text == "time" } ? "Date" : "Time") in \($0.name)" } ?? (unix ? "Unix time now" : timePart().map { ["Date", "Day"].contains($0) ? "Today" : "\($0) today" } ?? "Current time")
             return show("now", input: "now", place, title: place.map { "Time in \($0.name)" } ?? "Current time", headline: headline, reason: "The time right now in every format")
         }
 
@@ -667,7 +667,7 @@ extension SmartBox.Kit {
         }
         else if let target, target.name != source?.name, moment.hasClock { headline = "\(Self.capital(typed))\(source.map { " \($0.name)" } ?? "") in \(target.name)" }
         else if unix { headline = "Unix time for \(typed)" }
-        else if readable, let part = timePart(), part != "Date" { headline = "\(part) for \(typed)" }
+        else if readable, let part = timePart(), part != "Date" { headline = "\(part == "Day" ? "Day of the week" : part) for \(typed)" }
         else { headline = Self.capital(typed) }
         return show("date", input: input, target ?? source, title: moment.isRelative ? Self.capital(typed) : "Date & time", headline: headline,
                     reason: moment.isRelative ? "Counted from now, in every format" : "A date in words, in every format")

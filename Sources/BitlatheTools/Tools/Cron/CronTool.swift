@@ -271,7 +271,7 @@ public struct CronExpression: Sendable {
         let gaps = zip(runs, runs.dropFirst()).map { $1.timeIntervalSince($0) }
         guard let gap = gaps.first, gaps.allSatisfy({ $0 == gap }) else { return nil }
         // Sixty runs may all fall within one morning; a limit on hours or days still breaks the rhythm later.
-        let isWholeDay = hours.any || hours.values.count == 1 || gap >= 3600, isEveryDay = (dayOfMonth.any || dayOfMonth.raw == "?") && (dayOfWeek.any || dayOfWeek.raw == "?") && month.any
+        let isWholeDay = hours.any || gap >= 86_400 || hours.raw.hasPrefix("*/"), isEveryDay = (dayOfMonth.any || dayOfMonth.raw == "?") && (dayOfWeek.any || dayOfWeek.raw == "?") && month.any
         return isWholeDay && (isEveryDay || gap >= 86_400) ? gap : nil
     }
 

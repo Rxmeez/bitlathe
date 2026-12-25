@@ -70,6 +70,8 @@ public enum JSONRepair {
         /// Where the first few of each were, for saying so.
         var places: [Fix: [Int]] = [:]
         var lastComma = 0
+        /// Where the piece being read starts, and where the one before it ended.
+        var itemStart = 0, lastEnd = 0
         /// Characters put in front of the text before reading it.
         var added = 0
 
@@ -84,7 +86,7 @@ public enum JSONRepair {
 
         mutating func note(_ f: Fix, at place: Int? = nil) {
             counts[f, default: 0] += 1
-            if (places[f]?.count ?? 0) < 4 { places[f, default: []].append(place ?? i) }
+            if (places[f]?.count ?? 0) < 4 { places[f, default: []].append(place ?? itemStart) }
         }
 
         /// " on line 3", " on lines 3 and 7", " at character 12" where there is only one line.
@@ -133,6 +135,8 @@ public enum JSONRepair {
                 skipSpace()
                 guard i < s.count else { break }
                 let c = s[i]
+                itemStart = i
+                defer { lastEnd = i }
                 switch c {
                 case "{", "[": open(Character(c)); i += 1
                 case "}", "]": close(Character(c)); i += 1
@@ -154,14 +158,16 @@ public enum JSONRepair {
                 let c = s[i]
                 if c.properties.isWhitespace || c == "\u{FEFF}" { i += 1; continue }
                 if c == "/", i + 1 < s.count, s[i + 1] == "/" {
+                    note(.comment, at: i)
                     while i < s.count, s[i] != "\n" { i += 1 }
-                    note(.comment); continue
+                    continue
                 }
                 if c == "/", i + 1 < s.count, s[i + 1] == "*" {
+                    note(.comment, at: i)
                     i += 2
                     while i + 1 < s.count, !(s[i] == "*" && s[i + 1] == "/") { i += 1 }
                     i = min(i + 2, s.count)
-                    note(.comment); continue
+                    continue
                 }
                 break
             }
@@ -173,7 +179,7 @@ public enum JSONRepair {
         mutating func beforeItem(isString: Bool) {
             switch expect {
             case .commaOrEnd:
-                out.append(","); note(.comma)
+                out.append(","); note(.comma, at: lastEnd)
                 expect = stack.last == "{" ? .key : .value
             case .colon:
                 out.append(":"); note(.colon)

@@ -26,7 +26,6 @@ enum AnswerText {
 
     /// Short label for the row of alternatives. A formatter's own modes read as verbs next to each other.
     static func chip(_ action: SmartBox.Action) -> String {
-        if action.reason == "Works on any text", let plain = plainTitles[action.tool.id] { return plain }
         if action.tool.category == .format, action.tool.id != "text.lines", action.then == nil, action.options["mode"] == nil, action.options["inputMode"]?.stringValue != "repair",
            action.title == action.tool.name { return "Format" }
         if action.then == nil, let short = ["csv.viewer": "Table", "markdown.preview": "Preview", "gha.visualize": "Diagram", "k8s.visualize": "Diagram"][action.tool.id] { return short }
@@ -44,10 +43,6 @@ enum AnswerText {
         let parts = (options["direction"]?.stringValue ?? "").split(separator: "2").map { formatNames[String($0)] ?? String($0).uppercased() }
         return parts.count == 2 ? (parts[0], parts[1]) : nil
     }
-
-    /// The tools for any text, named by what they do.
-    static let plainTitles = ["string.inspect": "Count and inspect", "text.case": "Change the case", "text.lines": "Work on the lines",
-                              "hash.generate": "Hash it", "url.encode": "Encode for a URL", "base64.text": "Encode as Base64"]
 
     private static let formatNames = ["json": "JSON", "yaml": "YAML", "csv": "CSV", "toml": "TOML", "xml": "XML", "plist": "a property list",
                                       "php": "a PHP array", "query": "a query string", "html": "HTML", "md": "Markdown"]

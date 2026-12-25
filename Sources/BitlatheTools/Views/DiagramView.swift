@@ -20,6 +20,8 @@ struct DiagramResultView: View {
     @State private var zoom: CGFloat = 1
     @State private var pinchBase: CGFloat?
     @State private var fittedFor: String?
+    /// The person zoomed, so the diagram no longer follows the size of the window.
+    @State private var choseZoom = false
     @Environment(\.colorScheme) private var scheme
 
     private var diagram: Diagram? {
@@ -48,11 +50,13 @@ struct DiagramResultView: View {
                             .onChanged { value in
                                 let base = pinchBase ?? zoom
                                 pinchBase = base
+                                choseZoom = true
                                 zoom = Self.clamp(base * value.magnification)
                             }
                             .onEnded { _ in pinchBase = nil })
                         .onAppear { fit(geometry, in: viewport.size, key: key) }
-                        .onChange(of: key) { fit(geometry, in: viewport.size, key: key) }
+                        .onChange(of: key) { choseZoom = false; fit(geometry, in: viewport.size, key: key) }
+                        .onChange(of: viewport.size) { _, size in if !choseZoom { fittedFor = key; zoom = Self.fitting(geometry, in: size) } }
                         // The button: all of it, however small.
                         .onChange(of: fittedFor) { if fittedFor == nil { fit(geometry, in: viewport.size, key: key, whole: true) } }
                     }
@@ -84,8 +88,12 @@ struct DiagramResultView: View {
     private func fit(_ geometry: DiagramGeometry, in viewport: CGSize, key: String, whole: Bool = false) {
         guard fittedFor != key, viewport.width > 0 else { return }
         fittedFor = key
+        zoom = Self.fitting(geometry, in: viewport, whole: whole)
+    }
+
+    private static func fitting(_ geometry: DiagramGeometry, in viewport: CGSize, whole: Bool = false) -> CGFloat {
         let scale = min(viewport.width / geometry.size.width, viewport.height / geometry.size.height)
-        zoom = Self.clamp(min(1, whole ? scale : max(scale, Self.readable)))
+        return clamp(min(1, whole ? scale : max(scale, readable)))
     }
 
     /// Below this the cards' small print stops being legible.
@@ -108,17 +116,19 @@ struct DiagramResultView: View {
         }
     }
 
+    private func zoomTo(_ z: CGFloat) { choseZoom = true; zoom = Self.clamp(z) }
+
     private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry) -> some View {
         HStack(spacing: Space.sm) {
             Text(selection == nil ? "Click a card for its details" : "").font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
             Spacer(minLength: Space.sm)
-            Button { zoom = Self.clamp(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
+            Button { zoomTo(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
                 .help("Zoom out").accessibilityLabel("Zoom out")
-            Button("\(Int((zoom * 100).rounded()))%") { zoom = 1 }
+            Button("\(Int((zoom * 100).rounded()))%") { zoomTo(1) }
                 .font(.caption.monospacedDigit()).frame(minWidth: 40).help("Actual size")
-            Button { zoom = Self.clamp(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
+            Button { zoomTo(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
                 .help("Zoom in").accessibilityLabel("Zoom in")
-            Button { fittedFor = nil } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
+            Button { choseZoom = true; fittedFor = nil } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
                 .help("Fit to window").accessibilityLabel("Fit to window")
             Divider().frame(height: 14)
             Button { copyImage(diagram, geometry) } label: { Label("Copy image", systemImage: "photo") }

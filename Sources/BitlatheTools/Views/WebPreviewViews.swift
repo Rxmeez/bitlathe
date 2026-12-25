@@ -49,6 +49,12 @@ struct WebPreview: NSViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
+        #if DEBUG
+        // Scripted pictures are taken of windows that others cover, and WebKit does not draw those.
+        if StorePaths.isHarnessLaunch, web.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
+            web.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        }
+        #endif
         context.coordinator.web = web
         context.coordinator.install(on: web)
         return web

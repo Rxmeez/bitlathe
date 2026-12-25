@@ -7,8 +7,13 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
+- **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
+- **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
+- **`⌘K` knows the app's own commands**, with their shortcuts: New Pipeline, Scratchpad, Zoom, Clipboard History and the rest of the menus.
+- **A key that stands twice in a JSON object is named**, with the value most programs will read. Both stay in the text.
 
 ### Changed
+- **An `.env` file is a list of names and values**, with secrets hidden, `DB_PASS` too, also in the folded source above. Copy gives the file as it is; JSON is `⌘2`.
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
 - **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
 - **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.
@@ -19,6 +24,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
 
 ### Fixed
+- Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 
 ## [0.2.0] - 2026-12-25

@@ -35,7 +35,7 @@ Every word has to make sense as part of a request, so ordinary sentences are not
 
 ### When it is not sure
 
-A likely answer is marked as a guess ("Probably YAML"), with "Not right?" to see what else it could be. For text it does not recognise, the box says it is not sure and lists what works on any text: count and inspect, change the case, hash, encode. Nothing is run until you choose, unless the on-device model (see below) can suggest a tool.
+A likely answer is marked as a guess ("Probably YAML"), with "Not right?" to see what else it could be. Text with no one answer is named for what it is, such as an email address or a stack trace, with a short list of things to do that fit it. If the box does not know the text at all, it says so. Nothing is run until you choose, unless the on-device model (see below) can suggest a tool.
 
 The choices you accept most for each kind of data move to the front, and habits you have dropped fade. This is kept only on your Mac and can be reset in Settings › History & Privacy.
 

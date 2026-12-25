@@ -756,9 +756,9 @@ final class PasteCorpusTests: XCTestCase {
     func testUnknownTextSaysWhatItLooksLike() throws {
         let cases: [(text: String, fact: String, first: String)] = [
             ("hello", "Plain text", "Change case"), ("The quick brown fox jumps over the lazy dog.", "Plain text", "Count words"),
-            ("42", "Number", "Show in hex and binary"), ("/Users/ada/report.pdf", "File path", "Encode for a URL"), ("ada@example.com", "E-mail address", "Make a QR code"),
-            ("ada@example.com, alan@example.com", "E-mail addresses", "Put one on each line"), ("pear\napple\npear", "A list", "Remove duplicates"),
-            ("5d41402abc4b2a76b9719d911017c592", "MD5 hash", "Count characters"), ("def f(x):\n    return x", "Python code", "Count lines"),
+            ("42", "Number", "Show in hex and binary"), ("/Users/ada/report.pdf", "File path", "Encode for a URL"), ("ada@example.com", "Email address", "Make a QR code"),
+            ("ada@example.com, alan@example.com", "Email addresses", "Put one on each line"), ("pear\napple\npear", "A list", "Remove duplicates"),
+            ("5d41402abc4b2a76b9719d911017c592", "MD5 or similar digest", "Compare with another"), ("def f(x):\n    return x", "Python code", "Count lines"),
             ("git commit -m \"Fix\"", "Shell command", "Escape quotes and new lines"), ("😀", "Emoji", "Show each character"),
         ]
         for c in cases {

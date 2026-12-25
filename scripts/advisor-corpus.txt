@@ -410,3 +410,91 @@ freshquiet | none | | | Colours may look different on your screen.
 freshquiet | none | | | They sorted the names by hand and lost two of them.
 freshquiet | none | | | 12 Mill Lane, Leeds LS1 4AB
 freshquiet | none | | | BUILD FAILED in 14s\n3 actionable tasks: 1 executed, 2 up-to-date
+
+# --- whole: rules and model together, on requests neither has seen. "suggest" as data: it sets a condition no tool meets, so an answer would be wrong.
+whole | id.generate | count=4 | | got room for four guids in this ticket?
+whole | id.generate | | | mint a ulid for me
+whole | random.string | | | something random and unguessable, 32 characters
+whole | random.string | kind=passphrase | | a passphrase of five words would be great
+whole | random.string | | | generate a session secret for my express app
+whole | hash.generate | algorithm=sha256 | hedgehog | sha256 sum, input is hedgehog
+whole | hash.generate | algorithm=md5 | hedgehog | give the md5 digest for "hedgehog"
+whole | hash.generate | | | checksum this line please: ship it on friday
+whole | password.hash | | | bcrypt "hedgehog42" with a decent cost
+whole | base64.text | mode=encode | | b64 the phrase good morning
+whole | base64.text | mode=decode | Z29vZCBuaWdodA== | Z29vZCBuaWdodA== reads what once decoded
+whole | base64.text | mode=decode | c2VlIHlvdSBzb29u | my colleague pasted c2VlIHlvdSBzb29u in chat, can you translate
+whole | url.encode | mode=encode | | percent encode "salt & vinegar"
+whole | url.encode | mode=decode | red%20kite%3F | red%20kite%3F in plain letters
+whole | html.entities | mode=decode | | turn &lt;br&gt; back into the real characters
+whole | html.entities | mode=encode | | how would I write "a < b" in html so it isn't a tag
+whole | hex.text | mode=decode | 68 65 6c 6c 6f | which word is 68 65 6c 6c 6f
+whole | hex.text | mode=encode | | spell "owl" in hex bytes
+whole | string.escape,text.backslash | | | escape the quotes in "she said "hi"" for a js string
+whole | number.base | | 201 | 201 written in binary
+whole | number.base | | 0o755 | what's 0o755 in normal numbers
+whole | time.unix | | 1767225600 | the api gave me 1767225600, what moment is that
+whole | time.unix | | | unix time right this second
+whole | time.unix | | | what's the clock in lisbon showing
+whole | time.unix | | 2026-02-14 | which weekday is 2026-02-14
+whole | time.unix,math.calc,convert.units | | | days left until 1 march 2027
+whole | cron.parse | | */20 9-17 * * 1-5 | explain the schedule */20 9-17 * * 1-5
+whole | cron.parse | | | cron line for every other hour
+whole | cidr.calc | | 10.1.2.0/23 | first and last address in 10.1.2.0/23
+whole | cidr.calc | | | does 10.1.3.9 sit inside 10.1.2.0/23
+whole | http.reference | | 418 | is 418 a real http code
+whole | http.reference | | | what is the etag header for
+whole | mime.lookup | | | what mime type should a .csv have
+whole | chmod.calc | | | 0640, who gets to see it
+whole | chmod.calc | | rwxrwxr-x | rwxrwxr-x as digits
+whole | semver.compare | | | does ~2.3.0 let 2.4.0 in
+whole | semver.compare | | | newest of 1.9.0 1.10.0 1.2.7
+whole | convert.bytesize | | | how many mib are in 3 gb
+whole | convert.units | | | 5 miles, how far is that in km
+whole | convert.units | | | what's 95 minutes in hours
+whole | math.calc | | | 15% off 80
+whole | math.calc | | | 1200 divided by 7
+whole | color.convert | | #708090 | #708090 but as rgb
+whole | color.convert | | | what's the hex code for teal
+whole | text.case | target=camel | | order_line_items as camel case
+whole | text.case | target=kebab | | what would "Primary Button Large" look like as a css class
+whole | text.case | target=upper | | shout "last call for boarding"
+whole | string.inspect | | | number of characters in "a quick note to the neighbours"
+whole | string.inspect | | | are there any invisible characters in "hello world"
+whole | qr.code | | https://example.net/rsvp | I want guests to scan https://example.net/rsvp
+whole | lorem.ipsum | | | three sentences of filler latin
+whole | fake.data | | | invent 6 customers with names and emails
+whole | key.generate | | | new ssh keypair pls
+whole | gitignore.build | | | gitignore for a rust project
+whole | jwt.debug | | | is this token still good\neyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE4MDAwMDAwMDB9.c2lnbmF0dXJlMTIz
+whole | url.parse | | | split up this link for me: https://example.org/a/b?x=1&y=2#top
+whole | json.format | mode=minify | | crush it to a single line\n{\n  "a": 1,\n  "b": [1, 2]\n}
+whole | json.format | | | {"a":1,"b":[1,2,}\nwhere is the mistake
+whole | json.to-code | language=rust | | {"id":3,"tag":"x"}\nrust struct
+whole | json.to-code | language=swift | | I'd like a codable for this\n{"id":3,"tag":"x"}
+whole | convert.yaml-json | | | same thing but yaml please\n{"on":true,"ports":[80,443]}
+whole | convert.json-csv | | | the accountant wants a csv\n[{"who":"Ann","sum":3},{"who":"Raj","sum":5}]
+whole | sql.format | | | make this query less ugly\nselect a.id,b.name from a join b on a.id=b.a_id where b.name is not null
+whole | curl.to-code | target=fetch | | same call from the browser with fetch\ncurl https://api.example.net/v1/ping -H 'Accept: application/json'
+whole | text.lines | operation=sort | | alphabetical please\nquince\nfig\nplum
+whole | text.lines | operation=dedupe | | weed out the repeats\nfig\nplum\nfig
+whole | text.lines | operation=join | | put commas between these\nfig\nplum\nquince
+whole | text.lines | operation=number | | number them\nfig\nplum\nquince
+whole | text.diff | | | spot the difference\nretry = 3\nretry = 5
+whole | convert.markdown-html | | | html version of this please\n# Hello\n\nSome *text* here
+whole | text.lines | | suggest | sort these but keep the title on top\nFruit\nquince\nfig\nplum
+whole | text.lines | | suggest | remove duplicates except the empty lines\nfig\n\nplum\n\nfig
+whole | text.case | | suggest | make this uppercase except the last word: we open at nine
+whole | json.format | | suggest | format this without touching the arrays\n{"a":[1,2],"b":{"c":1}}
+whole | base64.text | | suggest | base64 encode only the part after the colon: user:hedgehog
+whole | hash.generate | | suggest | md5 of "hedgehog" but skip the vowels
+whole | random.string | | suggest | a password without any of the letters l and o
+whole | convert.json-csv | | suggest | to csv but leave out the sum column\n[{"who":"Ann","sum":3},{"who":"Raj","sum":5}]
+whole | none | | | is it going to rain on saturday
+whole | none | | | translate good morning into welsh
+whole | none | | | open the pod bay doors
+whole | none | | | how do I exit vim
+whole | none | | | summarise the attached report
+whole | none | | | order two pizzas for eight o'clock
+whole | none | | | which database should I pick for a small app
+whole | none | | | delete my browser history

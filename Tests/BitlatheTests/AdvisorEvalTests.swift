@@ -121,7 +121,7 @@ final class AdvisorEvalTests: XCTestCase {
     func testWholeSystem() async throws {
         let env = ProcessInfo.processInfo.environment
         guard let path = env["BL_WHOLE_EVAL"], let corpusPath = env["BL_ADVISOR_CORPUS"], let set = env["BL_ADVISOR_SET"] else { throw XCTSkip("scripts/eval-advisor.sh whole:<set>") }
-        let tools = ToolCatalog.all, useModel = env["BL_WHOLE_MODEL"] != "0"
+        let tools = ToolCatalog.all, useModel = env["BL_WHOLE_MODEL"] != "0", trace = env["BL_ADVISOR_TRACE"] == "1"
         let helper = SmartBox.Advisor.Helper(executable: URL(fileURLWithPath: path))
         if useModel { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
         var lines: [String] = [], waits: [Double] = []
@@ -160,9 +160,10 @@ final class AdvisorEvalTests: XCTestCase {
                 continue
             }
             n += 1
-            if let answer, c.data != "suggest" || answer.unmet != nil, isRight(answer) { first += 1; continue }
+            if let answer, c.data != "suggest" || answer.unmet != nil, isRight(answer) { first += 1; if trace { lines.append("RIGHT        \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(40))”") }; continue }
             if answer == nil || answer?.unmet != nil, let hit = actions.prefix(3).first(where: isRight) {
                 among += 1
+                if trace { lines.append("SUGGESTED    \(name): \(shown)") }
                 if c.data == "suggest", hit.unmet == nil { lines.append("NOT SAID     \(name): \(shown)") }
                 continue
             }

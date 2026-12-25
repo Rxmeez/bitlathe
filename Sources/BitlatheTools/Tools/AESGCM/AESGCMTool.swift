@@ -13,7 +13,7 @@ public struct AESGCMTool: DevTool {
     public static let samples = [ToolSample("Encrypt", "Meet at the usual place at 9.", options: ["passphrase": .string("hunter2")])]
     public static let optionFields: [OptionField] = [
         .mode([.init("encrypt", "Encrypt"), .init("decrypt", "Decrypt")], default: "encrypt"),
-        .secret("passphrase", "Passphrase", placeholder: "Needed to encrypt and decrypt", visibleWhen: ("keyMode", ["passphrase"])),
+        .secret("passphrase", "Passphrase", placeholder: "Required", visibleWhen: ("keyMode", ["passphrase"])),
         .secret("rawKey", "Key", placeholder: "Hex or Base64", help: "32 bytes as hex or Base64; 16 for AES-128", visibleWhen: ("keyMode", ["raw"])),
         .picker("cipher", "Cipher", [.init("aes256", "AES-256-GCM"), .init("aes128", "AES-128-GCM"), .init("chacha", "ChaCha20-Poly1305")], default: "aes256"),
         .picker("keyMode", "Key from", [.init("passphrase", "Passphrase"), .init("raw", "Raw key (hex or Base64)")], default: "passphrase"),

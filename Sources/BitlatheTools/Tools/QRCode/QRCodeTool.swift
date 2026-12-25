@@ -112,7 +112,7 @@ public struct QRCodeTool: DevTool {
         let bgRaw = options.background.trimmed().lowercased()
         let bg: RGBA? = bgRaw == "transparent" || bgRaw == "none" || bgRaw.isEmpty ? nil : ColorParser.parse(options.background)?.0
         var rows = [MetaRow("Modules", "\(m.count) × \(m.count) (version \((m.count - 17) / 4))"), MetaRow("Error correction", options.correction), MetaRow("Payload", "\(text.utf8.count) bytes")]
-        if let bg, fg.contrast(with: bg) < 3 { rows.append(MetaRow("Warning", "Low contrast between foreground and background — scanners may fail", style: .warning)) }
+        if let bg, fg.contrast(with: bg) < 3 { rows.append(MetaRow("Warning", "The two colours are too alike for some scanners", style: .warning)) }
         if options.format == "svg" {
             let svg = Self.svg(m, foreground: fg.hex, background: bg?.hex, quiet: options.quietZone, rounded: options.rounded, size: options.size)
             return ToolOutput(.image(Data(svg.utf8), .svg), facets: [OutputFacet("SVG source", text: svg, language: .xml)], metadata: rows, suggestedFileName: "qrcode.svg")

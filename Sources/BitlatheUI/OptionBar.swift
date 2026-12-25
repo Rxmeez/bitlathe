@@ -105,7 +105,7 @@ struct OptionControl: View {
         Group {
             switch field.kind {
             case .text(let placeholder) where !compact:
-                TextField(field.label, text: stringBinding, prompt: Text(placeholder))
+                TextField(field.label, text: stringBinding, prompt: Text(verbatim: placeholder))
                     .font(.system(.callout, design: .monospaced))
                     .lineLimit(1)
                     .frame(minWidth: 0, maxWidth: .infinity)

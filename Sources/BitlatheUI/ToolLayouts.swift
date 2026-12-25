@@ -3,8 +3,8 @@ import BitlatheCore
 
 // MARK: - Source to result
 
-/// Two cards with the direction between them: side by side with a gutter that drags, or stacked with the source only
-/// as tall as its text. Until there is a result the source has the window to itself.
+/// Two cards with the direction between them: side by side or stacked, with a gutter that drags unless the source is
+/// only as tall as its text. Until there is a result the source has the window to itself.
 public struct SourceResultLayout<Source: View, Result: View>: View {
     @Bindable var session: ToolSession
     let stacked: Bool
@@ -37,7 +37,7 @@ public struct SourceResultLayout<Source: View, Result: View>: View {
             layout {
                 source
                     .frame(width: stacked || !showsResult ? nil : first,
-                           height: stacked && (showsResult || sourceHeight != nil) ? min(sourceHeight ?? first, room * 0.45) : nil)
+                           height: stacked && (showsResult || sourceHeight != nil) ? sourceHeight.map { min($0, room * 0.45) } ?? first : nil)
                 if showsResult {
                     gutter(first: first, room: room)
                     result.transition(.opacity)
@@ -48,6 +48,9 @@ public struct SourceResultLayout<Source: View, Result: View>: View {
         .padding(.bottom, Space.lg)
     }
 
+    /// A source as tall as its text has nothing to drag.
+    private var drags: Bool { !stacked || sourceHeight == nil }
+
     private func gutter(first: CGFloat, room: CGFloat) -> some View {
         DirectionControl(session: session, stacked: stacked)
             .frame(width: stacked ? nil : Layout.gutter, height: stacked ? Layout.gutter : Layout.cardHeader)
@@ -55,14 +58,14 @@ public struct SourceResultLayout<Source: View, Result: View>: View {
             .frame(maxWidth: stacked ? .infinity : nil, maxHeight: stacked ? nil : .infinity, alignment: stacked ? .leading : .top)
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .global).onChanged { v in
-                guard !stacked else { return }
+                guard drags else { return }
                 let start = dragStart ?? first
                 dragStart = start
-                ratio = (start + v.translation.width) / room
+                ratio = (start + (stacked ? v.translation.height : v.translation.width)) / room
             }.onEnded { _ in dragStart = nil })
             .onHover { inside in
-                guard !stacked else { return }
-                if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                guard drags else { return }
+                if inside { (stacked ? NSCursor.resizeUpDown : .resizeLeftRight).push() } else { NSCursor.pop() }
             }
     }
 }

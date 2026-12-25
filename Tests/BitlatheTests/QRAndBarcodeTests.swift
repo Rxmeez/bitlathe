@@ -96,7 +96,7 @@ final class QRAndBarcodeTests: XCTestCase {
         guard case .image(let data, _) = out.payload, let (w, h) = imageSize(data) else { return XCTFail() }
         XCTAssertGreaterThanOrEqual(w, 256); XCTAssertEqual(w, h)
         let low = try await TT.run("qr.code", "x", ["foreground": .string("#EEEEEE"), "background": .string("#FFFFFF")])
-        XCTAssertEqual(TT.meta(low, "Warning")?.contains("Low contrast"), true)
+        XCTAssertEqual(TT.meta(low, "Warning")?.contains("too alike"), true)
         do { _ = try await TT.run("qr.code", ""); XCTFail("expected error") } catch { XCTAssertTrue(error is ToolError) }
         do { _ = try await TT.run("qr.code", String(repeating: "x", count: 4000)); XCTFail("expected error") } catch { XCTAssertTrue(error is ToolError) }
     }

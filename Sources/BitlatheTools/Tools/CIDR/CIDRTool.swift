@@ -84,7 +84,7 @@ public struct CIDRTool: DevTool {
         }
         let rows = [
             MetaRow("Address", format(ip), style: .mono), MetaRow("CIDR", "\(format(net))/\(prefix)", style: .mono), MetaRow("Netmask", format(m), style: .mono), MetaRow("Wildcard", format(~m), style: .mono),
-            MetaRow("Network", format(net), style: .mono), MetaRow("Broadcast", prefix >= 31 ? "— (point-to-point)" : format(bcast), style: .mono),
+            MetaRow("Network", format(net), style: .mono), MetaRow("Broadcast", prefix >= 31 ? "None (point-to-point)" : format(bcast), style: .mono),
             MetaRow("Host range", "\(format(firstHost)) – \(format(lastHost))", style: .mono), MetaRow("Total addresses", total.formatted()), MetaRow("Usable hosts", usable.formatted()),
             MetaRow("Class", cls), MetaRow("Type", special.isEmpty ? "Public" : special.joined(separator: ", "), style: special.isEmpty ? .plain : .warning),
             MetaRow("Binary", String(ip, radix: 2).leftPad(32).chunked(8).joined(separator: "."), style: .mono), MetaRow("Hex", String(format: "0x%08X", ip), style: .mono), MetaRow("Integer", String(ip), style: .mono),

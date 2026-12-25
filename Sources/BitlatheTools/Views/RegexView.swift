@@ -8,6 +8,7 @@ struct RegexView: View {
     @State private var editor = EditorController()
     @State private var tab: Tab = .matches
     @State private var result: RegexTool.Result?
+    @State private var hoveredMatch: Int?
     @FocusState private var patternFocused: Bool
 
     enum Tab: String, CaseIterable, Identifiable {
@@ -83,7 +84,7 @@ struct RegexView: View {
                 }
                 HStack(spacing: Space.xs) {
                     Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                    TextField("Pattern", text: pattern, prompt: Text("(\\w+)@(\\w+)\\.com"))
+                    TextField("Pattern", text: pattern, prompt: Text(verbatim: "(\\w+)@(\\w+)\\.com"))
                         .textFieldStyle(.plain)
                         .autocorrectionDisabled()
                         .focused($patternFocused)
@@ -150,7 +151,7 @@ struct RegexView: View {
                     if session.inputText.isEmpty {
                         SampleChips(samples: session.tool.samples) { session.useSample($0) }
                             .padding(.horizontal, Space.lg)
-                            .padding(.top, Space.xxl)
+                            .padding(.top, Space.xxl + Space.sm)
                     }
                 }
             }
@@ -231,8 +232,9 @@ struct RegexView: View {
                                 ForEach(0..<groupCount, id: \.self) { i in
                                     headerCell(groupTitle(r, i))
                                 }
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                             }
-                            Divider().gridCellColumns(3 + groupCount)
+                            Divider().gridCellColumns(4 + groupCount)
                             ForEach(r.matches.prefix(500)) { m in
                                 GridRow {
                                     Text("\(m.index + 1)").foregroundStyle(.secondary)
@@ -242,7 +244,13 @@ struct RegexView: View {
                                         if i < m.groups.count, let t = m.groups[i].text { cell(t, color: .green) }
                                         else { Text("none").foregroundStyle(Palette.subtle) }
                                     }
+                                    Button { Clipboard.copy(m.text) } label: { Image(systemName: "doc.on.doc") }
+                                        .buttonStyle(.borderless).foregroundStyle(Palette.subtle)
+                                        .opacity(hoveredMatch == m.index ? 1 : 0)
+                                        .help("Copy this match").accessibilityLabel("Copy match \(m.index + 1)")
                                 }
+                                .onHover { inside in if inside { hoveredMatch = m.index } else if hoveredMatch == m.index { hoveredMatch = nil } }
+                                .contextMenu { Button("Copy match") { Clipboard.copy(m.text) } }
                             }
                         }
                         .font(Typography.mono)
@@ -277,7 +285,7 @@ struct RegexView: View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
                 Text("Replace with").font(.callout).foregroundStyle(Palette.subtle)
-                TextField("Replacement", text: replacement, prompt: Text("$1 or ${name}"))
+                TextField("Replacement", text: replacement, prompt: Text(verbatim: "$1 or ${name}"))
                     .textFieldStyle(.roundedBorder)
                     .font(Typography.mono)
             }

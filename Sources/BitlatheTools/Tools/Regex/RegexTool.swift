@@ -234,7 +234,7 @@ public enum RegexExplainer {
             if !q.isEmpty, i < chars.count {
                 if chars[i] == "?" { q += " (lazy)"; i += 1 } else if chars[i] == "+" { q += " (possessive)"; i += 1 }
             }
-            return q.isEmpty ? "" : " — \(q)"
+            return q.isEmpty ? "" : ", \(q)"
         }
         while i < chars.count {
             let c = chars[i]

@@ -4,7 +4,7 @@ import BitlatheCore
 
 public struct OCRTool: DevTool {
     public static let id = "ocr.text"
-    public static let name = "OCR — Text from Image"
+    public static let name = "Text from Image (OCR)"
     public static let summary = "Extract text from screenshots and photos on-device with Vision, with per-line confidence"
     public static let category = ToolCategory.media
     public static let symbol = "text.viewfinder"

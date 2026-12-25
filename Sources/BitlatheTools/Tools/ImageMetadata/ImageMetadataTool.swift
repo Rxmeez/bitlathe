@@ -37,7 +37,7 @@ public struct ImageMetadataTool: DevTool {
         if let model = props[kCGImagePropertyColorModel as String] as? String { rows.append(MetaRow("Colour model", model)) }
         if let profile = props[kCGImagePropertyProfileName as String] as? String { rows.append(MetaRow("Colour profile", profile)) }
         if let alpha = props[kCGImagePropertyHasAlpha as String] as? Bool { rows.append(MetaRow("Alpha", alpha ? "Yes" : "No")) }
-        if let o = props[kCGImagePropertyOrientation as String] as? Int { rows.append(MetaRow("Orientation", "\(o) — \(Self.orientation(o))")) }
+        if let o = props[kCGImagePropertyOrientation as String] as? Int { rows.append(MetaRow("Orientation", "\(Self.orientation(o)) (\(o))")) }
         let count = CGImageSourceGetCount(source)
         if count > 1 { rows.append(MetaRow("Frames", "\(count)")) }
         var warnings: [String] = []
@@ -73,7 +73,7 @@ public struct ImageMetadataTool: DevTool {
                 let la = lat * latRef, lo = lon * lonRef
                 rows.append(MetaRow("Coordinates", String(format: "%.6f, %.6f", la, lo), style: .danger))
                 rows.append(MetaRow("Map", "https://maps.apple.com/?ll=\(la),\(lo)&q=Photo", style: .mono))
-                warnings.append("Contains GPS location — strip before sharing")
+                warnings.append("This says where it was taken. Remove that before sharing it")
             }
             if let alt = gps[kCGImagePropertyGPSAltitude as String] as? Double { rows.append(MetaRow("Altitude", String(format: "%.1f m", alt))) }
             if let d = gps[kCGImagePropertyGPSDateStamp as String] as? String { rows.append(MetaRow("GPS date", d + " " + ((gps[kCGImagePropertyGPSTimeStamp as String] as? String) ?? ""))) }

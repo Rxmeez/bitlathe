@@ -93,7 +93,7 @@ public struct IconSetTool: DevTool {
             entries.append(("AppIcon.appiconset/Contents.json", Data(contents.utf8)))
             out = ArchiveWriters.zip(entries)
             name = "AppIcon.appiconset.zip"
-            if bg == nil { warnings.append("iOS icons must be opaque — set a background colour in the advanced options if the artwork has transparency.") }
+            if bg == nil { warnings.append("iOS icons cannot be see-through. If the picture is, choose a background colour under More options") }
             rows.append(MetaRow("Images", "\(entries.count - 1)"))
         case "macos":
             let sizes = [16, 32, 128, 256, 512]

@@ -30,7 +30,11 @@ public struct YAMLFormatTool: DevTool {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let docs = try YAMLBridge.parse(text)
         var meta = [MetaRow("Documents", "\(docs.count)")]
-        if let first = docs.first { meta.append(MetaRow("Root", first.typeName)) }
+        switch docs.first {
+        case .object(let o): meta.append(MetaRow("Top-level keys", "\(o.count)"))
+        case .array(let a): meta.append(MetaRow("Items", "\(a.count)"))
+        default: break
+        }
         if options.mode == "validate" { return ToolOutput(text: text, language: .yaml, metadata: meta, isValid: true) }
         let indent = Int(options.indent) ?? 2
         if options.sortKeys {

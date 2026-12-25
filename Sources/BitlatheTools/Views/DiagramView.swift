@@ -89,9 +89,9 @@ struct DiagramResultView: View {
     }
 
     /// Below this the cards' small print stops being legible.
-    static let readable: CGFloat = 0.8
+    static let readable: CGFloat = 0.72
 
-    /// The tool screen for the visualisers: the usual two cards, with most of the width for the drawing.
+    /// The tool screen for the visualisers: the usual two cards, with most of the room for the drawing.
     struct Screen: View {
         @Bindable var session: ToolSession
         @State private var editor = EditorController()
@@ -99,7 +99,7 @@ struct DiagramResultView: View {
             VStack(spacing: 0) {
                 OptionBar(session: session)
                 SourceResultLayout(session: session, stacked: session.orientation == .vertical,
-                                   showsResult: session.output != nil || session.settledError != nil, initialRatio: 0.32) {
+                                   showsResult: session.output != nil || session.settledError != nil, initialRatio: session.orientation == .vertical ? 0.2 : 0.32) {
                     SourceCard(session: session, controller: editor)
                 } result: {
                     ResultCard(session: session, onJump: { editor.reveal($0) })
@@ -148,8 +148,8 @@ struct DiagramResultView: View {
 // MARK: - Geometry
 
 enum DiagramMetrics {
-    static let cardWidth: CGFloat = 220
-    static let columnGap: CGFloat = 100
+    static let cardWidth: CGFloat = 200
+    static let columnGap: CGFloat = 76
     static let rowGap: CGFloat = 18
     static let margin: CGFloat = 28
     static let padding: CGFloat = 10
@@ -350,7 +350,7 @@ struct DiagramCard: View {
         .shadow(color: .black.opacity(selected ? 0.18 : 0.06), radius: selected ? 8 : 3, y: selected ? 3 : 1)
         .contentShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .onHover { hovering = $0 }
-        .help(node.subtitle.map { "\(node.title) — \($0)" } ?? node.title)
+        .help(node.subtitle.map { "\(node.title), \($0)" } ?? node.title)
         .accessibilityElement(children: .combine)
         .accessibilityLabel([node.badge, node.title, node.subtitle].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Shows details and connections")

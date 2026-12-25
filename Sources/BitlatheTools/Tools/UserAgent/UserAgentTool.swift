@@ -126,7 +126,7 @@ public struct UserAgentTool: DevTool {
             MetaRow("Device", r.device + (r.deviceModel.isEmpty ? "" : " · \(r.deviceModel)") + (r.vendor.isEmpty ? "" : " (\(r.vendor))")),
         ]
         if !r.cpu.isEmpty { rows.append(MetaRow("CPU", r.cpu)) }
-        rows.append(MetaRow("Bot", r.isBot ? "Yes — \(r.botName)" : "No", style: r.isBot ? .warning : .plain))
+        rows.append(MetaRow("Bot", r.isBot ? "Yes, \(r.botName)" : "No", style: r.isBot ? .warning : .plain))
         let json = JSONSerializer.string(.object([
             (key: "browser", value: .object([(key: "name", value: .string(r.browser)), (key: "version", value: .string(r.browserVersion))])),
             (key: "engine", value: .object([(key: "name", value: .string(r.engine)), (key: "version", value: .string(r.engineVersion))])),

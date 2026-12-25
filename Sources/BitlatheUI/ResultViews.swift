@@ -39,7 +39,7 @@ enum ResultForm: Equatable {
             }
             let short = !text.isEmpty && !text.contains("\n") && text.count <= 240 && [.plain, .hex].contains(output.language)
                 && !output.annotations.contains { $0.target == .output }
-            if short { return !chosen && (output.metadata.count > 3 || !MetadataStrip.fits(output.metadata)) ? .facts(headline: text) : .hero(text) }
+            if short { return !chosen && (output.metadata.count > 3 || output.metadata.first?.label == "Meaning" || !MetadataStrip.fits(output.metadata)) ? .facts(headline: text) : .hero(text) }
             return output.metadata.isEmpty || chosen || session.tool.id == "fake.data" || MetadataStrip.fits(output.metadata) ? .text : .textAndFacts
         }
     }
@@ -189,6 +189,7 @@ public struct ResultVariants: View {
         let facets = output.facets.filter { $0.title != Diagram.facetTitle }
         guard !facets.isEmpty else { return [] }
         var name = custom ? "Diagram" : "Everything"
+        if case .image = first { name = "Image" }
         if case .rows = ResultForm.of(output, payload: output.payload, session: session) { name = "List" }
         return [(name, "")] + facets.map { ($0.title, $0.title) }
     }

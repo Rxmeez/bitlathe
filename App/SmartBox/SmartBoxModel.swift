@@ -536,7 +536,7 @@ final class SmartBoxModel {
     /// The choices are being read already. The pick takes the place kept for it, or marks the row that offers the same.
     private func showLate(_ pick: SmartBox.Action?) {
         guard let pick, screen == .unsure else { late = .nothing; return }
-        if analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).contains(where: { $0.tool.id == pick.tool.id }) == true { late = .nothing } else { late = .found(pick) }
+        if analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).contains(where: { $0.key == pick.key && $0.inputOverride == pick.inputOverride }) == true { late = .nothing } else { late = .found(pick) }
     }
 
     private var latePick: SmartBox.Action? { if case .found(let action)? = late { action } else { nil } }
@@ -544,6 +544,7 @@ final class SmartBoxModel {
     func choose(_ index: Int) {
         if index == Self.lateRow, let pick = latePick {
             late = nil
+            analysis?.actions.removeAll { $0.key == pick.key }
             analysis?.actions.insert(pick, at: 0)
             choose(0)
             return

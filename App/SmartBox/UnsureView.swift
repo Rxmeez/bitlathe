@@ -108,6 +108,7 @@ private struct LateRow: View {
             .foregroundStyle(Palette.subtle)
             .padding(.horizontal, Space.sm)
             .frame(height: SmartMetrics.choiceHeight)
+            .padding(.horizontal, -Space.sm)
             .accessibilityElement(children: .combine)
         }
     }

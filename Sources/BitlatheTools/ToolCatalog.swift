@@ -22,6 +22,7 @@ public enum ToolCatalog {
         // Converters
         AnyTool(YAMLJSONTool.self),
         AnyTool(JSONCSVTool.self),
+        AnyTool(DataPickTool.self),
         AnyTool(JSONTOMLTool.self),
         AnyTool(JSONXMLTool.self),
         AnyTool(JSONPlistTool.self),

@@ -19,6 +19,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
 
 ### Fixed
+- **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 
 ## [0.2.0] - 2026-12-25

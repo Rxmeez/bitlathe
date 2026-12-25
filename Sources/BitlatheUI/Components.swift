@@ -197,7 +197,7 @@ public struct ErrorNote: View {
     let onJump: (() -> Void)?
     let onFix: ((ToolError.Fix) -> Void)?
 
-    /// `floats`: laid over a card, so nothing moves when it comes and goes.
+    /// `floats`: laid over the result, so nothing moves when it comes and goes.
     public init(_ error: ToolError, floats: Bool = false, onJump: (() -> Void)? = nil, onFix: ((ToolError.Fix) -> Void)? = nil) {
         self.error = error
         self.floats = floats

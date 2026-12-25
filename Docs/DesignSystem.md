@@ -4,14 +4,17 @@ The bar: a first-party Apple app from 2026. Calm, fast, legible. Every token
 below is defined once in `BitlatheUI/Tokens.swift` and used everywhere.
 
 ## Source and result
-The one thing a tool screen has to get across: what went in, and what came out.
+The one thing a screen has to get across: what went in, and what came out. The
+home page and the tools do it in the same way.
 
-* The **source** is recessed: darker than the window, no edge, a quiet label
-  (`sourceTitle`), a Clear button and nothing else.
-* The **result** is raised: the brightest surface, a hairline edge and a soft
-  shadow, a strong label (`resultTitle`), its other forms and **Copy** on it.
-* The **direction** sits between them, level with the labels: an arrow, or a
-  button that turns the conversion round for tools that work both ways.
+* While there is nothing to work on, the **source** is what the screen is for: a
+  field on a quiet tone (`Palette.raised`), with what to paste and something to
+  try.
+* Once there is a **result** it has the room. The source folds to one line on
+  top, and a click or ⌘E opens it. The result has a name in large type, **Copy**
+  at the end of the same line, and nothing drawn round it.
+* No arrow and no description: the order says which is which. Where a conversion
+  works both ways, a quiet button beside the name turns it round.
 * Both sides are called what they are ("YAML", "Base64", "Every hash"), from
   the tool and its options. `PaneLabels` is the only place that decides.
 
@@ -21,21 +24,20 @@ there is nothing to copy, it is Paste.
 ## Spacing scale (pt)
 `xxs 2 · xs 4 · sm 8 · md 12 · lg 16 · xl 24 · xxl 32 · xxxl 48`
 
-Rules: tool content has a 16 pt gutter; controls in a bar are 8 pt apart;
+Rules: content has at least 24 pt at its sides; controls in a bar are 8 pt apart;
 sections 24 pt apart. Never use a raw number in a view.
 
 ## Corner radii
 `small 6 · medium 10 · large 14 · panel 18`. Chips and rows use `small`,
-notes `medium`, the source and result cards `large`, floating panels (palette,
+notes `medium`, the source field `large`, floating panels (palette,
 Quick Panel) `panel`.
 
 ## Type ramp (SF Pro / SF Mono)
 | Token | Font | Use |
 |------|------|-----|
-| `title` | `.title2.weight(.semibold)` | what an answer on the home page is |
-| `resultTitle` | `.title3.weight(.semibold)` | the name of a result, empty states |
+| `title` | `.title2.weight(.semibold)` | what a result is, at home and in tools; empty states |
+| `resultTitle` | `.title3.weight(.semibold)` | the question a sheet or popover asks |
 | `headline` | `.headline` | tool name, section titles in inspector/settings |
-| `sourceTitle` | `.callout.weight(.medium)` | the name of a source |
 | `values(longest:count:width:inWords:)` | 28, 22, 18 or 15 pt, monospaced unless it is words | short answers, as large as fits on a line; one alone may be 28 pt |
 | `body` | `.body` | descriptions, option labels, values that are words |
 | `caption` | `.caption` secondary | hints |
@@ -50,15 +52,14 @@ Editor lines are 1.54 times the type size, with the text centred in the line.
   / `#5B93FF` (dark).
 * Semantic: `success` green, `warning` orange, `danger` red, always paired with
   an icon or text, never colour-only signals.
-* Tool surfaces, from low to high: `Surface.source`, `Palette.window`,
-  `Surface.result`. The two cards take their tint from the editor theme, so an
-  editor in a card uses `EditorConfig.current.on(.source)` or `.on(.result)`.
-  `Surface.plain` is the theme's own background, for editors outside a card.
-* `edge` is the only line round a card and `shadow` the only shadow under one.
-* Other surfaces: `raised` (hovered rows, chips), `chrome`, `glass` (ultra-thin
+* A screen has one background, the editor theme's own (`Surface.plain`), and one
+  tone on it, `raised`, for the source field, menus of choices and chips.
+* `edge` is for hairlines.
+* Other surfaces: `chrome`, `glass` (ultra-thin
   material; Liquid Glass on macOS 26 via `#if` availability).
 * Six editor themes shipped, each defined for light and dark appearance. Every
-  code colour of the default theme reaches 4.5:1 on both cards (`SurfaceTests`).
+  code colour of the default theme reaches 4.5:1 on the page and in the source
+  field (`SurfaceTests`).
 
 ## Lines and boxes
 At most one hairline between two regions, and none where a surface already
@@ -75,42 +76,56 @@ changes; chips slide in with a 24 pt offset. All animations use
 `.easeOut`. When Reduce Motion is on, everything becomes an instant switch.
 
 Nothing blinks while typing. An error is shown once it has stood for 400 ms
-(`session.settledError`), laid over the card so nothing moves, with the last
+(`session.settledError`), laid over the result so nothing moves, with the last
 good result dimmed behind it. It goes the instant the text is right. While there
 is an error nothing can be copied: the old result belongs to other text.
 
 ## Tool screens
-`ToolLayout` picks one of four from the tool and its options:
+Every tool is a `ToolPage`: source, bar, result. `PageLayout` places the same
+three views in one of three ways, so the caret and the undo history survive any
+change between them:
 
-| Layout | For | Shape |
-|--------|-----|-------|
-| `document` | formatters | one card: Formatted, or Original to edit it |
-| `convert` | texts, tokens, images | source beside result, gutter drags |
-| `field` | a line of input | source as a field on top, result below |
-| `generator` | nothing goes in | options in the source's place, Again (⌘R) |
+| Way | For | Shape |
+|-----|-----|-------|
+| above | nearly every tool | the source on top, the result below |
+| beside | generators; an open source, if you like (⌥⌘L) | options or source on the left |
+| in place | formatters | the formatted text and the original take turns (⌘E) |
 
-A pasted document is shown formatted straight away; typing is never
-interrupted; one that cannot be read shows its original with the error.
-Header (44 pt) → options bar (36 pt, not for generators) → cards. A tool with a
-view of its own replaces everything under the header, and is built from the same
-cards. Register it with `ownsCopy: true` when it has a Copy button; otherwise
-the header shows one.
+How much of the source shows is `SourceShape`:
+
+* `line`: one short line stays as it is, in larger type.
+* `folded`: a pasted text, once there is a result. Something being typed never
+  folds, and a mistake opens the text at the place.
+* `open`: opened by hand, being typed, or up to five lines in a tool that works
+  both ways, where going back and forth is the point.
+* `empty`: the way in.
+
+Esc folds a source that was opened, and then goes back. A paste over a folded
+source or over a formatted result starts afresh.
+
+The page is as wide as the home page (`PageColumn`): a column in the middle, or
+the whole window for long texts, tables and drawings. A tool with a view of its
+own gives `ToolPage` its result, its extra controls and a `ToolPageStyle`.
+
+## Options
+A row under the title: up to four, as many as fit whole, each with its name
+before it. (Encode | Decode names itself.) The rest are in "More options". In
+the popover, a generator's column and the inspector, names are on the left and
+controls line up on the right, `Layout.optionControl` wide. All three are
+`OptionRows`.
 
 ## Components (BitlatheUI)
-* `ToolHeader`: symbol, summary, favourite, more. The tool's name is in the
-  window's title ("Home › JSON Formatter"), so no screen repeats it, and an
-  empty state does not repeat the summary.
-* `OptionBar`: up to four options in one row, as many as fit whole; the rest are
-  in "More options".
-* `SurfaceCard`, `CardHeader`: a card on one of the two surfaces, and its top
-  row. Short of room a header drops its facts first, then the shortcuts written
-  on buttons (`compactHeader`), never a control.
-* `SourceCard`, `ResultCard`, `SourceResultLayout`, `DocumentScreen`: the pieces
-  tool screens are made of.
-* `CopyAnswerButton` (⌘↩), `ResultVariants`: Copy, and the other forms.
+* `QuietIconButton`, `QuietMenu`, `QuietButtonStyle`: secondary actions, without
+  a box until the pointer is over them.
+* `ChoiceMenu`: one of several, on a quiet tone. Not the system's pop-up button,
+  whose coloured end competes with Copy.
+* `CopyAnswerButton` (⌘↩), `MainCopyButton`: the filled button, with a tick once
+  it has copied. `ResultVariants`: the other forms of a result.
+* The title line drops its facts first when short of room, then the shortcuts
+  written on buttons (`compactHeader`), then the other forms, never Copy.
 * `OutputContent`: picks how a result is best read (text, one large value, rows,
   facts, image, bytes, a drawing). Draws no background.
-* `AnswerRows`: short answers and facts, on the home page and in cards. Values on
+* `AnswerRows`: short answers and facts, on the home page and in tools. Values on
   their own are large and always show their Copy. Facts have their names in a
   quiet column, as wide as the longest, and show Copy on hover. The value that
   matters most stands above them. Copy turns into a tick for a moment. Text can
@@ -118,10 +133,10 @@ the header shows one.
 * `CodeEditor`: editor with line numbers, highlighting, errors, find bar.
   ⌘C with nothing selected copies the answer (`copyAnswer`).
 * `ErrorNote`: what is wrong, a link to the place and a one-click fix; `floats`
-  when laid over a card. `WarningNote`: the same shape for a result to be careful
+  when laid over a result. `WarningNote`: the same shape for a result to be careful
   with.
 * `EmptyState`: icon, what to paste, Paste, clickable samples.
-* `Chip`, `Toast`, `SplitPane`, `StatusBadge`, `SampleChips`.
+* `Chip`, `Toast`, `StatusBadge`, `SampleChips`.
 
 ## Layout
 Three columns: sidebar (220–300 pt) → tool → inspector (260–360 pt, optional).

@@ -185,11 +185,16 @@ struct RegexView: View {
         .padding(Space.lg)
     }
 
+    private var missing: String? {
+        if session.option("pattern").stringValue.isEmpty { return "Type a pattern to see what it finds" }
+        return session.inputText.isEmpty ? "Add some text to test the pattern on" : nil
+    }
+
     private var matchesTab: some View {
         Group {
             if let r = result {
                 if r.matches.isEmpty {
-                    placeholder("magnifyingglass", session.option("pattern").stringValue.isEmpty ? "Type a pattern to see what it finds" : (session.inputText.isEmpty ? "Add some text to test the pattern on" : "Nothing in the text matches"))
+                    placeholder("magnifyingglass", missing ?? "Nothing in the text matches")
                 } else {
                     let groupCount = r.matches.map(\.groups.count).max() ?? 0
                     ScrollView(.vertical) {
@@ -221,12 +226,12 @@ struct RegexView: View {
                             }
                         }
                         .font(Typography.mono)
-                                    .padding(.bottom, Space.lg)
+                        .padding(.bottom, Space.lg)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             } else {
-                placeholder("magnifyingglass", "Type a pattern to see what it finds")
+                placeholder("magnifyingglass", missing ?? "")
             }
         }
     }

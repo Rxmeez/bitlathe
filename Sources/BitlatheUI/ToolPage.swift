@@ -214,11 +214,13 @@ private struct PageBar<Extras: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if hasTitle {
-                // Narrower windows lose the facts first, then the shortcuts written on buttons, and never a control.
+                // Narrower windows lose the facts first, then the shortcuts written on buttons, and last the other forms of
+                // the result, which are under "Copy as" as well.
                 ViewThatFits(in: .horizontal) {
                     if detail != nil { title(detail) }
                     title(nil)
                     title(nil).environment(\.compactHeader, true)
+                    title(nil, showsVariants: false).environment(\.compactHeader, true)
                 }
                 .frame(height: Layout.titleHeight)
                 .transition(.opacity)
@@ -243,7 +245,7 @@ private struct PageBar<Extras: View>: View {
 
     private var showsOptions: Bool { !style.hidesOptions && session.layout != .generator && OptionBar.applies(to: session) }
 
-    private func title(_ detail: String?) -> some View {
+    private func title(_ detail: String?, showsVariants: Bool = true) -> some View {
         HStack(spacing: Space.sm) {
             Text(name).font(Typography.title).lineLimit(1).layoutPriority(1)
                 .contentTransition(.opacity)
@@ -253,7 +255,7 @@ private struct PageBar<Extras: View>: View {
             Spacer(minLength: Space.md)
             HStack(spacing: Space.xs) {
                 extras
-                if !isOriginal, !isOwnScreen { ResultVariants(session: session).padding(.trailing, Space.xs) }
+                if showsVariants, !isOriginal, !isOwnScreen { ResultVariants(session: session).padding(.trailing, Space.xs) }
                 if session.layout == .document {
                     OriginalToggle(isOn: isOriginal) { session.toggleSource() }.disabled(session.output == nil || session.error != nil)
                 }

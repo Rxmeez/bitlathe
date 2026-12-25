@@ -71,10 +71,8 @@ public enum Typography {
     public static let body: Font = .body
     public static let caption: Font = .caption
     public static let captionMono: Font = .system(size: 11, design: .monospaced)
-    /// The name of what a result is ("YAML", "SHA-256"), at the top of its card.
+    /// The question a sheet or popover asks.
     public static let resultTitle: Font = .title3.weight(.semibold)
-    /// The name of what went in: quieter than the result's.
-    public static let sourceTitle: Font = .callout.weight(.medium)
     /// Short answers, as large as lets the longest stay on one line of `width`: one stands out more than a few do.
     /// Longer ones wrap. Many of them are a list to look through, in the code face when they are long.
     @MainActor

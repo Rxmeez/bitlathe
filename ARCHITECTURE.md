@@ -18,7 +18,7 @@ bitlathe/
 │   ├── BitlatheCore             tool protocol, registry, detection, pipelines,
 │   │                            SQLite stores, settings, JS runtime host, script loader
 │   ├── BitlatheUI               design tokens + shared SwiftUI/AppKit components
-│   │                            (CodeEditor, ToolScreen, SourceCard, ResultCard, AnswerRows…)
+│   │                            (CodeEditor, ToolPage, SourceField, OptionBar, AnswerRows…)
 │   ├── BitlatheTools            one folder per tool: Engine (pure) + optional View
 │   │   ├── Tools/               engines and tool definitions
 │   │   ├── Views/               custom views (JSON tree, regex, diff, CSV, web previews)

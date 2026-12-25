@@ -19,7 +19,8 @@ The home page and the tool screens were redesigned around the answer.
 - **One answer on screen.** What you typed or pasted is above it, small; `⌘E` opens it. Formatted JSON takes the place of the pasted text.
 - **What you ask for is what you get.** `#3366ff in rgb` shows and copies the RGB value, `1.5 gb in mb` the megabytes, `cron for every weekday at 7:30am` the expression. Numbers are grouped and rounded to read and copy as plain digits. The facts few people need wait behind More.
 - **Repaired JSON** says what was wrong and where: "Removed a trailing comma on line 3".
-- **Tool screens** put the source on a quiet card and the result on a raised one, each named for what it is. Formatters show one document. A tool you empty goes back to the home page.
+- **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions. Formatters show one document. A tool you empty goes back to the home page.
+- **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up.
 - **Text Diff is one surface.** The two panes you paste into become the comparison, and Edit turns them back into text. JSON is compared by structure, and `⌘↩` copies a patch.
 - **Lists look the same everywhere.** Values, facts, errors and warnings are drawn alike on the home page and in tools. Each row has its own Copy, which turns into a tick; text in a row can be selected.
 - **Half-typed JSON and XML** are called unfinished, with what is still to close, and not wrong. Red is for what is pasted, and for real mistakes once you stop typing.

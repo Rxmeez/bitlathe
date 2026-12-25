@@ -298,7 +298,7 @@ extension SmartBox.Advisor {
             Look(pattern: "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b|\\b(?:rgb|rgba|hsl|hsla|hsb|oklch|lab|cmyk)\\([^)]*\\)", tools: ["color.convert"], name: "a colour"),
             Look(pattern: "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?", tools: ["time.unix"], name: "a date"),
             Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:bytes|[kKmMgGtTpP]i?[bB])\\b", tools: ["convert.bytesize"], name: "a size in bytes"),
-            Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?|weeks?|px|pt|rem|em|[kKmMgG]bps|celsius|fahrenheit|km|kilomet(?:re|er)s?|miles?|kg|kilograms?|pounds?|lbs?|ounces?|lit(?:re|er)s?|gallons?|feet|inch(?:es)?|mph)\\b", tools: ["convert.units"], name: "a length of time or a CSS size"),
+            Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?|weeks?|px|pt|rem|em|[kKmMgG]bps|celsius|fahrenheit|km|kilomet(?:re|er)s?|miles?|kg|kilograms?|pounds?|lbs?|ounces?|lit(?:re|er)s?|gallons?|feet|inch(?:es)?|mph)\\b", tools: ["convert.units"], name: "a quantity with a unit"),
             Look(pattern: "\\b\\d{9,19}\\b", tools: ["time.unix", "number.base"], name: "a timestamp or a long number"),
             Look(pattern: "\\b\\d{2,4}\\s?[x×]\\s?\\d{2,4}\\b", tools: ["image.placeholder"], name: "a picture size"),
             Look(pattern: "\\b0[xX][0-9a-fA-F]+\\b|\\b0b[01]+\\b|\\b0o[0-7]+\\b|\\b[01]{4,7}\\b", tools: ["number.base"], name: "a hex or binary number"),

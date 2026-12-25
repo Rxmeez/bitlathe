@@ -7,10 +7,10 @@ public struct HTTPReferenceTool: DevTool {
     public static let summary = "Look up HTTP status codes, headers and methods"
     public static let category = ToolCategory.inspect
     public static let symbol = "network"
-    public static let keywords = ["http", "status", "code", "header", "404", "500", "reference", "cors", "cache-control", "method"]
+    public static let keywords = ["http", "status", "code", "header", "404", "500", "reference", "cors", "cache-control", "method", "port"]
     public static let io = ToolIO(input: .text, output: .text, acceptsFiles: false)
     public static let samples = [ToolSample("Status", "418"), ToolSample("Header", "Cache-Control"), ToolSample("Search", "redirect")]
-    public static let optionFields: [OptionField] = [.segmented("scope", "Show", [.init("all", "All"), .init("status", "Status codes"), .init("headers", "Headers"), .init("methods", "Methods")], default: "all")]
+    public static let optionFields: [OptionField] = [.segmented("scope", "Show", [.init("all", "All"), .init("status", "Status codes"), .init("headers", "Headers"), .init("methods", "Methods"), .init("ports", "Ports")], default: "all")]
     public struct Options: ToolOptions {
         public var scope = "all"
         public init() {}
@@ -93,7 +93,23 @@ public struct HTTPReferenceTool: DevTool {
         ("QUERY", "Safe request with a body (draft)."), ("PROPFIND", "WebDAV: retrieve properties."), ("MKCOL", "WebDAV: create a collection."), ("COPY", "WebDAV: copy a resource."), ("MOVE", "WebDAV: move a resource."), ("LOCK", "WebDAV: lock a resource."),
     ].map { Entry(kind: "method", name: $0.0, title: $0.0, detail: $0.1, spec: "RFC 9110 / 4918") }
 
+    /// Where services listen unless told otherwise. Shown only when ports are asked for: 443 is not a status code.
+    public static let ports: [Entry] = [
+        ("21", "FTP", "ftp"), ("22", "SSH, SFTP and SCP", "ssh sftp scp"), ("23", "Telnet", "telnet"), ("25", "SMTP, between mail servers", "smtp"), ("53", "DNS", "dns"), ("67", "DHCP server", "dhcp"), ("80", "HTTP", "http"),
+        ("88", "Kerberos", "kerberos"), ("110", "POP3", "pop3"), ("123", "NTP", "ntp"), ("143", "IMAP", "imap"), ("161", "SNMP", "snmp"), ("389", "LDAP", "ldap"), ("443", "HTTPS", "https"), ("445", "SMB file sharing", "smb"),
+        ("465", "SMTP over TLS", "smtps smtp"), ("514", "Syslog", "syslog"), ("587", "SMTP submission, from mail apps", "smtp submission"), ("636", "LDAP over TLS", "ldaps"), ("993", "IMAP over TLS", "imaps imap"), ("995", "POP3 over TLS", "pop3s pop3"),
+        ("1433", "Microsoft SQL Server", "mssql sqlserver"), ("1521", "Oracle Database", "oracle"), ("1883", "MQTT", "mqtt"), ("2049", "NFS", "nfs"), ("2181", "ZooKeeper", "zookeeper"), ("2375", "Docker API, without TLS", "docker"), ("2376", "Docker API over TLS", "docker"), ("2379", "etcd", "etcd"),
+        ("3000", "Common for Node.js, Rails and Grafana", "grafana"), ("3306", "MySQL and MariaDB", "mysql mariadb"), ("3389", "Remote Desktop (RDP)", "rdp"), ("4222", "NATS", "nats"), ("5000", "Common for Flask", "flask"), ("5432", "PostgreSQL", "postgres postgresql"),
+        ("5672", "RabbitMQ (AMQP)", "rabbitmq amqp"), ("5900", "VNC", "vnc"), ("6379", "Redis", "redis"), ("6443", "Kubernetes API", "kubernetes k8s"), ("8080", "Common for web servers in development", "tomcat jenkins"), ("8443", "Common for HTTPS in development", ""),
+        ("8883", "MQTT over TLS", "mqtt"), ("9000", "Common for MinIO, SonarQube and PHP-FPM", "minio sonarqube"), ("9042", "Cassandra", "cassandra"), ("9090", "Prometheus", "prometheus"), ("9092", "Kafka", "kafka"), ("9200", "Elasticsearch", "elasticsearch"), ("11211", "Memcached", "memcached"),
+        ("11434", "Ollama", "ollama"), ("25565", "Minecraft", "minecraft"), ("27017", "MongoDB", "mongodb mongo"),
+    ].map { Entry(kind: "port", name: $0.0, title: $0.1, detail: $0.1, spec: $0.2) }
+
     public static func search(_ query: String, scope: String = "all") -> [Entry] {
+        if scope == "ports" {
+            let q = query.lowercased()
+            return q.isEmpty ? ports : ports.filter { $0.name == q || $0.spec.split(separator: " ").contains(Substring(q)) }
+        }
         var pool: [Entry] = []
         if scope == "all" || scope == "status" { pool += statuses }
         if scope == "all" || scope == "headers" { pool += headers }

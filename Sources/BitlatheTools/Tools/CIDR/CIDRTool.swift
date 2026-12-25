@@ -30,6 +30,7 @@ public struct CIDRTool: DevTool {
             let inside = a & mask == net & mask
             return ToolOutput(text: inside ? "yes" : "no", metadata: [MetaRow("Result", inside ? "\(ip) is inside \(block)" : "\(ip) is outside \(block)", style: inside ? .success : .danger)])
         }
+        if text.hasPrefix("/"), let prefix = Int(text.dropFirst()) { return try Self.size(of: prefix) }
         if text.contains(":") { return try Self.ipv6(text) }
         return try Self.ipv4(text)
     }
@@ -64,6 +65,16 @@ public struct CIDRTool: DevTool {
     static func maskToPrefix(_ mask: UInt32) -> Int { mask.nonzeroBitCount }
     static func mask(_ prefix: Int) -> UInt32 { prefix == 0 ? 0 : UInt32.max << UInt32(32 - prefix) }
     static func format(_ v: UInt32) -> String { "\(v >> 24).\((v >> 16) & 255).\((v >> 8) & 255).\(v & 255)" }
+
+    /// "/27" with no address: what is true of every block that size.
+    static func size(of prefix: Int) throws -> ToolOutput {
+        guard (0...32).contains(prefix) else { throw ToolError("An IPv4 prefix is /0 to /32") }
+        let total = UInt64(1) << UInt64(32 - prefix), m = mask(prefix)
+        return ToolOutput(text: "", metadata: [
+            MetaRow("Prefix", "/\(prefix)", style: .mono), MetaRow("Netmask", format(m), style: .mono), MetaRow("Wildcard", format(~m), style: .mono),
+            MetaRow("Total addresses", total.formatted()), MetaRow("Usable hosts", (prefix >= 31 ? total : total - 2).formatted()),
+        ])
+    }
 
     static func ipv4(_ text: String) throws -> ToolOutput {
         let (ip, prefix) = try parseIPv4Block(text)

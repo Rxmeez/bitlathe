@@ -21,7 +21,8 @@ extension SmartBox {
 
         /// The instruction is on the first line. Its data is, in this order of clarity: something quoted or in brackets,
         /// what follows a colon, the lines below, or the words the instruction does not use.
-        static func parse(_ s: Sentence, tools: [String: AnyTool]) -> Intent? {
+        /// With `whole`, only the lines below can be data, and every word of the first has to be instruction.
+        static func parse(_ s: Sentence, tools: [String: AnyTool], whole: Bool = false) -> Intent? {
             var order = Order()
             /// Places where the instruction could end and the data begin.
             var cuts: [(at: Int, order: Order)] = []
@@ -29,7 +30,8 @@ extension SmartBox {
             let words = s.words
             while i < words.count, !words[i].isData, let n = order.read(words, at: i) {
                 i += n
-                if order.canEnd { cuts.append((i, order)) }
+                // "can you make hello world title case"
+                if order.canEnd || i == 1 && words[0].text == "make" && s.isPolite { cuts.append((i, order)) }
                 if words[i - 1].colon {
                     guard i < words.count || s.body != nil else { return nil }
                     if i < words.count, words[i].isData { break }
@@ -38,6 +40,15 @@ extension SmartBox {
                     let start = i < words.count ? words[i].range.lowerBound : s.body?.lowerBound ?? s.source.endIndex
                     return make(order, data: s.source[start...], from: .marked, s, tools)
                 }
+                // "can you decode this? aGk=": the question is whole, so the rest is what it is about.
+                if words[i - 1].asks, i < words.count, !words[i].isData, order.canEnd, order.points { return make(order, data: s.source[words[i].range.lowerBound...], from: .marked, s, tools) }
+            }
+            if whole, i < words.count { return nil }
+
+            // "capitalise every word: the quick brown fox"
+            if i < words.count, let c = words[i...].firstIndex(where: \.colon), c + 1 < words.count || s.body != nil, let order = Self.order(before: c, in: s) {
+                let start = c + 1 < words.count ? words[c + 1].range.lowerBound : s.body?.lowerBound ?? s.source.endIndex
+                return make(order, data: s.source[start...], from: .marked, s, tools)
             }
 
             // Two things to compare, and patterns in quotes, need more than one stretch of data.
@@ -60,6 +71,11 @@ extension SmartBox {
                     // "Escape html", a blank line, a paragraph: a commit message. "Format this", a blank line, JSON: a request.
                     let apart = s.bodyIsApart && !order.points && !s.isPolite
                     if words.count == 1, order.isEverydayWord, looksLikeKeys(s.source[body]) { return nil }
+                    // "md5", "sha1", "sha256", one under the other: a list of names.
+                    if words.count == 1, body.upperBound == s.source.endIndex, s.source[body].utf8.count <= 200 {
+                        let lines = s.source[body].split(whereSeparator: \.isNewline).compactMap { Sentence(String($0)) }
+                        if !lines.isEmpty, lines.allSatisfy({ $0.words.count == 1 && isInstruction($0) }) { return nil }
+                    }
                     return make(order, data: s.source[body], from: apart ? .inline : .below(points: order.points || s.isPolite), s, tools)
                 }
                 guard !cuts.isEmpty else { return nil }
@@ -70,21 +86,28 @@ extension SmartBox {
                 if !s.truncated, s.body == nil {
                     for n in stride(from: min(7, words.count - cut.at - 1), through: 1, by: -1) {
                         let from = words.count - n
-                        guard Order.trailing.contains(words[from].text) else { continue }
+                        let made = cut.at == 1 && words[0].text == "make"
+                        guard Order.trailing.contains(words[from].text) || made else { continue }
+                        // "what would hello be in hex" has a "be" in it, "to be or not to be" ends with one.
+                        if from == words.count - 1, words[from].text == "be", cut.order.verb == .count { continue }
                         var full = cut.order
                         full.linked = false
                         var k = from
                         while k < words.count, let m = full.read(words, at: k, closing: true) { k += m }
-                        guard k == words.count, full.canEnd, words[from].text != "decode" || full.question else { continue }
+                        guard k == words.count, full.canEnd, words[from].text != "decode" || full.question, !made || full.style != nil && full.isSure else { continue }
                         let data = s.source[words[cut.at].range.lowerBound..<words[from - 1].range.upperBound]
                         // "Gzip, Zlib and Brotli" only names things: with nothing said to do, or to turn it into, there is no request.
                         if cut.at == 0, !standsAlone(data, words[..<from]) || full.onlyNames { continue }
+                        // "https://… look at this": told to someone.
+                        if cut.at == 0, full.verb == .explain, full.points, !full.question { continue }
                         if let intent = make(full, data: data, from: .inline, s, tools) { return intent }
                     }
                 }
                 // Courtesies at the end are not data: "sha256 hello please".
-                let end = s.body == nil && !s.truncated ? words[words.count - 1].range.upperBound : s.source.endIndex
-                if cut.at > 0, let intent = make(cut.order, data: s.source[words[cut.at].range.lowerBound..<end], from: .inline, s, tools) { return intent }
+                var end = s.body == nil && !s.truncated ? words[words.count - 1].range.upperBound : s.source.endIndex
+                // … and neither is the comma before them: "crc32 of hello, thanks".
+                if end < s.source.endIndex, s.source[..<end].hasSuffix(",") { end = s.source.index(before: end) }
+                if cut.at > 0, cut.order.canEnd, let intent = make(cut.order, data: s.source[words[cut.at].range.lowerBound..<end], from: .inline, s, tools) { return intent }
             }
             return nil
         }
@@ -92,7 +115,7 @@ extension SmartBox {
         /// "helloWorld to snake case", "aGk= from base64": with no verb in front, the data has to look like something
         /// typed to be changed, not like the start of a sentence ("rename to camel case", "names in title case").
         private static func standsAlone(_ data: Substring, _ words: ArraySlice<Word>) -> Bool {
-            guard let first = words.first, let last = words.last, words.count <= 4 else { return false }
+            guard let first = words.first, let last = words.last, words.count <= 4, !["this", "that", "it", "these", "them"].contains(last.text) else { return false }
             return !Order.notData.contains(last.text) && !Order.startsSentence.contains(first.text)
         }
 
@@ -125,6 +148,8 @@ extension SmartBox {
             // A long line of words is a text, not an instruction with its data. One long word may be Base64.
             if origin == .inline, s.truncated, s.words.count > 12 { return nil }
             if origin == .inline {
+                // "what does it look like in hex": "it" is not the data, only a word for it.
+                if ["it", "this", "that", "them", "these", "those"].contains(raw.trimmingCharacters(in: .whitespaces).lowercased()) || order.question && raw.lowercased().hasPrefix("it ") { return nil }
                 // "Gzip, Deflate and Brotli" is a list; "let b64 = …", "Base64 → JSON", "SHA-1 (legacy)" are code and labels.
                 let lead = s.source[..<raw.startIndex].suffix(8).trimmingCharacters(in: .whitespaces).lowercased()
                 if lead.hasSuffix(",") || lead.hasSuffix(" and") || lead.hasSuffix(" or") { return nil }
@@ -153,18 +178,37 @@ extension SmartBox {
             var words: Bool {
                 if clear { return true }
                 if origin == .below(points: false) { return true }
-                guard !data.contains("\n") else { return false }
+                guard !data.contains("\n"), !readsOn else { return false }
                 let parts = data.split(whereSeparator: \.isWhitespace)
                 guard let first = parts.first?.lowercased(), let last = parts.last?.lowercased() else { return false }
                 // "Argon2 memory above 1 GiB is not supported here": a statement, not something to hash. "md5 of …" says what is meant.
-                if !(order.linked && order.isSure), parts.count > 2 {
+                let counted = order.verb == .count && order.isSure && (sentence.source.contains(" in \(data)") || sentence.source.contains(" of \(data)"))
+                if !(order.linked && order.isSure), !counted, parts.count > 2 {
                     if parts.contains(where: { ["is", "are", "was", "were", "not", "isn't", "aren't", "need", "needs"].contains($0.lowercased()) }) || parts.count > 3 && data.hasSuffix(".") { return false }
                 }
                 func object(_ w: String) -> Bool { Order.notData.contains(w) || w.hasSuffix("s") && Order.notData.contains(String(w.dropLast())) }
                 // "base64 encoding is not encryption"
                 if parts.count > 2, ["is", "are", "was", "were", "isn't", "aren't", "should", "must", "has", "have"].contains(parts[1].lowercased()) { return false }
+                // "count the words in to be or not to be"
+                if counted { return !object(last) }
                 return !Order.goesOn.contains(first) && !object(last) && (parts.count <= 12 || order.linked)
             }
+
+            /// "Can you send me the hash of *the build when you get a minute? Thanks!*": the rest of a message to someone,
+            /// and not a piece of text. Polite words make that likely; so does a job that is also everyday English.
+            private var readsOn: Bool {
+                if data.range(of: "[?!] +\\S|[.] +[A-Z]", options: .regularExpression) != nil { return true }
+                guard sentence.isPolite || !order.isSure else { return false }
+                let parts = data.lowercased().split(whereSeparator: { $0.isWhitespace || $0 == "," }).map { $0.trimmingCharacters(in: .punctuationCharacters).replacingOccurrences(of: "’", with: "'") }
+                let turns: Set<String> = ["when", "if", "before", "after", "because", "until", "once", "while", "so", "since", "unless", "as", "that", "which", "by", "can", "could"]
+                let people: Set<String> = ["you", "you're", "you've", "we", "we're", "i", "i'm", "they", "he", "she", "it", "it's", "our", "my", "your", "the"]
+                if parts.count >= 3, zip(parts, parts.dropFirst()).contains(where: { turns.contains($0) && people.contains($1) }) { return true }
+                guard let first = parts.first, ["the", "our", "my", "your", "that", "those", "these", "a", "an"].contains(first) else { return false }
+                return parts.dropFirst().prefix(4).contains { Self.things.contains($0) || $0.hasSuffix("s") && Self.things.contains(String($0.dropLast())) }
+            }
+            /// What people send each other and ask each other about.
+            private static let things: Set<String> = ["build", "release", "installer", "archive", "file", "folder", "image", "video", "photo", "picture", "logo", "icon", "invoice", "report", "page", "template", "tag", "heading", "quote", "ticket", "box", "server", "repo", "branch", "commit", "app", "website", "site",
+                                                      "database", "document", "doc", "spreadsheet", "backup", "binary", "package", "artifact", "download", "attachment", "email", "message", "wiki", "deck", "slide", "log", "result", "response", "payload", "zip", "dmg", "pdf", "iso"]
 
             func detected(_ id: String, atLeast: Double = 0.3) -> DetectionScore? {
                 guard let tool = tools[id] else { return nil }
@@ -327,6 +371,11 @@ extension SmartBox {
                 let undo = order.verb == .unescape
                 let mode: OptionValues = ["mode": .string(undo ? "unescape" : "escape")]
                 guard let l = order.target ?? order.mentioned.first ?? order.source else {
+                    // No language named, so the text says which: &lt; is HTML, %20 a URL, and a tag is to be shown as text.
+                    if undo, words, data.range(of: "&(#\\d+|#[xX][0-9a-fA-F]+|[A-Za-z]\\w*);", options: .regularExpression) != nil { return codec("entities", "decode") }
+                    if undo, words, data.range(of: "%[0-9A-Fa-f]{2}", options: .regularExpression) != nil, !data.contains("\\") { return codec("url", "decode") }
+                    if !undo, clear || origin == .below(points: false), data.range(of: "^<[/!A-Za-z][^>]*>", options: .regularExpression) != nil { return codec("entities", "encode") }
+                    if undo, !clear, origin == .inline, !data.contains("\\") { return nil }
                     guard clear || origin == .below(points: false) || undo && words else { return nil }
                     return Answer(name: "encode", actions: [act("text.backslash", mode, undo ? "Unescape" : "Escape", undo ? "Unescaped" : "Escaped")])
                 }
@@ -591,8 +640,8 @@ extension SmartBox {
             guard let a = requested(tools["text.diff"], options, input: pair.0, title: "Compare", headline: headline, reason: "Side by side, with the differences marked", confidence: 0.97, opens: true, second: pair.1) else { return nil }
             return Intent(name: "compare", data: pair.0, actions: [a])
         }
-        private static let comparing = Lexicon<Bool>([
-            ("compare|diff", true), ("difference|differences|diff between", true), ("what changed", true), ("what changed between|in", true), ("what is different between|in", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
+        static let comparing = Lexicon<Bool>([
+            ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed", true), ("what changed between|in", true), ("what is different between|in", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
         ])
 
         /// Splits a text into the two things it holds: at a line that only divides, or where the first of two JSON documents
@@ -790,7 +839,13 @@ extension SmartBox {
             linked = false
             switch m.meaning {
             case .verb(let v): if v == .decode && verb == .encode || v == .encode && verb == .decode { return nil }; setVerb(v); isSure = isSure || v != .convert && v != .explain && v != .preview; role = nil; last = .other
-            case .everyday(let v): if v == .encode && verb == .decode { return nil }; setVerb(v); role = nil; last = .other
+            case .everyday(let v):
+                // "undo the url encoding on …": what is undone, not a second job.
+                if v == .encode && verb == .decode {
+                    guard w[i].text == "encoding", last == .format else { return nil }
+                    last = .noun; role = nil
+                    return i + 1 < w.count && w[i + 1].text == "on" ? 2 : 1
+                }; setVerb(v); role = nil; last = .other
             case .format(let f):
                 meanings += 1
                 switch before {
@@ -798,6 +853,8 @@ extension SmartBox {
                 case .for? where verb == nil && !question: return nil
                 case .to?, .in?, .for?: if target == nil { target = f } else { return nil }
                 case .from?: source = f
+                // "make this yaml", and not "make this yaml prettier".
+                case nil where last == .this && target == nil && i > 1 && ["make", "turn"].contains(w[i - 2].text) && i + length == w.count: target = f
                 default: mentioned.append(f)
                 }
                 role = nil; last = .format
@@ -854,7 +911,7 @@ extension SmartBox {
                                                   "wrote", "set", "add", "added", "adds", "fix", "fixed", "fixes", "remove", "removed", "written", "saved", "save", "stored", "store", "is", "are", "was", "the", "this", "that", "there", "port", "ported", "due", "according", "compared", "up", "down", "need", "needs", "how", "why", "exported", "export", "import", "imported",
                                                   "print", "printed", "translate", "translated", "send", "sent", "found", "see", "seen", "look", "based", "support", "supports", "allow", "allows", "error", "warning", "info", "debug", "failed", "copy", "paste", "invalid"]
         /// Words no one starts data with, but a sentence about the subject goes on with: "md5 *is* broken".
-        static let goesOn: Set<String> = ["is", "are", "was", "were", "be", "been", "has", "have", "had", "should", "must", "will", "would", "can", "cannot", "can't", "could", "may", "might", "does", "doesn't", "did", "do", "don't", "not", "isn't", "won't", "and", "or", "but", "vs", "when", "if", "because", "that", "which", "who", "than", "then",
+        static let goesOn: Set<String> = ["look", "like", "is", "are", "was", "were", "be", "been", "has", "have", "had", "should", "must", "will", "would", "can", "cannot", "can't", "could", "may", "might", "does", "doesn't", "did", "do", "don't", "not", "isn't", "won't", "and", "or", "but", "vs", "when", "if", "because", "that", "which", "who", "than", "then",
                                           "mismatch", "mismatched", "failed", "fails", "failing", "failure", "error", "errors", "support", "collision", "collisions", "library", "function", "functions", "algorithm", "looks", "seems", "matters", "works", "worked", "only", "before", "after", "instead", "with", "to", "from", "at", "by", "on", "in", "into", "over", "also", "changed", "changes",
                                           "tool", "tools", "reader", "scanner", "generator", "strings", "files", "values", "names", "letters", "digests", "sums", "tables", "table", "headers", "urls"]
 
@@ -897,7 +954,7 @@ extension SmartBox {
         private static let lineWords: [(String, Part)] = [
             ("sort|order", .line("sort", sure: false)), ("sort|order the? lines", .line("sort", sure: true)), ("alphabetize", .line("sort", sure: true)), ("sorted", .line("sort", sure: false)),
             ("dedupe|dedup|uniq|deduplicate|de-duplicate", .line("dedupe", sure: true)), ("unique", .line("dedupe", sure: false)), ("unique lines|items|entries", .line("dedupe", sure: true)), ("remove|delete|drop|strip|filter|eliminate out? the? any? all? duplicate line|lines|row|entries|items|values|words? from|in?", .line("dedupe", sure: true)), ("get rid of the? any? all? duplicate lines|row|entries|items? from|in?", .line("dedupe", sure: true)),
-            ("reverse", .line("reverse", sure: false)), ("reverse the? lines|order", .line("reverse", sure: true)), ("reverse the order of", .line("reverse", sure: true)), ("shuffle|randomize", .line("shuffle", sure: false)), ("shuffle|randomize the? lines|order", .line("shuffle", sure: true)), ("trim", .line("trim", sure: false)), ("trim the? lines|whitespace|spaces from|in?", .line("trim", sure: true)),
+            ("reverse", .line("reverse", sure: false)), ("reverse the? lines|order", .line("reverse", sure: true)), ("reverse the order of", .line("reverse", sure: true)), ("flip|invert the? order|lines of?", .line("reverse", sure: true)), ("flip|invert these|this lines|list", .line("reverse", sure: true)), ("shuffle|randomize", .line("shuffle", sure: false)), ("shuffle|randomize the? lines|order", .line("shuffle", sure: true)), ("trim", .line("trim", sure: false)), ("trim the? lines|whitespace|spaces from|in?", .line("trim", sure: true)),
             ("strip|remove the? trailing|leading|extra whitespace|spaces from|in?", .line("trim", sure: true)), ("remove|delete|strip|drop the? any? all? empty|blank lines from|in?", .line("removeEmpty", sure: true)), ("number the|these? lines", .line("number", sure: true)), ("add line number|numbers to?", .line("number", sure: true)),
             ("join|combine|merge", .line("join", sure: false)), ("join|combine|merge the|these? lines", .line("join", sure: true)), ("comma separated|separated-list", .line("join", sure: true)), ("comma-separated", .line("join", sure: true)), ("split", .line("split", sure: false)),
             ("with|by|on|at|using? a? comma|commas", .delimiter(",")), ("with|by|on|at|using a? space|spaces", .delimiter(" ")), ("with|by|on|at|using? a? semicolon|semicolons", .delimiter(";")), ("with|by|on|at|using? a? pipe|pipes", .delimiter("|")), ("with|by|on|at|using? a? tab|tabs", .delimiter("\t")),

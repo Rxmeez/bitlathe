@@ -104,6 +104,10 @@ extension SmartBox {
         if singleLine, !Detect.looksLikeLog(s), let label = label(of: s) {
             out.append(Wrapped(inner: label.value, place: label.name.count <= 24 ? "after “\(label.name)”" : "after a label", minimum: 0.8, only: labelled))
         }
+        // Data with a request under it that nothing understood: the words are not part of the data.
+        if let (line, above) = lastLine(of: s), line.split(separator: " ").count >= 3, line.allSatisfy({ $0.isLetter || $0 == " " || "'’,.?!-".contains($0) }) {
+            out.append(Wrapped(inner: above.trimmingCharacters(in: .whitespacesAndNewlines), place: "above a sentence", minimum: 0.85))
+        }
         // A query in a log line.
         if singleLine, s.count < 20_000, s.range(of: "^" + Detect.logPrefix, options: .regularExpression) != nil,
            let r = s.range(of: "\\b(SELECT|INSERT INTO|UPDATE|DELETE FROM|WITH|CREATE TABLE|select|insert into|update|delete from) .*$", options: .regularExpression) {

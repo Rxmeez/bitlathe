@@ -98,7 +98,8 @@ public struct XMLFormatTool: DevTool {
         // An SVG is XML, but nobody pastes a drawing to indent it.
         if s.contains("<svg") { return DetectionScore(0.7, "XML declaration") }
         if s.hasPrefix("<?xml") { return DetectionScore(Detect.parsesAsXML(s) ? 0.95 : 0.8, "XML declaration") }
-        guard s.hasSuffix(">"), s.lowercased().range(of: "<(html|body|div|span|p|a)\\b", options: .regularExpression) == nil else { return nil }
+        // What the document is, its first element says: a <note> may well have a <body>.
+        guard s.hasSuffix(">"), s.lowercased().range(of: "^(<!--[\\s\\S]*?-->\\s*)*<(html|body|div|span|p|a)\\b", options: .regularExpression) == nil else { return nil }
         if Detect.parsesAsXML(s) { return DetectionScore(HTMLFormatTool.detect(s) == nil ? 0.92 : 0.6, "XML markup") }
         if s.range(of: "</[A-Za-z][\\w:.-]*>\\s*$", options: .regularExpression) != nil, !Detect.looksLikeJSX(s) { return DetectionScore(0.65, "XML markup") }
         return nil

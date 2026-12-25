@@ -14,8 +14,9 @@ public struct LineToolsTool: DevTool {
             .init("sort", "Sort"), .init("dedupe", "Remove duplicates"), .init("reverse", "Reverse"), .init("shuffle", "Shuffle"),
             .init("trim", "Trim whitespace"), .init("removeEmpty", "Remove empty lines"), .init("number", "Number lines"),
             .init("affix", "Add prefix / suffix"), .init("join", "Join lines"), .init("split", "Split by delimiter"),
-            .init("stats", "Count"),
+            .init("extract", "Pull out"), .init("stats", "Count"),
         ], default: "sort"),
+        .segmented("find", "Pull out", [.init("urls", "Links"), .init("emails", "Email addresses"), .init("ips", "IP addresses"), .init("numbers", "Numbers"), .init("uuids", "UUIDs")], default: "urls", visibleWhen: ("operation", ["extract"])),
         .picker("sortMode", "Order", [.init("alpha", "A → Z"), .init("alphaDesc", "Z → A"), .init("natural", "Natural"), .init("numeric", "Numeric"), .init("length", "By length"), .init("lengthDesc", "By length ↓")], default: "alpha", visibleWhen: ("operation", ["sort"])),
         .toggle("caseInsensitive", "Ignore case", default: true, visibleWhen: ("operation", ["sort", "dedupe"])),
         .toggle("keepFirstBlank", "Keep blanks", visibleWhen: ("operation", ["sort"])),
@@ -26,6 +27,7 @@ public struct LineToolsTool: DevTool {
     ]
     public struct Options: ToolOptions {
         public var operation = "sort"
+        public var find = "urls"
         public var sortMode = "alpha"
         public var caseInsensitive = true
         public var keepFirstBlank = false
@@ -97,6 +99,10 @@ public struct LineToolsTool: DevTool {
             let delim = options.delimiter.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
             guard !delim.isEmpty else { throw ToolError("Delimiter is empty") }
             lines = text.components(separatedBy: delim).map { $0.trimmingCharacters(in: .whitespaces) }
+        case "extract":
+            let found = Self.extract(options.find, from: text)
+            guard !found.isEmpty else { throw ToolError("None found in this text") }
+            return ToolOutput(text: found.joined(separator: "\n"), metadata: [MetaRow("Found", "\(found.count)")])
         case "stats":
             let words = text.split { $0.isWhitespace || $0.isNewline }.count
             let chars = text.count
@@ -111,6 +117,27 @@ public struct LineToolsTool: DevTool {
         }
         meta.insert(MetaRow("Lines", "\(original) → \(lines.count)"), at: 0)
         return ToolOutput(text: lines.joined(separator: "\n"), metadata: meta)
+    }
+
+    /// Every link, address, number or UUID in a text, once each, in the order they come.
+    static func extract(_ kind: String, from text: String) -> [String] {
+        let pattern = switch kind {
+        case "emails": "[A-Za-z0-9._%+-]+@[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}"
+        case "ips": "(?<![\\d.])(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)\\.){3}(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?![\\d]|\\.\\d)"
+        case "numbers": "(?<![\\w.])-?\\d+(?:,\\d{3})*(?:\\.\\d+)?(?![\\w]|\\.\\d)"
+        case "uuids": "(?i)(?<![0-9a-f-])[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?![0-9a-f-])"
+        default: "(?i)\\b(?:https?|ftp|wss?)://[^\\s<>\"'`\\\\]+"
+        }
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        var seen = Set<String>(), out: [String] = []
+        for m in regex.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let r = Range(m.range, in: text) else { continue }
+            var s = String(text[r])
+            // The full stop after a link, and the bracket around it, belong to the sentence.
+            if kind == "urls" { while let last = s.last, ".,;:!?".contains(last) || last == ")" && !s.contains("(") || last == "]" && !s.contains("[") { s.removeLast() } }
+            if seen.insert(s).inserted { out.append(s) }
+        }
+        return out
     }
 
     static func leadingNumber(_ s: String) -> Double? {

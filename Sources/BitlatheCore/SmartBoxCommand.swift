@@ -544,7 +544,7 @@ extension SmartBox.Kit {
 
     private enum Time: Sendable { case noise, time, date, stamp, unix, until(Calendar.Component?), since(Calendar.Component?), between }
     private static let timeWords = Lexicon<Time>([
-        ("what|is|are|the|a|an|of|at|in|to|as|on|it|when|was|will|be|did|for|from|into|convert|turn|change|translate|show|tell|give|get|make|me|current|currently|local|exact|right|here|this|please|and|mean|does|value|equal|there|over|exactly", .noise),
+        ("what|is|are|the|a|an|of|at|in|to|as|on|it|when|was|will|be|did|for|from|into|convert|turn|change|translate|show|tell|give|get|make|me|current|currently|local|exact|right|here|this|that|please|and|mean|does|value|equal|there|over|exactly", .noise),
         ("time|clock|datetime|timezone|hour", .time), ("time is it", .time), ("time zone", .time), ("date|day|weekday", .date), ("day of the week", .date), ("week number?", .date), ("day number", .date), ("current|this week", .date),
         ("human? readable|human-readable date|time|format?", .date), ("human time|date|format?", .date), ("iso 8601?", .date), ("iso8601|rfc3339|iso-8601", .date), ("normal|actual|real date|time", .date),
         ("timestamp", .stamp), ("unix|epoch|posix time|timestamp|date|seconds|stamp?", .unix), ("unix epoch time|timestamp?", .unix), ("seconds since epoch", .unix), ("milliseconds", .noise),
@@ -690,67 +690,9 @@ extension SmartBox.Kit {
 
     // MARK: Schedules
 
-    private enum Cron: Sendable { case noise, cron, every, other, unit(Int), repeated(String), days(String), at, on, between, twice }
-    private static let cronWords = Lexicon<Cron>([
-        ("a|an|the|for|that|which|runs|run|running|expression|expressions|syntax|string|schedule|job|me|to|of|is|what|something|starting|past|and|in|past", .noise), ("give|make|get|show|create|generate|write|build me?", .noise),
-        ("cron", .cron), ("every|each", .every), ("once a|an|every|per", .every), ("other|second", .other), ("minute|minutes", .unit(0)), ("hour|hours", .unit(1)), ("day|days", .unit(2)), ("week|weeks", .unit(3)), ("month|months", .unit(4)), ("year|years", .unit(5)),
-        ("hourly", .repeated("0 * * * *")), ("daily|nightly", .repeated("0 0 * * *")), ("weekly", .repeated("0 0 * * 0")), ("monthly", .repeated("0 0 1 * *")), ("yearly|annually", .repeated("0 0 1 1 *")), ("twice a day|daily", .twice), ("twice daily", .twice),
-        ("weekday|weekdays", .days("1-5")), ("working|business|week day|days", .days("1-5")), ("weekend|weekends", .days("0,6")), ("monday|mondays|mon", .days("1")), ("tuesday|tuesdays|tue", .days("2")), ("wednesday|wednesdays|wed", .days("3")), ("thursday|thursdays|thu", .days("4")),
-        ("friday|fridays|fri", .days("5")), ("saturday|saturdays|sat", .days("6")), ("sunday|sundays|sun", .days("0")), ("at", .at), ("on", .on), ("between|from", .between),
-    ])
     /// "every 5 minutes cron", "cron for weekdays at 9am", "crontab every monday at 18:30".
     func schedule() -> Command? {
-        guard words.contains(where: { $0.text == "cron" }) else { return nil }
-        var fields = ["*", "*", "*", "*", "*"], days: [String] = [], number: Int?, every = false, other = false, clock: (Int, Int)?, hours: (Int, Int)?
-        var wantsHours = false, said = false, spoken: [Int] = [], i = 0
-        func set(_ unit: Int) -> Bool {
-            let n = other ? 2 : number ?? 1
-            number = nil; other = false
-            guard n >= 1, every else { return false }
-            switch unit {
-            case 0: guard n < 60 else { return false }; fields[0] = n == 1 ? "*" : "*/\(n)"
-            case 1: guard n < 24 else { return false }; fields[0] = "0"; fields[1] = n == 1 ? "*" : "*/\(n)"
-            case 2: guard n < 29 else { return false }; fields[0] = "0"; fields[1] = "0"; fields[2] = n == 1 ? "*" : "*/\(n)"
-            case 3: guard n == 1 else { return false }; fields[0] = "0"; fields[1] = "0"; fields[4] = "0"
-            case 4: guard n < 12 else { return false }; fields[0] = "0"; fields[1] = "0"; if fields[2] == "*" { fields[2] = "1" }; fields[3] = n == 1 ? "*" : "*/\(n)"
-            default: guard n == 1 else { return false }; fields = ["0", "0", "1", "1", "*"]
-            }
-            return true
-        }
-        while i < words.count {
-            // "9am", "18:30", "midnight"; a bare number after "at" is an hour too.
-            if let c = Moment.clock(words, at: i, bare: i > 0 && ["at", "between", "from"].contains(words[i - 1].text) || wantsHours && i > 0 && ["and", "to"].contains(words[i - 1].text)) {
-                if wantsHours { if let h = hours { hours = (h.0, c.hour) ; wantsHours = false } else { hours = (c.hour, -1) } } else { guard clock == nil else { return nil }; clock = (c.hour, c.minute) }
-                said = true; spoken.append(i); i += c.length
-                continue
-            }
-            if let day = Moment.ordinal(words[i].text) {
-                guard fields[2] == "*" || fields[2] == "1" else { return nil }
-                fields[2] = String(day); if clock == nil { fields[0] = "0"; fields[1] = "0" }
-                said = true; i += 1
-                // "on the 1st of every month": the month adds nothing.
-                while i < words.count, ["of", "every", "each", "the", "month", "day"].contains(words[i].text) { i += 1 }
-                continue
-            }
-            if let m = Self.cronWords.match(words, at: i) {
-                switch m.meaning {
-                case .noise, .cron, .at, .on: break
-                case .every: every = true
-                case .other: other = true
-                case .unit(let u): guard set(u) else { return nil }; said = true
-                case .repeated(let e): fields = e.split(separator: " ").map(String.init); said = true
-                case .days(let d): days.append(d); said = true
-                case .between: wantsHours = true
-                case .twice: fields = ["0", "0,12", "*", "*", "*"]; said = true
-                }
-                i += m.length
-            } else if let n = words[i].number, number == nil { number = n; i += 1 } else { return nil }
-        }
-        guard said, number == nil, !other, !wantsHours else { return nil }
-        if !days.isEmpty { fields[4] = days.joined(separator: ","); if fields[0] == "*", clock == nil, !words.contains(where: { $0.text.hasPrefix("minute") }) { fields[0] = "0"; fields[1] = "0" } }
-        if let clock { guard !fields[1].contains("/") else { return nil }; fields[0] = String(clock.1); fields[1] = String(clock.0) }
-        if let hours { guard hours.0 < hours.1 else { return nil }; fields[1] = "\(hours.0)-\(hours.1)"; if fields[0] == "*", !words.contains(where: { $0.text.hasPrefix("minute") }) { fields[0] = "0" } }
-        let expression = fields.joined(separator: " ")
+        guard let expression = cronExpression() else { return nil }
         return command("cron", action("cron.parse", [:], input: expression, title: "Cron schedule", detail: expression, headline: "Cron schedule: \(expression)", reason: "Written from your words"), exact: true)
     }
 
@@ -814,7 +756,7 @@ extension SmartBox.Kit {
 
     private enum Base: Sendable { case noise, asks, base(Int), wantsBase }
     private static let baseWords = Lexicon<Base>([
-        ("the|a|an|number|value|of|for|representation|form|notation|me|this|equal|equals|and|integer|please|it", .noise), ("what|is|convert|turn|change|show|give|get|write", .asks), ("to|in|into|as|from", .noise),
+        ("the|a|an|number|value|of|for|representation|form|notation|me|this|equal|equals|and|integer|please|it", .noise), ("look|looks like?", .noise), ("like|written|represented|represent|expressed|be|would|does|do|how|you", .noise), ("version of", .noise), ("to a computer", .noise), ("normal|regular|ordinary|plain number|integer", .base(10)), ("what|is|convert|turn|change|show|give|get|write", .asks), ("to|in|into|as|from", .noise),
         ("hex", .base(16)), ("decimal|dec|denary", .base(10)), ("binary|bin", .base(2)), ("octal|oct", .base(8)), ("base", .wantsBase),
     ])
     func numberBase() -> Command? {
@@ -830,7 +772,8 @@ extension SmartBox.Kit {
                         guard i + 1 < words.count, let n = words[i + 1].number, (2...36).contains(n) else { return nil }
                         b = n; length = 2
                     }
-                    switch i > 0 ? words[i - 1].text : "" {
+                    let before = i > 1 && ["a", "an", "the"].contains(words[i - 1].text) ? i - 2 : i - 1
+                    switch before >= 0 ? words[before].text : "" {
                     case "to", "in", "into", "as": target = target ?? b
                     case "from": source = b
                     default: bare.append((b, i))
@@ -847,10 +790,15 @@ extension SmartBox.Kit {
         guard let literal, asked || linked || !bare.isEmpty else { return nil }
         for b in bare {
             // "hex of 255" asks for hex; "binary 1010" and "ff hex" say what the number is.
-            let asksFor = b.at < literalAt && b.at + 1 < words.count && ["of", "for", "value", "representation", "form"].contains(words[b.at + 1].text)
+            let asksFor = b.at < literalAt && b.at + 1 < words.count && ["of", "for", "value", "representation", "form", "version"].contains(words[b.at + 1].text)
             if asksFor, target == nil { target = b.base } else if source == nil { source = b.base } else { return nil }
         }
         var digits = literal.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: ",", with: "")
+        // "48656c6c6f from hex": every byte is a letter, so it is text and not a number of eleven digits.
+        if source == 16, target == nil, digits.count >= 8, digits.count % 2 == 0, digits.allSatisfy(\.isHexDigit) {
+            let d = Array(digits)
+            if stride(from: 0, to: d.count, by: 2).allSatisfy({ (0x20...0x7E).contains(UInt8(String(d[$0...($0 + 1)]), radix: 16) ?? 0) }) { return nil }
+        }
         let negative = digits.hasPrefix("-")
         if negative { digits.removeFirst() }
         let prefixes = ["0x": 16, "0b": 2, "0o": 8]

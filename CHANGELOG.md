@@ -5,6 +5,15 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+- **One family of controls.** Menus, segments, fields and numbers in the options look alike and work from the keyboard, and every main button is the same.
+- **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
+- **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
+- **A colour shows its swatch** on the home page as well.
+
+### Fixed
+- Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
+
 ## [0.3.0] - 2026-12-25
 
 Tool screens that look like the home page, and wrong results put right.
@@ -21,10 +30,6 @@ Tool screens that look like the home page, and wrong results put right.
 - **Long texts keep their colours**, however many megabytes.
 - **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions.
 - **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
-- **One family of controls.** Menus, segments, fields and numbers in the options look alike and work from the keyboard, and every main button is the same.
-- **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
-- **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
-- **A colour shows its swatch** on the home page as well.
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
@@ -33,7 +38,6 @@ Tool screens that look like the home page, and wrong results put right.
 - **Minifying keeps the meaning.** `.card :hover` became `.card:hover`, `calc(1px + 2px)` lost its spaces, and HTML could join two words.
 - **No more crashes on the largest numbers**, in Number Base, MessagePack and CBOR, and in the box.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
-- Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
 
 ### Good to know
 

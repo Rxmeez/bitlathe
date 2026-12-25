@@ -11,9 +11,10 @@ extension SmartBox {
     static func picked(_ text: String, tools: [String: AnyTool]) -> Reading? {
         guard text.utf8.count <= 1_000_000 else { return nil }
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let r = listBefore(t, tools: tools) { return r }
         for (request, data) in splits(t) {
             let tokens = Token.all(in: request)
-            guard (1...30).contains(tokens.count), let first = tokens.first, tokens.count > 1 || ["keys", "headers"].contains(first.text) else { continue }
+            guard (1...30).contains(tokens.count) else { continue }
             if let i = replacement(tokens, data: data, tools: tools) { return (nil, i) }
             let isAboutLines = tokens.contains { ["line", "lines"].contains($0.text) }
             if !isAboutLines, let source = DataPick.Source.read(data) {
@@ -23,10 +24,11 @@ extension SmartBox {
                 if let found = reader.read(), let ghost = found.ghost { return missing(ghost, found, data: data, tools: tools).map { (nil, Intent(name: "pick", data: data, actions: [$0])) } }
                 continue
             }
+            guard tokens.count > 1 || !data.contains(where: \.isNewline) else { continue }
             let list = data.contains(where: \.isNewline) ? nil : InlineList.read(data)
             guard list != nil || data.contains(where: \.isNewline) else { continue }
             let lines = list?.items ?? data.components(separatedBy: .newlines)
-            if let found = LineReader(tokens: tokens, lines: lines).read(), let a = action(found, lines: lines, isList: list != nil, data: data, tools: tools) { return (nil, Intent(name: "pick", data: data, actions: [a])) }
+            if let found = LineReader(tokens: tokens, lines: lines, isList: list != nil).read(), let a = action(found, lines: lines, isList: list != nil, data: data, tools: tools) { return (nil, Intent(name: "pick", data: data, actions: [a])) }
         }
         return nil
     }
@@ -48,8 +50,20 @@ extension SmartBox {
             else if let e = t.lastIndex(where: { "]}".contains($0) }) { out.append((String(t[t.index(after: e)...]), String(t[...e]))) }
             return out
         }
+        if t.count <= 2000, t.range(of: "^(can you |could you |please )?(find and )?(replace|swap|change|substitute|switch) ", options: [.regularExpression, .caseInsensitive]) != nil {
+            for m in t.matches(of: #/\s(?:in|on)\s/#).prefix(6) { out.append((String(t[..<m.range.lowerBound]), String(t[m.range.upperBound...]))) }
+        }
+        // "red, green, blue as a json array"
+        if t.count <= 4000, let m = t.matches(of: #/\s(?:as|to|into|in)\s/#).last, InlineList.read(String(t[..<m.range.lowerBound]))?.isOfNames == true { out.append((String(t[m.range.lowerBound...]), String(t[..<m.range.lowerBound]))) }
         if let colon = t.range(of: ": ") { out.append((String(t[..<colon.lowerBound]), String(t[colon.upperBound...]))) }
         return out
+    }
+
+    /// "first name, last name to camel case": the list stands before what to do with it.
+    private static func listBefore(_ t: String, tools: [String: AnyTool]) -> Reading? {
+        guard t.utf8.count <= 4000, !t.contains(where: \.isNewline), let m = t.wholeMatch(of: /(?i)(.+?)\s+(?:to|in|as|into)\s+((?:lower |upper )?[a-z_-]+)[ -]?case\s*(?:please|pls)?/), let list = InlineList.read(String(m.1)), list.isOfNames,
+              let r = forward("convert to \(m.2) case:\n" + m.1, tools: tools), r.intent?.data == String(m.1) else { return nil }
+        return r
     }
 
     // MARK: Words
@@ -128,6 +142,8 @@ extension SmartBox {
         /// Reads as "without …" for the next condition.
         var negates = false
         var expects = false
+        /// Names or values, which are lines, sorted or put on one line.
+        var listSorted = false, listBack = false, listJoin: String?
         /// A column that was named and is not there.
         var ghost: String?
         var isPicking: Bool { !pick.conditions.isEmpty || !pick.columns.isEmpty || !pick.leftOut.isEmpty || pick.take != nil || pick.show != .data || !pick.header }
@@ -158,8 +174,8 @@ extension SmartBox {
                 // A comma ends a name.
                 if tokens[i..<(i + n - 1)].contains(where: \.comma) { continue }
                 let said = Self.plain(tokens[i..<(i + n)].map(\.text).joined())
-                guard !said.isEmpty else { continue }
-                if let c = columns.first(where: { Self.plain($0) == said }) ?? columns.first(where: { Self.singular(Self.plain($0)) == Self.singular(said) }) { return (c, n) }
+                guard !said.isEmpty, tokens[i..<(i + n)].allSatisfy({ !Self.plain($0.text).isEmpty }) else { continue }
+                if let c = columns.first(where: { Self.plain($0) == said }) ?? (said.count >= 4 ? columns.first(where: { Self.singular(Self.plain($0)) == Self.singular(said) }) : nil) ?? columns.first(where: { $0.count >= 3 && Self.singular(Self.plain($0)) == said }) { return (c, n) }
             }
             if invent, invents, i < tokens.count, tokens[i].text.wholeMatch(of: /[a-z][a-z_]{2,}/) != nil, !Self.common.contains(tokens[i].text) { return (tokens[i].raw, 1) }
             return nil
@@ -198,9 +214,10 @@ extension SmartBox {
         /// The value at `i`, best guess first: one that is in the column, then a single word.
         private func values(at i: Int, of column: String?, _ test: DataPick.Test) -> [(value: String, length: Int)] {
             guard i < tokens.count else { return [] }
-            let skip = words.match("the? word|text|value|string", at: i) ?? 0, at = i + skip
+            let skip = words.match("the? word|text|value|string / a|an|the", at: i) ?? 0, at = i + skip
             guard at < tokens.count else { return [] }
             let t = tokens[at]
+            if !t.isQuoted, ["a", "an", "the", "any"].contains(t.text) { return [] }
             if t.isQuoted { return [(t.raw, skip + 1)] }
             switch test {
             case .over, .under, .atLeast, .atMost:
@@ -256,7 +273,8 @@ extension SmartBox {
         }
 
         private func clauses(_ i: Int, _ s: TablePick) -> [(Int, TablePick)] {
-            var out: [(Int, TablePick)] = []
+            var out: [(Int, TablePick)] = [], late: [(Int, TablePick)] = []
+            // "without the header" is not about a cell that says "header": what fits any word comes last.
             func add(_ n: Int, _ change: (inout TablePick) -> Void) { var x = s; change(&x); out.append((n, x)) }
             let rowsOnly = source.rowCount, isObject = { if case .object = source { true } else { false } }()
 
@@ -310,13 +328,24 @@ extension SmartBox {
                             if let yes = yes(name) { add(at - i) { condition(.init(column: name, test: .equals, value: yes), or: or > 0, &$0) } }
                         }
                     }
+                    // "without an email", "with a phone number"
+                    if let n = words.match("without|lacking|missing a|an|any|the?", at: start), let c = column(at: start + n), !isObject { add(start + n + c.length - i) { condition(.init(column: c.name, test: .isEmpty), or: or > 0, &$0) } }
+                    if let n = words.match("with|having|have|has a|an|any", at: start), let c = column(at: start + n), test(at: start + n + c.length) == nil { add(start + n + c.length - i) { condition(.init(column: c.name, test: .isFilled), or: or > 0, &$0) } }
+                    // "on the red team": the value, and then its column.
+                    let onThe = words.match("on|at|in the? / the", at: start) ?? 0
+                    if start + onThe < tokens.count { for k in 1...min(3, tokens.count - start - onThe) {
+                        let said = tokens[(start + onThe)..<(start + onThe + k)]
+                        guard let c = column(at: start + onThe + k), source.values(of: c.name).contains(where: { $0.lowercased() == said.map(\.text).joined(separator: " ") }), test(at: start + onThe + k + c.length) == nil else { continue }
+                        add(start + onThe + k + c.length - i) { condition(.init(column: c.name, test: .equals, value: said.map(\.raw).joined(separator: " ")), or: or > 0, &$0) }
+                    } }
                     // "not active", "inactive", "isn't paid"
                     let not = words.match("not|isn't|aren't / that|which? are|is not", at: start) ?? 0
                     if not > 0, let c = column(at: start + not), let yes = yes(c.name) { add(start + not + c.length - i) { condition(.init(column: c.name, test: .not, value: yes), or: or > 0, &$0) } }
                     if start < tokens.count, let c = columns.first(where: { n in ["in", "un", "non", "non-"].contains { $0 + n.lowercased() == tokens[start].text } }), let yes = yes(c) { add(start + 1 - i) { condition(.init(column: c, test: .not, value: yes), or: or > 0, &$0) } }
                     // "from Leeds", "that are done", "not done"
-                    let of = words.match("from|in|by|for|called|named|marked|are|is|tagged", at: start) ?? 0, negative = words.match("not|except|other / isn't|aren't", at: start + of) ?? 0
-                    if let p = place(at: start + of + negative) { add(start + of + negative + p.length - i) { condition(.init(column: p.column, test: negative > 0 ? .not : .equals, value: p.value), or: or > 0, &$0) } }
+                    let of = words.match("not? from|in|by|for|called|named|marked|are|is|tagged", at: start) ?? 0, negative = words.match("not|except|other / isn't|aren't", at: start + of) ?? 0
+                    let isNot = negative > 0 || of > 1
+                    if let p = place(at: start + of + negative) { add(start + of + negative + p.length - i) { condition(.init(column: p.column, test: isNot ? .not : .equals, value: p.value), or: or > 0, &$0) } }
                     // "and under 40", "or York": still about the column before.
                     if join > 0, let before = s.pick.conditions.last, let name = before.column {
                         if let (t, n) = test(at: start), t.takesValue { for v in values(at: start + n, of: name, t) { add(start + n + v.length - i) { condition(.init(column: name, test: t, value: v.value), or: or > 0, &$0) } } }
@@ -326,7 +355,7 @@ extension SmartBox {
                     if s.pick.conditions.isEmpty, let (names, n) = [("older|younger than", ["age"]), ("cheaper than / more expensive than / less expensive than", ["price", "cost", "amount"])].lazy.compactMap({ p in words.match(p.0, at: start).map { (p.1, $0) } }).first, let c = columns.first(where: { names.contains(Self.plain($0)) }),
                        let v = values(at: start + n, of: c, .over).first { add(start + n + v.length - i) { condition(.init(column: c, test: ["younger", "cheaper", "less"].contains(tokens[start].text) ? .under : .over, value: v.value), or: false, &$0) } }
                     // "rows containing Leeds", in whichever column.
-                    if any == nil, s.pick.conditions.isEmpty, let (t, n) = test(at: start), t == .contains || t == .lacks, tokens[start].text != "has", tokens[start].text != "have" { for v in values(at: start + n, of: nil, t) where column(at: start + n) == nil { add(start + n + v.length - i) { condition(.init(column: nil, test: t, value: v.value), or: false, &$0) } } }
+                    if any == nil, s.pick.conditions.isEmpty, let (t, n) = test(at: start), t == .contains || t == .lacks, tokens[start].text != "has", tokens[start].text != "have" { for v in values(at: start + n, of: nil, t) where column(at: start + n) == nil && (tokens[start + n].isQuoted || !Self.glue.contains(v.value.lowercased()) && !Self.common.contains(v.value.lowercased())) { var x = s; condition(.init(column: nil, test: t, value: v.value), or: false, &x); late.append((start + n + v.length - i, x)) } }
                     // "everything between 2024-01-01 and 2024-02-01": there is one column of dates.
                     if s.pick.conditions.isEmpty, let days = onlyDates {
                         func isDay(_ v: (value: String, length: Int)?) -> Bool { v?.value.contains("-") ?? false }
@@ -336,7 +365,7 @@ extension SmartBox {
                     }
                 }
             }
-            if s.negates { return out }
+            if s.negates { return out + late }
 
             // How many.
             if !s.counts, let n = words.match("how many / count of? the? / the? number|count of", at: i) { add(n) { $0.counts = true } }
@@ -354,6 +383,11 @@ extension SmartBox {
                     let isTop = tokens[..<i].contains { $0.text == "top" }
                     // "first 3 rows sorted by price" may mean the first three as they stand.
                     if s.pick.take == nil || isTop { add(n + c.length + (d ?? a ?? 0)) { $0.pick.sortBy = c.name; $0.pick.descending = d != nil || isTop && a == nil; if !columns.contains(c.name) { $0.ghost = c.name } } }
+                }
+                // One column, or names alone, are sorted by themselves.
+                if s.pick.show != .data || s.pick.columns.count == 1, !s.listSorted, let n = words.match("sort|sorted|order|ordered them|it? alphabetically? / in? alphabetical order? / alphabetically / a to z", at: i), column(at: i + n) == nil {
+                    let back = words.match("descending|desc / in? reverse order? / z to a", at: i + n) ?? 0
+                    if s.pick.show == .data { add(n + back) { $0.pick.sortBy = s.pick.columns[0]; $0.pick.descending = back > 0 } } else { add(n + back) { $0.listSorted = true; $0.listBack = back > 0 } }
                 }
                 for (phrases, isDown) in [("highest|largest|biggest|most|newest|latest|greatest", true), ("lowest|smallest|least|oldest|earliest", false)] {
                     if let n = words.match(phrases, at: i), let c = column(at: i + n) {
@@ -394,10 +428,15 @@ extension SmartBox {
             // Names and values.
             if s.pick.show == .data {
                 if let n = words.match("keys|headers|headings / column|field|property|key names / names of the? columns|fields|keys / properties", at: i) { add(n) { $0.pick.show = .keys } }
-                if words.match("what|which columns|fields are|does|is there|it|this? have? / what|which are the columns|fields", at: 0) == tokens.count, i == 0 { add(tokens.count) { $0.pick.show = .keys } }
+                if words.match("what|which columns|fields|keys are|does|is there|it|this? have? / what|which are the columns|fields|keys / list the columns|fields", at: 0) == tokens.count, i == 0 { add(tokens.count) { $0.pick.show = .keys } }
                 if case .table = source, tokens.count <= 4, let n = words.match("header|headers row|line?", at: i) { add(n) { $0.pick.show = .keys } }
                 if let n = words.match("values", at: i), s.pick.columns.isEmpty || !tokens[..<i].isEmpty { add(n) { $0.pick.show = .values } }
                 if !s.pick.columns.isEmpty, let n = words.match("as|in a|an? plain? list / one per|a line", at: i) { add(n) { $0.pick.show = .values } }
+            }
+
+            if s.pick.show != .data, s.listJoin == nil, s.format == nil {
+                if let n = words.match("join|joined|separated them? with|by|on a|an?", at: i), let (d, m) = SmartBox.separator(words, tokens, at: i + n) { add(n + m) { $0.listJoin = d } }
+                if let (d, m) = SmartBox.separator(words, tokens, at: i), let n = words.match("separated|delimited", at: i + m) { add(m + n) { $0.listJoin = d } }
             }
 
             // Columns.
@@ -422,7 +461,7 @@ extension SmartBox {
                     add(w + list.length + tail) { $0.pick.columns = list.names }
                 }
             }
-            return out
+            return out + late
         }
 
         /// "or more", "and over", "or older" after a number.
@@ -458,20 +497,22 @@ extension SmartBox {
         let words: Phrases
         private let budget = Budget()
         private final class Budget { var left = 20_000 }
-        init(tokens: [Token], lines: [String]) { self.tokens = tokens; self.lines = lines; words = Phrases(tokens: tokens) }
+        /// A line that is a list: "sort: pear, apple" is about its items, and nothing else could be meant.
+        let isList: Bool
+        init(tokens: [Token], lines: [String], isList: Bool) { self.tokens = tokens; self.lines = lines; self.isList = isList; words = Phrases(tokens: tokens) }
 
         func read() -> LinePick? { go(0, LinePick()) }
 
         private static let nouns = "lines|line|ones|entries|items|rows|numbers|values|names|words|strings|elements|things|paths|files|urls|links|addresses"
         private static let glue: Set<String> = Set("""
             and then also plus please pls thanks just only me the all of these those this that them it my can could you i want need we give show get keep find list select filter pick take return which what are is there here in from for \
-            every each any lines line ones entries items rows numbers values names words strings elements things do text file log output where who paths files urls links addresses now have did
+            every each any lines line ones entries items rows numbers values names words strings elements things do text file log output where who paths files urls links addresses now have did out make turn convert
             """.split(whereSeparator: \.isWhitespace).map(String.init))
 
         private func go(_ i: Int, _ s: LinePick) -> LinePick? {
             budget.left -= 1
             guard budget.left > 0 else { return nil }
-            if i >= tokens.count { return s.picks && !s.negates ? s : nil }
+            if i >= tokens.count { return !s.negates && (s.picks || isList && s.steps.contains { !["upper", "lower"].contains($0) }) ? s : nil }
             for (n, next) in clauses(i, s) { if let done = go(i + n, next) { return done } }
             if !tokens[i].isQuoted, Self.glue.contains(tokens[i].text) { return go(i + 1, s) }
             return nil
@@ -511,12 +552,12 @@ extension SmartBox {
                         x.negates = false; x.picks = true
                         x.steps.append(drops ? "drop" : "keep")
                         x.options.merge(["match": .string(value), "how": .string(how)]) { a, _ in a }
-                        x.said.append((drops ? "without " : how == "contains" ? "with " : "") + (how == "starts" ? "starting with " : how == "ends" ? "ending in " : "") + "“\(value)”")
+                        x.said.append((drops ? (how == "contains" ? "without " : "not ") : how == "contains" ? "with " : "") + (how == "starts" ? "starting with " : how == "ends" ? "ending in " : "") + "“\(value)”")
                         out.append((n + skip + k + tail, x))
                     }
                 }
                 for (phrases, how) in [("longer than / over|above", "longer"), ("shorter than / under|below", "shorter")] {
-                    if let n = words.match(phrases, at: i), i + n < tokens.count, let k = tokens[i + n].count, let c = words.match("characters|chars|letters long?", at: i + n + 1) ?? (tokens[i].text.hasSuffix("er") ? 0 : nil) {
+                    if let n = words.match(phrases, at: i), i + n < tokens.count, let k = tokens[i + n].count, let c = words.match("characters|chars|letters long?", at: i + n + 1) ?? (["longer", "shorter"].contains(tokens[i].text) ? 0 : nil) {
                         var x = s; x.picks = true; x.steps.append(s.negates ? "drop" : "keep"); x.negates = false
                         x.options["match"] = .string(String(k)); x.options["how"] = .string(how); x.said.append((how == "longer" ? "over " : "under ") + "\(k) characters" + (s.negates ? " left out" : ""))
                         out.append((n + 1 + c, x))
@@ -570,7 +611,7 @@ extension SmartBox {
                s.steps.contains("sort") || s.steps.contains("dedupe") || s.steps.contains("reverse") { add(n) { $0.header = true; $0.picks = true; $0.said.append("header kept on top") } }
 
             // What else is wanted with it.
-            if let n = words.match("sort|sorted|order|ordered|alphabetise|alphabetize them|it|these|those|this|the? lines|list|rest|rows|numbers? alphabetically? / in? alphabetical order / a to z", at: i) {
+            if let n = words.match("sort|sorted|order|ordered|alphabetise|alphabetize them|it|these|those|this|the? lines|list|rest|rows|numbers? alphabetically? / in? alphabetical order / a to z", at: i), tokens[i].text != "order" || i == 0 || tokens[i - 1].text != "in" {
                 let back = words.match("descending|desc / in? reverse|descending order? / z to a / high to low / largest|biggest|highest first", at: i + n), up = words.match("ascending|asc / in? ascending order? / low to high / smallest|lowest first / a to z / numerically / alphabetically / by number|name|value", at: i + n)
                 let numeric = lines.allSatisfy { $0.isEmpty || DataPick.number($0) != nil } && lines.contains { !$0.isEmpty }
                 let mode = numeric ? (back != nil ? "numericDesc" : "numeric") : (back != nil ? "alphaDesc" : nil)
@@ -578,11 +619,13 @@ extension SmartBox {
             }
             if let n = words.match("dedupe|deduped|deduplicate|deduplicated|uniq them|it? / unique / distinct / no|without|remove|drop duplicate|duplicates|dupes|repeats lines? / remove|drop|and the duplicates|dupes|repeats", at: i) { step(n, "dedupe", "without duplicates", picks: tokens[i].text == "unique" || tokens[i].text == "distinct") }
             if let n = words.match("reverse|reversed them|it|the? order? / in? reverse order?", at: i) { step(n, "reverse", "in reverse") }
-            if let n = words.match("number|numbered them|the|each? lines|line|ones?", at: i), tokens[i].text == "numbered" || n > 1 { step(n, "number", "numbered") }
+            if let n = words.match("number|numbered them|the|each|these|this? lines|line|ones?", at: i), tokens[i].text == "numbered" || n > 1 { step(n, "number", "numbered") }
             if let n = words.match("uppercase|uppercased|capitals / in|to|make upper|capital case|letters / in|to|make them? uppercase|capitals", at: i) { step(n, "upper", "in uppercase") }
             if let n = words.match("lowercase|lowercased / in|to|make lower|small case|letters / in|to|make them? lowercase", at: i) { step(n, "lower", "in lowercase") }
             if let n = words.match("trim|trimmed them|it|the? whitespace|spaces?", at: i) { step(n, "trim", "trimmed") }
-            if !s.isJSON, let n = words.match("as|to|into|in|make a|an|me? json array|list? / convert|turn to|into a? json array?", at: i) { step(n, "array", "as a JSON array"); if !out.isEmpty { out[out.count - 1].1.isJSON = true } }
+            // Lines of a table or of settings have a JSON of their own.
+            if !s.isJSON, let n = words.match("as|to|into|in|make|give a|an|me? a|an? json array|list? / convert|turn|put them|these|those|this|it|the? lines|list? to|into a|an? json array|list? / json array|list", at: i), isList || !lines.contains(where: { $0.contains(": ") || $0.contains(",") || $0.contains("\t") || $0.contains("=") }), tokens[i..<(i + n)].contains(where: { $0.text == "array" || $0.text == "list" }) || !s.steps.isEmpty {
+                step(n, "array", "as a JSON array", picks: true); if !out.isEmpty { out[out.count - 1].1.isJSON = true } }
             if let n = words.match("join|joined|separated|combined|combine|delimited them|it? with|by|on|using? a|an? / with", at: i), let (d, m) = SmartBox.separator(words, tokens, at: i + n) { step(n + m + (words.match("between|separated|delimited them|each?", at: i + n + m) ?? 0), "join", "joined", ["delimiter": .string(d)]) }
             if let (d, m) = SmartBox.separator(words, tokens, at: i), let n = words.match("separated|delimited|joined", at: i + m) { step(m + n, "join", "joined", ["delimiter": .string(d)]) }
             if let n = words.match("on|in|as|into one|1|a single? line / single line", at: i) { step(n, "join", "on one line", ["delimiter": .string(", ")]) }
@@ -643,8 +686,8 @@ extension SmartBox {
         guard !(p.columns + p.leftOut).contains(where: { $0.contains(",") }), let kept = try? p.rows(of: source).count, let names = try? p.keptColumns(of: source), !names.isEmpty else { return nil }
         let total = source.rowCount, isTable = { if case .table = source { true } else { false } }(), isObject = { if case .object = source { true } else { false } }()
         let noun = isTable ? "row" : "item"
-        var parts: [String] = []
-        if p.show == .keys { parts.append(names.count == 1 ? "1 name" : isTable ? "\(names.count) column names" : "\(names.count) keys") }
+        var parts: [String] = [], then: Step?
+        if p.show == .keys, found.counts { parts.append("number of " + (isTable ? "columns" : "keys")) } else if p.show == .keys { parts.append(names.count == 1 ? "1 name" : isTable ? "\(names.count) column names" : "\(names.count) keys") }
         else if found.counts { parts.append(noun + "s") }
         else if !isObject, !p.conditions.isEmpty || p.take != nil { parts.append("\(kept) of \(total) \(noun)\(total == 1 ? "" : "s")") }
         if !p.conditions.isEmpty {
@@ -656,15 +699,23 @@ extension SmartBox {
             }
             parts.append(words)
         }
-        if p.show != .keys, !p.columns.isEmpty { parts.append(isObject || !isTable ? list(p.columns) : (p.columns.count == 1 ? "column " : "columns ") + list(p.columns)) }
+        if p.show != .keys, !p.columns.isEmpty { parts.append(isObject || !isTable ? (parts.isEmpty ? "only " : "") + list(p.columns) : (p.columns.count == 1 ? "column " : "columns ") + list(p.columns)) }
         if !p.leftOut.isEmpty { parts.append("without " + list(p.leftOut)) }
         if !p.header { parts.append("without the header") }
         if p.show == .values { parts.append("values only") }
         if let s = p.sortBy { parts.append("by \(s)" + (p.descending ? ", highest first" : "")) }
         if let t = p.take, p.sortBy == nil || p.conditions.isEmpty == false { if case .first(let n) = t, p.sortBy == nil { parts.append("the first \(n == 1 ? "one" : "\(n)")") } else if case .last(let n) = t { parts.append("the last \(n == 1 ? "one" : "\(n)")") } }
 
+        if found.listSorted || found.listJoin != nil {
+            guard found.format == nil, !found.counts, let lines = tools["text.lines"] else { return nil }
+            var o: OptionValues = ["operation": .string(found.listSorted ? "sort" : "join")]
+            if found.listBack { o["sortMode"] = .string("alphaDesc") }
+            if let d = found.listJoin { o["delimiter"] = .string(d); if found.listSorted { o["also"] = .string("join") } }
+            parts.append([found.listSorted ? "sorted" : nil, found.listJoin == nil ? nil : "joined"].compactMap { $0 }.joined(separator: ", "))
+            then = Step(tool: lines, options: o)
+            return make()
+        }
         // Keys and values are lines, and lines can be sorted or joined, but not turned into YAML.
-        var then: Step?
         if let format = found.format, !found.counts {
             let same = format == (isTable ? "csv" : "json")
             guard p.show == .data else {
@@ -686,7 +737,7 @@ extension SmartBox {
 
         func make() -> Action? {
             guard var a = requested(tools["data.pick"], options(p), input: data, title: "Pick from data", headline: sentence(parts), reason: "The part you asked for", confidence: 0.98) else { return nil }
-            if found.counts { a.answerFact = "Rows" }
+            if found.counts { a.answerFact = p.show == .keys || isObject ? "Names" : "Rows" }
             guard let then else { return a }
             a = Action(key: a.key + ">" + key(then.tool.id, then.options), tool: a.tool, options: a.options, then: then, inputOverride: data, opensTool: false, title: a.title, detail: nil, reason: a.reason, confidence: a.confidence, learned: 0, headline: a.headline)
             return a
@@ -704,6 +755,8 @@ extension SmartBox {
         if found.header { options["header"] = .bool(true) }
         if found.counts { guard !steps.contains("join"), !found.isJSON else { return nil }; steps.append("stats") }
         guard let first = steps.first else { return nil }
+        // Numbered or joined, the items need lines of their own first.
+        let data = isList && steps.contains(where: { ["number", "join", "stats", "array", "replace"].contains($0) }) ? lines.joined(separator: "\n") : data
         // The first step's own number is a field of the tool.
         let parts = first.split(separator: " ")
         options["operation"] = .string(String(parts[0]))
@@ -769,10 +822,14 @@ extension SmartBox {
                 func name(_ s: String, _ r: Range<Int>) -> String { r.count == 1 && !tokens[r.lowerBound].isQuoted && marks[tokens[r.lowerBound].text] != nil || s.contains("\\") || s.isEmpty ? tokens[r].map(\.raw).joined(separator: " ") : "“\(s)”" }
                 var o: OptionValues = ["operation": .string("replace"), "match": .string(a), "with": .string(b)]
                 if isExact { o["caseInsensitive"] = .bool(false) }
-                guard let action = requested(tools["text.lines"], o, input: data, title: "Replace", headline: "\(name(a, from..<k)) replaced with \(name(b, (k + w)..<end)), \(n) \(n == 1 ? "place" : "places")", reason: "As you asked", confidence: 0.97) else { return nil }
+                guard let action = requested(tools["text.lines"], o, input: data, title: "Replace", headline: "\(name(a, from..<k).capitalizedStart) replaced with \(name(b, (k + w)..<end)), \(n) \(n == 1 ? "place" : "places")", reason: "As you asked", confidence: 0.97) else { return nil }
                 return Intent(name: "replace", data: data, actions: [action])
             }
         }
         return nil
     }
+}
+
+private extension String {
+    var capitalizedStart: String { prefix(1).uppercased() + dropFirst() }
 }

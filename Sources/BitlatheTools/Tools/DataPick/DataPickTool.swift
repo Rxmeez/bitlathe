@@ -51,6 +51,7 @@ public struct DataPickTool: DevTool {
             let out = try pick.run(on: source), kept = try pick.rows(of: source).count
             var meta = [MetaRow("Rows", "\(kept)"), MetaRow("Of", "\(source.rowCount)"), MetaRow("Columns", try pick.keptColumns(of: source).joined(separator: ", "))]
             if case .object = source { meta.removeFirst(2) }
+            if pick.show == .keys { meta = [MetaRow("Names", "\(try pick.keptColumns(of: source).count)")] }
             return ToolOutput(text: out.text, language: out.isJSON ? .json : pick.show == .data ? .csv : .plain, metadata: meta)
         } catch let p as DataPick.Problem { throw ToolError(p.message, hint: p.hint) }
     }

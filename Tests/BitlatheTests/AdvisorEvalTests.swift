@@ -29,9 +29,9 @@ final class AdvisorEvalTests: XCTestCase {
         if !dry { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
         var times: [Double] = [], building: [Double] = [], lines: [String] = []
 
-        for set in ["tune", "quiet", "held", "blind", "quietblind", "what"] where only.isEmpty || only == set {
+        for set in ["tune", "quiet", "held", "blind", "quietblind", "fresh", "freshquiet", "what"] where only.isEmpty || only == set {
             let cases = try Self.corpus(corpusPath).filter { $0.set == set }
-            var toolRight = 0, allRight = 0, listed = 0, wanted = 0, byRules = 0, rulesRight = 0, asked = 0
+            var toolRight = 0, allRight = 0, listed = 0, wanted = 0, byRules = 0, rulesRight = 0, asked = 0, answers = 0, answersRight = 0, suggested = 0, suggestedRight = 0
             for c in cases {
                 let name = c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)
                 let real = SmartBox.analyse(c.text, tools: tools)
@@ -77,12 +77,21 @@ final class AdvisorEvalTests: XCTestCase {
                 // As in the app: a pick is tried first, and one that does not work is never seen. The time is the whole
                 // of it, with any second question.
                 var replies: [String] = []
-                let action = await SmartBox.Advisor.pick(for: query, in: c.text, analysis: analysis, tools: tools) { query in
+                let picked = await SmartBox.Advisor.pick(for: query, in: c.text, analysis: analysis, tools: tools) { query in
                     guard case .reply(let reply) = await helper.ask(query, timeout: 20) else { replies.append("no reply"); return nil }
                     replies.append(reply)
                     return reply
                 }
                 times.append(seconds(sent))
+                let action = picked?.action
+                // Beside recognised data a pick is never more than a suggestion.
+                let isAnswer = picked?.isAnswer == true && analysis.kind == .words
+                if let action {
+                    let right = c.tools.contains(action.tool.id)
+                    if isAnswer { answers += 1; if right { answersRight += 1 } else { lines.append("\(set) WRONG ANSWER \(name): \(action.tool.id)") } }
+                    else { suggested += 1; if right { suggestedRight += 1 } }
+                    if env["BL_ADVISOR_TRACE"] == "1", right, !isAnswer { lines.append("\(set) SUGGESTED  \(name): \(action.tool.id), left \(SmartBox.Advisor.leftOver(of: query.request, body: "", by: action))") }
+                }
                 let reply = replies.joined(separator: ", then ")
                 if env["BL_ADVISOR_TRACE"] == "1", !quiet { print("EVAL   \(Int(times.last! * 1000)) ms \(query.prompt.count) \(name) → \(reply)"); fflush(stdout) }
                 let id = action?.tool.id ?? "none"
@@ -98,6 +107,7 @@ final class AdvisorEvalTests: XCTestCase {
             }
             let n = asked
             lines.append("== \(set): shortlist recall \(listed)/\(wanted)" + (dry ? "" : ", right tool \(toolRight)/\(n) (\(percent(toolRight, n))), and right options and data \(allRight)/\(n) (\(percent(allRight, n)))")
+                         + (set == "what" || dry ? "" : "; shown as the answer \(answers), of them right \(answersRight); shown as the first suggestion \(suggested), of them right \(suggestedRight)")
                          + (set == "what" ? "" : "; of \(cases.count) lines the rules answer \(byRules), \(rulesRight) rightly" + (dry ? "" : "; rules and model together \(rulesRight + toolRight)/\(cases.count) (\(percent(rulesRight + toolRight, cases.count)))")))
         }
         if !dry { await helper.stop() }

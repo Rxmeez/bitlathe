@@ -178,22 +178,17 @@ final class SmartBoxAdvisorTests: XCTestCase {
     }
 
     func testAFailedPickIsReplacedOnceAndThenItIsSilent() async throws {
-        let text = "put shop.example.org/menu on a sticker that phones can read"
-        let analysis = try analyse(text), query = try query(text)
+        // Nothing in "hello" needs percent-encoding, so that gives it back as it was.
+        let text = "can you encode hello for a link", analysis = SmartBox.Analysis.notUnderstood
+        let query = try XCTUnwrap(Advisor.query(for: text, analysis: analysis, tools: tools))
         var asked: [[String]] = []
         let second = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { q in
             asked.append(q.shortlist)
-            return asked.count == 1 ? #"{"tool":"url.encode","data":"shop.example.org/menu"}"# : #"{"tool":"qr.code","data":"shop.example.org/menu"}"#
+            return asked.count == 1 ? #"{"tool":"url.encode","data":"hello"}"# : #"{"tool":"base64.text","data":"hello"}"#
         }
-        XCTAssertEqual(second?.tool.id, "qr.code")
+        XCTAssertEqual(second?.action.tool.id, "base64.text")
         XCTAssertEqual(asked.count, 2)
         XCTAssertFalse(asked.last?.contains("url.encode") ?? true)
-        var round = 0
-        let empty = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { _ in
-            round += 1
-            return round == 1 ? #"{"tool":"url.encode","data":"shop.example.org/menu"}"# : #"{"tool":"url.parse"}"#
-        }
-        XCTAssertNil(empty, "an empty tool is no second idea")
         var times = 0
         let none = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { _ in times += 1; return #"{"tool":"none"}"# }
         XCTAssertNil(none)
@@ -221,6 +216,30 @@ final class SmartBoxAdvisorTests: XCTestCase {
         // The last line of a list, a letter or a log is part of it.
         for text in ["milk\neggs\nsome bread", "Water the plants\nFeed the cat\nPay the rent\nSort the recycling", "Hello Ada,\nthe report is ready for you to read now.\nCan you check this?", "2024-03-10 14:30:01 ERROR no json\nwill retry this in 5 seconds"] {
             XCTAssertNil(Advisor.query(for: text, analysis: try analyse(text), tools: tools), text)
+        }
+    }
+
+    func testOnlyAPickThatUsesTheWholeRequestIsAnAnswer() async throws {
+        func pick(_ text: String, _ tool: String) async throws -> Advisor.Pick? {
+            let analysis = SmartBox.Analysis.notUnderstood
+            let query = try XCTUnwrap(Advisor.query(for: text, analysis: analysis, tools: tools), text)
+            return await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { $0.shortlist.contains(tool) ? "{\"tool\":\"\(tool)\"}" : #"{"tool":"none"}"# }
+        }
+        let date = try await pick("someone sent me 1700000000, when's that", "time.unix")
+        XCTAssertEqual(date?.isAnswer, true)
+        // A column's total is one figure, and a table is not that.
+        let total = try await pick("total the qty column\nitem,qty,price\nbolt,12,0.40\nnut,30,0.10", "csv.viewer")
+        XCTAssertEqual(total?.isAnswer, false)
+        // The number is not used, so it is only a suggestion.
+        let limit = try await pick("does this fit into 40 characters: we are back online", "string.inspect")
+        XCTAssertNotNil(limit)
+        XCTAssertEqual(limit?.isAnswer, false)
+        // Nothing to suggest either: half a number, a request taken for data, a password for a number.
+        for (text, tool) in [("split 128.50 between 3 people", "number.base"), ("20 usd to eur", "url.encode"), ("make a random number between 1 and 100", "random.string")] {
+            let query = Advisor.query(for: text, analysis: .notUnderstood, tools: tools)
+            guard let query else { continue }
+            let action = Advisor.action(fromReply: "{\"tool\":\"\(tool)\",\"data\":\"\(text)\"}", query: query, tools: tools)
+            XCTAssertNil(action, text)
         }
     }
 

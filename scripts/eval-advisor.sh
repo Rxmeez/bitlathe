@@ -3,7 +3,7 @@
 # and checks, against the real model on this Mac. Needs Apple Intelligence; takes about two minutes (the model answers
 # one question at a time, so splitting the work over processes does not make it faster).
 #   scripts/eval-advisor.sh            everything, with the failures listed
-#   scripts/eval-advisor.sh tune       one set (tune, quiet, held, blind, quietblind or what)
+#   scripts/eval-advisor.sh tune       one set (tune, quiet, held, blind, quietblind, fresh, freshquiet or what)
 #   QUIET=1 scripts/eval-advisor.sh held   only the scores, to keep the held-out set unseen
 #   ALL=1 scripts/eval-advisor.sh      ask the model about every line, also those the rules answer first in the app
 #   DRY=1 scripts/eval-advisor.sh      only the shortlist; no model, a few seconds

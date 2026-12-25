@@ -99,7 +99,7 @@ private struct ChoiceRow: View {
                     .foregroundStyle(isHighlighted ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.secondary))
                     .frame(width: SmartMetrics.iconButton)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(action.title == action.tool.name ? AnswerText.chip(action) : action.title).fontWeight(.medium).lineLimit(1)
+                    Text(action.reason == SmartBox.Advisor.reason ? action.headline ?? action.title : action.title == action.tool.name ? AnswerText.chip(action) : action.title).fontWeight(.medium).lineLimit(1)
                     Text(ChoiceText.explanation(action)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: Space.md)

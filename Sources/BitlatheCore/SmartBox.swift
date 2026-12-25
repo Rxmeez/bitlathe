@@ -309,6 +309,21 @@ public enum SmartBox {
     }
 
     /// Fills in the title of each answer that does not have one.
+    /// What to offer after "Not right?": everything but the tool that was not right, the next best first, and what works on
+    /// any text where little else is left.
+    public static func otherChoices(for text: String, in analysis: Analysis, rejecting rejected: Action, tools: [AnyTool], limit: Int = 6) -> [Action] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let byID = Dictionary(tools.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Another mode of the same formatter is another answer; another row about the same tool is not.
+        func isSame(_ a: Action) -> Bool { a.key == rejected.key || a.tool.id == rejected.tool.id && (analysis.kind == .words || a.title == a.tool.name) }
+        var choices = analysis.actions.filter { !isSame($0) }
+        if choices.count < 3 {
+            let have = Set(choices.map(\.tool.id)).union([rejected.tool.id])
+            choices += headlined(textActions(for: trimmed, shape: Detect.shape(trimmed), isList: listFacts(trimmed) != nil, tools: byID)).filter { !have.contains($0.tool.id) }
+        }
+        return Array(choices.prefix(limit))
+    }
+
     private static func headlined(_ actions: [Action]) -> [Action] {
         actions.map { a in
             var a = a

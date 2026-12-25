@@ -36,6 +36,19 @@ final class SmartBoxIntroductionTests: XCTestCase {
         XCTAssertFalse(try analyse("+44 20 7946 0958").actions.contains { $0.tool.id == "text.case" })
     }
 
+    func testNotRightLeavesTheToolOut() throws {
+        for text in ["17 May 1990", "3.14", "255", "name: web\nports:\n  - 80", "{\"a\":1}", "someone sent me 1700000000, when's that", "2 uuids"] {
+            let analysis = try analyse(text), rejected = try XCTUnwrap(analysis.actions.first)
+            let others = SmartBox.otherChoices(for: text, in: analysis, rejecting: rejected, tools: tools)
+            XCTAssertFalse(others.isEmpty, text)
+            XCTAssertFalse(others.contains { $0.key == rejected.key }, text)
+            XCTAssertEqual(others.count, Set(others.map { $0.headline ?? $0.title }).count, text)
+        }
+        // On words, the tool is gone altogether and not only one row of it.
+        let words = try analyse("asdkjh qwe zxmcn"), rejected = try XCTUnwrap(words.actions.first)
+        XCTAssertFalse(SmartBox.otherChoices(for: "asdkjh qwe zxmcn", in: words, rejecting: rejected, tools: tools).contains { $0.tool.id == rejected.tool.id })
+    }
+
     func testAnEmailIsNotAList() throws {
         XCTAssertNotEqual(try analyse("Hi Sam,\n\nPlease find the invoice attached. Total is 1,250.00 due in 30 days.\n\nBest,\nAnn").formatKey, "lines")
     }

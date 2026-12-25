@@ -137,13 +137,13 @@ extension SmartBox {
         /// The model's pick for a request, tried and working; nil when it has none. `ask` puts a query to the model.
         /// A pick that turns out to fail is taken off the list and the question is put once more. After that it is silence.
         public static func pick(for query: Query, in text: String, analysis: Analysis, tools: [AnyTool], isolation: isolated (any Actor)? = #isolation,
-                                ask: (Query) async -> String?) async -> Action? {
+                                ask: (Query) async -> String?) async -> Pick? {
             var next = await narrowed(query, for: text, analysis: analysis, tools: tools)
             for round in 0..<2 {
                 guard let query = next, !Task.isCancelled, let reply = await ask(query), let action = action(fromReply: reply, query: query, tools: tools) else { return nil }
                 // A second idea has to give a result. An empty tool to open would be a guess on top of a mistake.
                 if round > 0, action.opensTool { return nil }
-                if await works(action) { return action }
+                if await works(action) { return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? "")) }
                 next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
             }
             return nil
@@ -205,11 +205,17 @@ extension SmartBox {
             }
             // The data is known for certain, and nothing in the request speaks of this other tool: the rules' answer is the better one.
             if let known = query.dataTools, !known.contains(tool.id), vocabularyHits(query.request, for: [tool.id]).isEmpty { return nil }
+            // An encoder takes any text, so it takes the whole of a request nobody understood ("20 usd to eur"). It has to be asked for.
+            if tool.category == .encode, query.found[tool.id] == nil, !vocabularyHits(query.request, for: [tool.id]).contains(where: { $0.contains(where: \.isLetter) }) { return nil }
+            // Half of a number is not the data: "128" out of "128.50".
+            if let input = material?.input, cutsANumber(input, in: query.text) { return nil }
             // "a password I can remember" is a wish for one. Hashing it has to be said.
             if tool.id == "password.hash", vocabularyHits(query.request, for: [tool.id]).isSubset(of: Set(["password", "passwords", "secret"].map(stem))) { return nil }
             // A sentence that only mentions passwords must not produce one.
             let makes = tool.io.input == .none || tool.id == "id.generate" && options["mode"]?.stringValue != "decode"
             if makes, !wantsSomethingMade(query.request) { return nil }
+            // "a random number between 1 and 100": what would be made has nothing to do with those numbers.
+            if makes, leftOver(of: query.request, body: "", by: make(input: "", opens: false)).contains(where: { $0.first?.isNumber == true }) { return nil }
             if tool.io.input == .none { return make(input: "", opens: false) }
             if tool.id == "id.generate", options["mode"]?.stringValue != "decode" {
                 // It makes something from nothing. The session wants some text to run on, and the tool takes a long one for an id to decode.
@@ -264,6 +270,13 @@ extension SmartBox {
                 options[name] = OptionValue.parse(raw, like: field)
             }
             return options
+        }
+
+        private static func cutsANumber(_ input: String, in text: String) -> Bool {
+            guard input.last?.isNumber == true || input.first?.isNumber == true, let range = text.range(of: input) else { return false }
+            let after = text[range.upperBound...].prefix(2), before = text[..<range.lowerBound].suffix(2)
+            return input.last?.isNumber == true && after.count == 2 && ".,".contains(after.first!) && after.last!.isNumber
+                || input.first?.isNumber == true && before.count == 2 && ".,".contains(before.last!) && before.first!.isNumber
         }
 
         /// The person's own text for what the model quoted: the same characters, whatever case or outer quotes it used.

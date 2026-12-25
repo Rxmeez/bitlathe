@@ -180,6 +180,12 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testTheInvitationReadsAsASentence() {
+        for (source, said) in [("Text", "Paste or type text"), ("Markdown", "Paste or type Markdown"), ("TOML or JSON", "Paste or type TOML or JSON"), (".env", "Paste or type .env")] {
+            XCTAssertEqual(PaneLabels(source: source, result: "").invitation, said)
+        }
+    }
+
     func testFactsReadAsPeopleSayThem() {
         XCTAssertEqual(MetadataSummary.text([MetaRow("Size", "1200 × 630"), MetaRow("Format", "PNG")]), "1200 × 630  ·  PNG")
         XCTAssertEqual(MetadataSummary.text([MetaRow("Top-level keys", "2")]), "2 top-level keys")

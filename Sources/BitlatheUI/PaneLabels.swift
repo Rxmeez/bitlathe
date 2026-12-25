@@ -18,7 +18,13 @@ public struct PaneLabels: Equatable, Sendable {
     }
 
     /// What an empty source asks for.
-    public var invitation: String { "Paste or type \(source == "Source" ? "something to start" : source)" }
+    public var invitation: String {
+        guard source != "Source" else { return "Paste or type something to start" }
+        // "Text" is an ordinary word inside a sentence. "Markdown", "JSON" and "TypeScript" are names.
+        let first = source.prefix { $0 != " " }
+        let isName = first == "Markdown" || first.dropFirst().contains { !$0.isLowercase }
+        return "Paste or type \(isName ? source : source.prefix(1).lowercased() + source.dropFirst())"
+    }
 
     @MainActor
     public init(_ session: ToolSession) {

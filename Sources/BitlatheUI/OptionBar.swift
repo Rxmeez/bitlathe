@@ -82,7 +82,7 @@ private struct OptionControl: View {
             if case .toggle = field.kind { EmptyView() } else if !namesItself { Text(field.label).foregroundStyle(Palette.subtle) }
             switch field.kind {
             case .toggle: Toggle(field.label, isOn: value.bool).toggleStyle(.checkbox)
-            case .picker(let choices): picker(choices, value).pickerStyle(.menu)
+            case .picker(let choices): picker(choices, value).pickerStyle(.menu).tint(Palette.subtle)
             case .segmented(let choices): picker(choices, value).pickerStyle(.segmented)
             case .stepper(let low, let high, let step): NumberField(field: field, value: value.int, range: low...high, step: step)
             case .slider(let low, let high):

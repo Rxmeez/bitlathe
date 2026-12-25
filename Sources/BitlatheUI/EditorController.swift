@@ -40,6 +40,10 @@ public final class EditorController {
     }
 
     public func undo() { textView?.undoManager?.undo() }
+    public func redo() { textView?.undoManager?.redo() }
+
+    /// The change being made right now takes one back, or makes it again.
+    public var isUndoing: Bool { textView?.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false }
 
     var isOnScreen: Bool { textView?.window?.isVisible == true }
 

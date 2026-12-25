@@ -8,6 +8,7 @@ import BitlatheUI
 ///
 ///     clip:<text>       put text on the harness's private clipboard      paste:<text>   paste into the Smart Box
 ///     type:<text>       real key presses, wherever the keyboard focus is  key:<combo>    e.g. key:cmd+return, key:esc, key:down
+///     slow:<text>       the same at the pace of someone thinking, 260 ms a key
 ///     tool:<id>         open a tool                                       input:<text>   the open tool's input
 ///     second:<text>     the open tool's second input                      choose:<n>     Smart Box action n (from 1)
 ///     home, clear, palette, wait:<ms>                                     log:<path>     append the state as one JSON line
@@ -44,6 +45,7 @@ enum DebugSteps {
         case "clip": Clipboard.copy(value, toast: nil)
         case "paste": app.smartBox.paste(value)
         case "type": for c in value { HarnessFocus.update(); key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(12)) }
+        case "slow": for c in value { HarnessFocus.update(); key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(260)) }
         case "key": await combo(value)
         case "tool": app.open(toolID: value)
         case "input": app.currentSession?.inputText = value
@@ -88,6 +90,8 @@ enum DebugSteps {
             "action": box.current?.key ?? "", "result": String(box.resultText.prefix(400)), "clipboard": String((Clipboard.string ?? "").prefix(400)),
             "focus": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "palette": app.showPalette,
             "canGoBack": app.canGoBack, "canGoForward": app.canGoForward, "recents": box.recent.count, "offer": app.clipboardOffer?.title ?? "",
+            "title": box.shown?.action.headline ?? "", "screenState": String(describing: box.screen), "completions": box.completions.map(\.text),
+            "caret": (NSApp.keyWindow?.firstResponder as? NSTextView).map { NSStringFromRange($0.selectedRange()) } ?? "",
             "actions": box.analysis?.actions.map(\.title) ?? [], "toolInput": String((app.currentSession?.inputText ?? "").prefix(200)),
         ]
         // The app is sandboxed: a bare name lands in its temporary folder, printed to the console.

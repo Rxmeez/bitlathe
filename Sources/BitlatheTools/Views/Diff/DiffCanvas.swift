@@ -13,8 +13,8 @@ enum DiffSide: Int, Sendable, CaseIterable {
 struct DiffCanvasActions {
     var expand: (Int) -> Void = { _ in }
     var select: (Int) -> Void = { _ in }
-    /// Side and line number, from 1.
-    var edit: (DiffSide, Int) -> Void = { _, _ in }
+    /// Side and line number, from 1. nil where the comparison is only shown.
+    var edit: ((DiffSide, Int) -> Void)?
     var copyPatch: () -> Void = {}
     var copySide: (DiffSide) -> Void = { _ in }
     var dropFiles: ([URL], DiffSide) -> Void = { _, _ in }
@@ -44,16 +44,23 @@ struct DiffCanvas: NSViewRepresentable {
     var config: EditorConfig
     var controller: DiffCanvasController
     var actions: DiffCanvasActions
+    /// Only shown, inside something else: no change map, nothing can be dropped on it, and one line needs no number.
+    var isPreview = false
+    /// Tells how tall all of it is, for a preview that takes no more room than that.
+    var onHeight: ((CGFloat) -> Void)?
 
     func makeNSView(context ctx: Context) -> DiffCanvasView {
         let v = DiffCanvasView()
+        if isPreview { v.becomePreview() }
         controller.view = v
         return v
     }
 
     func updateNSView(_ v: DiffCanvasView, context ctx: Context) {
         controller.view = v
+        v.onHeight = onHeight
         v.document.actions = actions
+        v.document.showsNumbers = !isPreview || max(report.model.leftCount, report.model.rightCount) > 1
         v.document.show(report, unified: unified, context: context, expanded: expanded, config: config)
         v.document.currentBlock = currentBlock
     }
@@ -64,6 +71,8 @@ final class DiffCanvasView: NSView {
     private let scroll = NSScrollView()
     private let map = DiffMapView()
     private let dropHint = DiffDropHint()
+    fileprivate var onHeight: ((CGFloat) -> Void)?
+    private var toldHeight: CGFloat = 0
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -77,7 +86,12 @@ final class DiffCanvasView: NSView {
         map.document = document
         dropHint.isHidden = true
         addSubview(scroll); addSubview(map); addSubview(dropHint)
-        document.changed = { [weak self] in self?.map.needsDisplay = true }
+        document.mapWidth = Space.md
+        // The change map lies over the right edge, so that the scroller keeps to the left of it and the two sides are equal
+        // halves of the whole width, exactly like the two editors.
+        scroll.automaticallyAdjustsContentInsets = false
+        scroll.scrollerInsets = NSEdgeInsets(top: 0, left: 0, bottom: 0, right: Space.md)
+        document.changed = { [weak self] in self?.moved() }
         NotificationCenter.default.addObserver(self, selector: #selector(scrolled), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
         registerForDraggedTypes([.fileURL, .string])
     }
@@ -87,11 +101,26 @@ final class DiffCanvasView: NSView {
 
     @objc private func scrolled() { map.needsDisplay = true }
 
+    private func moved() {
+        map.needsDisplay = true
+        guard let onHeight, document.contentHeight != toldHeight else { return }
+        toldHeight = document.contentHeight
+        DispatchQueue.main.async { [toldHeight] in onHeight(toldHeight) }      // never while SwiftUI is laying out
+    }
+
+    fileprivate func becomePreview() {
+        map.isHidden = true
+        document.mapWidth = 0
+        scroll.scrollerInsets = NSEdgeInsets()
+        unregisterDraggedTypes()
+    }
+
     override func layout() {
         super.layout()
-        let w = Space.md
-        scroll.frame = NSRect(x: 0, y: 0, width: max(0, bounds.width - w), height: bounds.height)
-        map.frame = NSRect(x: bounds.width - w, y: 0, width: w, height: bounds.height)
+        // A scroller that takes room of its own would push the divider out of line with the one in the headers.
+        scroll.scrollerStyle = .overlay
+        scroll.frame = bounds
+        map.frame = NSRect(x: bounds.width - Space.md, y: 0, width: Space.md, height: bounds.height)
         document.fit(scroll.contentView.bounds.size)
     }
 

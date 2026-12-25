@@ -25,13 +25,19 @@ enum HarnessFocus {
     /// Hands the focus to the front window when that changed: a panel opened, a window closed.
     static func update() {
         guard isOn else { return }
-        let front = NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeKey } ?? NSApp.windows.first { $0.isVisible && $0.canBecomeKey }
+        let front = NSApp.orderedWindows.first(where: takesKeys) ?? NSApp.windows.first(where: takesKeys)
         guard front !== key else { return }
         let old = key
         key = front
         old?.resignKey()
         front?.becomeKey()
         if let main, main === front { main.becomeMain() }
+    }
+
+    /// Not the little window the system puts by the caret for the input source: it says it can become key, never does in
+    /// use, and swallowed the script's next keys.
+    private static func takesKeys(_ window: NSWindow) -> Bool {
+        window.isVisible && window.canBecomeKey && !String(describing: type(of: window)).hasPrefix("NSCampo")
     }
 
     private static var main: NSWindow? {

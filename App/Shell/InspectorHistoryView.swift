@@ -170,7 +170,9 @@ struct InspectorHistoryView: View {
     }
 
     private func restore(_ e: HistoryEntry) {
-        session.options = session.tool.optionFields.defaults.merging(e.options) { _, new in new }
+        var options = e.options
+        if let second = ToolSession.takeSecond(from: &options) { session.secondaryText = second }
+        session.options = session.tool.optionFields.defaults.merging(options) { _, new in new }
         session.inputText = e.input
     }
 

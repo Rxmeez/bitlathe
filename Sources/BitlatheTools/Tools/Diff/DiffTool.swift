@@ -128,15 +128,19 @@ public struct DiffTool: DevTool {
     private func patch(_ input: ToolInput, _ a: String, _ b: String, _ options: Options) -> ToolOutput {
         if options.surface, a.isEmpty || b.isEmpty { return .empty }
         var nameA = input.fileName ?? "Original", nameB = options.secondName.isEmpty ? "Changed" : options.secondName
-        var ta = a, tb = b
+        var ta = a, tb = b, isSameJSON = false
         if let json = DiffBasis.json(a, b, granularity: options.granularity, ignoreOrder: options.ignoreOrder) {
             (ta, tb) = (json.a, json.b)
+            isSameJSON = json.changes.isEmpty
             nameA += " (formatted)"; nameB += " (formatted)"
         }
-        let text = DiffEngine.unified(ta, tb, nameA: nameA, nameB: nameB, context: options.context,
+        // How many lines the screen shows around a change is not the patch's business: with none, `git apply` refuses it.
+        var text = DiffEngine.unified(ta, tb, nameA: nameA, nameB: nameB, context: options.surface ? max(options.context, 3) : options.context,
                                       ignoreWhitespace: options.ignoreWhitespace, ignoreCase: options.ignoreCase)
-        return ToolOutput(text: text.isEmpty ? "No differences" : text, language: .diff,
-                          isValid: text.isEmpty && !options.surface ? true : nil)   // the screen has its own words for "identical"
+        if isSameJSON { text = "" }       // 1.0 and 1
+        // The screen has its own words for "identical", and then there is nothing to copy.
+        if options.surface { return ToolOutput(text: text, language: .diff) }
+        return ToolOutput(text: text.isEmpty ? "No differences" : text, language: .diff, isValid: text.isEmpty ? true : nil)
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -154,5 +158,20 @@ enum DiffBasis {
         case "json": DiffEngine.comparableJSON(a, b, lenient: true, ignoreOrder: ignoreOrder)
         default: nil
         }
+    }
+
+    /// Which sides were meant to be JSON and are not. Asked for JSON, that is any side that cannot be read; otherwise it is
+    /// the one that starts like JSON opposite real JSON. `isLoose`: read leniently, both could be compared as JSON.
+    static func mistakes(_ a: String, _ b: String, granularity: String) -> (mistakes: [DiffReport.JSONMistake], isLoose: Bool) {
+        guard granularity == "auto" || granularity == "json" else { return ([], false) }
+        func startsLikeJSON(_ s: String) -> Bool { s.utf8.first { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }.map { $0 == 0x7B || $0 == 0x5B } ?? false }
+        if granularity == "auto", !startsLikeJSON(a) || !startsLikeJSON(b) { return ([], false) }
+        func error(_ s: String, _ options: JSONParser.Options) -> ToolError? {
+            do { _ = try JSONParser.parse(s, options: options); return nil } catch { return error as? ToolError }
+        }
+        let options: JSONParser.Options = granularity == "json" ? .json5 : .strict
+        let found = [(DiffSide.original, a), (.changed, b)].compactMap { side, s in error(s, options).map { DiffReport.JSONMistake(side: side, error: $0) } }
+        if granularity == "auto", found.count != 1 { return ([], false) }
+        return (found, granularity == "auto" && found.allSatisfy { error($0.side == .original ? a : b, .json5) == nil })
     }
 }

@@ -140,15 +140,16 @@ public struct MCPServer: Sendable {
 
     func smartRun(_ args: [String: Any]) async throws -> [String: Any] {
         let input = try Self.string(args, "input")
-        guard let analysis = SmartBox.analyse(input, tools: tools), let action = analysis.actions.first(where: { !$0.opensTool }) else {
-            return Self.failure("Nothing recognised. Try list_tools and run_tool.")
-        }
+        let read = SmartBox.analyse(input, tools: tools)
         // Words that name tools but carry no data ("json to yaml", "diff"): inspecting those words as a string would be
         // an answer to a question nobody asked. Say which tools they point at instead.
-        if analysis.kind == .words, analysis.actions.first?.opensTool == true {
+        if let analysis = read, let first = analysis.actions.first, first.opensTool, first.inputOverride == nil {
             let named = analysis.actions.filter(\.opensTool).map { "\($0.tool.id) (\($0.tool.name): \($0.tool.summary))" }
             return Self.failure("No data recognised in the input; it reads as a request. Matching tools:\n- " + named.joined(separator: "\n- ")
                                 + "\nCall run_tool with one of these ids and the data as input, or put the data after an instruction, e.g. \"to yaml {…}\".")
+        }
+        guard let analysis = read, let action = analysis.actions.first(where: { !$0.opensTool }) else {
+            return Self.failure("Nothing recognised. Try list_tools and run_tool.")
         }
         var output = try await action.tool.run(text: action.inputOverride ?? input, options: action.options)
         var used = [action.tool.id]
@@ -202,7 +203,7 @@ public struct MCPServer: Sendable {
 
     func listTools(_ args: [String: Any]) -> [String: Any] {
         var list = tools
-        if let q = args["query"] as? String, !q.trimmingCharacters(in: .whitespaces).isEmpty { list = ToolRegistry.search(q, in: list, limit: 20) }
+        if let q = args["query"] as? String, !q.trimmingCharacters(in: .whitespaces).isEmpty { list = ToolFinder.find(q, in: list, limit: 20).map(\.tool) }
         if let c = (args["category"] as? String)?.lowercased() { list = list.filter { $0.category.rawValue == c } }
         let rows: [[String: Any]] = list.map { tool in
             ["id": tool.id, "name": tool.name, "summary": tool.summary, "category": tool.category.rawValue,
@@ -319,7 +320,7 @@ public struct MCPServer: Sendable {
     static func nearMisses(_ id: String, in tools: [AnyTool]) -> [String] {
         let close = tools.map { ($0.id, editDistance(id.lowercased(), $0.id)) }
             .filter { $0.1 <= max(2, id.count / 4) }.sorted { $0.1 < $1.1 }.prefix(3).map(\.0)
-        return close.isEmpty ? ToolRegistry.search(id, in: tools, limit: 3).map(\.id) : Array(close)
+        return close.isEmpty ? ToolFinder.find(id, in: tools, limit: 3).map(\.tool.id) : Array(close)
     }
 
     static func editDistance(_ a: String, _ b: String) -> Int {

@@ -54,31 +54,16 @@ public final class ToolRegistry {
         "sql.format", "qr.code",
     ]
 
-    /// Fuzzy search across names, summaries, ids and keywords.
+    /// Finds tools by name, by what they are for, and past a typing mistake.
     /// - Parameter boost: extra score per tool id (e.g. from the user's own usage), added to the match score.
     public func search(_ query: String, limit: Int = 50, boost: [String: Int] = [:]) -> [AnyTool] {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return tools }
-        return Self.search(q, in: tools, limit: limit, boost: boost)
+        query.contains { !$0.isWhitespace } ? ToolFinder.find(query, in: tools, limit: limit, boost: boost).map(\.tool) : tools
     }
 
-    /// The ranking behind `search`, usable off the main actor (the Smart Box engine runs it on a tool snapshot).
-    public nonisolated static func search(_ query: String, in tools: [AnyTool], limit: Int = 50, boost: [String: Int] = [:]) -> [AnyTool] {
+    /// By name and keyword only, for callers that must not guess. Usable off the main actor (the Smart Box engine runs it on
+    /// a tool snapshot).
+    public nonisolated static func search(_ query: String, in tools: [AnyTool], limit: Int = 50) -> [AnyTool] {
         let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty else { return Array(tools.prefix(limit)) }
-        return tools
-            .compactMap { tool -> (AnyTool, Int)? in
-                guard var score = Fuzzy.score(query: q, in: tool.name, secondary: tool.searchText) else { return nil }
-                // A tool whose id starts with the query ("json" → json.format) is the canonical tool for that word,
-                // so it outranks tools that merely mention it (JSON ⇄ CSV, YAML ⇄ JSON…).
-                if tool.id.lowercased().hasPrefix(q.lowercased() + ".") { score += 100 }
-                if everyday.contains(tool.id) { score += 12 }
-                score += boost[tool.id] ?? 0
-                return (tool, score)
-            }
-            // Deterministic order: score, then name, so equal matches never shuffle between keystrokes.
-            .sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0.name.localizedStandardCompare($1.0.name) == .orderedAscending }
-            .prefix(limit)
-            .map(\.0)
+        return q.isEmpty ? Array(tools.prefix(limit)) : ToolFinder.byName(q, in: tools).prefix(limit).map(\.tool)
     }
 }

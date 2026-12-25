@@ -651,6 +651,7 @@ extension SmartBox {
             let list = comparing
             while i < s.words.count, let m = list.match(s.words, at: i) { said = said || m.meaning; i += m.length }
             guard said else { return nil }
+            if i == s.words.count, s.body == nil { return emptyComparison(s, tools: tools) }
             var pair: (String, String)?
             if i == s.words.count, let body = s.body, !s.truncated {
                 pair = halves(String(s.source[body]))
@@ -672,6 +673,17 @@ extension SmartBox {
             let headline = json ? "Two JSON documents compared" : short && pair.0.count + pair.1.count < 24 ? "\(quote(pair.0)) and \(quote(pair.1)) compared" : "Two texts compared"
             guard let a = requested(tools["text.diff"], options, input: pair.0, title: "Compare", headline: headline, reason: "Side by side, with the differences marked", confidence: 0.97, opens: true, second: pair.1) else { return nil }
             return Intent(name: "compare", data: pair.0, actions: [a])
+        }
+        /// "compare two json files", and nothing to compare yet: the tool, waiting for both. Only where it is said what kind of
+        /// thing is compared. "difference" alone may be on its way to anything.
+        private static func emptyComparison(_ s: Sentence, tools: [String: AnyTool]) -> Intent? {
+            let things = ["text", "texts", "string", "strings", "file", "files", "document", "documents", "list", "lists", "snippet", "snippets", "object", "objects", "sentence", "sentences", "json", "yaml", "xml", "sql", "blocks", "words", "lines"]
+            let said = Set(s.words.map(\.text))
+            guard !said.isDisjoint(with: things) else { return nil }
+            let format = ["json", "yaml", "xml", "sql"].first(where: said.contains)?.uppercased()
+            guard let a = requested(tools["text.diff"], [:], input: nil, title: "Compare", headline: format.map { "Compare two \($0) documents" } ?? "Compare two texts",
+                                    reason: "Paste one after the other", confidence: 0.97, opens: true) else { return nil }
+            return Intent(name: "compare", data: "", actions: [a])
         }
         static let comparing = Lexicon<Bool>([
             ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed here?", true), ("what changed between|in", true), ("what is different between|in|here?", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
@@ -793,6 +805,10 @@ extension SmartBox {
     static func searchTools(_ phrase: String, in tools: [AnyTool], limit: Int) -> [AnyTool] {
         let whole = ToolRegistry.search(phrase, in: tools, limit: limit)
         if !whole.isEmpty { return whole }
+        // What a tool is for says more than one word of its name. Two words have to say it, so that prose does not turn into a
+        // tool search.
+        let meant = ToolFinder.plainly(phrase, in: tools).filter { $0.known >= 2 }.prefix(limit).map(\.tool)
+        if !meant.isEmpty { return meant }
         let all = phrase.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         // "convert … to yaml", "json to csv": a converter is wanted more than a formatter.
         let wantsConversion = !Set(all).isDisjoint(with: ["convert", "to", "into", "as", "from", "turn"])

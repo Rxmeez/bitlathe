@@ -798,12 +798,15 @@ extension SmartBox.Kit {
     // MARK: Number bases
 
     private enum Base: Sendable { case noise, asks, base(Int), wantsBase }
+    private enum BaseRole: Sendable { case wanted, given, unsaid }
     private static let baseWords = Lexicon<Base>([
         ("the|a|an|number|value|of|for|representation|form|notation|me|this|equal|equals|and|integer|please|it", .noise), ("look|looks like?", .noise), ("like|written|represented|represent|expressed|be|would|does|do|how|you", .noise), ("version of", .noise), ("to a computer", .noise), ("normal|regular|ordinary|plain number|integer", .base(10)), ("what|is|convert|turn|change|show|give|get|write", .asks), ("to|in|into|as|from", .noise),
         ("hex", .base(16)), ("decimal|dec|denary", .base(10)), ("binary|bin", .base(2)), ("octal|oct", .base(8)), ("base", .wantsBase),
     ])
     func numberBase() -> Command? {
-        var literal: String?, literalAt = 0, source: Int?, target: Int?, bare: [(base: Int, at: Int)] = [], asked = false, linked = false, i = 0
+        // Every base that is named, in lists: "hex, octal and binary" is one. A list is what is wanted, or says what the number is.
+        var lists: [(bases: [Int], at: Int, end: Int, role: BaseRole)] = []
+        var literal: String?, literalAt = 0, asked = false, linked = false, i = 0
         while i < words.count {
             if let m = Self.baseWords.match(words, at: i) {
                 switch m.meaning {
@@ -816,12 +819,20 @@ extension SmartBox.Kit {
                         b = n; length = 2
                     }
                     let before = i > 1 && ["a", "an", "the"].contains(words[i - 1].text) ? i - 2 : i - 1
-                    switch before >= 0 ? words[before].text : "" {
-                    case "to", "in", "into", "as": target = target ?? b
-                    case "from": source = b
-                    default: bare.append((b, i))
+                    let role: BaseRole = switch before >= 0 ? words[before].text : "" {
+                    case "to", "in", "into", "as": .wanted
+                    case "from": .given
+                    default: .unsaid
                     }
                     i += length
+                    // "in binary and hex": hex goes on with the list, so it is wanted too. It once was taken for the base the
+                    // number is written in, and 255 came out as 597.
+                    // "in hex binary 1010" is another matter: there the second one belongs to the number.
+                    let leads = i < words.count && Self.baseWords.match(words, at: i) == nil
+                    if let last = lists.last, let link = sentence.link(i - length, after: last.end), link == .joined || last.role == .wanted && !leads {
+                        if !last.bases.contains(b) { lists[lists.count - 1].bases.append(b) }
+                        lists[lists.count - 1].end = i
+                    } else { lists.append(([b], i - length, i, role)) }
                     continue
                 }
                 i += m.length
@@ -830,15 +841,24 @@ extension SmartBox.Kit {
                 literal = sentence.typed(i); literalAt = i; i += 1
             }
         }
-        guard let literal, asked || linked || !bare.isEmpty else { return nil }
-        for b in bare {
-            // "hex of 255" asks for hex; "binary 1010" and "ff hex" say what the number is.
-            let asksFor = b.at < literalAt && b.at + 1 < words.count && ["of", "for", "value", "representation", "form", "version"].contains(words[b.at + 1].text)
-            if asksFor, target == nil { target = b.base } else if source == nil { source = b.base } else { return nil }
+        guard let literal, asked || linked || !lists.isEmpty else { return nil }
+        var source: Int?, targets: [Int] = []
+        for l in lists {
+            // "hex of 255" asks for hex; "binary 1010" and "ff hex" say what the number is. A number is written in one base, so
+            // two of them are always asked for.
+            let asksFor = l.at < literalAt && l.end < words.count && ["of", "for", "value", "representation", "form", "version"].contains(words[l.end].text)
+            var before = l.at - 1
+            while before > 0, ["a", "an", "the", "in", "to", "as", "into"].contains(words[before].text) { before -= 1 }
+            let goesOn = !targets.isEmpty && ["and", "&"].contains(words[max(before, 0)].text)
+            if l.role == .wanted || l.role == .unsaid && (l.bases.count > 1 || asksFor || goesOn) {
+                // "hex of 255 in binary": 255 may be the hex or the number whose hex is wanted.
+                guard targets.isEmpty || goesOn else { return nil }
+                targets += l.bases.filter { !targets.contains($0) }
+            } else if source == nil, l.bases.count == 1, targets.isEmpty || l.role == .given || l.end == literalAt { source = l.bases[0] } else { return nil }
         }
         var digits = literal.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: ",", with: "")
         // "48656c6c6f from hex": every byte is a letter, so it is text and not a number of eleven digits.
-        if source == 16, target == nil, digits.count >= 8, digits.count % 2 == 0, digits.allSatisfy(\.isHexDigit) {
+        if source == 16, targets.isEmpty, digits.count >= 8, digits.count % 2 == 0, digits.allSatisfy(\.isHexDigit) {
             let d = Array(digits)
             if stride(from: 0, to: d.count, by: 2).allSatisfy({ (0x20...0x7E).contains(UInt8(String(d[$0...($0 + 1)]), radix: 16) ?? 0) }) { return nil }
         }
@@ -847,20 +867,26 @@ extension SmartBox.Kit {
         let prefixes = ["0x": 16, "0b": 2, "0o": 8]
         var radix = source ?? 10
         if let p = prefixes[String(digits.prefix(2))], digits.count > 2, source == nil || source == p { radix = p; digits = String(digits.dropFirst(2)); source = nil }
-        else if source == nil, UInt64(digits) == nil, UInt64(digits, radix: 16) != nil, let target, target != 16 { radix = 16; source = 16 }
+        else if source == nil, UInt64(digits) == nil, UInt64(digits, radix: 16) != nil, targets.contains(where: { $0 != 16 }) { radix = 16; source = 16 }
         // "what is 1700000000" is a time, "what is 404" a status: a plain number needs a base in the question.
-        else if source == nil, target == nil { return nil }
+        else if source == nil, targets.isEmpty { return nil }
         guard let value = UInt64(digits, radix: radix), !negative || value <= UInt64(Int64.max) else { return nil }
-        guard target != nil || source != nil || radix != 10 else { return nil }
+        guard !targets.isEmpty || source != nil || radix != 10 else { return nil }
         var options: OptionValues = [:]
-        if let source, source != 10 || target != nil {
+        if let source, source != 10 || !targets.isEmpty {
             if [2, 8, 10, 16, 32, 36].contains(source) { options["inputBase"] = .string(String(source)) } else { options["inputBase"] = .string("custom"); options["customBase"] = .int(source) }
         }
         let names = [2: "binary", 8: "octal", 10: "decimal", 16: "hex"]
-        let into = target ?? (radix == 10 ? 16 : 10)
-        let headline = "\(literal) in \(names[into] ?? "base \(into)")"
+        let into = targets.isEmpty ? [radix == 10 ? 16 : 10] : targets
+        // "Binary 1010 in decimal": the title says how the digits were read, wherever that is not plain to see.
+        let given = source.flatMap { $0 == 10 ? nil : Self.capital(names[$0] ?? "base \($0)") + " " } ?? ""
+        let headline = "\(given)\(literal) in \(SmartBox.list(into.map { names[$0] ?? "base \($0)" }))"
+        // The tool always shows the usual bases; another one has to be asked for.
+        let rare = into.filter { ![2, 8, 10, 16, 32, 36].contains($0) }
+        guard rare.count < 2 else { return nil }
+        if let base = rare.first { options["showBase"] = .int(base) }
         var found = action("number.base", options, input: literal, title: "Number bases", headline: headline, reason: "In every base")
-        found?.answerFact = [2: "Binary", 8: "Octal", 10: "Decimal", 16: "Hex", 32: "Base 32", 36: "Base 36"][into]
+        found?.answerFact = SmartBox.several(into.map { [2: "Binary", 8: "Octal", 10: "Decimal", 16: "Hex"][$0] ?? "Base \($0)" })
         return command("base", found, exact: true)
     }
 

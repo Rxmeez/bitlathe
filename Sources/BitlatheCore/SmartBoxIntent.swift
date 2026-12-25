@@ -413,6 +413,9 @@ extension SmartBox {
                     guard detected(c.tool) != nil || (spaced ? words && data.contains { "%&=\\\\0123456789".contains($0) } : !data.contains(" ") && words) else { return nil }
                 }
                 guard mode == "decode" || words else { return nil }
+                // "hex of 101 in binary" is about a number and its bases. Where the rule for those cannot tell what is meant, the
+                // letters "hex of 101" are not it either.
+                if name == "hex" || name == "binary", mode == "encode", !clear, data.contains(where: \.isNumber), data.range(of: "\\b(hex|binary|octal|decimal|base)\\b", options: [.regularExpression, .caseInsensitive]) != nil { return nil }
                 if name == "msgpack" || name == "cbor" || name == "protobuf", mode == "encode", !bracketed { return nil }
                 let title = "\(c.name) \(mode)"
                 let headline = mode == "decode" ? "Decoded \(c.name)" : name == "url" ? "URL encoded" : name == "entities" ? "Escaped as HTML entities" : name == "unicode" ? "Unicode escapes" : "\(quoted) in \(name == "hex" || name == "binary" ? c.name.lowercased() : c.name)"

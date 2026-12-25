@@ -50,6 +50,8 @@ struct TravellingField: View {
     /// Where the field was last seen. It goes from there when a document takes its place, and does not fly about unseen.
     @State private var restsAtHome = true
     @State private var wasDocument = false
+    /// The answer with this document has only just come up.
+    @State private var arrivesInDocument = false
     @State private var toggleWidth: CGFloat = 0
     @State private var examples: [HomeExample] = []
     @State private var hovering = false
@@ -68,20 +70,17 @@ struct TravellingField: View {
         ZStack(alignment: .topLeading) {
             shape.fill(Surface.plain.color)
                 .overlay(shape.fill(Palette.raised))
+                // Only what is said here moves at a pace of its own: where these stand, they share with the field.
                 .overlay(shape.strokeBorder(Palette.accent.opacity(hovering ? 0.8 : 0.55), lineWidth: 1.5)
-                    .opacity(isHome ? 1 : 0)
-                    .animation(isHome ? Motion.arrive : Motion.animation(Motion.leave), value: isHome))
+                    .animation(isHome ? Motion.arrive : Motion.animation(Motion.leave)) { $0.opacity(isHome ? 1 : 0) })
                 .contentShape(shape)
                 .onTapGesture { controller.focus() }
-                .opacity(isDocument ? 0 : 1)
-                .animation(isDocument ? Motion.animation(Motion.leave) : Motion.arrive, value: isDocument)
+                .animation(isDocument ? Motion.animation(Motion.leave) : Motion.arrive) { $0.opacity(isDocument ? 0 : 1) }
                 .allowsHitTesting(!isDocument)
                 .placed(field)
             editor(layout, in: isDocument ? document ?? field : textPlace(layout, in: field, isLong: isLong))
-                .opacity(isTextShown ? 1 : 0)
-                .animation(Motion.arrive, value: previous)
                 // ⌘E swaps the original and the formatted text, which lie on top of each other, at once.
-                .animation(nil, value: isTextShown)
+                .animation(arrivesInDocument && isTextShown ? Motion.arrive : nil) { $0.opacity(isTextShown ? 1 : 0) }
                 .allowsHitTesting(isTextShown)
                 .accessibilityHidden(!isTextShown)
             placeholder(layout).placed(field)
@@ -104,6 +103,7 @@ struct TravellingField: View {
     }
 
     private func settle() {
+        arrivesInDocument = previous != model.screen
         previous = model.screen
         wasDocument = SourceLayout(model: model).isDocument
         if !wasDocument { restsAtHome = model.screen == .home }
@@ -155,8 +155,7 @@ struct TravellingField: View {
         .padding(.trailing, Space.lg)
         .frame(maxHeight: .infinity)
         .onHover { hovering = $0 }
-        .opacity(isEmpty ? 1 : 0)
-        .animation(isEmpty ? Motion.arrive : nil, value: isEmpty)
+        .animation(isEmpty ? Motion.arrive : nil) { $0.opacity(isEmpty ? 1 : 0) }
         .allowsHitTesting(isEmpty)
         .accessibilityHidden(!isEmpty)
     }

@@ -25,6 +25,8 @@ struct AnswerView: View {
                     .frame(width: width, height: SmartMetrics.footerHeight)
             }
             .environment(\.copies, model.copies)
+            // One value for another at once: letters of both on the same spot are neither.
+            .contentTransition(.identity)
         }
     }
 }
@@ -89,7 +91,7 @@ private struct AnswerBody: View {
                     AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 && lead == nil ? values[0] : nil,
                                notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
                 case .facts(let headline, let rows, let more):
-                    AnswerRows(lead == nil ? rows : rows.without(value: headline), more: more, headline: lead == nil ? headline : nil, column: width, copy: model.copyValue)
+                    AnswerRows(lead == nil ? rows : rows.beside(headline, request: shown.request), more: more, headline: lead == nil ? headline : nil, column: width, copy: model.copyValue)
                         .environment(\.copies, lead == nil ? model.copies : 0)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
@@ -128,11 +130,11 @@ private struct AnswerBody: View {
 }
 
 private extension [MetaRow] {
-    /// Not again what stands above. Only the fact itself: another may happen to have the same value.
-    func without(value: String?) -> [MetaRow] {
+    /// Under an answer in the title's place: not that fact again, nor the request ("Sum: 3 + 4 × 2").
+    func beside(_ lead: String?, request: String) -> [MetaRow] {
         var rows = self
-        if let i = rows.firstIndex(where: { $0.value == value }) { rows.remove(at: i) }
-        return rows
+        if let i = rows.firstIndex(where: { $0.value == lead }) { rows.remove(at: i) }
+        return rows.filter { !($0.style == .plain && $0.value.contains(" ") && SmartBox.repeats(title: $0.value, request: request)) }
     }
 }
 

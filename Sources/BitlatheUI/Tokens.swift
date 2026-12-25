@@ -75,10 +75,10 @@ public enum Motion {
     @MainActor
     public static var arrive: Animation? { animation(fast, after: leave) }
 
-    /// `waits` is off where there was nothing to go.
+    /// `after`: longer where something else has to pass first, and nothing where there was nothing to go.
     @MainActor
-    public static func swap(waits: Bool = true) -> AnyTransition {
-        guard let out = animation(leave), let into = waits ? arrive : animation(fast) else { return .identity }
+    public static func swap(after delay: Double = leave) -> AnyTransition {
+        guard let out = animation(leave), let into = animation(fast, after: delay) else { return .identity }
         return .asymmetric(insertion: .opacity.animation(into), removal: .opacity.animation(out))
     }
 }

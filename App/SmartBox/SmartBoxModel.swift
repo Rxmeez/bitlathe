@@ -186,6 +186,8 @@ final class SmartBoxModel {
         return .image(data, format)
     }
     var canAccept: Bool { screen == .answer && (showsEdited || error == nil && (!resultText.isEmpty || resultImage != nil)) }
+    /// The answer to the latest text is on its way, and Copy waits for it. The button stays as it is for that moment.
+    var isComing: Bool { screen == .answer && mistake == nil && !isCurrent && shown.map { $0.result?.outputText.isEmpty == false } == true }
     /// Stops at the first visible character: this is asked on every redraw, and the box may hold megabytes.
     var isEmpty: Bool { !text.contains { !$0.isWhitespace } }
     var error: ToolError? { Self.mistake(in: session) ?? Self.mistake(in: chainSession) }

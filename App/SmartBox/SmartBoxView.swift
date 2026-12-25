@@ -15,10 +15,12 @@ struct SmartBoxView: View {
     var body: some View {
         GeometryReader { geo in
             // What there was goes, and then what comes takes its place: two screens are never on top of each other.
-            let swap = Motion.swap(waits: model.screen != .answer || !isWaiting)
+            let swap = Motion.swap(after: isWaiting && model.screen != .home ? 0 : Motion.leave)
             ZStack(alignment: .top) {
                 switch model.screen {
-                case .home: HomeEmptyState(model: model, window: geo.size) { editor.focus() }.transition(swap)
+                case .home: HomeEmptyState(model: model, window: geo.size) { editor.focus() }
+                    // The field passes the headline on its way down.
+                    .transition(Motion.swap(after: Motion.travel / 2))
                 case .waiting: WaitingView(model: model, available: geo.size).transition(swap)
                 case .completing: CompletionView(model: model, available: geo.size).transition(swap)
                 case .unsure: UnsureView(model: model, available: geo.size).transition(swap)

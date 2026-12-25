@@ -4,6 +4,7 @@
 # The window is recorded at 60 frames a second. Every `mark:<name>` step starts a cut: the frames that differ from the one
 # before, for SPAN milliseconds (400), saved as <name>-<mark>-<ms>.png, and printed.
 # The pictures are SIZE (1280x820): give the window that size in the first step.
+# One at a time: the system records one window reliably, and not two that start together.
 # Example:  type | light | steps:wait:500;;mark:key;;type:g;;wait:600;;mark:esc;;key:esc;;wait:600 |
 set -euo pipefail
 setopt extended_glob
@@ -32,7 +33,7 @@ record() {
 while IFS='|' read -r name look what extra || [[ -n "$name" ]]; do
   name="$(trim "$name")"
   [[ -z "$name" || "$name" == \#* ]] && continue
-  while (( ${#jobstates} >= ${JOBS:-2} )); do sleep 0.1; done
+  while (( ${#jobstates} >= ${JOBS:-1} )); do sleep 0.1; done
   record "$name" "$(trim "$look")" "$(trim "$what")" "$(trim "${extra:-}")" < /dev/null &
 done
 wait

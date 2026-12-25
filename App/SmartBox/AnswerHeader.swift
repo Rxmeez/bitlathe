@@ -35,7 +35,8 @@ struct AnswerHeader: View {
 
     var body: some View {
         let result = shown.result
-        let error = model.mistake
+        // On its way out it still says what it said, whatever has become of the text.
+        let error = model.screen == .answer ? model.mistake : shown.error
         let isEdited = model.showsEdited
         let isOriginal = model.showsText && !isEdited
         HStack(spacing: Space.sm) {
@@ -79,7 +80,7 @@ struct AnswerHeader: View {
                     more(result)
                 }
                 MainCopyButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
-                    .disabled(!model.canAccept)
+                    .disabled(!model.canAccept && !model.isComing)
                     .padding(.leading, Space.sm)
             }
         }

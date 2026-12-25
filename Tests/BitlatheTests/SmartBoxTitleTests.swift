@@ -2,15 +2,53 @@ import XCTest
 @testable import BitlatheCore
 @testable import BitlatheTools
 
+/// A title that only says the request again gives its place to the answer, and a fact that another one says is not shown.
 final class SmartBoxTitleTests: XCTestCase {
-    func testDump() async throws {
-        let tools = ToolCatalog.all
-        for text in ["15% of 240", "what is 15 percent of 240", "what time is it in tokyo", "tokyo", "10 miles in km", "10 miles to kilometres", "sha256 of hello", "255 in hex", "0xff in decimal", "1.5gb in mb", "3+4*2", "days until christmas", "how many days until 1 may 2027", "#3b82f6 to rgb", "5pm est in tokyo", "now", "1700000000", "#3b82f6", "20 usd in eur", "is 2028 a leap year", "xiv in decimal", "roll 2d6", "random number 1 to 10", "chmod 755", "next friday", "square root of 144", "72f in c", "10.0.0.0/24", "*/15 9-17 * * 1-5", "uppercase hello world", "count words in the quick brown fox", "average of 3, 5, 9", "reverse hello", "slugify Hello World", "md5 hello", "base64 encode hello", "tomorrow 9am", "unix time now", "unix time for 1 jan 2027", "16px in rem", "100 mbps in MB/s", "1.2.3 < 1.3.0", "550e8400-e29b-41d4-a716-446655440000", "image/png", "13 march 2024 day of the week", "https://shop.example.com/products/42?color=blue&utm_source=newsletter"] {
-            guard let a = SmartBox.analyse(text, tools: tools)?.actions.first else { print("DUMP \(text) → nil"); continue }
-            let session = try? await a.tool.run(text: a.inputOverride ?? text, options: a.options)
-            let answer = session.flatMap { SmartBox.answer($0, tool: a.tool, input: a.inputOverride ?? text, wants: a.answerFact) }
-            print("DUMP \(text) → [\(a.tool.id)] “\(a.headline ?? "nil")” rep=\(SmartBox.repeats(title: a.headline ?? "", request: text)) = \(answer?.headline ?? session?.text ?? "ERR")")
-            for r in answer?.rows ?? [] { print("DUMP      \(r.label): \(r.value) [\(r.style)]") }
+    func testTitlesThatOnlyRepeatTheRequest() {
+        for (request, title) in [
+            ("15% of 240", "15% of 240"), ("what is 15 percent of 240", "15% of 240"), ("3+4*2", "3 + 4 × 2"), ("10-3", "10 − 3"),
+            ("what time is it in tokyo", "Time in Tokyo"), ("255 in hex", "255 in hex"), ("0xff in decimal", "0xff in decimal"),
+            ("1.5gb in mb", "1.5 GB in MB"), ("72f in c", "72 °F in °C"), ("10 miles to kilometres", "10 miles in km"),
+            ("how many km in 10 miles", "10 miles in km"), ("sha256 of hello", "SHA-256 of “hello”"), ("#3b82f6 to rgb", "#3b82f6 in RGB"),
+        ] { XCTAssertTrue(SmartBox.repeats(title: title, request: request), "\(title) for \(request)") }
+    }
+
+    func testTitlesThatSayMoreThanTheRequestStay() {
+        for (request, title) in [
+            ("2 uuids", "2 UUIDs, version 4"), ("tokyo", "Time in Tokyo"), ("roll 2d6", "2 dice"), ("now", "Current time"), ("chmod 755", "File permissions"),
+            ("10 km in miles", "10 miles in km"), ("3+4*2", "3 + 4 − 2"), ("15% of 240", "15% of 2400"), ("240", ""), ("", "Text details"),
+        ] { XCTAssertFalse(SmartBox.repeats(title: title, request: request), "\(title) for \(request)") }
+    }
+
+    private func answer(_ text: String) async throws -> SmartBox.Answer {
+        let action = try XCTUnwrap(SmartBox.analyse(text, tools: ToolCatalog.all)?.actions.first)
+        let input = action.inputOverride ?? text
+        let output = try await action.tool.run(text: input, options: action.options)
+        return try XCTUnwrap(SmartBox.answer(output, tool: action.tool, input: input, wants: action.answerFact))
+    }
+
+    func testADateThatNamesItsDayHasNoRowForTheDay() async throws {
+        for text in ["1700000000", "what time is it in tokyo"] {
+            let labels = try await answer(text).rows.map(\.label)
+            XCTAssertFalse(labels.contains("Day"), text)
+            XCTAssertTrue(labels.contains { $0.hasPrefix("Local (") }, text)
+            XCTAssertTrue(labels.contains("Unix seconds"), text)
         }
+    }
+
+    func testTheFactThatWasAskedForStaysThoughAnotherSaysIt() async throws {
+        let day = try await answer("what day of the week is 13 march 2024")
+        XCTAssertEqual(day.headline, "Wednesday")
+        XCTAssertEqual(day.rows.first?.value, "Wednesday")
+    }
+
+    func testNumbersThatHappenToBeAlikeAllStay() {
+        let rows = [MetaRow("Address", "10.0.0.1"), MetaRow("Hosts", "10"), MetaRow("Letters", "4"), MetaRow("Words", "4"), MetaRow("Kind", "v4"), MetaRow("Hex", "face", style: .mono), MetaRow("Say", "a face")]
+        XCTAssertEqual(SmartBox.withoutRepeats(rows, keepsFirst: false), rows)
+    }
+
+    func testAFactUnderTwoNamesIsShownOnce() {
+        let rows = [MetaRow("Extensions", ".png"), MetaRow("Extensions (system)", ".png"), MetaRow("Day", "Friday"), MetaRow("Date", "Friday, 1 May")]
+        XCTAssertEqual(SmartBox.withoutRepeats(rows, keepsFirst: true).map(\.label), ["Extensions", "Date"])
     }
 }

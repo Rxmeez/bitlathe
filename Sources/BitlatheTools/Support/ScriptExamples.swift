@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Bundled script template and example scripts.
 public enum ScriptExamples {
@@ -26,6 +27,19 @@ public enum ScriptExamples {
             n += 1
         }
         return n
+    }
+
+    /// Examples that gave wrong results in an earlier version, by the digest of what was installed then.
+    private static let outdated = ["e968ccd40210becd850ade1391bff4514bf803ebcf8f592ece5a6b7fff3c6802": "sort-json-keys.js", "abdd07747054732bf2395c4e42f7630f8cfbd610b2cf157eb4a34ecc4e3b5cb9": "json-to-markdown-table.js"]
+
+    /// Puts the corrected example where an earlier version installed a faulty one. A script the person has changed stays.
+    public static func refresh(in folder: URL) {
+        for (digest, name) in outdated {
+            let url = folder.appendingPathComponent(name)
+            guard let old = try? Data(contentsOf: url), SHA256.hash(data: old).map({ String(format: "%02x", $0) }).joined() == digest,
+                  let new = exampleURLs.first(where: { $0.lastPathComponent == name }).flatMap({ try? Data(contentsOf: $0) }) else { continue }
+            try? new.write(to: url, options: .atomic)
+        }
     }
 
     /// Writes the template as a new, uniquely named script in `folder` and returns its URL.

@@ -125,7 +125,22 @@ public struct UserScript: Sendable, Identifiable, Hashable {
         if let err = messages.errors.first { throw ToolError(err) }
         var out = ToolOutput(text: result)
         out.warnings = messages.info
+        if source.contains("JSON.parse"), let (written, became) = Self.roundedNumber(from: input.text, to: result, in: ctx) {
+            out.warnings.append("\(written) came out as \(became): numbers in JavaScript hold about 15 digits. Quote long numbers to keep them.")
+        }
         return out
+    }
+
+    /// The first long number of a JSON text that the script gave back rounded, as JSON.parse does without a word.
+    private static func roundedNumber(from text: String, to result: String, in ctx: JSContext) -> (String, String)? {
+        let long = try? NSRegularExpression(pattern: "\"(?:[^\"\\\\]|\\\\.)*\"|-?[0-9][0-9.eE+-]{15,}")
+        for m in long?.matches(in: text, range: text.nsRange) ?? [] {
+            guard let r = Range(m.range, in: text), text[r].first != "\"" else { continue }
+            let written = String(text[r])
+            guard let became = ctx.objectForKeyedSubscript("Number")?.call(withArguments: [written])?.toString(), became != written, !result.contains(written), result.contains(became) else { continue }
+            return (written, became)
+        }
+        return nil
     }
 
     private func scriptError(_ e: JSValue) -> ToolError {

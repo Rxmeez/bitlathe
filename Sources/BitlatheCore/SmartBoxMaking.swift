@@ -31,8 +31,23 @@ extension SmartBox {
 
     /// Takes the last such clause off the end.
     private static func peel(_ text: String, into f: inout Finish) -> String? {
+        let s = text.replacing(/(?i)[\s,]*(?:please|pls|thanks)?[.?!]*$/, with: "")
+        for (re, read) in endings {
+            let ns = String(s) as NSString
+            guard let m = re.firstMatch(in: ns as String, range: NSRange(location: 0, length: ns.length)) else { continue }
+            let groups = (2..<max(m.numberOfRanges, 2)).map { m.range(at: $0).location == NSNotFound ? "" : ns.substring(with: m.range(at: $0)) }
+            var g = f
+            guard read(&g, [""] + (groups + ["", "", ""])) else { return nil }
+            f = g
+            return ns.substring(with: m.range(at: 1)).replacing(/(?i)(?:,|\s(?:and|then|but|all|with))+$/, with: "")
+        }
+        return nil
+    }
+
+    /// Compiled once: every keystroke is asked about.
+    private static let endings: [(NSRegularExpression, @Sendable (inout Finish, [String]) -> Bool)] = {
         let glue = "(?:,\\s*|\\s+)(?:and |then |and then |but |all |each |with |, )*"
-        let ends: [(String, (inout Finish, [String]) -> Bool)] = [
+        let ends: [(String, @Sendable (inout Finish, [String]) -> Bool)] = [
             ("(comma|semicolon|semi-colon|pipe|space|tab|dash|hyphen|slash)[- ](?:separated|delimited)", { f, m in f.joint == nil && joint(m[1], &f) }),
             ("(?:separated|joined|delimited|divided)(?: them)? (?:by|with|on|using) (?:an? )?(?:\"([^\"]+)\"|'([^']+)'|(\\S+))", { f, m in f.joint == nil && joint(m[1] + m[2] + m[3], &f) }),
             ("(?:on|in) (?:one|a single|the same) line", { f, _ in f.joint == nil && joint("comma", &f, says: "on one line") }),
@@ -44,19 +59,8 @@ extension SmartBox {
             ("(?:sum|total|add)(?: them)?(?: all)?(?: up| together)?|(?:the|their|its) (?:sum|total)|(?:give me |show |tell me )?(?:the|their) (?:sum|total)", { f, _ in guard f.fact == nil else { return false }; f.fact = "Total"; return true }),
             ("average(?: them)?(?: out)?|(?:the|their) (?:average|mean)", { f, _ in guard f.fact == nil else { return false }; f.fact = "Average"; return true }),
         ]
-        let s = text.replacing(/(?i)[\s,]*(?:please|pls|thanks)?[.?!]*$/, with: "")
-        for (pattern, read) in ends {
-            guard let re = try? NSRegularExpression(pattern: "(?i)^(.*?\\S)" + glue + "(?:" + pattern + ")$") else { continue }
-            let ns = String(s) as NSString
-            guard let m = re.firstMatch(in: ns as String, range: NSRange(location: 0, length: ns.length)) else { continue }
-            let groups = (2..<max(m.numberOfRanges, 2)).map { m.range(at: $0).location == NSNotFound ? "" : ns.substring(with: m.range(at: $0)) }
-            var g = f
-            guard read(&g, [""] + (groups + ["", "", ""])) else { return nil }
-            f = g
-            return ns.substring(with: m.range(at: 1)).replacing(/(?i)(?:,|\s(?:and|then|but|all|with))+$/, with: "")
-        }
-        return nil
-    }
+        return ends.compactMap { pattern, read in (try? NSRegularExpression(pattern: "(?i)^(.*?\\S)" + glue + "(?:" + pattern + ")$")).map { ($0, read) } }
+    }()
 
     private static func joint(_ name: String, _ f: inout Finish, says: String? = nil) -> Bool {
         let known: [String: (String, String)] = ["comma": (", ", "comma separated"), "semicolon": ("; ", "separated by semicolons"), "semi-colon": ("; ", "separated by semicolons"), "pipe": (" | ", "separated by pipes"), "space": (" ", "separated by spaces"), "tab": ("\\t", "separated by tabs"), "dash": ("-", "joined with dashes"), "hyphen": ("-", "joined with dashes"), "slash": ("/", "separated by slashes")]

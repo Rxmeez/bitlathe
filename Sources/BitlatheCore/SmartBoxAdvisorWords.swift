@@ -207,12 +207,9 @@ extension SmartBox.Advisor {
             return ("To \(target)", "Converted to \(target)")
         }
         if tool.category == .encode, let mode = options["mode"]?.stringValue, ["decode", "encode"].contains(mode) {
-            return (nil, SmartBox.headline(plainAction(tool, options)) ?? (mode == "decode" ? "Decoded \(tool.name)" : "Encoded as \(tool.name)"))
+            return (nil, SmartBox.headline(tool, options: options) ?? (mode == "decode" ? "Decoded \(tool.name)" : "Encoded as \(tool.name)"))
         }
-        return (nil, SmartBox.headline(plainAction(tool, options)))
-    }
-    private static func plainAction(_ tool: AnyTool, _ options: OptionValues) -> SmartBox.Action {
-        SmartBox.action(tool, options: options, reason: "", confidence: 0)
+        return (nil, SmartBox.headline(tool, options: options))
     }
 
     /// Time zones by the names people use.

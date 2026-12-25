@@ -122,7 +122,7 @@ private struct NotRight: View {
     let action: SmartBox.Action
     var body: some View {
         HStack(spacing: Space.xs) {
-            Text(action.reason == SmartBox.Advisor.reason ? "Suggested by the model on this Mac."
+            Text(action.reason == SmartBox.Advisor.reason ? "A guess by the model on this Mac."
                  : action.tool.kind == .script ? "A guess, by your own script." : "Probably \(AnswerText.noun(action.tool)).")
                 .foregroundStyle(.secondary)
             Button("Not right?") { model.reconsider() }.buttonStyle(.link).help("See what else this could be")

@@ -247,7 +247,8 @@ public enum SmartBox {
         let shape = Detect.shape(trimmed)
         let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []
-        if shape == nil, isShortPhrase(trimmed) {
+        // A sentence that happens to mention a format is not looking for its tool.
+        if shape == nil, isShortPhrase(trimmed), !Advisor.isNote(trimmed), trimmed.split(separator: " ").count <= 4 || Advisor.asks(trimmed) {
             for (i, tool) in searchTools(trimmed, in: tools.filter { $0.kind != .pipeline }, limit: 4).filter({ trimmed.count > 2 || startsAName(trimmed, of: $0) }).enumerated() {
                 let runnable = tool.io.input == .none
                 actions.append(Action(key: "open:" + tool.id, tool: tool, options: [:], then: nil, inputOverride: runnable ? "" : nil,
@@ -280,10 +281,20 @@ public enum SmartBox {
         }
         actions += textActions(for: trimmed, shape: shape, isList: list != nil, tools: byID).filter { !ignoring.contains($0.tool.id) }
         let key = list == nil ? "words" : "lines"
+        // What was chosen for other text counts for what is on offer here, but does not add to it: a phone number is not
+        // changed into binary because a number once was.
+        let offered = Set(actions.map(\.key))
+        let counts = (learned[key] ?? [:]).filter { offered.contains($0.key) }
         let isSearch = actions.first?.opensTool == true
         return Analysis(kind: .words, formatKey: key, formatName: isSearch ? "Tool search" : shape?.name ?? (list == nil ? "Text" : "List"),
-                        confidence: 0.4, actions: headlined(rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit)),
+                        confidence: 0.4, actions: headlined(eachOnce(rank(actions, learned: counts, tools: byID, limit: limit * 2)).prefix(limit).map { $0 }),
                         isSensitive: looksSecret(trimmed), facts: facts(trimmed, shape: shape, isList: list != nil))
+    }
+
+    /// One choice for each thing that can be done. Two for one tool only where they do different things to a list.
+    private static func eachOnce(_ actions: [Action]) -> [Action] {
+        var seen = Set<String>()
+        return actions.filter { a in a.tool.id == "text.lines" || seen.insert(a.tool.id).inserted }
     }
 
     /// "qr" and "js" name tools. "OK" only shares letters with some.
@@ -427,6 +438,8 @@ public enum SmartBox {
         guard lines.count >= 3, lines.count <= 50_000, lines.allSatisfy({ $0.count <= 200 }) else { return nil }
         // Prose wrapped over lines is not a list: most list items are a few words.
         let wordy = lines.filter { $0.split(separator: " ").count > 6 }.count
+        // Nor is a letter: a sentence or two between short lines ("Hi Sam," "Best," "Ann").
+        guard !lines.contains(where: { $0.split(separator: " ").count > 6 && ".!?".contains($0.last ?? " ") }) else { return nil }
         guard wordy * 4 <= lines.count else { return nil }
         let repeated = lines.count - Set(lines).count
         let sorted = zip(lines, lines.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }

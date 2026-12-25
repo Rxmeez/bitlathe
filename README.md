@@ -1,30 +1,51 @@
 # Bitlathe
 
-**A native macOS developer toolbox. 88 offline utilities, one fast window, one command line.**
+**A native macOS developer toolbox. 90 offline utilities, one fast window, one command line.**
 
-Bitlathe opens on one box. Paste anything and it works out what it is (JSON, a JWT, a Unix timestamp, Base64, a colour, a cron expression, a curl command) and shows the most likely result straight away. Alternatives are one key away, and it learns which ones you pick. Everything runs on your Mac, and nothing you paste is uploaded anywhere.
+Bitlathe opens on one box. Paste data (JSON, a JWT, a Unix timestamp, Base64, a colour, a cron expression, a curl command) and it shows the result, or ask in plain English: `give me 2 uuids`. When it does not know what something is, it says so and offers choices. Everything runs on your Mac, and nothing you paste is uploaded anywhere.
 
 ![The Smart Box decoding Base64 and formatting the JSON inside](Docs/screenshots/smart-box-dark.png)
 
 Bitlathe is written in Swift 6 and SwiftUI for macOS 14 and later. It is not an Electron or web wrapper. Formatters such as Prettier and sql-formatter run inside the system `JavaScriptCore` engine, so there is no Node and no network.
 
-> Status: pre-release (version 0.1.0). Some app-level features are still in progress. See [TOOLS.md](TOOLS.md) for the live checklist.
+> Status: pre-release (version 0.1.1). [TOOLS.md](TOOLS.md) lists what is done and what is not.
 
 ## A quick tour
 
-### Paste anything into the Smart Box
+### Paste something
 
-The home screen is a single box. Bitlathe recognises what you paste, runs the best tool at once and lists alternatives as chips (⌘1–⌘6). ⌘↩ copies the result, ⇧⌘↩ replaces the box with it, and ⌥↩ opens the full tool screen. When a result is itself data, such as Base64 that hides JSON, it chains the two steps. Typed commands work too: `3 uuid v7`, `password 24`, `now`, `lorem 2 sentences`. So do instructions followed by the data: `sha256 hello`, `md5 of hello`, `to yaml {…}`, `decode aGk=`, `snake_case helloWorld`, `minify {…}`; a tool's name followed by data (`jwt eyJ…`, `qr https://…`); and dates in words (`tomorrow 9am`, `next friday`). Everyday words such as `sort` or `format` need a colon or a new line before the data, so ordinary sentences are never taken as instructions. JSON with a mistake is offered a repair (missing commas, unclosed brackets, single quotes, `True`/`None`, text cut off half-way; every change is listed) next to the formatter, which points at the error, and a list of lines is offered its fix (remove duplicates, sort). The tools you accept most for each kind of data move to the front, and habits you have dropped fade (a choice counts half as much for every 30 days unused); this is learned only on your Mac and can be reset in Settings › History & Privacy. The full catalogue is behind ⌘K and the sidebar button.
+The box works out what you pasted, runs the tool for it and says what it did: "Formatted JSON", "Decoded token". Data is found inside code blocks, quotes, labels and log lines. When a result is itself data, such as Base64 that hides JSON, both steps are done. The other things you can do with the text are listed underneath (⌘1 to ⌘6).
 
-![The Smart Box home screen](Docs/screenshots/smart-box-home-light.png)
+JSON with a mistake shows what is wrong and where, and offers a repair (missing commas, unclosed brackets, single quotes, `True`/`None`, text cut off half-way) that says what it changed.
+
+![The Smart Box home page](Docs/screenshots/smart-box-home-light.png)
+
+### Or ask
+
+Plain English is read by rules, at once and without a model:
+
+- `give me 2 uuids`, `password without symbols`, `10 fake users as csv`
+- `what time is it in tokyo`, `tomorrow at 9am`, `how long until friday`
+- `255 in hex`, `10 MB in bytes`, `what does chmod 755 mean`, `cron for weekdays at 9am`
+- `sha256 hello`, `decode aGVsbG8= from base64`, `json to yaml {"name": "Ada"}`
+
+Every word has to make sense as part of a request, so ordinary sentences are not taken for one.
+
+![Two UUIDs, asked for in words](Docs/screenshots/smart-box-request-light.png)
+
+### When it is not sure
+
+A likely answer is marked as a guess ("Probably YAML"), with "Not right?" to see what else it could be. For text it does not recognise, the box says it is not sure and lists what works on any text: count and inspect, change the case, hash, encode. Nothing is run until you choose, unless the on-device model (see below) can suggest a tool.
+
+The choices you accept most for each kind of data move to the front, and habits you have dropped fade. This is kept only on your Mac and can be reset in Settings › History & Privacy.
 
 ### Format, validate and explore JSON
 
-Format, minify and validate JSON (also JSON5 and JSONC input), filter it from the bar under the result (`$.user.id`; ⌘/ jumps there, and the keys on show are chips you can click to drill in), switch to a collapsible tree with search and copy-path, run JSONPath or jq-style queries, and validate against a JSON Schema.
+Pasted JSON is shown formatted, once; ⌘E shows the original. The JSON tool also minifies and validates (JSON5 and JSONC too), filters from the bar under the result (`$.user.id`; ⌘/ goes there, and the keys on show can be clicked to drill in), and has Formatted, Tree and Original views. You can run JSONPath or jq-style queries and validate against a JSON Schema.
 
-| Light | Dark |
+| Pasted in the box | In the JSON tool |
 |---|---|
-| ![JSON formatter, light](Docs/screenshots/json-light.png) | ![JSON formatter, dark](Docs/screenshots/json-dark.png) |
+| ![Pasted JSON, formatted in the Smart Box](Docs/screenshots/json-light.png) | ![The JSON tool in dark mode](Docs/screenshots/json-dark.png) |
 
 ### Test regular expressions live
 
@@ -34,7 +55,7 @@ Live match highlighting, capture-group table, replacement preview, a plain-Engli
 
 ### Compare text and JSON
 
-Side-by-side or unified diff, with line, word and character granularity, plus a structural JSON diff.
+The original and the changed text sit side by side. Once both have text, the same two panes show the comparison: changed lines are aligned, changed words are marked and long unchanged parts fold away. Edit, or a double-click, turns them back into text. Side by side or unified; by word, character or whole line. Two JSON documents are compared by structure. ⌘↩ copies a patch.
 
 ![Text diff in dark mode](Docs/screenshots/diff-dark.png)
 
@@ -50,17 +71,15 @@ Decode header and payload, verify HS/RS/ES/EdDSA signatures, or encode and sign 
 
 ![JWT debugger in dark mode](Docs/screenshots/jwt-dark.png)
 
-### Jump anywhere with the command palette
+### Search or ask from anywhere
 
-Press <kbd>⌘K</kbd> to fuzzy-search every tool and action, and recent inputs.
+Press <kbd>⌘K</kbd> to find a tool, an action or a recent input. A request in words works here too.
 
 ![Command palette](Docs/screenshots/palette-light.png)
 
 ### Preview Markdown, with Mermaid
 
 GitHub-flavoured Markdown with syntax-highlighted code blocks and Mermaid diagrams, rendered offline. The HTML preview is sandboxed with JavaScript off.
-
-![Markdown preview](Docs/screenshots/markdown-light.png)
 
 ### See workflows and manifests as diagrams
 
@@ -74,23 +93,39 @@ A sortable, filterable table with per-column statistics and CSV or JSON export.
 
 ## Also in the app
 
-- **Smart detection.** Bitlathe can check the clipboard when the window comes forward and offers to open the matching tool (a banner, with "Also try" alternatives). Smart Paste is <kbd>⌘⌥V</kbd>. Detection can be switched off, and individual tools can be excluded, in Settings.
+- **Clipboard offer.** When the window comes forward and the clipboard holds something Bitlathe recognises, it offers to use it. <kbd>⇧⌘D</kbd> opens the clipboard in the box. In a tool, Smart Paste (<kbd>⌥⌘V</kbd>) goes to the tool that fits. Reading the clipboard can be switched off, and tools can be left out, in Settings › Detection.
+- **Tool screens.** What went in is on a quiet card and what came out on a raised one, each named for what it is ("YAML", "JSON"). Formatters show one document. An error says what is wrong and where, with a fix when there is one. Emptying a tool goes back to the home page.
 - **History, favourites and pinned inputs** per tool, stored locally. An opt-in developer clipboard history is off by default.
-- **Inspector** with options, history and tool details.
+- **Options and history** in a side panel (<kbd>⌥⌘I</kbd>).
 - **Appearance.** Light, dark or automatic, six editor themes, configurable font and zoom.
 - **Menu bar Quick Panel.** Press <kbd>⌃⌥Space</kbd> anywhere to see the clipboard already transformed, then press Return to copy. Option-click the menu bar icon to copy straight away. It reads the clipboard the way the Smart Box does: the same order you have taught it, chained steps, typed instructions such as `sha256 hello`, and a marker when the clipboard holds a secret.
 - **Pipelines.** Chain tools visually, with each step's output shown live. Pipelines can be saved, exported and run from the CLI.
 - **Scratchpad.** <kbd>⌥⌘P</kbd> opens a plain editor where any text tool applies in place, to each selection.
 - **User scripts.** Drop a JavaScript file in the scripts folder and it becomes a tool; ten examples ship with the app. See [Docs/Scripting.md](Docs/Scripting.md).
-- **On-device model (optional).** For a request in words that the Smart Box's rules do not recognise ("what is this timestamp in Tokyo"), the language model built into macOS 26 and later can pick the tool. It only chooses a tool, its options and which part of your text is the data; the tool produces the result, text that looks like a secret is never shown to it, and nothing leaves your Mac. It needs Apple Intelligence to be on; switch it off in Settings › Detection.
+- **On-device model (optional).** For a request the box's rules do not understand, the language model built into macOS 26 and later can pick the tool. It chooses a tool, its options and which part of your text is the data; the tool makes the result, and the screen says the model suggested it. Text that looks like a secret is never shown to it, and nothing leaves your Mac. It needs Apple Intelligence to be on; switch it off in Settings › Detection.
 - **AI agents (MCP).** `bl mcp` gives Claude Code and other agents Bitlathe's exact tools over the Model Context Protocol. See [Docs/MCP.md](Docs/MCP.md).
-- **Everywhere else on the Mac.** Services menu items, `bitlathe://` links ([Docs/URLScheme.md](Docs/URLScheme.md)), Shortcuts actions ([Docs/Shortcuts.md](Docs/Shortcuts.md)), Quick Look previews for JWT, CSR, JSON and YAML files, and Raycast and Alfred integrations in `Integrations/`.
+- **Everywhere else on the Mac.** Services menu items, `bitlathe://` links ([Docs/URLScheme.md](Docs/URLScheme.md)), Shortcuts actions, Quick Look previews for JWT, CSR, JSON and YAML files, and Raycast and Alfred integrations in `Integrations/`.
 
-The full status of each feature, including what is still in progress, is in [TOOLS.md](TOOLS.md).
+### Shortcuts
+
+The Go and Tool menus list the commands that work everywhere. These are the ones for an answer on the home page, shown beside their buttons:
+
+| Keys | What they do |
+|---|---|
+| ⌘↩ | Copy the answer. ⌘C does too when nothing is selected, and so does ↩ after a one-line request |
+| ⇧⌘↩ | Put the answer in the box, to go on from there |
+| ⌥↩ | Open the full tool |
+| ⌘1 to ⌘6 | The other things to do with this text |
+| ⌘E | Show or fold away what you pasted |
+| ⌘/ | Filter a JSON result |
+| esc | Clear the box. ⌘Z brings the text back |
+| ⌘K | Search or ask |
+| ⇧⌘H | Home, from anywhere |
+| ⌘[ and ⌘] | Back and forward |
 
 ## Tools
 
-88 tools in six categories. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
+90 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
 
 <details>
 <summary><b>Format & validate</b> (14)</summary>
@@ -166,7 +201,7 @@ The full status of each feature, including what is still in progress, is in [TOO
 </details>
 
 <details>
-<summary><b>Inspect, preview & debug</b> (22)</summary>
+<summary><b>Inspect, preview & debug</b> (24)</summary>
 
 | `bl` id | Tool | What it does |
 |---|---|---|
@@ -175,22 +210,22 @@ The full status of each feature, including what is still in progress, is in [TOO
 | `cidr.calc` | CIDR / Subnet Calculator | Network, broadcast, host range, mask and address class for IPv4 and IPv6 blocks |
 | `color.convert` | Colour Converter | HEX, RGB, HSL, HSB, CMYK, OKLCH, Lab and Display P3 with WCAG contrast, palettes and code output |
 | `cron.parse` | Cron Parser | Explain cron expressions in plain English and list the next run times (standard, Quartz and AWS EventBridge) |
-| `gha.visualize` | GitHub Actions Visualizer | See a workflow as a graph: triggers, jobs in dependency order, runners, matrices and steps |
-| `k8s.visualize` | Kubernetes Visualizer | See manifests as a graph: Ingress → Service → workloads → ConfigMaps, Secrets, volumes and accounts |
 | `env.inspect` | .env Inspector | Parse and validate .env files, flag duplicates, mask secrets, and convert to JSON, Docker, shell or Kubernetes |
 | `file.checksum` | File Checksum | Drop a file to get MD5, SHA-1, SHA-256, SHA-512, CRC32 and compare against an expected hash |
+| `gha.visualize` | GitHub Actions Visualizer | See a workflow as a graph: triggers, jobs in dependency order, runners, matrices and steps |
 | `hex.viewer` | Hex Viewer | Inspect any file or text as a hex dump with offsets, ASCII column and file-type detection |
 | `html.preview` | HTML Preview | Render HTML in a sandboxed, offline web view (JavaScript off by default) |
 | `http.reference` | HTTP Reference | Look up HTTP status codes, headers and methods |
 | `image.exif` | Image Metadata | EXIF, GPS, TIFF, IPTC and colour profile data from any image — and a stripped copy |
 | `jwt.debug` | JWT Debugger | Decode, explain, verify and sign JSON Web Tokens (HS, RS, PS, ES and EdDSA) |
+| `k8s.visualize` | Kubernetes Visualizer | See manifests as a graph: Ingress → Service → workloads → ConfigMaps, Secrets, volumes and accounts |
 | `markdown.preview` | Markdown Preview | GitHub-flavoured Markdown preview with syntax highlighting, task lists, tables and Mermaid diagrams |
 | `mime.lookup` | MIME Type Lookup | Find the MIME type for a file extension, the extensions for a MIME type, and the UTI |
 | `regex.test` | RegExp Tester | Live matches, capture groups, replacements and a plain-English explanation — ICU/PCRE-style or JavaScript semantics |
 | `semver.compare` | Semver Comparator | Parse, compare and sort semantic versions, and test them against npm/Cargo-style ranges |
 | `ssh.fingerprint` | SSH Key Fingerprint | MD5 and SHA-256 fingerprints, key type, bits and randomart for OpenSSH public keys |
 | `string.inspect` | String Inspector | Length, bytes, words, lines and per-character code points — flags invisible characters, homoglyphs and mixed line endings |
-| `text.diff` | Text Diff | Compare two texts line by line, by word or by character — plus a structural JSON diff |
+| `text.diff` | Text Diff | See what changed between two texts, or two JSON documents |
 | `time.unix` | Unix Time Converter | Seconds, milliseconds, microseconds and nanoseconds ⇄ dates in any time zone, with relative time |
 | `url.parse` | URL Parser | Break a URL into scheme, host, port, path, query parameters and fragment — and rebuild it live |
 | `useragent.parse` | User-Agent Parser | Identify browser, engine, OS, device and bots from a User-Agent string |
@@ -242,7 +277,7 @@ Needs macOS 14 or later. What changed in each version is in [CHANGELOG.md](CHANG
 
 ## Build from source
 
-There are no prebuilt releases yet. To build you need macOS 14 or later, Xcode 16.4 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+You need macOS 14 or later, Xcode 16.4 or later, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```sh
 brew install xcodegen
@@ -329,7 +364,7 @@ Exit codes: 0 success, 1 tool error, 2 usage error. Options for each tool are li
 
 ## Documentation
 
-See [Docs/README.md](Docs/README.md) for an index. [ARCHITECTURE.md](ARCHITECTURE.md) describes how the code is organised.
+[ARCHITECTURE.md](ARCHITECTURE.md) describes how the code is organised, [Docs/DesignSystem.md](Docs/DesignSystem.md) how the app looks and why, and [Docs/Decisions.md](Docs/Decisions.md) what was decided. The rest is in [Docs](Docs).
 
 ## Licence
 

@@ -155,6 +155,9 @@ extension SmartBox.Advisor {
             let opensWithData = pieces.first.map { line.hasPrefix($0.text) } ?? false
             if named, ["a", "an", "some", "new", "another"].contains(first) || number(first) != nil { signs.append(.thing) }
             else if named, !orders.contains(first), words.contains(where: { ["for", "of", "from", "in", "as", "to", "with"].contains($0) }), isToolWord(first) { signs.append(.thing) }
+            // "tomato colour but 20% lighter": two words of one tool and a figure to go with them.
+            else if line.contains(where: \.isNumber), !orders.contains(first), nativeTerms.keys.contains(where: { vocabularyHits(line, for: [$0]).filter { $0.contains(where: \.isLetter) }.count >= 2 }) { signs.append(.thing) }
+            else if named, !pieces.isEmpty, !orders.contains(first), words.count <= 4, isToolWord(first) { signs.append(.thing) }
             else if opensWithData, words.contains(where: { ["for", "in", "on", "as", "to"].contains($0) }) { signs.append(.thing) }
         }
         if signs.isEmpty, !ended, !pieces.isEmpty, Set(words).isDisjoint(with: done) {
@@ -193,7 +196,7 @@ extension SmartBox.Advisor {
 
     static func plainWords(_ s: String) -> [String] { tokens(s).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty } }
 
-    private static let opening: Set<String> = ["ok", "okay", "so", "and", "but", "then", "please", "pls", "hey", "hi", "hello", "um", "just", "now", "also", "quickly", "quick", "maybe", "actually", "oh"]
+    private static let opening: Set<String> = ["ok", "okay", "kindly", "so", "and", "but", "then", "please", "pls", "hey", "hi", "hello", "um", "just", "now", "also", "quickly", "quick", "maybe", "actually", "oh"]
     private static let questionWords: Set<String> = [
         "what", "what's", "whats", "when", "when's", "whens", "where", "where's", "why", "why's", "how", "how's", "which", "who", "who's", "whose",
         "is", "are", "was", "were", "does", "do", "did", "should", "any",

@@ -94,7 +94,7 @@ extension SmartBox.Advisor {
         "useragent.parse": Entry(about: "which browser, system and device a user agent string is", words: "user agent browser device phone os bot crawler visitor mozilla"),
         "http.reference": Entry(about: "what an HTTP status code or header means", words: "http status code header error response 404 500 502 503 301 302 418 429 401 403 server mean means meaning cache cors etag redirect", phrases: ["status code"], takesWords: true),
         "mime.lookup": Entry(about: "the MIME type (content type) of a file extension", words: "mime content type media extension upload format", phrases: ["content type", "mime type", "file extension"], takesWords: true),
-        "chmod.calc": Entry(about: "what file permissions such as 755 or rwxr-xr-x mean", words: "chmod permission permissions mode rwx octal owner group execute executable writable umask unix 755 644 777 600 access"),
+        "chmod.calc": Entry(about: "what file permissions such as 755 or rwxr-xr-x mean", words: "symbolic numeric chmod permission permissions mode rwx octal owner group execute executable writable umask unix 755 644 777 600 access"),
         "cidr.calc": Entry(about: "an IP network's range and size; is an address inside it", words: "mask whether ip address subnet cidr network range netmask mask block host broadcast inside belong within contain part ipv4 ipv6 vpc many firewall"),
         "semver.compare": Entry(about: "which version number is newer; ranges such as ^1.2.0", words: "order version release semver newer newest older oldest latest higher lower upgrade update ahead npm cargo package range caret tilde satisfy compatible compare bump"),
         "env.inspect": Entry(about: "check a .env file, or turn it into Docker or Kubernetes settings", words: "json env dotenv environment variable setting docker compose kubernetes export config", means: ["output=k8s": "kubernetes secret", "output=k8sconfig": "configmap"]),
@@ -284,6 +284,7 @@ extension SmartBox.Advisor {
         static let looks: [Look] = [
             Look(pattern: "\\beyJ[\\w-]+\\.[\\w-]+\\.[\\w-]*", tools: ["jwt.debug"]),
             Look(pattern: "\\bcurl\\s.+$", tools: ["curl.to-code"]),
+            Look(pattern: "(?:[.#][A-Za-z][\\w-]*|\\b(?:body|html|div|p|a|ul|li|h[1-6]|span|button|input|table|td|th|img|nav|main|section))\\s*\\{[^{}\"]*:[^{}\"]*\\}", tools: ["css.format"], name: "CSS"),
             Look(pattern: "\\{.*\\}|\\[.*[\\]}]", tools: ["json.format", "json.to-code", "convert.yaml-json", "convert.json-csv", "convert.json-xml", "convert.json-toml"], name: "JSON"),
             Look(pattern: "<svg.*</svg>", tools: ["svg.optimize", "svg.to-css", "svg.to-code"], name: "an SVG picture"),
             Look(pattern: "<[A-Za-z!/].*>", tools: ["html.format", "xml.format", "html.to-jsx", "html.entities", "html.preview", "convert.markdown-html"], name: "HTML or XML"),
@@ -316,8 +317,8 @@ extension SmartBox.Advisor {
             Look(pattern: "\\b[0-7]{3,4}\\b", tools: ["chmod.calc", "http.reference", "number.base"]),
             Look(pattern: "\\b\\d+\\b", tools: ["number.base", "http.reference"]),
         ]
-        /// How many of the looks are whole documents (a token, a command, JSON, markup).
-        private static let documentLooks = 5
+        /// How many of the looks are whole documents (a token, a command, CSS, JSON, markup).
+        private static let documentLooks = 6
         private static let regexes: [(Look, NSRegularExpression)] = looks.compactMap { look in (try? NSRegularExpression(pattern: look.pattern)).map { (look, $0) } }
         private static let quoted = try? NSRegularExpression(pattern: "\"([^\"]+)\"|“([^”]+)”|`([^`]+)`|(?<!\\w)'([^']+)'(?!\\w)|‘([^’]+)’")
         private static let quote = Look(pattern: "quoted", tools: [])
@@ -397,7 +398,8 @@ extension SmartBox.Advisor {
             let whole = NSRange(s.startIndex..., in: s)
             func add(_ range: NSRange, _ look: Look) {
                 guard range.location != NSNotFound, range.length > 0, !found.contains(where: { NSIntersectionRange($0.range, range).length > 0 }), let r = Range(range, in: s) else { return }
-                let text = look == quote ? String(s[r]) : s[r].trimmingCharacters(in: CharacterSet(charactersIn: ",;:?!"))
+                // The semicolon of "&eacute;" is part of it.
+                let text = look == quote ? String(s[r]) : s[r].trimmingCharacters(in: CharacterSet(charactersIn: look.tools == ["html.entities"] ? ",:?!" : ",;:?!"))
                 if !text.isEmpty { found.append((range, look, text)) }
             }
             // Whole documents first: the quotes in `{"a": 1}` mark nothing.

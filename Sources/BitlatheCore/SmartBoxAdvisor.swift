@@ -143,7 +143,10 @@ extension SmartBox {
                 guard let query = next, !Task.isCancelled, let reply = await ask(query), let action = action(fromReply: reply, query: query, tools: tools) else { return nil }
                 // A second idea has to give a result. An empty tool to open would be a guess on top of a mistake.
                 if round > 0, action.opensTool { return nil }
-                if await works(action) { return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? "")) }
+                if await works(action) {
+                    let action = withCondition(action, query.request)
+                    return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? ""))
+                }
                 next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
             }
             return nil

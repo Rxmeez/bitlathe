@@ -50,8 +50,13 @@ final class SmartBoxModel {
     private(set) var holdsChoices = false
     /// What the model thinks unrecognised text is ("Server log"). A guess, and shown as one.
     private(set) var modelLabel: String?
-    /// The highlighted row on the "not sure" screen.
+    /// The highlighted row on the "not sure" screen. `lateRow` is the place kept above the list.
     private(set) var highlighted = 0
+    static let lateRow = -1
+    /// The choices came up before the model had answered. Its answer has a place of its own above them, so that no row, and
+    /// no number beside one, changes under a finger about to press it.
+    private(set) var late: Late?
+    enum Late: Equatable { case asking, found(SmartBox.Action), nothing }
     /// The person said the guess was wrong, so the choices show even though there is an answer.
     private(set) var isReconsidering = false
     /// The person is working on the source, so it is shown in full. Pasting folds it away again.
@@ -263,7 +268,8 @@ final class SmartBoxModel {
             if typing { try? await Task.sleep(for: .milliseconds(60)) }
             guard !Task.isCancelled else { return }
             let (result, unfinished, completions) = await Task.detached(priority: .userInitiated) {
-                let result = SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
+                var result = SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
+                if let r = result, r.kind != .command { result = await SmartBox.Advisor.withSuggestions(r, for: snapshot, tools: tools) }
                 // Only for what is typed. A paste is whole, so something missing from it is a mistake.
                 guard isTyped, result?.kind != .command else { return (result, String?.none, [SmartBox.Completion]()) }
                 return (result, SmartBox.stillToClose(snapshot), result?.kind == .words ? SmartBox.completions(for: snapshot, tools: tools) : [])
@@ -296,7 +302,7 @@ final class SmartBoxModel {
         completions = []; completionAt = nil; stillToClose = nil
         session = nil; chainSession = nil; shown = nil; awaited = [:]
         revealTask?.cancel()
-        stopAsking(); modelLabel = nil; pending = nil
+        stopAsking(); late = nil; modelLabel = nil; pending = nil
         isReconsidering = false; isEditingSource = false; isTyped = false; showsModelPick = false
         showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
         restTask?.cancel(); isTypingNow = false
@@ -311,6 +317,7 @@ final class SmartBoxModel {
         analysedText = snapshot
         showsModelPick = false
         modelLabel = nil
+        late = nil
         stillToClose = unfinished
         if completions.map(\.text) != self.completions.map(\.text) { completionAt = nil }
         self.completions = completions
@@ -373,18 +380,20 @@ final class SmartBoxModel {
             guard !Task.isCancelled else { return }
             if let request {
                 let slow = Task { [weak self] in
-                    // Nine picks in ten are in by now. Waiting for them lets the pick lead the list without moving it.
+                    // Nine picks in ten are in by now, and lead the list from the start. Nobody waits longer for the tenth.
                     try? await Task.sleep(for: .milliseconds(2000))
                     guard !Task.isCancelled else { return }
-                    withAnimation(Motion.animation(Motion.normal)) { self?.holdsChoices = false }
+                    withAnimation(Motion.animation(Motion.normal)) {
+                        self?.holdsChoices = false
+                        self?.late = .asking
+                    }
                 }
                 let pick = await Self.pick(for: request, in: snapshot, about: result, tools: tools, timeout: 6)
                 slow.cancel()
                 guard !Task.isCancelled, let self, self.text == snapshot else { return }
                 withAnimation(Motion.animation(Motion.normal)) {
-                    let whileHeld = self.holdsChoices
                     self.stopAsking()
-                    if let pick { self.show(pick, about: result, whileHeld: whileHeld) }
+                    if self.late != nil { self.showLate(pick?.action) } else if let pick { self.show(pick, for: request.request, about: result) }
                 }
             } else if let identify, let reply = await ModelAdvisor.ask(identify), !Task.isCancelled, let self, self.text == snapshot,
                       let label = SmartBox.Advisor.identification(fromReply: reply, query: identify), self.screen == .unsure, !self.isReconsidering {
@@ -422,28 +431,35 @@ final class SmartBoxModel {
     }
 
     /// Text that is a request and nothing else. A pick that accounts for all of it becomes the answer; any other leads the choices.
-    private func show(_ pick: SmartBox.Advisor.Pick, about result: SmartBox.Analysis, whileHeld: Bool) {
+    private func show(_ pick: SmartBox.Advisor.Pick, for request: String, about result: SmartBox.Analysis) {
         guard var a = analysis, a.formatKey == result.formatKey, !isInUse else { return }
         var action = pick.action
         action.learned = learned[a.formatKey]?[action.key] ?? 0
-        let there = a.actions.firstIndex { $0.tool.id == action.tool.id }
-        if pick.isAnswer || whileHeld {
-            a.actions.removeAll { $0.tool.id == action.tool.id }
-            a.actions.insert(action, at: 0)
-            highlighted = 0
-        } else {
-            // The choices are being read already, so none of them moves.
-            if let there { a.actions[there] = action } else { a.actions = a.actions.prefix(SmartMetrics.maxActionsWithShortcuts - 1) + [action] }
-            highlighted = there ?? a.actions.count - 1
-        }
+        if pick.isAnswer { a.actions = [action] + a.actions.filter { $0.tool.id != action.tool.id } }
+        else { a.actions = SmartBox.Advisor.choices(a.actions, with: action, request: request, limit: SmartMetrics.maxActionsWithShortcuts) }
         analysis = a
         selected = 0
+        highlighted = 0
         guard pick.isAnswer else { return }
         showsModelPick = true
         runCurrent(keepSession: false)
     }
 
+    /// The choices are being read already. The pick takes the place kept for it, or marks the row that offers the same.
+    private func showLate(_ pick: SmartBox.Action?) {
+        guard let pick, screen == .unsure else { late = .nothing; return }
+        if analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).contains(where: { $0.tool.id == pick.tool.id }) == true { late = .nothing } else { late = .found(pick) }
+    }
+
+    private var latePick: SmartBox.Action? { if case .found(let action)? = late { action } else { nil } }
+
     func choose(_ index: Int) {
+        if index == Self.lateRow, let pick = latePick {
+            late = nil
+            analysis?.actions.insert(pick, at: 0)
+            choose(0)
+            return
+        }
         guard let a = analysis, a.actions.indices.contains(index) else { return }
         let onChoices = screen == .unsure
         // Return, pressed while the choices are not on screen yet, is not a choice.
@@ -464,7 +480,7 @@ final class SmartBoxModel {
         guard let count = analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).count, count > 0 else { return }
         movedHighlight = true
         holdsChoices = false
-        highlighted = min(max(highlighted + step, 0), count - 1)
+        highlighted = min(max(highlighted + step, latePick == nil ? 0 : Self.lateRow), count - 1)
     }
 
     // MARK: Completions
@@ -497,6 +513,7 @@ final class SmartBoxModel {
             selected = 0
         }
         adviseTask?.cancel()
+        late = nil
         showsModelPick = false
         highlighted = 0
         movedHighlight = true

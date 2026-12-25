@@ -14,7 +14,7 @@ extension SmartBox.Advisor {
 
     /// "split 128.50 between 3 people" is not answered by a tool that saw 128.
     static func answers(_ action: SmartBox.Action, request: String, body: String) -> Bool {
-        !action.opensTool && action.reason == reason && givesWhatIsAsked(action, request) && leftOver(of: request, body: body, by: action).isEmpty
+        !action.opensTool && action.unmet == nil && action.reason == reason && givesWhatIsAsked(action, request) && leftOver(of: request, body: body, by: action).isEmpty
     }
 
     /// Words and numbers of the request that the tool, its options and its data do not account for.

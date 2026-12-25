@@ -71,6 +71,10 @@ struct AnswerHeader: View {
                 Label("Contains a secret", systemImage: "lock.fill").foregroundStyle(Palette.warning)
                     .help("Looks like a credential or key. It stays on this Mac; Bitlathe never sends anything anywhere.")
             }
+            if let condition = shown.action.unmet {
+                Label("Not done: “\(condition)”", systemImage: "exclamationmark.triangle").foregroundStyle(Palette.warning)
+                    .help("The tool cannot do this part of the request.")
+            }
             if model.isGuess { NotRight(model: model, action: shown.action) }
         }
         .font(.callout)

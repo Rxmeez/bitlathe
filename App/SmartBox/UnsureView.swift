@@ -36,8 +36,12 @@ struct UnsureView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             HStack(spacing: Space.lg) {
-                Hint(keys: "↑↓", label: "Choose")
-                Hint(keys: "↩", label: "Use")
+                Group {
+                    Hint(keys: "↑↓", label: "Choose")
+                    Hint(keys: "↩", label: "Use")
+                }
+                .opacity(model.holdsChoices ? 0 : 1)
+                .accessibilityHidden(model.holdsChoices)
                 Spacer(minLength: 0)
                 Hint(keys: "⌘K", label: "Every tool")
                 Hint(keys: "esc", label: "Clear")

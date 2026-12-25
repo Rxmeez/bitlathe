@@ -188,6 +188,12 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertEqual(second?.tool.id, "qr.code")
         XCTAssertEqual(asked.count, 2)
         XCTAssertFalse(asked.last?.contains("url.encode") ?? true)
+        var round = 0
+        let empty = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { _ in
+            round += 1
+            return round == 1 ? #"{"tool":"url.encode","data":"shop.example.org/menu"}"# : #"{"tool":"url.parse"}"#
+        }
+        XCTAssertNil(empty, "an empty tool is no second idea")
         var times = 0
         let none = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { _ in times += 1; return #"{"tool":"none"}"# }
         XCTAssertNil(none)

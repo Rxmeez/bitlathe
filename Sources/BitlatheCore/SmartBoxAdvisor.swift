@@ -133,8 +133,10 @@ extension SmartBox {
         public static func pick(for query: Query, in text: String, analysis: Analysis, tools: [AnyTool], isolation: isolated (any Actor)? = #isolation,
                                 ask: (Query) async -> String?) async -> Action? {
             var next = await narrowed(query, for: text, analysis: analysis, tools: tools)
-            for _ in 0..<2 {
+            for round in 0..<2 {
                 guard let query = next, !Task.isCancelled, let reply = await ask(query), let action = action(fromReply: reply, query: query, tools: tools) else { return nil }
+                // A second idea has to give a result. An empty tool to open would be a guess on top of a mistake.
+                if round > 0, action.opensTool { return nil }
                 if await works(action) { return action }
                 next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
             }

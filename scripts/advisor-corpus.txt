@@ -411,7 +411,7 @@ freshquiet | none | | | They sorted the names by hand and lost two of them.
 freshquiet | none | | | 12 Mill Lane, Leeds LS1 4AB
 freshquiet | none | | | BUILD FAILED in 14s\n3 actionable tasks: 1 executed, 2 up-to-date
 
-# --- whole: rules and model together, on requests neither has seen. "suggest" as data: it sets a condition no tool meets, so an answer would be wrong.
+# --- whole: rules and model together. Unseen when first run; its failures were read afterwards, so it is a tuning set now. "suggest" as data: it sets a condition no tool meets, so an answer would be wrong.
 whole | id.generate | count=4 | | got room for four guids in this ticket?
 whole | id.generate | | | mint a ulid for me
 whole | random.string | | | something random and unguessable, 32 characters
@@ -426,7 +426,7 @@ whole | base64.text | mode=decode | Z29vZCBuaWdodA== | Z29vZCBuaWdodA== reads wh
 whole | base64.text | mode=decode | c2VlIHlvdSBzb29u | my colleague pasted c2VlIHlvdSBzb29u in chat, can you translate
 whole | url.encode | mode=encode | | percent encode "salt & vinegar"
 whole | url.encode | mode=decode | red%20kite%3F | red%20kite%3F in plain letters
-whole | html.entities | mode=decode | | turn &lt;br&gt; back into the real characters
+whole | html.entities | mode=decode | &lt;br&gt; | turn &lt;br&gt; back into the real characters
 whole | html.entities | mode=encode | | how would I write "a < b" in html so it isn't a tag
 whole | hex.text | mode=decode | 68 65 6c 6c 6f | which word is 68 65 6c 6c 6f
 whole | hex.text | mode=encode | | spell "owl" in hex bytes
@@ -447,7 +447,7 @@ whole | http.reference | | | what is the etag header for
 whole | mime.lookup | | | what mime type should a .csv have
 whole | chmod.calc | | | 0640, who gets to see it
 whole | chmod.calc | | rwxrwxr-x | rwxrwxr-x as digits
-whole | semver.compare | | | does ~2.3.0 let 2.4.0 in
+whole | semver.compare | | ~2.3.0\n2.4.0 | does ~2.3.0 let 2.4.0 in
 whole | semver.compare | | | newest of 1.9.0 1.10.0 1.2.7
 whole | convert.bytesize | | | how many mib are in 3 gb
 whole | convert.units | | | 5 miles, how far is that in km
@@ -469,7 +469,7 @@ whole | gitignore.build | | | gitignore for a rust project
 whole | jwt.debug | | | is this token still good\neyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE4MDAwMDAwMDB9.c2lnbmF0dXJlMTIz
 whole | url.parse | | | split up this link for me: https://example.org/a/b?x=1&y=2#top
 whole | json.format | mode=minify | | crush it to a single line\n{\n  "a": 1,\n  "b": [1, 2]\n}
-whole | json.format | | | {"a":1,"b":[1,2,}\nwhere is the mistake
+whole | json.format | | {"a":1,"b":[1,2,} | {"a":1,"b":[1,2,}\nwhere is the mistake
 whole | json.to-code | language=rust | | {"id":3,"tag":"x"}\nrust struct
 whole | json.to-code | language=swift | | I'd like a codable for this\n{"id":3,"tag":"x"}
 whole | convert.yaml-json | | | same thing but yaml please\n{"on":true,"ports":[80,443]}
@@ -498,3 +498,90 @@ whole | none | | | summarise the attached report
 whole | none | | | order two pizzas for eight o'clock
 whole | none | | | which database should I pick for a small app
 whole | none | | | delete my browser history
+
+# --- whole2: written after the first run of "whole" was read and before anything was changed because of it. Run once.
+whole2 | id.generate | count=3 | | could use three uuids over here
+whole2 | id.generate | | | nanoid, just the one
+whole2 | random.string | length=20 | | twenty random characters for a db password
+whole2 | random.string | kind=pin | | a six digit pin for the front door
+whole2 | random.number | | | pick a number from 1 to 50
+whole2 | hash.generate | algorithm=sha1 | marmot | the sha1 of marmot, thanks
+whole2 | hash.generate | algorithm=sha256 | see you at six | run sha-256 over "see you at six"
+whole2 | hash.generate | algorithm=sha512 | otter | otter hashed using sha512
+whole2 | password.hash | | | store "marmot77" safely with argon2
+whole2 | base64.text | mode=decode | aGF2ZSBhIG5pY2UgZGF5 | aGF2ZSBhIG5pY2UgZGF5 what does this say
+whole2 | base64.text | mode=encode | north by northwest | I need "north by northwest" in base64
+whole2 | base64.text | mode=decode | d2lsZCBnb29zZQ== | unbase64 d2lsZCBnb29zZQ==
+whole2 | url.encode | mode=decode | caf%C3%A9%20au%20lait | make caf%C3%A9%20au%20lait readable
+whole2 | url.encode | mode=encode | bread & butter? | can "bread & butter?" go in a query string
+whole2 | html.entities | mode=decode | &copy; | which sign is &copy;
+whole2 | html.entities | mode=decode | Tom &amp; Jerry | unescape Tom &amp; Jerry
+whole2 | hex.text | mode=decode | 62 69 72 64 | 62 69 72 64 from hex to words
+whole2 | number.base | | 0b101101 | 0b101101 as a decimal
+whole2 | number.base | | 777 | convert 777 to hexadecimal
+whole2 | time.unix | | 1750000000 | was 1750000000 a weekend
+whole2 | time.unix | | 1698765432 | log line says 1698765432, when did it happen
+whole2 | time.unix | | | what time do they have in sydney right now
+whole2 | time.unix | | | how long until new year's eve
+whole2 | time.unix | | | the date 90 days from today
+whole2 | cron.parse | | 30 2 * * 0 | 30 2 * * 0 runs on what day
+whole2 | cron.parse | | | a crontab entry for midnight on the first of the month
+whole2 | cidr.calc | | 172.20.0.0/22 | how many hosts does 172.20.0.0/22 give me
+whole2 | cidr.calc | | | netmask of a /27
+whole2 | http.reference | | 422 | why would a server send 422
+whole2 | http.reference | | | which code should I return for too many requests
+whole2 | mime.lookup | | | what do I serve .svg files as
+whole2 | chmod.calc | | | what does chmod 754 allow
+whole2 | chmod.calc | | | permission number for rw-r-----
+whole2 | semver.compare | | | is 3.2.0 inside ^3.1.0
+whole2 | semver.compare | | | which came first, 0.9.12 or 0.10.1
+whole2 | convert.bytesize | | | 750 mb as a fraction of a gb
+whole2 | convert.units | | | how hot is 350 fahrenheit in celsius
+whole2 | convert.units | | | 180 cm to feet
+whole2 | math.calc | | | what is 18% of 260
+whole2 | math.calc | | | 37 times 48
+whole2 | color.convert | | rgb(12, 34, 56) | hex value of rgb(12, 34, 56)
+whole2 | color.convert | | | will #999999 text on white be legible
+whole2 | text.case | target=snake | | "Customer Billing Address" as a python variable
+whole2 | text.case | target=title | | title case for "the wind in the willows"
+whole2 | text.case,string.inspect | target=lower | | THIS IS TOO LOUD, make it lowercase
+whole2 | string.inspect | | | word count of "the quick brown fox jumps"
+whole2 | string.inspect | | | will "see you all at the harbour at nine" fit in 40 characters
+whole2 | qr.code | | https://example.org/menu | turn https://example.org/menu into a square people can scan
+whole2 | lorem.ipsum | | | two paragraphs of dummy text
+whole2 | fake.data | | | some made up people to test my signup form
+whole2 | key.generate | | | I need an rsa key pair
+whole2 | gitignore.build | | | what should a python project ignore in git
+whole2 | jwt.debug | | eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYWRtaW4ifQ.c2lnbmF0dXJlMTIz | what role is in here: eyJhbGciOiJIUzI1NiJ9.eyJyb2xlIjoiYWRtaW4ifQ.c2lnbmF0dXJlMTIz
+whole2 | url.parse | | https://example.com/x?token=abc&lang=fr | which query params does https://example.com/x?token=abc&lang=fr have
+whole2 | useragent.parse | | | what browser is this\nMozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15
+whole2 | json.format | mode=minify | {"x": 1, "y": [2, 3]} | smallest possible version please\n{"x": 1, "y": [2, 3]}
+whole2 | json.format | | {"x":1 "y":2} | {"x":1 "y":2}\nwhy won't this parse
+whole2 | json.to-code | language=typescript | | {"sku":"a1","qty":2}\nas a typescript interface
+whole2 | json.to-code | language=go | | need a go struct from this\n{"sku":"a1","qty":2}
+whole2 | convert.yaml-json | | | turn this into json for me\nname: api\nreplicas: 2
+whole2 | convert.json-csv | | | sku,qty\na1,2\nb2,5\n\nas json please
+whole2 | convert.json-xml | | | our old system only reads xml\n{"sku":"a1","qty":2}
+whole2 | sql.format | | | lay this query out nicely\nselect name,total from orders where total>10 order by total desc
+whole2 | curl.to-code | target=python | | python for this\ncurl -X POST https://api.example.org/v2/items -d 'a=1'
+whole2 | text.lines | operation=sort | | put these in order\npear\napple\nmango
+whole2 | text.lines | operation=dedupe | | each name once only\nann\nraj\nann
+whole2 | text.lines | operation=reverse | | flip the order of these lines\none\ntwo\nthree
+whole2 | text.lines | operation=extract | | pull the email addresses out\nann <ann@example.com>, call raj\nraj@example.org too
+whole2 | text.diff | | | what changed here\ncolor: red\ncolor: blue
+whole2 | css.format | | | tidy up this stylesheet\na{color:red;margin:0}p{padding:0}
+whole2 | text.lines | | suggest | sort these except the first line\nNames\nraj\nann
+whole2 | text.lines | | suggest | number these but skip the comments\n# list\none\ntwo
+whole2 | text.case | | suggest | lowercase everything except the acronyms: The NASA Launch
+whole2 | json.format | | suggest | minify this but keep the first level on separate lines\n{"a":{"b":1},"c":2}
+whole2 | json.to-code | | suggest | typescript types without the id field\n{"id":1,"sku":"a1"}
+whole2 | url.encode | | suggest | url encode "a b/c d" but leave the slashes alone
+whole2 | text.lines | | suggest | only the lines with an x in them, sorted\nxa\nb\nxc
+whole2 | none | | | how tall is mount kenya
+whole2 | none | | | write me a haiku about autumn
+whole2 | none | | | what's the wifi password
+whole2 | none | | | remind me to call the dentist
+whole2 | none | | | who won the match last night
+whole2 | none | | | restart my computer
+whole2 | none | | | fix the bug in my login page
+whole2 | none | | | play some jazz

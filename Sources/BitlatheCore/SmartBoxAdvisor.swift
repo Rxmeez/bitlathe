@@ -42,6 +42,8 @@ extension SmartBox {
             let found: [String: Material]
             /// The tools that read the data beside the request, when it is certain what that data is.
             let dataTools: Set<String>?
+            /// Tools the request speaks against ("not yaml"), or that are known to fail.
+            let unfit: Set<String>
             /// Options the request names outright ("md5", "tokyo"), also found without the model.
             let named: [String: OptionValues]
 
@@ -114,7 +116,7 @@ extension SmartBox {
             let dataTools: Set<String>? = (material.bodyDetections.first?.score.confidence ?? 0) >= 0.9 ? Set(material.fits.keys)
                 : SmartBox.looksLikeBrokenJSON(body) ? Set(material.fits.keys).union(["json.format"]).subtracting(["text.case"]) : nil
             return Query(kind: .request, text: trimmed, request: request, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
-                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: dataTools, named: named)
+                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: dataTools, unfit: unfit, named: named)
         }
 
         /// The same query without the tools whose answer would be thrown away: they fail on this data, give it back
@@ -341,7 +343,7 @@ extension SmartBox {
             let sample = trimmed.count > sampleLength ? String(trimmed.prefix(sampleLength)) + "…" : trimmed
             let schema: [String: Any] = ["type": "object", "name": "Identification", "properties": [["name": "label", "schema": ["type": "string"]]]]
             return Query(kind: .identify, text: trimmed, request: "", instructions: identifyInstructions, prompt: "Text:\n" + sample, shortlist: [],
-                         schema: json(schema), followUps: "{}", leftOut: [], found: [:], dataTools: nil, named: [:])
+                         schema: json(schema), followUps: "{}", leftOut: [], found: [:], dataTools: nil, unfit: [], named: [:])
         }
 
         static let identifyInstructions = """

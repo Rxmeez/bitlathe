@@ -38,6 +38,9 @@ extension SmartBox.Advisor {
 
         // Numbers are read whole: "128.50" is not 128 and 50.
         var left = numbers(in: request).filter { n in !given.contains(n) && !(n == "1" && action.options["count"] == .int(1)) }.sorted()
+        // "~2.3.0" is a range of versions, and "2.3.0" is one of them.
+        let all = input + " " + chosen + " " + body.prefix(20_000)
+        left += request.matches(of: /[~^<>=≥≤]+ ?\d[\w.]*/).map { String($0.output) }.filter { !all.contains($0) }
         // "a password I can remember" means a passphrase. A plain password has not used that word.
         let ignored = Set((SmartBox.Advisor.vocabulary[action.tool.id]?.means ?? [:]).filter { setting, _ in
             let pair = setting.split(separator: "=", maxSplits: 1).map(String.init)

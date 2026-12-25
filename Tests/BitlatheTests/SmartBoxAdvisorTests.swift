@@ -267,6 +267,32 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertNil(plain.actions.first?.unmet)
     }
 
+    func testTheRequestIsNoPartOfTheData() async throws {
+        for (text, data) in [
+            ("{\"a\":1,\"b\":[1,2,}\nwhere is the mistake", "{\"a\":1,\"b\":[1,2,}"),
+            ("red%20kite%3F in plain letters", "red%20kite%3F"),
+            ("turn &lt;br&gt; back into the real characters", "&lt;br&gt;"),
+        ] {
+            let screen = await Advisor.withSuggestions(try analyse(text), for: text, tools: tools)
+            XCTAssertEqual(screen.actions.first?.inputOverride, data, text)
+        }
+        let whole = "Fish &amp; chips are good"
+        let screen = await Advisor.withSuggestions(try analyse(whole), for: whole, tools: tools)
+        XCTAssertNil(screen.actions.first?.inputOverride, "all of it is data")
+    }
+
+    func testARangeIsNotOneOfItsVersions() async throws {
+        let text = "does ~2.3.0 let 2.4.0 in"
+        let q = try forced(text)
+        let made = try XCTUnwrap(pick(#"{"tool":"semver.compare"}"#, q))
+        XCTAssertFalse(Advisor.answers(made, request: text, body: ""), made.inputOverride ?? "")
+    }
+
+    func testMoreWaysOfAskingAreHeard() throws {
+        for text in ["mint a ulid for me", "a passphrase of five words would be great", "sha256 sum, input is hedgehog", "Z29vZCBuaWdodA== reads what once decoded"] { XCTAssertTrue(Advisor.asks(text), text) }
+        for text in ["the new passphrase would be sent by post", "thanks for the review", "Deploy finished, all checks are green"] { XCTAssertFalse(Advisor.asks(text), text) }
+    }
+
     func testAnotherFormatIsNotACondition() {
         XCTAssertNil(Advisor.condition(in: "can I have this without the yaml"))
         XCTAssertNil(Advisor.condition(in: "sort these please"))

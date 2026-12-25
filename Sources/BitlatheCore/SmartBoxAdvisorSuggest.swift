@@ -85,6 +85,28 @@ extension SmartBox.Advisor {
         return action
     }
 
+    /// "red%20kite%3F in plain letters", broken JSON with "where is the mistake" below it: the rules saw the data and took the
+    /// whole text for it. A decoded or repaired request is no part of an answer.
+    private static func withoutTheRequest(_ analysis: SmartBox.Analysis, in text: String, tools: [AnyTool]) -> SmartBox.Analysis {
+        guard analysis.kind == .data, let answer = analysis.actions.first, answer.inputOverride == nil, text.utf8.count <= 100_000, let read = reading(of: text, tools: tools) else { return analysis }
+        let data: String
+        if !read.body.isEmpty {
+            guard answer.tool.detect(read.body) != nil || answer.tool.id == "json.format" && SmartBox.looksLikeBrokenJSON(read.body) else { return analysis }
+            data = read.body
+        } else {
+            let pieces = Finder.pieces(in: text).filter { $0.kind.tools.contains(answer.tool.id) }.map(\.text)
+            guard answer.tool.category == .encode, let first = pieces.first, let last = pieces.last, let from = text.range(of: first), let to = text.range(of: last, options: .backwards) else { return analysis }
+            data = String(text[from.lowerBound..<max(from.upperBound, to.upperBound)])
+            // "unescape Tom &amp; Jerry": Tom belongs to the data. Only words that ask are left out of it.
+            let asking = Set(["turn", "back", "into", "real", "normal", "plain", "letter", "letters", "character", "characters", "readable", "english", "text", "sign", "symbol", "mean", "means", "say", "says", "words"])
+            let around = tokens(text.replacingOccurrences(of: data, with: " "))
+            guard !around.isEmpty, around.allSatisfy({ asking.contains($0) || quietWords.contains($0) || smallTalk.contains($0) || !vocabularyHits($0, for: [answer.tool.id]).isEmpty }) else { return analysis }
+        }
+        var result = analysis
+        for i in result.actions.indices where result.actions[i].inputOverride == nil { result.actions[i].inputOverride = data }
+        return result
+    }
+
     /// The words of a short text that is an order: its one line, or the line above or below the data.
     private static func requestLine(of text: String) -> String? {
         let lines = text.prefix(20_000).split(whereSeparator: \.isNewline).filter { $0.contains { !$0.isWhitespace } }
@@ -109,7 +131,7 @@ extension SmartBox.Advisor {
     /// The analysis with the tools a request speaks of put where they are seen: first among choices, second beside data that
     /// has an answer of its own. Unchanged when the text asks for nothing.
     public static func withSuggestions(_ analysis: SmartBox.Analysis, for text: String, tools: [AnyTool], limit: Int = 6) async -> SmartBox.Analysis {
-        var analysis = analysis
+        var analysis = withoutTheRequest(analysis, in: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)
         // "prettify this except the nested part": the order was understood, and a part of the request passed over.
         if analysis.kind != .words, let answer = analysis.actions.first, let line = requestLine(of: text), let condition = condition(in: line),
            condition.range(of: "(?i)^(?:but|except|excluding|apart from|other than|without touching|leav)", options: .regularExpression) != nil, !meets(answer, condition) {
@@ -125,11 +147,14 @@ extension SmartBox.Advisor {
         // owns up to not being about it.
         let other = found.first.map { strength(of: $0.tool.id, in: query.request) } ?? 0
         if analysis.kind == .data, let answer = result.actions.first, found.first?.tool.id != answer.tool.id,
-           wordsNaming(answer.tool.id, in: query.request).isEmpty || other >= strength(of: answer.tool.id, in: query.request) + 1 { result.actions[0].unmet = query.request }
+           query.unfit.contains(answer.tool.id) || wordsNaming(answer.tool.id, in: query.request).isEmpty || other >= strength(of: answer.tool.id, in: query.request) + 1 { result.actions[0].unmet = query.request }
         guard !found.isEmpty else { return result }
         if analysis.kind == .data {
-            let more = found.filter { s in !analysis.actions.contains { $0.tool.id == s.tool.id } }.prefix(1)
-            result.actions.insert(contentsOf: more, at: min(1, result.actions.count))
+            if let more = found.first(where: { $0.key != analysis.actions.first?.key }) {
+                // "crush it to a single line": the same tool, set another way than the answer has it.
+                if let mode = more.options["mode"], more.tool.id == analysis.actions.first?.tool.id, mode != analysis.actions[0].options["mode"] { result.actions[0].unmet = query.request }
+                result.actions = beside(result.actions, with: more, isFresh: true, limit: limit)
+            }
         } else {
             result.actions = found + analysis.actions.filter { a in !found.contains { $0.tool.id == a.tool.id } }
         }

@@ -150,7 +150,8 @@ final class AdvisorEvalTests: XCTestCase {
                 guard c.tools.contains(a.tool.id) || a.then.map({ c.tools.contains($0.tool.id) }) == true else { return false }
                 // What works on any text would work on the words of the request here, not on its data.
                 if rules.kind == .words, a.inputOverride == nil, !a.opensTool, a.tool.io.input != .none { return false }
-                if let data = c.data, data != "suggest", let input = a.inputOverride, input.trimmingCharacters(in: .whitespacesAndNewlines) != data { return false }
+                // A tool that ran on the request as well as on the data has not answered it.
+                if let data = c.data, data != "suggest", !a.opensTool, a.tool.io.input != .none, (a.inputOverride ?? c.text).trimmingCharacters(in: .whitespacesAndNewlines) != data { return false }
                 return c.options.allSatisfy { key, values in values.contains((a.options[key] ?? a.tool.optionFields.first { $0.key == key }?.defaultValue)?.stringValue ?? "") }
             }
             let shown = actions.prefix(3).map { $0.key + ($0.unmet.map { " (not done: \($0))" } ?? "") }.joined(separator: ", ")
@@ -160,7 +161,7 @@ final class AdvisorEvalTests: XCTestCase {
                 continue
             }
             n += 1
-            if let answer, c.data != "suggest" || answer.unmet != nil, isRight(answer) { first += 1; if trace { lines.append("RIGHT        \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(40))”") }; continue }
+            if let answer, c.data != "suggest", isRight(answer) { first += 1; if trace { lines.append("RIGHT        \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(40))”") }; continue }
             if answer == nil || answer?.unmet != nil, let hit = actions.prefix(3).first(where: isRight) {
                 among += 1
                 if trace { lines.append("SUGGESTED    \(name): \(shown)") }

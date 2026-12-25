@@ -119,10 +119,11 @@ extension SmartBox {
             guard query.kind == .request else { return query }
             var useless = Set<String>()
             let questions = object(query.followUps) ?? [:]
-            for id in query.shortlist where questions[id] == nil {
+            for id in query.shortlist {
                 guard let action = action(fromReply: "{\"tool\":\"\(id)\"}", query: query, tools: tools) else { useless.insert(id); continue }
                 // Formatters are slow to start, and slow hashes are slow on purpose. Those are tried once they are chosen.
-                guard action.tool.category != .format, id != "password.hash", let input = action.inputOverride, !input.isEmpty, input.utf8.count <= 4096 else { continue }
+                // With its options still open there is nothing to try yet either.
+                guard questions[id] == nil, action.tool.category != .format, id != "password.hash", let input = action.inputOverride, !input.isEmpty, input.utf8.count <= 4096 else { continue }
                 if await !works(action) { useless.insert(id) }
             }
             return useless.isEmpty ? query : Self.query(for: text, analysis: analysis, tools: tools, leftOut: useless.union(query.leftOut))

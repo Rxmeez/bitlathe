@@ -220,3 +220,86 @@ tune | text.case | target=camel | | how would a javascript developer name "total
 tune | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
 tune | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
 tune | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
+
+# --- blind: round two, written before the last changes were measured
+blind | time.unix | | 1655555555 | our logs show 1655555555, what day was that
+blind | time.unix | timeZone=Asia/Singapore | 2025-03-01T08:30:00Z | what will the clock say in singapore at 2025-03-01T08:30:00Z
+blind | jwt.debug | | | has this login run out yet\neyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlMTIz
+blind | cidr.calc | | 192.168.10.77 in 192.168.8.0/22 | is 192.168.10.77 part of the network 192.168.8.0/22
+blind | cidr.calc | | 10.4.0.0/14 | which addresses does 10.4.0.0/14 run from and to
+blind | semver.compare | | 4.0.0-rc.2\n4.0.0-rc.10 | which came first, 4.0.0-rc.2 or 4.0.0-rc.10
+blind | cron.parse | | 0 22 * * 0 | at what moments does 0 22 * * 0 go off
+blind | http.reference | | 304 | the browser says 304, is that bad
+blind | mime.lookup | | .svg | what should the content type header be for .svg
+blind | chmod.calc | | rwxr-x--- | can others open a folder that is rwxr-x---
+blind | url.parse | | https://news.example.com/story?id=7&utm_medium=social | what is all the stuff after the question mark in https://news.example.com/story?id=7&utm_medium=social
+blind | color.convert | | #0a84ff | how much blue is there in #0a84ff
+blind | convert.bytesize | | 48 GB | what is 48 GB when you count in 1024s
+blind | convert.units | | | how long is 7200 minutes in normal terms
+blind | number.base | | 0b110101 | what number is 0b110101
+blind | base64.text | mode=decode | bWVldCBtZSBhdCBub29u | a friend sent me bWVldCBtZSBhdCBub29u, what is it supposed to say
+blind | base64.text | mode=encode | | I have to pass "client:pa55" as a basic auth header value
+blind | url.encode | mode=decode | caf%C3%A9%20au%20lait | what is caf%C3%A9%20au%20lait without the percent signs
+blind | html.entities | mode=encode | | show "a < b && c" literally on a web page
+blind | hash.generate | algorithm=md5 | | what is the md5 of "open sesame"
+blind | string.escape | language=json | | how do I put "say \"hi\"" inside a json string
+blind | text.case | target=kebab | | what would "Main Navigation Bar" be as a css class name with dashes
+blind | text.case | target=title | | write "a tale of two cities" the way it is on a book cover
+blind | string.inspect | | | will "Thanks for your patience, we are back online" fit in 40 characters
+blind | text.diff | | | what is different about the second one\ncolor: red;\ncolor: rod;
+blind | text.lines | operation=sort | | alphabetise the guest list\nzoe\nmarta\nabel
+blind | text.lines | operation=dedupe | | some of these are in here twice\n10.0.0.1\n10.0.0.2\n10.0.0.1\n10.0.0.9
+blind | text.lines | operation=join | | make one comma separated line out of these\nmon\ntue\nwed
+blind | json.format | | | something is off in here and I cannot find it\n{"id": 7, "tags": ["a", "b"}
+blind | json.format | mode=minify | | make this as small as possible\n{\n  "on": true,\n  "off": false\n}
+blind | json.to-code | language=python | | what would a python dataclass for this look like\n{"id":1,"title":"x"}
+blind | convert.yaml-json | | | our helm chart needs this in yaml\n{"image":{"tag":"1.2"},"replicas":2}
+blind | convert.json-csv | | | I want one row per person in a sheet\n[{"name":"Ada","city":"London"},{"name":"Linus","city":"Helsinki"}]
+blind | convert.json-xml | | | the old soap service only eats xml\n{"order":{"id":5,"sku":"A1"}}
+blind | sql.format | | | who writes sql on one line, make this legible\nselect id,name from users u inner join teams t on t.id=u.team_id where t.name='core'
+blind | curl.to-code | target=go | | I need to make this call from go\ncurl -H 'Accept: application/json' https://api.example.com/v2/orders
+blind | markdown.preview,convert.markdown-html | | | what will this look like once it is rendered\n## Install\n\n1. Download\n2. Run `setup`
+blind | random.string | | | I need something nobody will guess for the router
+blind | random.string | kind=pin | | pick a pin for my new bank card
+blind | id.generate | count=3 | | three ids that will never clash for my database rows
+blind | fake.data | | | I need a handful of invented users for a demo
+blind | lorem.ipsum | | | some filler text for a page layout please
+blind | qr.code | | https://example.com/wifi | let guests open https://example.com/wifi with their camera
+blind | password.hash | algorithm=bcrypt | | how would "tr0ub4dor" look after bcrypt
+blind | key.generate | | | I need a fresh key pair to log in to my server
+blind | aes.gcm | | | scramble this so only someone with the password can read it: the keys are under the mat
+blind | none | | | how tall is mount everest
+blind | none | | | write me a cover letter for a design job
+blind | none | | | which laptop should I buy
+blind | none | | | why does my docker container keep restarting
+blind | none | | | turn off the wifi on my mac
+
+# --- quietblind: texts that ask for nothing, written with the set above
+quietblind | none | | | The server room will be closed for maintenance on Saturday morning.
+quietblind | none | | | We hash every password with bcrypt before it reaches the database.
+quietblind | none | | | Standup is at 9:30 from now on
+quietblind | none | | | Her new phone number is on the back of the card
+quietblind | none | | | feat(api): return ISO timestamps instead of unix seconds
+quietblind | none | | | Convert all dates to UTC in the exporter
+quietblind | none | | | FIXME this breaks when the csv has empty rows
+quietblind | none | | | Hello team,\n\nThe quarterly report is ready. You can download it from the shared folder until Friday.\n\nRegards,\nMarta
+quietblind | none | | | Dear Ada, thank you for the lovely flowers.
+quietblind | none | | | lorem dolor flibber wobble
+quietblind | none | | | qwerty uiop asdf ghjk
+quietblind | none | | | 2025-11-02T10:22:31Z WARN cache miss for key user:42:json\n2025-11-02T10:22:32Z INFO refreshed cache in 18 ms\n2025-11-02T10:22:35Z ERROR could not parse yaml
+quietblind | none | | | Exception in thread "main" java.lang.IllegalArgumentException: Invalid UUID string: abc\n\tat java.base/java.util.UUID.fromString(UUID.java:280)\n\tat com.example.Main.main(Main.java:9)
+quietblind | none | | | error[E0382]: borrow of moved value: `token`\n --> src/main.rs:14:20
+quietblind | none | | | fn encode_base64(input: &str) -> String {\n    general_purpose::STANDARD.encode(input)\n}
+quietblind | none | | | class ColorPicker:\n    def to_hex(self):\n        return "#%02x%02x%02x" % self.rgb
+quietblind | none | | | Host: example.com\nUser-Agent: curl/8.4.0\nAccept: */*
+quietblind | none | | | kubectl get pods -n production -o yaml
+quietblind | none | | | brew install jq && jq --version
+quietblind | none | | | Eggs, flour, butter, two lemons and some sugar
+quietblind | none | | | Water the plants\nFeed the cat\nPay the rent\nSort the recycling
+quietblind | none | | | The token expired while I was still typing, so I had to sign in again.
+quietblind | none | | | Version 2.4.1 is out and it fixes the crash on launch.
+quietblind | none | | | Chapter 3\n\nThe captain counted the lines on the map and said nothing for a long while.
+quietblind | none | | | Please note that passwords are case sensitive.
+quietblind | none | | | I generated the ids yesterday and put them in the spreadsheet.
+quietblind | none | | | Flat 4, 27 Orchard Road, Bristol BS6 5QT
+quietblind | none | | | Tests: 1 failed, 212 passed, 213 total\nTime: 8.41 s

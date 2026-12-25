@@ -41,11 +41,12 @@ public enum StorePaths {
 
     #if DEBUG
     /// One database per harness launch, so launches side by side do not see each other's history, and none learns from
-    /// an earlier one. What launches that have ended left behind is removed.
+    /// an earlier one. What launches that have ended left behind is removed: "no such process", not merely "not
+    /// permitted", which is what the sandbox answers for a launch that is still running.
     private static let harnessDatabase: URL = {
         let folder = FileManager.default.temporaryDirectory
         for file in (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] where file.hasPrefix("bitlathe-harness-") {
-            guard let pid = file.dropFirst(17).split(separator: ".").first.flatMap({ Int32($0) }), kill(pid, 0) != 0 else { continue }
+            guard let pid = file.dropFirst(17).split(separator: ".").first.flatMap({ Int32($0) }), kill(pid, 0) != 0, errno == ESRCH else { continue }
             try? FileManager.default.removeItem(at: folder.appendingPathComponent(file))
         }
         return folder.appendingPathComponent("bitlathe-harness-\(ProcessInfo.processInfo.processIdentifier).sqlite")

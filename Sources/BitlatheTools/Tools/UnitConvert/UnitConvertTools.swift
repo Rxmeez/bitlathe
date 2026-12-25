@@ -251,7 +251,7 @@ public struct UnitConverterTool: DevTool {
         return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60) + (ms > 0 ? String(format: ".%03d", ms) : "")
     }
     static func iso(seconds: Double) -> String {
-        var rem = Int(seconds)
+        var rem = Int(nearest: seconds)
         let d = rem / 86400; rem %= 86400
         let h = rem / 3600; rem %= 3600
         let m = rem / 60; rem %= 60

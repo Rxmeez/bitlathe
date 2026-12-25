@@ -29,7 +29,7 @@ public struct ColorTool: DevTool {
 
     public static func formats(_ c: RGBA) -> [(String, String)] {
         let hsl = c.hsl, hsb = c.hsb, cmyk = c.cmyk, ok = c.oklch, lab = c.lab, p3 = c.displayP3
-        let a = c.a
+        let a = c.clamped.a, alphaHex = String(format: "%02X", Int((a * 255).rounded()))
         let alphaCSS = a < 1 ? " / \(f(a, 2))" : ""
         var out: [(String, String)] = [
             ("HEX", c.hex),
@@ -48,8 +48,8 @@ public struct ColorTool: DevTool {
             ("SwiftUI (hex ext.)", "Color(hex: 0x\(c.hex.dropFirst().prefix(6)))"),
             ("NSColor", "NSColor(srgbRed: \(f(c.clamped.r, 3)), green: \(f(c.clamped.g, 3)), blue: \(f(c.clamped.b, 3)), alpha: \(f(a, 2)))"),
             ("UIColor", "UIColor(red: \(f(c.clamped.r, 3)), green: \(f(c.clamped.g, 3)), blue: \(f(c.clamped.b, 3)), alpha: \(f(a, 2)))"),
-            ("Android", "Color(0x\(a < 1 ? String(format: "%02X", Int(a * 255)) : "FF")\(c.hex.dropFirst().prefix(6)))"),
-            ("Flutter", "Color(0x\(a < 1 ? String(format: "%02X", Int(a * 255)) : "FF")\(c.hex.dropFirst().prefix(6)))"),
+            ("Android", "Color(0x\(alphaHex)\(c.hex.dropFirst().prefix(6)))"),
+            ("Flutter", "Color(0x\(alphaHex)\(c.hex.dropFirst().prefix(6)))"),
             ("CSS variable", "--color: \(c.hex.lowercased());"),
             ("Tailwind (nearest)", ColorParser.nearestTailwind(c)),
             ("Integer", String(Int(c.r255) << 16 | Int(c.g255) << 8 | Int(c.b255))),

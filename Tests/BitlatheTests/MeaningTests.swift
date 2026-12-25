@@ -64,4 +64,88 @@ final class MeaningTests: XCTestCase {
         let list = try await T.text(HTMLFormatTool.self, "<ul><li>{{ a }}<li>b</ul>")
         XCTAssertEqual(list.trimmed(), "<ul>\n  <li>{{ a }}</li>\n  <li>b</li>\n</ul>")
     }
+
+    // MARK: Minifiers
+
+    private func minified<X: DevTool>(_ tool: X.Type, _ cases: [(String, String)], file: StaticString = #filePath, line: UInt = #line) async throws {
+        for (source, right) in cases {
+            let out = try await T.text(tool, source, ["mode": .string("minify")])
+            XCTAssertEqual(out, right, source, file: file, line: line)
+        }
+    }
+
+    func testCSSKeepsSpaceThatMeansSomething() async throws {
+        try await minified(CSSFormatTool.self, [
+            (".card :hover { color : red ; }", ".card :hover{color:red}"),
+            (".a > .b + .c ~ .d , e { width: calc( 1px + 2px ) ; margin : 0  auto }", ".a>.b+.c~.d,e{width:calc(1px + 2px);margin:0 auto}"),
+            ("@media screen and (min-width: 1px) { .a { margin: calc(100% - (2 * 1em)) } }", "@media screen and (min-width:1px){.a{margin:calc(100% - (2 * 1em))}}"),
+            ("a { content: \"a  /* x */ ;}\"; color: red; }", "a{content:\"a  /* x */ ;}\";color:red}"),
+            (".\\31 0 a{color:red}.\\26 {color:blue}", ".\\31 0 a{color:red}.\\26 {color:blue}"),
+            ("a { margin: 1px/**/2px }", "a{margin:1px/**/2px}"),
+            ("a{background:url(data:image/png;base64,AA==) , url(\"a b.png\")}", "a{background:url(data:image/png;base64,AA==),url(\"a b.png\")}"),
+            (":root { --x: ; --z: a , b }", ":root{--x: ;--z:a,b}"),
+            // A stray ; outside the blocks spoils the rule after it, for the browser too.
+            ("a{color:red}; b{color:blue}", "a{color:red};b{color:blue}"),
+            (".a { & :hover { color: red } &:hover { color: blue } }", ".a{& :hover{color:red}&:hover{color:blue}}"),
+            ("$a: 1px; // it's { a note\n.b { width: $a + 2px; #{$k} :focus { c: d } @include m( $a , 1 ) }", "$a:1px;// it's { a note\n.b{width:$a + 2px;#{$k} :focus{c:d}@include m($a,1)}"),
+            ("$a: 1px; // a note\n.b { width: $a + 2px; }", "$a:1px;.b{width:$a + 2px}"),
+        ])
+    }
+
+    func testHTMLKeepsTheSpaceBetweenWords() async throws {
+        try await minified(HTMLFormatTool.self, [
+            ("<b>Hello</b> <i>world</i>", "<b>Hello</b> <i>world</i>"),
+            ("<p>\n  a  <b> b </b>\n  <!-- c --> d\n</p>\n<p>x</p>", "<p>a <b> b </b> d</p><p>x</p>"),
+            ("<a\nhref=\"x\"\n title=\"a  b\n c\" >y</a>", "<a href=\"x\" title=\"a  b\n c\">y</a>"),
+            ("<p>a\u{A0} \u{A0}b</p>", "<p>a\u{A0} \u{A0}b</p>"),
+            ("<div> <pre>  a\n  b </pre> <textarea>  x\n </textarea> </div>", "<div><pre>  a\n  b </pre><textarea>  x\n </textarea></div>"),
+            ("<span style=\"white-space: pre\">a   b</span>  x", "<span style=\"white-space: pre\">a   b</span> x"),
+            ("<!--[if !IE]><!--> <p>x</p> <!--<![endif]-->", "<!--[if !IE]><!--><p>x</p><!--<![endif]-->"),
+            ("<button>a</button>\n<button>b</button>", "<button>a</button> <button>b</button>"),
+            ("<p>x <script>var a = \"  \"</script> y</p>", "<p>x <script>var a = \"  \"</script> y</p>"),
+            ("<p><?php echo 1 ?>\nb  <% if a > b %>  c</p>", "<p><?php echo 1 ?>\nb <% if a > b %> c</p>"),
+            ("<img src=a>\n<img src=b>", "<img src=a> <img src=b>"),
+        ])
+    }
+
+    func testJavaScriptMinifiesToTheSameProgram() async throws {
+        // Node prints the same for each pair: 'a  /* x */ /[/*]  "/ // y', then 2 2.
+        try await minified(JavaScriptFormatTool.self, [
+            ("console.log('a  /* x */', /[/*]  \"/, `// y`)", "console.log(\"a  /* x */\",/[/*]  \"/,\"// y\");"),
+            ("console.log(1 - -1, 1 + +1)", "console.log(2,2);"),
+            ("/*! lic */ // c\nvar x = y\n++x", "/*! lic */\nvar x=y;++x;"),
+        ])
+    }
+
+    func testSQLKeepsWhatIsQuotedAsEachDatabaseReadsIt() async throws {
+        let cases: [(dialect: String, source: String, right: String)] = [
+            // SQLite reads all of these alike before and after.
+            ("sql", "select b from t where b = 'C:\\' or b = 'x  y'", "select b from t where b = 'C:\\' or b = 'x  y'"),
+            ("sql", "select a -- it's\n, b from t where a in ( 1 , 2 )", "select a,b from t where a in (1,2)"),
+            ("sql", "select 1 /* a /* b */ + 2", "select 1 + 2"),
+            ("sqlite", "select [c  d], `c  d`  from t", "select [c  d],`c  d` from t"),
+            ("mysql", "select 'it\\'s   a', 5--3 # why  '\nfrom t", "select 'it\\'s   a',5--3 from t"),
+            // Is # a comment here? Its line break stays, so either way it reads the same.
+            ("sql", "select 'x' # why\nfrom  t", "select 'x' # why\nfrom t"),
+            ("sql", "select 'x' # it's\nfrom  t", "select 'x' from t"),
+            ("postgresql", "create function f() returns int as $$\n  -- note\n  select 1\n$$ language sql;\nselect 'foo'\n'bar'", "create function f() returns int as $$\n  -- note\n  select 1\n$$ language sql;select 'foo'\n'bar'"),
+            ("tsql", "select  1\nGO\nselect  2", "select 1\nGO\nselect 2"),
+            ("plsql", "select q'[it's   -- ok]'  from dual", "select q'[it's   -- ok]' from dual"),
+        ]
+        for (dialect, source, right) in cases {
+            try await AEq(try await T.text(SQLFormatTool.self, source, ["minify": .bool(true), "dialect": .string(dialect)]), right, "\(dialect): \(source)")
+        }
+    }
+
+    func testXMLKeepsItsText() async throws {
+        try await minified(XMLFormatTool.self, [
+            ("<a>\n  <b>x</b>\n  <c />\n</a>", "<a><b>x</b><c/></a>"),
+            ("<p><b>Hello</b> <i>world</i></p>", "<p><b>Hello</b> <i>world</i></p>"),
+            ("<a>\n<b>t</b><![CDATA[ > \n < ]]>\n</a>", "<a>\n<b>t</b><![CDATA[ > \n < ]]>\n</a>"),
+            ("<a b=\"1  2&#10;3\">\n<b> </b>\n<c>&#13;</c></a>", "<a b=\"1  2&#10;3\"><b> </b><c>&#13;</c></a>"),
+            ("<a xml:space=\"preserve\">\n <b/>\n</a>", "<a xml:space=\"preserve\">\n <b/>\n</a>"),
+        ])
+        let out = try await T.text(XMLFormatTool.self, "<a b='1&#10;2'><t>  two  <i>words</i> </t><!-- a\n b --><u>&#160;</u></a>", ["declaration": .bool(false)])
+        XCTAssertEqual(out, "<a b=\"1&#10;2\">\n  <t>  two  <i>words</i> </t>\n  <!-- a\n b -->\n  <u>&#160;</u>\n</a>")
+    }
 }

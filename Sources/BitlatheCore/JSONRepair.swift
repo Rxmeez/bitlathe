@@ -5,7 +5,8 @@ import Foundation
 /// gives the same output.
 ///
 /// Two promises. Every key and value of the source is in the result, in the same order; text that cannot be read that way
-/// is not repaired at all. And every change is reported, with its place.
+/// is not repaired at all. (A key that breaks off in the middle has no value and is no key yet: it is left out, by name.)
+/// And every change is reported, with its place.
 ///
 /// How: the text is cut into tokens, and the cheapest set of changes to the punctuation that makes the whole of it JSON
 /// is looked for. Reading on to the end is what tells a mistyped bracket (`[1,2,3}, "d": 4}`) from a missing one.
@@ -41,6 +42,8 @@ public enum JSONRepair {
         // A piece copied out of the middle of an object (`"name": "x", "age": 3`): give it its braces back.
         let isPiece = text.range(of: #"^\s*"(?:[^"\\\n]|\\.)*"\s*:"#, options: .regularExpression) != nil
         let source = Array(text.unicodeScalars)
+        // Nothing is wrong with it but that it stops too early. Then nothing before the end is touched.
+        if let (parts, notes) = CutOff.closed(source) { return result(parts, notes, source) }
         var best: Reading?
         if let tokens = Lexer.tokens(of: source, linesEndStrings: false) {
             best = Reading(tokens: tokens.tokens, comments: tokens.comments, isPiece: isPiece)
@@ -52,6 +55,10 @@ public enum JSONRepair {
         }
         guard let best else { return nil }
         let (parts, notes) = best.write()
+        return result(parts, notes, source)
+    }
+
+    private static func result(_ parts: [String], _ notes: [Note], _ source: [Unicode.Scalar]) -> Result? {
         guard !notes.isEmpty else { return nil }
         let json = parts.joined()
         guard let data = json.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) != nil else { return nil }
@@ -87,6 +94,7 @@ public enum JSONRepair {
     fileprivate enum Fix: Hashable {
         case joined(Int), braces, comma, colon, semicolon, equals, trailingComma, strayComma, strayColon, strayBracket(String), added(String), addedAtEnd(String)
         case swapped(String, String), quotes, key, read(String, String), openString, innerQuote, lineBreak, backslash, null, comment, ellipsis, bare
+        case halfKey(String), halfEscape
     }
 
     fileprivate struct Note {
@@ -188,8 +196,160 @@ public enum JSONRepair {
             case .null: return n("put null where a value was missing", "put null where # values were missing")
             case .comment: return n("removed 1 comment", "removed # comments")
             case .ellipsis: return n("left out “…”", "left out “…” # times")
+            case .halfKey(let name): return name.isEmpty ? "left out a key that was only begun" : "left out the half-written key “\(name.count > 40 ? name.prefix(40) + "…" : name)”"
+            case .halfEscape: return "left out half a character at the end"
             case .bare: return n("quoted 1 bare word", "quoted # bare words")
             }
+        }
+    }
+
+    // MARK: - Cut off
+
+    /// JSON that is right as far as it goes. It is read strictly, and where it stops says what is open.
+    private struct CutOff {
+        private let s: [Unicode.Scalar]
+        private var i = 0
+        private var parts: [String] = [], notes: [Note] = []
+        /// Open brackets, and how far in the line stands that each was opened on.
+        private var open: [(isObject: Bool, indent: Int)] = []
+        private var indent = 0, isLineStart = true
+        /// Where the string that breaks off has half a character at its end.
+        private var halfEscape: Int?
+
+        private init(_ s: [Unicode.Scalar]) { self.s = s }
+
+        /// Nil for text that is whole, or has something else wrong with it.
+        static func closed(_ s: [Unicode.Scalar]) -> (parts: [String], notes: [Note])? {
+            var c = CutOff(s)
+            guard c.read() else { return nil }
+            return (c.parts, c.notes)
+        }
+
+        private enum Expect { case value, itemOrEnd, key, keyOrEnd, colon, commaOrEnd }
+
+        private mutating func read() -> Bool {
+            var expect = Expect.value
+            while skipSpace() {
+                let start = i, c = s[i]
+                // A document that is laid out says by its indentation when a bracket is missing further up.
+                if isLineStart, let last = open.last, "}]".unicodeScalars.contains(c) ? indent != last.indent : open.count > 1 && indent <= last.indent { return false }
+                isLineStart = false
+                switch (c, expect) {
+                case ("{", .value), ("{", .itemOrEnd), ("[", .value), ("[", .itemOrEnd):
+                    open.append((c == "{", indent)); add(start)
+                    expect = c == "{" ? .keyOrEnd : .itemOrEnd
+                case ("}", .keyOrEnd), ("}", .commaOrEnd), ("]", .itemOrEnd), ("]", .commaOrEnd):
+                    guard open.last?.isObject == (c == "}") else { return false }
+                    open.removeLast(); add(start)
+                    // Whole, or followed by something that does not belong to it.
+                    if open.isEmpty { return false }
+                    expect = .commaOrEnd
+                case (",", .commaOrEnd): add(start); expect = open.last?.isObject == true ? .key : .value
+                case (":", .colon): add(start); expect = .value
+                case ("\"", .key), ("\"", .keyOrEnd):
+                    guard let isWhole = string() else { return false }
+                    guard isWhole else { return finishKey(start) }
+                    parts.append(text(start..<i)); expect = .colon
+                case ("\"", .value), ("\"", .itemOrEnd):
+                    guard !open.isEmpty, let isWhole = string() else { return false }
+                    guard isWhole else { return finishString(start) }
+                    parts.append(text(start..<i)); expect = .commaOrEnd
+                case (_, .value), (_, .itemOrEnd):
+                    guard !open.isEmpty else { return false }
+                    while i < s.count, !s[i].properties.isWhitespace, !",:{}[]\"".unicodeScalars.contains(s[i]) { i += 1 }
+                    guard let value = word(text(start..<i), isLast: i == s.count) else { return false }
+                    if value != text(start..<i) { notes.append(Note(fix: .read(text(start..<i), value), place: start..<i, token: parts.count)) }
+                    parts.append(value); expect = .commaOrEnd
+                default: return false
+                }
+            }
+            guard !open.isEmpty else { return false }
+            switch expect {
+            case .key: takeBackComma(isReported: true)
+            case .value where parts.last == ",": takeBackComma(isReported: true)
+            case .colon: parts.append(":"); null()
+            case .value: null()
+            default: break
+            }
+            return close()
+        }
+
+        private mutating func skipSpace() -> Bool {
+            while i < s.count, [" ", "\t", "\n", "\r"].contains(s[i]) {
+                if s[i] == "\n" { isLineStart = true; indent = 0 } else { indent += isLineStart || parts.isEmpty ? 1 : 0 }
+                i += 1
+            }
+            return i < s.count
+        }
+
+        private func text(_ range: Range<Int>) -> String { String(String.UnicodeScalarView(s[range])) }
+        private mutating func add(_ at: Int) { parts.append(String(s[at])); i = at + 1 }
+
+        /// Past the string that starts here. False when the text stops inside it, nil when it is not one.
+        private mutating func string() -> Bool? {
+            i += 1
+            halfEscape = nil
+            var high: Int?          // the first half of a pair such as \ud83d\ude42, right before `i`
+            while i < s.count {
+                if s[i] == "\"" { i += 1; return true }
+                if s[i].value < 32 { return nil }
+                guard s[i] == "\\" else { i += 1; high = nil; continue }
+                let start = i
+                guard i + 1 < s.count else { i = s.count; halfEscape = high ?? start; return false }
+                guard "\"\\/bfnrtu".unicodeScalars.contains(s[i + 1]) else { return nil }
+                guard s[i + 1] == "u" else { i += 2; high = nil; continue }
+                let digits = s[(i + 2)..<min(i + 6, s.count)]
+                guard digits.allSatisfy(\.properties.isASCIIHexDigit) else { return nil }
+                i += 2 + digits.count
+                guard digits.count == 4 else { halfEscape = high ?? start; return false }
+                high = high == nil && (0xD800...0xDBFF).contains(Int(text(digits.indices), radix: 16) ?? 0) ? start : nil
+            }
+            halfEscape = high
+            return false
+        }
+
+        private func word(_ w: String, isLast: Bool) -> String? {
+            if ["true", "false", "null"].contains(w) { return w }
+            if w.range(of: #"^-?(0|[1-9]\d*)(\.\d+)?([eE][+-]?\d+)?$"#, options: .regularExpression) != nil { return w }
+            guard isLast, !w.isEmpty else { return nil }
+            if let whole = ["true", "false", "null"].first(where: { $0.hasPrefix(w) }) { return whole }
+            if w == "-" { return "null" }
+            // "1." and "1e+" are numbers up to there.
+            guard let r = w.range(of: #"^-?(0|[1-9]\d*)(\.\d+)?(?=(\.|[eE][+-]?)$)"#, options: .regularExpression) else { return nil }
+            return String(w[r])
+        }
+
+        private mutating func finishKey(_ start: Int) -> Bool {
+            notes.append(Note(fix: .halfKey(text((start + 1)..<s.count)), place: start..<s.count))
+            if parts.last == "," { takeBackComma(isReported: false) }
+            return close()
+        }
+
+        private mutating func finishString(_ start: Int) -> Bool {
+            // `\`, `\u00` and the first half of a pair are no characters.
+            if let halfEscape { notes.append(Note(fix: .halfEscape, place: halfEscape..<s.count, token: parts.count)) }
+            notes.append(Note(fix: .openString, place: start..<s.count, token: parts.count))
+            parts.append(text(start..<(halfEscape ?? s.count)) + "\"")
+            return close()
+        }
+
+        private mutating func takeBackComma(isReported: Bool) {
+            parts.removeLast()
+            guard isReported, let at = s.lastIndex(of: ",") else { return }
+            notes.append(Note(fix: .trailingComma, place: at..<(at + 1)))
+        }
+
+        private var end: Range<Int> {
+            let last = s.lastIndex { !$0.properties.isWhitespace } ?? 0
+            return last..<(last + 1)
+        }
+        private mutating func null() { notes.append(Note(fix: .null, place: end, token: parts.count)); parts.append("null") }
+
+        private mutating func close() -> Bool {
+            let closers = open.reversed().map { $0.isObject ? "}" : "]" }
+            parts += closers
+            notes.append(Note(fix: .addedAtEnd(closers.joined()), place: end, token: parts.count - 1))
+            return true
         }
     }
 
@@ -663,6 +823,11 @@ public enum JSONRepair {
                         found.append(s)
                     }
                 case .key, .keyOrEnd:
+                    // The text stops inside a key. It is not an item of the list around the object.
+                    if i == tokens.count - 1, i > 0, token.fixes.contains(where: { $0.fix == .openString }) {
+                        found.append(s.adding(.drop(i, .halfKey(String(token.text.dropFirst().dropLast()))), 0.5))
+                        return
+                    }
                     if !isKey || isDedented(token, s) { closeFirst(i, s, into: &found, depth: depth) }
                     // Without a colon it is a key only if a value follows, or the text stops here.
                     let next = i + 1 < tokens.count ? tokens[i + 1].kind : nil

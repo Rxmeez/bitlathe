@@ -69,6 +69,7 @@ struct CommandPaletteOverlay: View {
 struct CommandPalette: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @State private var query = ""
     @State private var selection = 0
     /// Worked out when the query changes, not on every redraw: moving the selection must cost nothing.
@@ -318,7 +319,7 @@ struct CommandPalette: View {
     }
 
     private func matchingActions(_ q: String) -> [(score: Int, item: PaletteItem)] {
-        let all = actionItems()
+        let all = actionItems(isSearching: !q.isEmpty)
         guard !q.isEmpty else { return all.map { (0, $0.0) } }
         let found = all.compactMap { item, keywords -> (score: Int, item: PaletteItem)? in
             guard let score = Fuzzy.score(query: q, in: item.title, secondary: keywords) else { return nil }
@@ -358,7 +359,7 @@ struct CommandPalette: View {
     }
 
     /// Actions that can actually run right now; each paired with extra search keywords.
-    private func actionItems() -> [(PaletteItem, String)] {
+    private func actionItems(isSearching: Bool) -> [(PaletteItem, String)] {
         var list: [(PaletteItem, String)] = []
         func action(_ id: String, _ title: String, _ symbol: String, _ shortcut: String?, _ keywords: String, _ perform: @escaping @MainActor () -> Void) {
             list.append((PaletteItem(id: "act:" + id, title: title, symbol: symbol, shortcut: shortcut, perform: perform), keywords))
@@ -383,14 +384,16 @@ struct CommandPalette: View {
             if session.tool.io.input != .none { action("open", "Open file…", "folder", "⌘O", "load import") { session.openFile() } }
             if session.holdsWork, session.tool.io.input != .none { action("clear", "Clear", "xmark.circle", "⌘⌫", "reset empty") { session.clear() } }
         }
-        if !model.isHome { action("home", "Home", "house", "⇧⌘H", "smart box start") { model.goHome() } }
-        if model.canGoBack { action("back", "Back", "chevron.left", "⌘[", "previous last") { model.goBack() } }
-        if model.canGoForward { action("forward", "Forward", "chevron.right", "⌘]", "next") { model.goForward() } }
-        if let offer = model.clipboardOffer {
-            action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect") { model.openClipboardInBox() }
+        // The rest is in the menus too. Before anything is typed only what leads somewhere from here is listed.
+        let near: [AppCommand.ID] = [.back, .forward, .inspector] + (model.isHome ? [] : [.home])
+        for id in AppCommand.ID.allCases where isSearching || near.contains(id) {
+            let command = AppCommand.make(id, model, openWindow)
+            guard command.isEnabled else { continue }
+            if id == .clipboardInBox, model.clipboardOffer != nil { continue }      // below, and named after what is on it
+            action(id.rawValue, command.sentenceTitle, command.symbol, command.keys?.label, command.words, command.perform)
         }
-        if model.inspectable {
-            action("inspector", model.showInspector ? "Hide options and history" : "Show options and history", "sidebar.trailing", "⌥⌘I", "inspector toggle") { model.showInspector.toggle() }
+        if let offer = model.clipboardOffer {
+            action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect clipboard") { model.openClipboardInBox() }
         }
         action("settings", "Settings…", "gearshape", "⌘,", "preferences") { open() }
         return list

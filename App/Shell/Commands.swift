@@ -13,6 +13,7 @@ extension FocusedValues {
 
 struct BitlatheCommands: Commands {
     let shared: AppModel
+    @Environment(\.openWindow) private var openWindow
     /// The window in front has its own model when it was opened with "Open in new window".
     @FocusedValue(\.appModel) private var focused
     private var model: AppModel { focused ?? shared }
@@ -31,16 +32,16 @@ struct BitlatheCommands: Commands {
         }
         // pipelines:
         CommandGroup(after: .newItem) {
-            Button("New Pipeline") { model.pipelines.create() }.keyboardShortcut("n", modifiers: [.command, .option])
-            Button("Import Pipeline…") { model.pipelines.importPipeline() }
+            item(.newPipeline)
+            item(.importPipeline)
         }
         CommandMenu("Go") {
-            Button("Home") { model.homeCommand() }.keyboardShortcut("h", modifiers: [.command, .shift]) // smartbox:
-            Button("Back") { model.goBack() }.keyboardShortcut("[").disabled(!model.canGoBack)
-            Button("Forward") { model.goForward() }.keyboardShortcut("]").disabled(!model.canGoForward)
+            item(.home)
+            item(.back)
+            item(.forward)
             Divider()
             Button("Search or Ask…") { search() }.keyboardShortcut("k")
-            Button("Open Clipboard in the Box") { model.openClipboardInBox() }.keyboardShortcut("d", modifiers: [.command, .shift])
+            item(.clipboardInBox)
         }
         // At home these act on the answer; in a tool, on its result.
         CommandMenu("Tool") {
@@ -63,18 +64,20 @@ struct BitlatheCommands: Commands {
                 .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session?.layout != .convert || atHome)
         }
         CommandGroup(after: .sidebar) {
-            Button(model.showInspector ? "Hide Options and History" : "Show Options and History") { model.showInspector.toggle() }
-                .keyboardShortcut("i", modifiers: [.command, .option]).disabled(!model.inspectable)
+            item(.inspector)
             Divider()
-            Button("Zoom In") { Settings.shared.zoomIn() }.keyboardShortcut("+")
-            Button("Zoom Out") { Settings.shared.zoomOut() }.keyboardShortcut("-")
-            Button("Actual Size") { Settings.shared.resetZoom() }.keyboardShortcut("0")
+            item(.zoomIn)
+            item(.zoomOut)
+            item(.actualSize)
         }
         CommandGroup(replacing: .help) {
-            Button("Show Welcome…") { OnboardingController.shared.isPresented = true } // onboarding
-            Button("Bitlathe Help") { if let u = URL(string: "https://github.com/bitlathe/bitlathe#readme") { NSWorkspace.shared.open(u) } }
+            item(.welcome)
+            item(.help)
         }
     }
+
+    /// One of the commands ⌘K has as well.
+    private func item(_ id: AppCommand.ID) -> CommandItem { CommandItem(id, model, openWindow) }
 
     private var atHome: Bool { smartBox != nil }
     private var hasResult: Bool { smartBox.map(\.canAccept) ?? (session?.copyPayload != nil) }

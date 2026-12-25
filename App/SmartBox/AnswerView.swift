@@ -213,11 +213,19 @@ private struct OpenToolInvitation: View {
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(action.awaitsTwoTexts ? "Paste one text and then the other. The differences are marked side by side." : action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.md) {
                 Button("Open \(action.tool.name)", action: open)
                     .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
                 Keycap("↩")
+                if action.awaitsTwoTexts {
+                    HStack(spacing: Space.sm) {
+                        Keycap("⌘V")
+                        Text("Paste the first text").font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, Space.md)
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
         .padding(.top, Space.sm)

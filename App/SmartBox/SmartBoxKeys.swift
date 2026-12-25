@@ -189,6 +189,7 @@ struct SmartBoxKeys {
     /// ("sha256 "), or data has been opened for editing.
     private func paste(inSource: Bool, inDocument: Bool) -> Bool {
         guard let new = Clipboard.string else { return false }
+        if new.contains(where: { !$0.isWhitespace }), model.pasteToCompare(new) { return true }
         // Into the formatted document: over what is selected there, or a word or a value at the caret. A whole document is
         // new material there too.
         if inDocument, model.document.hasSelection || (!new.contains(where: \.isNewline) && !(new.first.map { "{[<".contains($0) } ?? true)), model.editInPlace() {

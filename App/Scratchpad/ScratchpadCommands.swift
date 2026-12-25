@@ -8,7 +8,7 @@ struct ScratchpadCommands: Commands {
 
     var body: some Commands {
         CommandGroup(after: .windowArrangement) {
-            Button("Scratchpad") { openWindow(id: ScratchpadWindow.id) }.keyboardShortcut("p", modifiers: [.command, .option])
+            CommandItem(.scratchpad, .shared, openWindow)
         }
         CommandMenu("Scratchpad") {
             Button("Apply Tool…") { scratchpad?.openPicker() }.disabled(scratchpad == nil)

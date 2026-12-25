@@ -805,6 +805,8 @@ final class SmartBoxModel {
             app.open(toolID: step.tool.id, input: first.outputText, options: step.options)
             return
         }
+        // An earlier comparison would stand where the two texts are to go.
+        if action.awaitsTwoTexts { app.open(toolID: action.tool.id, input: "", secondary: ""); return }
         app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
                  options: action.screenOptions)
     }
@@ -817,6 +819,14 @@ final class SmartBoxModel {
             await done?.saveHistory()
             await refreshRecent()
         }
+    }
+
+    /// "compare two texts" is on screen, so what is pasted is the first of them. False when it is not.
+    func pasteToCompare(_ s: String) -> Bool {
+        guard screen == .answer, let app, let action = shown?.action, action.awaitsTwoTexts, action.key == current?.key, analysedText == text else { return false }
+        app.open(toolID: action.tool.id, input: s, secondary: "")
+        app.focusEditor()
+        return true
     }
 
     func paste(_ s: String) {

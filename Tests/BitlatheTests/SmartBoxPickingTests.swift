@@ -59,7 +59,7 @@ final class SmartBoxPickingTests: XCTestCase {
     func testHowMadeThingsComeOut() async {
         await language.check([
             Ask("3 uuids uppercase, comma separated", "id.generate", ", ", headline: "3 UUIDs, version 4, in uppercase, comma separated"), Ask("4 ulids as a json array", "id.generate", "[\n", headline: "4 ULIDs, as a JSON array"),
-            Ask("5 nanoids joined with a pipe", "id.generate", " | "), Ask("7 uuids in quotes separated by commas", "id.generate", "\", \""), Ask("12 uuids without dashes, comma separated", "id.generate", ", "),
+            Ask("3 ulids in lowercase", "id.generate", "\n01", headline: "3 ULIDs, in lowercase"), Ask("5 nanoids joined with a pipe", "id.generate", " | "), Ask("7 uuids in quotes separated by commas", "id.generate", "\", \""), Ask("12 uuids without dashes, comma separated", "id.generate", ", "),
             Ask("10 random numbers between 1 and 6 and sum them", "random.number", "Total", headline: "10 random numbers, 1 to 6, added up"), Ask("8 random numbers between 1 and 9 and average them", "random.number", "Average"),
             Ask("6 random numbers from 1 to 50 in order", "random.number", headline: "6 random numbers, 1 to 50, sorted"), Ask("5 random numbers between 1 and 100 descending on one line", "random.number", ", "), Ask("roll 3 dice and add them up", "random.number", "Total"),
             Ask("7 pins as json", "random.string", "\",\n"), Ask("random hex string uppercase", "random.string", headline: "Random hex, 32 bytes, in uppercase"), Ask("two passwords, one per line", "random.string", headline: "2 passwords, 20 characters"),

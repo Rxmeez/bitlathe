@@ -172,6 +172,8 @@ extension SmartBox {
             guard isUUID || version == nil else { return nil }
             if let length { guard kind == "nanoid", (2...128).contains(length) else { return nil }; options["nanoLength"] = .int(length) }
             if !isUUID, options["hyphens"] != nil || options["braces"] != nil { return nil }
+            // Only UUIDs have a setting for this. For the others it is a step of its own (`finished`).
+            if !isUUID, options["uppercase"] != nil { return nil }
             let chosen = isUUID ? version ?? "uuid4" : kind
 
             func make(_ k: String, instead: Bool) -> Action? {

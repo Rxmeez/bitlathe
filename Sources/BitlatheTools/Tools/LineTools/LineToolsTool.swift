@@ -23,6 +23,7 @@ public struct LineToolsTool: DevTool {
         .text("prefix", "Prefix", placeholder: "- ", visibleWhen: ("operation", ["affix"])),
         .text("suffix", "Suffix", placeholder: ",", visibleWhen: ("operation", ["affix"])),
         .text("delimiter", "Delimiter", placeholder: ", ", default: ", ", visibleWhen: ("operation", ["join", "split"])),
+        .text("also", "Then", placeholder: "dedupe, trim", help: "More operations, in this order", advanced: true),
         .stepper("startAt", "Start", min: 0, max: 100000, default: 1, visibleWhen: ("operation", ["number"])),
     ]
     public struct Options: ToolOptions {
@@ -35,6 +36,7 @@ public struct LineToolsTool: DevTool {
         public var suffix = ""
         public var delimiter = ", "
         public var startAt = 1
+        public var also = ""
         public init() {}
     }
     public init() {}
@@ -46,7 +48,11 @@ public struct LineToolsTool: DevTool {
         if lines.last == "" && text.hasSuffix("\n") { lines.removeLast() }
         let original = lines.count
         var meta: [MetaRow] = []
-        switch options.operation {
+        // One after the other: "sort", then "dedupe".
+        for operation in [options.operation] + options.also.split(separator: ",").map({ $0.trimmingCharacters(in: .whitespaces) }) {
+        let before = lines.count
+        switch operation {
+        case "upper", "lower", "title", "sentence": lines = lines.map { CaseConverterTool.convert($0, to: operation) }
         case "sort":
             let blanks = lines.filter(\.isEmpty)
             var items = options.keepFirstBlank ? lines : lines.filter { !$0.isEmpty }
@@ -83,13 +89,13 @@ public struct LineToolsTool: DevTool {
                 let key = options.caseInsensitive ? l.lowercased() : l
                 return seen.insert(key).inserted
             }
-            meta.append(MetaRow("Duplicates removed", "\(original - lines.count)"))
+            meta.append(MetaRow("Duplicates removed", "\(before - lines.count)"))
         case "reverse": lines.reverse()
         case "shuffle": lines.shuffle()
         case "trim": lines = lines.map { $0.trimmingCharacters(in: .whitespaces) }
         case "removeEmpty":
             lines = lines.filter { !$0.trimmed().isEmpty }
-            meta.append(MetaRow("Removed", "\(original - lines.count)"))
+            meta.append(MetaRow("Removed", "\(before - lines.count)"))
         case "number":
             let width = String(options.startAt + lines.count - 1).count
             lines = lines.enumerated().map { i, l in String(options.startAt + i).padding(toLength: width, withPad: " ", startingAt: 0).replacingOccurrences(of: " ", with: " ") + "  " + l }
@@ -104,7 +110,7 @@ public struct LineToolsTool: DevTool {
         case "split":
             let delim = options.delimiter.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t")
             guard !delim.isEmpty else { throw ToolError("Delimiter is empty") }
-            lines = text.components(separatedBy: delim).map { $0.trimmingCharacters(in: .whitespaces) }
+            lines = lines.joined(separator: "\n").components(separatedBy: delim).map { $0.trimmingCharacters(in: .whitespaces) }
         case "extract":
             let found = Self.extract(options.find, from: text)
             guard !found.isEmpty else { throw ToolError("None found in this text") }
@@ -120,6 +126,7 @@ public struct LineToolsTool: DevTool {
                         MetaRow("Longest line", "\(longest) chars")]
             return ToolOutput(text: "", metadata: rows)
         default: break
+        }
         }
         meta.insert(MetaRow("Lines", "\(original) → \(lines.count)"), at: 0)
         return ToolOutput(text: lines.joined(separator: "\n"), metadata: meta)

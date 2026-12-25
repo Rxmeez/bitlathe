@@ -163,13 +163,13 @@ extension SmartBox {
                 guard tags.contains("query"), tags.contains("verb") || a.sentence.isQuestion || cut.marked, cut.isOneWord, cut.token.contains("?"), a.looks("url.parse", cut.token, atLeast: 0.6) else { return nil }
                 return a.act("url.parse", [:], cut.token, "Parts of the URL", "Query parameters of the URL").map { [$0] }
             },
-            family("affix", needs: "comma commas semicolon semicolons quote quotes quoted bullet bullets dash hyphen", [
+            family("affix", needs: "comma commas semicolon semicolons quote quotes quoted bullet bullets bulleted bullet-point dash hyphen", [
                 ("the|a|an|this|these|those|that|of|in|with|please|and|to|on|at|it|them|item|items|word|words|line|lines|one|1|double|as|make|turn|into|list|me|for|i|want|need|need", ""), ("each|every|all|everything", "each"), ("line|item each|per", "each"),
                 ("put|add|stick|append|prepend|prefix|wrap|surround|enclose|give|start|end|place|insert", "verb"), ("after|end|behind", "after"), ("around|round|quoted", "around"), ("before|front|beginning|start of?", "before"), ("in front of?", "before"),
-                ("comma|commas", ","), ("semicolon|semicolons", ";"), ("quote|quotes marks?", "\""), ("quoted", "\""), ("single quote|quotes", "'"), ("bullet|bullets points?", "- "), ("dash|hyphen", "- "),
+                ("comma|commas", ","), ("semicolon|semicolons", ";"), ("quote|quotes marks?", "\""), ("quoted", "\""), ("single quote|quotes", "'"), ("bullet|bullets points?", "- "), ("bulleted|bullet-point", "- "), ("bulleted", "- "), ("dash|hyphen", "- "),
             ]) { a, tags, cut in
                 let marks = tags.intersection([",", ";", "\"", "'", "- "])
-                guard let mark = marks.first, marks.count == 1, cut.data.contains("\n"), cut.marked, tags.contains("verb") || tags.contains("around"), tags.contains("each") || mark == "\"" || mark == "- " else { return nil }
+                guard let mark = marks.first, marks.count == 1, cut.data.contains("\n"), cut.marked, tags.contains("verb") || tags.contains("around") || mark == "- " && (a.sentence.isPolite || Intent.points(a.sentence)), tags.contains("each") || mark == "\"" || mark == "- " else { return nil }
                 let isQuote = mark == "\"" || mark == "'", atEnd = isQuote || tags.contains("after") || !tags.contains("before") && [",", ";"].contains(mark), atStart = isQuote || !atEnd
                 var options: OptionValues = ["operation": .string("affix")]
                 if atStart { options["prefix"] = .string(mark) }
@@ -225,7 +225,7 @@ extension SmartBox {
             if !said.isEmpty, let offered { guard codes.isEmpty || codes.count == 1 && offered.contains(codes[0]) else { return nil }; if codes.isEmpty { guard offered.count == 1, tags.contains("asks") || tags.contains("http") else { return nil }; codes = offered } }
             if codes.isEmpty, tags.contains("redirect"), tags.contains("permanent") != tags.contains("temporary") { codes = [tags.contains("permanent") ? 301 : 302] }
             // "the code for forbidden" leaves open what code; "what's the code for forbidden" is still about HTTP for whoever asks here.
-            guard let code = codes.first, codes.count == 1, tags.contains("http") || tags.contains("code") && tags.contains("asks") else { return nil }
+            guard let code = codes.first, codes.count == 1, tags.contains("http") || tags.contains("code") && (tags.contains("asks") || offered != nil) else { return nil }
             return command("http", SmartBox.requested(tools["http.reference"], [:], input: String(code), title: "HTTP status", headline: "HTTP status \(code)", reason: "Found by its name"))
         }
         private static let statusWords = Lexicon<String>([
@@ -245,9 +245,9 @@ extension SmartBox {
 
         /// "regex for an email address", "give me a pattern that matches uk postcodes".
         private func knownPattern(_ said: Set<String>) -> Command? {
-            guard said.contains("regex") || said.contains("pattern"), let tags = SmartBox.tags(Self.patternWords, sentence.words) else { return nil }
+            guard said.contains("regex") || said.contains("pattern") || said.contains("regular"), let tags = SmartBox.tags(Self.patternWords, sentence.words) else { return nil }
             let things = tags.subtracting(["", "regex"])
-            guard tags.contains("regex"), things.count == 1, let thing = things.first, let known = Self.patterns[thing] else { return nil }
+            guard tags.contains("regex"), said.contains("regex") || said.contains("regular") || !said.isDisjoint(with: ["for", "match", "matches", "matching"]), things.count == 1, let thing = things.first, let known = Self.patterns[thing] else { return nil }
             var a = SmartBox.requested(tools["regex.test"], ["pattern": .string(known.pattern)], input: known.sample, title: "Regex", headline: "Pattern for \(known.name)", reason: "A common pattern, with something it matches")
             a?.answerFact = "Pattern"
             return command("regex", a)
@@ -258,7 +258,7 @@ extension SmartBox {
             ("iso? date", "date"), ("24 hour time|times", "time"), ("time|times", "time"), ("whole|integer|integers number?", "integer"), ("integer|integers", "integer"), ("decimal|decimals number?", "decimal"), ("slug", "slug"), ("mac address", "mac"), ("semver", "semver"), ("semantic? version|versions number?", "semver"),
             ("html tag|tags", "tag"), ("hashtag|hashtags", "hashtag"), ("blank|empty lines|line", "blank"), ("username", "username"), ("international? phone number?", "phone"),
         ])
-        private static let patterns: [String: (name: String, pattern: String, sample: String)] = [
+        static let patterns: [String: (name: String, pattern: String, sample: String)] = [
             "email": ("an email address", "[\\w.%+-]+@[\\w-]+(?:\\.[\\w-]+)+", "ann@example.com"), "url": ("a link", "https?://[^\\s<>\"]+", "https://example.com/a?b=1"), "postcode": ("a UK postcode", "\\b[A-Z]{1,2}\\d[A-Z\\d]? ?\\d[A-Z]{2}\\b", "SW1A 1AA"),
             "zip": ("a US zip code", "\\b\\d{5}(?:-\\d{4})?\\b", "94103-1234"), "ipv4": ("an IPv4 address", "\\b(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?!$)|\\b)){4}", "192.168.1.10"), "uuid": ("a UUID", "\\b[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\b", "550e8400-e29b-41d4-a716-446655440000"),
             "hexcolour": ("a hex colour", "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b", "#ff8800"), "date": ("a date such as 2024-03-10", "\\b\\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\\d|3[01])\\b", "2024-03-10"), "time": ("a 24-hour time", "\\b(?:[01]\\d|2[0-3]):[0-5]\\d(?::[0-5]\\d)?\\b", "18:30"),

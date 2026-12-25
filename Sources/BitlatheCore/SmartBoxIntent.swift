@@ -147,6 +147,7 @@ extension SmartBox {
         private struct Answer { var name: String; var actions: [Action?]; var exact = true }
 
         private static func make(_ order: Order, data raw: Substring, from origin: Origin, _ s: Sentence, _ tools: [String: AnyTool]) -> Intent? {
+            guard !order.isTorn(on: raw) else { return nil }
             // A long line of words is a text, not an instruction with its data. One long word may be Base64.
             if origin == .inline, s.truncated, s.words.count > 12 { return nil }
             if origin == .inline {
@@ -834,10 +835,39 @@ extension SmartBox {
         var isSure = false
         /// The algorithm came after "with" and no one said to hash.
         var algorithmApart = false
+        private var verbs: [String] = []
         private var role: Role?
         private var last: Last = .start
         private enum Last: Sendable { case start, article, this, format, noun, other }
         private var meanings = 0
+
+        /// The different things it says to do.
+        var jobs: Set<String> {
+            var out = Set(verbs)
+            if let line { out.insert("line:" + line) }
+            if let style { out.insert("style:" + style) }
+            if algorithm != nil { out.insert("hash:" + (algorithm ?? "")); out.remove("hash") }
+            if let target { out.insert("to:" + target) }
+            if sortKeys { out.insert("keys") }
+            return out
+        }
+        /// More than one tool run can do. Doing only one of them, without a word about the other, is the worst answer.
+        func isTorn(on data: some StringProtocol) -> Bool { !Self.goTogether(jobs, isBlock: data.first { !$0.isWhitespace }.map { "{[".contains($0) } ?? false) }
+
+        static func goTogether(_ jobs: Set<String>, isBlock: Bool) -> Bool {
+            guard jobs.count > 1 else { return true }
+            var kinds = Set(jobs.map { $0.hasPrefix("to:") ? "to" : $0 })
+            // Layout, a check and a repair are one run of a formatter.
+            if !kinds.isDisjoint(with: ["format", "minify", "keys", "repair"]) { kinds.remove("validate") }
+            if kinds.contains("repair") || kinds.contains("keys") || kinds.contains("minify") { kinds.remove("format") }
+            if kinds.count <= 1 { return true }
+            if kinds == ["keys", "minify"] { return true }
+            // "decode this and give me yaml": what is inside is one step, YAML another.
+            if kinds.contains("decode"), !jobs.isDisjoint(with: ["to:yaml", "to:xml", "to:csv", "to:toml", "to:plist"]) { return false }
+            // "decode to text", "escape for json", "format as json"
+            if kinds.count == 2, kinds.contains("to"), !kinds.contains(where: { $0.hasPrefix("line:") || $0 == "keys" || $0 == "minify" || $0 == "count" }) { return true }
+            return kinds == ["to", "minify"] && jobs.contains("to:json") && isBlock
+        }
 
         var onlyNames: Bool { verb == nil && target == nil && source == nil && style == nil && algorithm == nil && line == nil && !question }
         var isEmpty: Bool { meanings == 0 }
@@ -927,6 +957,7 @@ extension SmartBox {
         }
         private mutating func setVerb(_ v: Verb) {
             meanings += 1
+            if v != .convert, v != .explain, v != .preview { verbs.append(String(describing: v)) }
             // "base64 encode", "convert … minified": the more exact word wins over "convert" and "what is".
             if verb == nil || verb == .convert || verb == .explain || verb == .preview || v != .convert && v != .explain && v != .preview { verb = v }
         }

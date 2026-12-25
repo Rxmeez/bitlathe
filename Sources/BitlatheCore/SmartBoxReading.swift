@@ -20,6 +20,11 @@ extension SmartBox {
     }
 
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Reading? {
+        switch several(text, tools: tools) {
+        case .done(let i): return (nil, i)
+        case .refused: return nil
+        case .no: break
+        }
         if let r = pastItsName(text, tools: tools) { return r }
         return forward(text, tools: tools) ?? afterItsData(text, tools: tools) ?? pointed(text, tools: tools) ?? loosely(text, tools: tools)
     }
@@ -136,7 +141,7 @@ extension SmartBox {
         let pieces = text.split(whereSeparator: \.isWhitespace).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ",;:?!.\"'()“”")) }.filter { !$0.isEmpty }
         guard (3...24).contains(pieces.count), let sentence = Sentence(text) else { return nil }
         let w = sentence.words
-        guard let start = (0..<w.count).first(where: { i in Self.pointing.match(w, at: i).map { i + $0.length == w.count || i == 0 && w[$0.length - 1].asks } ?? false }), start > 0 || w.count > 3 else { return nil }
+        guard let start = (0..<w.count).first(where: { i in Self.pointing.match(w, at: i).map { i + $0.length == w.count || i == 0 && (w[$0.length - 1].asks || $0.length >= 4 && $0.length == w.count - 1) } ?? false }), start > 0 || w.count > 3 else { return nil }
         let native = tools.values.filter { $0.io.input == .text && !$0.sideEffects && $0.kind == .native && $0.id != "url.parse" && $0.id != "text.case" }
         let found = pieces.filter { p in p.contains(where: { !$0.isLetter }) || p.count > 20 }.compactMap { p in
             DetectionEngine.detect(p, tools: native).best.flatMap { $0.score.confidence >= 0.75 ? (p, $0) : nil }

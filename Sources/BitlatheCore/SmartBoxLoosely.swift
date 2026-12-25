@@ -85,7 +85,9 @@ extension SmartBox {
     private static func isPurpose(_ w: [Word], from i: Int) -> Bool {
         guard i < w.count, w.count - i <= 16, !w[i].isData else { return false }
         let gerund = w[i].text == "for" && i + 1 < w.count && w[i + 1].text.hasSuffix("ing") && w[i + 1].text.count > 5
-        guard gerund || purposes.match(w, at: i).map({ i + $0.length < w.count || w[i].text == "for" }) == true else { return false }
+        // "for stripe tests", "for production": somebody or something it is for.
+        let named = w[i].text == "for" && i + 1 < w.count && w[i + 1].text.count > 2 && !["me", "him", "her", "them", "whom", "what", "which", "all", "now", "sale", "free", "ever", "real", "good"].contains(w[i + 1].text)
+        guard gerund || named || purposes.match(w, at: i).map({ i + $0.length < w.count || w[i].text == "for" }) == true else { return false }
         // "with no repeats" is asked for, not a reason.
         if w[i...].dropLast().contains(where: { ["with", "no"].contains($0.text) }) { return false }
         return !w[i...].contains { $0.isData || $0.colon || $0.number != nil || tells.contains($0.text) }
@@ -139,7 +141,7 @@ extension SmartBox {
     private static let jobs = Lexicon<String>({
         var rows: [(String, String)] = [
             // Filler: who has it, what it is, how it is asked for.
-            ("the|a|an|this|that|these|those|it|its|them|here|there|my|our|some|all|every|everything|of|on|is|are|be|and|so|but|just|please|now|then|only|also|really|actually|basically|i|we|you|me|us|he|she|they|someone|somebody|with|from|below|above|following|out|up|down|by|for|been|at|if|in|into|to|as|about|off|1|still", ""),
+            ("the|a|an|this|that|these|those|it|its|them|here|there|my|our|some|all|every|everything|of|on|is|are|be|and|so|but|just|please|now|then|only|also|really|actually|basically|i|we|you|me|us|he|she|they|someone|somebody|with|from|below|above|following|out|up|down|by|for|been|at|if|in|into|to|as|about|off|1|still|or", ""),
             ("have|has|got|had|get|getting|give|gives|gave|sent|show|write|written|types|type|models|model|class|classes|struct|structs|see|do|does|did|can|could|would|will|should|might|must|like|love|make|makes|made|turn|put|change|take|help|let|using|use|tell|say|kindly", ""), ("sort|kind of", ""),
             ("config|configuration|file|response|payload|export|output|input|api|data|document|doc|query|snippet|blob|thing|things|stuff|text|string|list|lines|items|item|entries|values|value|rows|ones|content|contents|bit|piece|colleague|server|client|app|parser|result|message|body|code|block|one", ""),
             ("instead|rather|version|format|form|way|please|thanks|today|possible|somehow|horrible|ugly|awful|big|long|whole|same", ""), ("look|looks like", ""), ("how|what|which|is this|that|it", "asks"), ("how|what|which", "asks"),
@@ -160,9 +162,9 @@ extension SmartBox {
             ("empty|blank lines|line|rows|row|ones", "empty"), ("unique|uniques|distinct", "dedupe"), ("each|everything|every of? these|them|those|1|line|item? only? once", "dedupe"), ("once", "dedupe"), ("repeats|repeated|repeat|duplicate|doubles|copies|repetitions|twice", "dedupe"), ("kill|drop|remove|take|cut|bin|ditch|lose|zap|delete|skip|filter|without|no|keep|leave", "drop"), ("get rid of", "drop"), ("more|appear|appears|appearing than once", "dedupe"),
             ("abc|alphabetical|alphabetic|alphabet order?", "sort"), ("alphabetically", "sort"), ("a to|through|- z", "sort"), ("a-z", "sort"), ("arrange|arranged|order|ordered|organise|organize|rank", "order"), ("sorted|sort", "sort"), ("z to a", "sort desc"), ("z-a", "sort desc"),
             ("biggest|largest|highest number|numbers|one|value? first|top?", "biggest"), ("smallest|lowest number|numbers|one|value? first|top?", "smallest"), ("longest line|lines|one|word|words|1? first|top", "longest"), ("shortest line|lines|word|words|1 first", "sort length"), ("shortest|short to|- long|longest?", "sort length"), ("shortest first?", "sort length"), ("by length", "sort length"), ("upside down", "flip"), ("bottom to|first top?", "flip"), ("last|bottom line|1|item? first", "flip"), ("opposite|reverse|other order|direction|way round|around?", "flip"), ("backwards", "flip"),
-            ("comma|commas separated|delimited|between|in", "commas"), ("commas|comma", "commas"), ("each|every|1 of? these|them|those? on|per|to|a its|their|a|1? own? line", "split"), ("1|one|item each|per|a line", "split"), ("own|separate|new|different|individual line|lines", "split"),
+            ("number|numbered", "number"), ("comma|commas separated|delimited|between|in", "commas"), ("commas|comma", "commas"), ("each|every|1 of? these|them|those? on|per|to|a its|their|a|1? own? line", "split"), ("1|one|item each|per|a line", "split"), ("own|separate|new|different|individual line|lines", "split"),
             // Letters.
-            ("first letter|letters|character of? every|each|all|the? word|words?", "first"), ("bigger|capitalised|capitalized|titlecase", "upper"), ("escape the? quotes|backslashes|speech in?", "backslash"), ("shouty|shout|shouting|capitals|caps", "upper"), ("capital|big|block letters", "upper"), ("no|without|lose|drop|remove any|the? capitals|caps", "lower"), ("no|without any? capital letters", "lower"), ("small letters", "lower"), ("lowercase", "lower"), ("uppercase", "upper"),
+            ("first letter|letters of? every|each|all|the? word|words? big|bigger|capital|capitals|capitalised|capitalized|uppercase", "title"), ("first letter|letters|character of? every|each|all|the? word|words?", "first"), ("bigger|capitalised|capitalized|titlecase", "upper"), ("escape the? quotes|backslashes|speech in?", "backslash"), ("shouty|shout|shouting|capitals|caps", "upper"), ("capital|big|block letters", "upper"), ("no|without|lose|drop|remove any|the? capitals|caps", "lower"), ("no|without any? capital letters", "lower"), ("small letters", "lower"), ("lowercase", "lower"), ("uppercase", "upper"),
             ("underscores|underscore", "snake"), ("underscores|underscore instead of|for spaces", "snake"), ("underscores|underscore between the? words", "snake"), ("hyphen|dash instead of|for spaces", "kebab"), ("hyphen|dash between the? words", "kebab"),
             // Numbers about it, and the rest.
             ("how many words", "words"), ("word count|total|tally|number", "words"), ("number of words", "words"), ("how many characters|character|letters", "chars"), ("character|letter count", "chars"), ("how many lines|line", "count lines"),
@@ -174,14 +176,24 @@ extension SmartBox {
     }())
     private static let formats = ["json", "yaml", "csv", "toml", "xml", "typescript", "python", "javascript", "swift", "go", "rust", "kotlin", "java", "php", "ruby", "markdown", "html", "sql"]
 
-    private static func job(_ words: [Word], on data: String, apart: Bool, polite: Bool, tools: [String: AnyTool]) -> Reading? {
-        guard ((polite || ["unscramble", "decipher"].contains(words.first?.text) ? 1 : 2)...32).contains(words.count), !data.isEmpty else { return nil }
+    private static func tagged(_ words: [Word], polite: Bool) -> (Set<String>, String?)? {
         var tags: Set<String> = polite ? ["wants"] : [], i = 0, algorithm: String?
         while i < words.count {
             guard let m = jobs.match(words, at: i) else { if i > 0, isPurpose(words, from: i) { break }; return nil }
             if m.meaning == "algorithm" { algorithm = words[i].text }
             tags.insert(m.meaning); i += m.length
         }
+        return (tags, algorithm)
+    }
+
+    /// The same thing said in the words of the rules, if it says one thing.
+    static func plainly(_ words: [Word], data: String) -> String? {
+        tagged(words, polite: false).flatMap { instruction($0.0, algorithm: $0.1, data: data)?.0 }
+    }
+
+    private static func job(_ words: [Word], on data: String, apart: Bool, polite: Bool, tools: [String: AnyTool]) -> Reading? {
+        guard ((polite || ["unscramble", "decipher"].contains(words.first?.text) ? 1 : 2)...32).contains(words.count), !data.isEmpty else { return nil }
+        guard let (tags, algorithm) = tagged(words, polite: polite) else { return nil }
         guard let (order, sure) = instruction(tags, algorithm: algorithm, data: data) else { return nil }
         // Under a blank line, or with little said, the data has to be of a kind that shows what was meant.
         if apart, !sure { return nil }
@@ -237,6 +249,7 @@ extension SmartBox {
         if goals.contains("decode") || goals.contains("decode?") || goals.contains("coded") && tags.contains("asks"), only("decode", "decode?", "coded") { return hasLines && !isPiece(String(t.prefix(40).split(whereSeparator: \.isWhitespace).first ?? "")) ? nil : ("decode this", true) }
         if goals.contains("dedupe"), only("dedupe", "drop"), hasLines { return ("remove duplicates from these lines", false) }
         if goals.contains("empty"), only("empty", "drop"), hasLines { return ("remove the empty lines", false) }
+        if only("number"), hasLines { return ("number the lines", false) }
         if goals.contains("sort"), only("sort", "order"), hasLines { return ("sort these lines", false) }
         if only("sort desc", "order"), goals.contains("sort desc"), hasLines { return ("sort these lines descending", false) }
         if goals.contains("sort length"), only("sort length", "order", "sort"), hasLines { return ("sort these lines by length", false) }
@@ -244,6 +257,7 @@ extension SmartBox {
         if goals.contains("commas"), only("commas", "one line"), hasLines { return ("join these lines with a comma", false) }
         if only("split"), !hasLines { return ("split this by \(t.contains(",") ? "commas" : t.contains(";") ? "semicolons" : t.contains("|") ? "pipes" : t.contains("\t") ? "tabs" : "spaces")", false) }
         if goals.contains("first"), only("first", "upper"), goals.contains("upper") { return ("convert this to title case", false) }
+        if only("title") { return ("convert this to title case", false) }
         if only("backslash") { return ("escape this", false) }
         if hasLines, goals.contains("biggest"), only("biggest", "sort", "order") { return ("sort these lines numerically descending", false) }
         if hasLines, goals.contains("smallest"), only("smallest", "sort", "order") { return ("sort these lines numerically", false) }

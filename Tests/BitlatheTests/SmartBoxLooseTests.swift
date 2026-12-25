@@ -72,6 +72,40 @@ final class SmartBoxLooseTests: XCTestCase {
         patterns.none(["the server is overloaded", "the status of the upload is unknown", "permanent redirect to the new office", "status update when the server is back", "error in the code for the redirect", "what is the code for the garage", "stand for something", "http is the protocol of the web", "I got 503 replies", "the euro sign is missing", "which port did the ship leave", "code for a page that does not load on my phone"])
     }
 
+    /// Doing one of two things and saying nothing about the other looks finished, and is not.
+    func testSeveralThingsToDoAreAllDone() async throws {
+        func result(_ text: String) async throws -> String {
+            let a = try XCTUnwrap(SmartBox.analyse(text, tools: language.tools)?.actions.first, text)
+            XCTAssertEqual(SmartBox.analyse(text, tools: language.tools)?.kind, .command, text)
+            let first = try await a.tool.run(ToolInput(.text(a.inputOverride ?? text)), options: a.options)
+            guard let step = a.then else { return first.text }
+            return try await step.tool.run(ToolInput(.text(first.text)), options: step.options).text
+        }
+        for (text, expected) in [
+            ("sort and dedupe\nb\na\nb", "a\nb"), ("b\na\nb\nsort and dedupe", "a\nb"), ("sort and dedupe: b, a, b", "a\nb"), ("trim and sort\n b\na", "a\nb"), ("lowercase and remove duplicates\nB\nb\na", "b\na"), ("trim, sort and dedupe\n b\na\nb", "a\nb"),
+            ("get rid of duplicates then sort them please\nb\na\nb", "a\nb"), ("b\na\nb\n\ncan you sort this list and take out the repeats", "a\nb"), ("sort then join with commas\nb\na", "a, b"), ("remove blank lines and number them\nb\n\na", "1  b\n2  a"), ("strip whitespace and lowercase\n B\nA", "b\na"),
+            ("minify and base64 encode {\"a\": 1}", "eyJhIjoxfQ=="), ("convert to yaml and sort the keys {\"b\":1,\"a\":2}", "a: 2\nb: 1"), ("url decode and make uppercase: a%20b", "A B"), ("fix and minify this json {\"a\":1,}", "{\"a\":1}"), ("uppercase and reverse: abc", "CBA"),
+            ("convert this yaml to json and minify\na: 1", "{\"a\":1}"), ("make it a json array and minify it\nid,n\n1,a", "[{\"id\":1,\"n\":\"a\"}]"), ("encode in base64 and url encode: a?b?", "YT9iPw%3D%3D"), ("our config is in toml, i'd like yaml\n[db]\nport = 1", "db:\n  port: 1"),
+        ] {
+            let got = try await result(text)
+            XCTAssertEqual(got.trimmingCharacters(in: .newlines), expected, text)
+        }
+        patterns.none(["sort and dedupe the milk and eggs", "Sort and dedupe\n\nThis commit adds an operation to the line tool.", "rock and roll\nsalt and pepper", "decode this and give me yaml: eyJhIjoxfQ==", "sort and file the invoices", "trim and tidy\n\nThe hedge needs it.", "we sort and dedupe the lines at night", "minify and ship it", "sorted and deduped", "compare and contrast\nthe two poems",
+                       "count and check the money", "sort, fold and iron: shirts", "upper and lower: both decks"])
+    }
+
+    func testMarksOnEachLineAndCommonPatterns() async {
+        await language.check([
+            Ask("put a comma after each one\na\nb", "text.lines", "a,\nb,"), Ask("wrap each line in quotes\na\nb", "text.lines", "\"a\"\n\"b\""), Ask("add a semicolon to the end of every line\na\nb", "text.lines", "a;\nb;"), Ask("a\nb\nmake this a bulleted list please", "text.lines", "- a\n- b"), Ask("put quotes around these\na\nb", "text.lines", "\"a\""), Ask("prefix each line with a dash\na\nb", "text.lines", "- a\n- b"),
+            Ask("number each line\na\nb", "text.lines", "1  a"), Ask("biggest number first\n10\n9\n100", "text.lines", "100\n10\n9"), Ask("longest line first\na\nccc\nbb", "text.lines", "ccc\nbb\na"), Ask("take the empty lines out\na\n\nb", "text.lines", "a\nb"), Ask("split on the pipe: a|b|c", "text.lines", "a\nb\nc"),
+            Ask("regex to match an email address", "regex.test", "[\\w.%+-]+@"), Ask("give me a regex that matches uk postcodes", "regex.test", "SW1A"), Ask("regular expression for a hex colour", "regex.test", "#ff8800"), Ask("pattern for a uuid", "regex.test"), Ask("what regex would match an ipv4 address", "regex.test", "192.168"),
+            Ask("sha of this file name: report.pdf", "hash.generate", "6466e450"), Ask("how do i url encode a plus sign: +", "url.encode", "%2B"), Ask("what would HelloWorldAgain be as a python variable", "text.case", "hello_world_again"), Ask("sentence case please: THE END. IT STOPS.", "text.case", "The end. It stops."), Ask("first letter of each word big: the old man, and the sea", "text.case", "The Old Man, And The Sea"),
+            Ask("i keep forgetting, what's 0644 in rwx form", "chmod.calc", "rw-r--r--"), Ask("got this from a log, what date is it 1718900000", "time.unix", "2024-06-20"), Ask("what does \"0 0 * * 1\" mean in english", "cron.parse"), Ask("convert mask 255.255.240.0 to cidr", "cidr.calc", headline: "255.255.240.0 is a /20"), Ask("which port for smtp over tls", "http.reference", "465"),
+        ])
+        for (_, known) in SmartBox.Asked.patterns { XCTAssertNotNil(known.sample.range(of: known.pattern, options: .regularExpression), known.name) }
+        patterns.none(["a comma after each clause", "put the bullet points on slide two", "each line of the poem has a comma", "quotes for each job\nroof: 400\nfloor: 300", "regex is hard", "the pattern for the dress", "a pattern of late payments", "email pattern", "regex for the thing we spoke about", "I keep forgetting, what's the plan", "We were late, reverse the charge", "my password is weak, change it", "our plan is good, sort the rest", "the numbers are in, count on it", "the regex for emails is broken"])
+    }
+
     func testSeveralSlips() async {
         await language.check([
             Ask("genrate a rnadom pasword", "random.string"), Ask("fxi this json {\"a\":1,}", "json.format", "\"a\": 1"), Ask("generate a rnadom pasword", "random.string"), Ask("5 radnom uiuds", "id.generate"), Ask("remvoe the duplictes\na\nb\na", "text.lines", "a\nb"), Ask("convrt this to yalm {\"a\":1}", "convert.yaml-json", "a: 1"), Ask("sotr these lnies\nb\na", "text.lines", "a\nb"),

@@ -1,0 +1,124 @@
+import SwiftUI
+import BitlatheCore
+import BitlatheUI
+
+/// Between the first key and the answer: the field, and under it whatever helps to get to the end. Never a claim about
+/// the text, and never red.
+struct WaitingView: View {
+    let model: SmartBoxModel
+    let available: CGSize
+
+    var body: some View {
+        let width = AnswerColumn.width(model: model, available: available.width)
+        VStack(spacing: 0) {
+            SourceSlot(model: model, available: available)
+            if let closing = model.stillToClose {
+                // Where the answer's title will be, so finishing the document only changes the words.
+                HStack(alignment: .firstTextBaseline, spacing: Space.md) {
+                    Text(model.text.drop(while: \.isWhitespace).first == "<" ? "Unfinished markup" : "Unfinished JSON")
+                        .font(Typography.title).foregroundStyle(.secondary)
+                        .accessibilityAddTraits(.isHeader)
+                    HStack(spacing: Space.xs + Space.xxs) {
+                        Text("Still to close:")
+                        Text(closing).font(Typography.captionMono).lineLimit(1).truncationMode(.tail)
+                    }
+                    .font(.callout).foregroundStyle(Palette.subtle)
+                    Spacer(minLength: 0)
+                }
+                .frame(width: width, height: SmartMetrics.headerHeight)
+                .padding(.top, Space.sm)
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Ways to finish a half-typed request. The keyboard stays in the field: ↓ and Return, or Tab for the first.
+struct CompletionView: View {
+    let model: SmartBoxModel
+    let available: CGSize
+
+    var body: some View {
+        let width = AnswerColumn.width(model: model, available: available.width)
+        VStack(spacing: 0) {
+            SourceSlot(model: model, available: available)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Array(model.completions.enumerated()), id: \.element.id) { i, completion in
+                        CompletionRow(completion: completion, isPointedAt: i == model.completionAt, key: key(for: i)) { model.complete(i) }
+                    }
+                }
+                .padding(.top, Space.md)
+                .padding(.bottom, Space.lg)
+                .frame(width: width)
+                .frame(maxWidth: .infinity)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            HStack(spacing: Space.lg) {
+                KeyHint(keys: "↑↓", label: "Choose")
+                KeyHint(keys: "⇥", label: "Complete")
+                Button("Use it as plain text") { model.treatAsText() }
+                    .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                    .help("Count, change the case, hash and more")
+                Spacer(minLength: 0)
+                KeyHint(keys: "⌘K", label: "Every tool")
+                KeyHint(keys: "esc", label: "Clear")
+            }
+            .frame(width: width, height: SmartMetrics.footerHeight)
+        }
+    }
+
+    /// Said once, on the row it would take.
+    private func key(for index: Int) -> String? {
+        if let at = model.completionAt { return index == at ? "↩" : nil }
+        return index == 0 ? "⇥" : nil
+    }
+}
+
+private struct CompletionRow: View {
+    let completion: SmartBox.Completion
+    let isPointedAt: Bool
+    let key: String?
+    let choose: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        Button(action: choose) {
+            HStack(spacing: Space.md) {
+                Image(systemName: completion.symbol)
+                    .foregroundStyle(isPointedAt ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Palette.subtle))
+                    .frame(width: SmartMetrics.iconButton)
+                // What is there already steps back, so the eye lands on what would be added.
+                (Text(completion.text.prefix(completion.typed)).foregroundStyle(.secondary) + Text(completion.text.dropFirst(completion.typed)))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Spacer(minLength: Space.md)
+                Text(completion.gives).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
+                Keycap(key ?? "⇥").opacity(key == nil ? 0 : 1)
+            }
+            .padding(.horizontal, Space.sm)
+            .frame(height: SmartMetrics.completionHeight)
+            .background(isPointedAt ? Palette.accent.opacity(0.1) : hovering ? Palette.raised : .clear,
+                        in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, -Space.sm)
+        .onHover { hovering = $0 }
+        .accessibilityLabel("\(completion.text), gives \(completion.gives)")
+        .accessibilityAddTraits(isPointedAt ? .isSelected : [])
+    }
+}
+
+private struct KeyHint: View {
+    let keys: String
+    let label: String
+    var body: some View {
+        HStack(spacing: Space.xs + Space.xxs) {
+            Keycap(keys)
+            Text(label).foregroundStyle(.secondary)
+        }
+        .font(.callout)
+        .accessibilityElement(children: .combine)
+    }
+}

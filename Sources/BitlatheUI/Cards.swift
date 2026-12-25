@@ -134,11 +134,13 @@ public struct CopyAnswerButton: View {
                     Text(title)
                     if !compact { Text("⌘↩").opacity(0.7).accessibilityHidden(true) }
                 }
+                // Greyed out by the system alone, the label can hardly be read. Otherwise the system chooses: the button is
+                // blue in the window in front and pale in the others.
+                .foregroundStyle(session.copyPayload == nil ? AnyShapeStyle(Palette.subtle) : AnyShapeStyle(.foreground))
             }
             .buttonStyle(.borderedProminent)
             .background(ReturnKey(.command, enabled: session.copyPayload != nil) { if let action { action() } else { session.copyOutput() } })
             .disabled(session.copyPayload == nil)
-            .opacity(session.copyPayload == nil ? 0.5 : 1)
             .fixedSize()
             .help("Copy the result (⌘↩)")
             .accessibilityLabel(title)

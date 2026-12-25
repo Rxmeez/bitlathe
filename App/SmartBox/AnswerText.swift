@@ -1,6 +1,7 @@
 import Foundation
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// The words around an answer on the home page. The engine names the answer itself (`SmartBox.headline`); a tool screen
 /// names its two sides (`PaneLabels`).
@@ -110,6 +111,7 @@ enum AnswerShape: Equatable {
     /// What Copy puts on the clipboard: what the screen shows as the answer.
     static func copyText(_ session: ToolSession, wants fact: String? = nil) -> String {
         guard session.error == nil, let output = session.output else { return "" }
+        if session.tool.id == "text.diff", let lines = DiffPreview.lineText(session.inputText, session.secondaryText) { return lines }
         if session.selectedFacet == nil, let answer = SmartBox.answer(output, tool: session.tool, input: session.inputText, wants: fact) { return answer.copyText }
         let facts = output.metadata.filter { !$0.value.isEmpty }
             .map { "\($0.label.trimmingCharacters(in: .whitespaces)): \($0.copyText)" }.joined(separator: "\n")

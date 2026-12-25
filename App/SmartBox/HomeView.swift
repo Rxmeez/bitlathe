@@ -12,7 +12,9 @@ private enum HomeMetrics {
     /// Names line up in a column, so the previews do too.
     static let nameWidth: CGFloat = 148
     static let minWidth: CGFloat = 620
-    static let maxWidth: CGFloat = 760
+    static let maxWidth: CGFloat = 880
+    /// Of the window's height: the page grows with the window, and stays in proportion.
+    static let widthForHeight: CGFloat = 0.88
     /// The field sits in the upper part of the window, where the eye lands, and does not move when the list grows.
     static let topFraction: CGFloat = 0.22
     static let exampleTime: Duration = .milliseconds(3600)
@@ -38,6 +40,8 @@ struct HomeEmptyState: View {
     /// The row the arrow keys are on. Nil: the keyboard is in the field, and Return takes the clipboard if it is on offer.
     @State private var selection: String?
     @State private var examples: [HomeExample] = []
+    /// The page has faded in. Until then a row that joins the list is simply there; sliding is for later changes.
+    @State private var hasArrived = false
 
     var body: some View {
         let rows = self.rows
@@ -48,11 +52,11 @@ struct HomeEmptyState: View {
                         .font(.largeTitle.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: Space.lg) {
-                        HomeField(examples: examples, focus: focus) { app.openClipboardInBox() }
+                        HomeField(examples: examples, showsExamples: model.text.isEmpty, focus: focus) { app.openClipboardInBox() }
                         list(rows)
                     }
                 }
-                .frame(maxWidth: min(max(minHeight * 0.8, HomeMetrics.minWidth), HomeMetrics.maxWidth))
+                .frame(maxWidth: min(max(minHeight * HomeMetrics.widthForHeight, HomeMetrics.minWidth), HomeMetrics.maxWidth))
                 .padding(.horizontal, Space.xxl)
                 .padding(.top, max(minHeight * HomeMetrics.topFraction, Space.xxl))
                 .padding(.bottom, Space.xxl)
@@ -69,6 +73,8 @@ struct HomeEmptyState: View {
             examples = HomeExample.understood()
             app.forgetOwnCopy()
             await model.refreshRecent()
+            try? await Task.sleep(for: .milliseconds(300))
+            hasArrived = true
             // What was in the box a moment ago is written to the history two seconds after it ran.
             try? await Task.sleep(for: .milliseconds(2300))
             if !Task.isCancelled { await model.refreshRecent() }
@@ -97,7 +103,7 @@ struct HomeEmptyState: View {
                 }
             }
         }
-        .animation(Motion.animation(Motion.normal), value: rows.map(\.id))
+        .animation(hasArrived ? Motion.animation(Motion.normal) : nil, value: rows.map(\.id))
     }
 
     private var rows: [HomeRow] {
@@ -175,6 +181,8 @@ struct HomeEmptyState: View {
 
 private struct HomeField: View {
     let examples: [HomeExample]
+    /// Off while there is anything at all in the box, blank space included: the caret has moved on.
+    let showsExamples: Bool
     let focus: () -> Void
     let paste: () -> Void
     @State private var hovering = false
@@ -182,7 +190,7 @@ private struct HomeField: View {
     var body: some View {
         HStack(spacing: Space.md) {
             ZStack(alignment: .leading) {
-                HomePlaceholder(examples: examples)
+                if showsExamples { HomePlaceholder(examples: examples) }
             }
             .frame(maxWidth: .infinity, minHeight: HomeMetrics.lineHeight, maxHeight: HomeMetrics.lineHeight, alignment: .leading)
             .anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 }

@@ -1,6 +1,7 @@
 import Foundation
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// The words over an answer, made from the action when the engine did not supply a headline.
 enum AnswerText {
@@ -189,6 +190,7 @@ enum AnswerShape: Equatable {
     /// What Copy puts on the clipboard: what the screen shows as the answer.
     static func copyText(_ session: ToolSession, wants fact: String? = nil) -> String {
         guard session.error == nil, let output = session.output else { return "" }
+        if session.tool.id == "text.diff", let lines = DiffPreview.lineText(session.inputText, session.secondaryText) { return lines }
         let facts = output.metadata.filter { !$0.value.isEmpty }
             .map { "\($0.label.trimmingCharacters(in: .whitespaces)): \($0.value)" }.joined(separator: "\n")
         if case .facts(let headline) = of(output, tool: session.tool, facet: session.selectedFacet, wants: fact) {

@@ -1,6 +1,7 @@
 import SwiftUI
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// One row: what the answer is, anything about it that matters, and Copy.
 struct AnswerHeader: View {
@@ -19,7 +20,7 @@ struct AnswerHeader: View {
                 .layoutPriority(1)
             status(error: error)
             Spacer(minLength: Space.md)
-            if !shown.action.opensTool {
+            if !shown.action.opensTool || shown.session != nil {
                 HStack(spacing: Space.xs) {
                     if shown.action.formatsInPlace, error == nil {
                         OriginalToggle(isOn: model.isEditingSource && (model.showsInPlace)) { model.toggleSource() }
@@ -27,7 +28,7 @@ struct AnswerHeader: View {
                     if canRunAgain, let result {
                         QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.run() }
                     }
-                    if let session = shown.session, shown.chain == nil, !optionKeysToHide.isSuperset(of: session.tool.optionFields.filter { !$0.advanced }.map(\.key)) {
+                    if let session = shown.session, shown.chain == nil, !shown.action.isComparison, !optionKeysToHide.isSuperset(of: session.tool.optionFields.filter { !$0.advanced }.map(\.key)) {
                         QuietIconButton("Options", symbol: "slider.horizontal.3") { showsOptions = true }
                             .popover(isPresented: $showsOptions, arrowEdge: .bottom) { OptionsPopover(session: session, hiding: optionKeysToHide) }
                     }
@@ -48,6 +49,7 @@ struct AnswerHeader: View {
 
     private func copyTitle(isOriginal: Bool) -> String {
         if isOriginal { return "Copy formatted" }
+        if shown.action.isComparison, let s = shown.session { return DiffPreview.lineText(s.inputText, s.secondaryText) == nil ? "Copy patch" : "Copy" }
         if case .values(let values)? = shown.result.flatMap({ s in s.output.map { AnswerShape.of($0, tool: s.tool, facet: s.selectedFacet) } }), values.count > 1 { return "Copy all" }
         return "Copy"
     }

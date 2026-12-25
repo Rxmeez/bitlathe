@@ -4,7 +4,7 @@ import BitlatheCore
 import BitlatheUI
 
 /// Draws the rows of a comparison and handles the mouse and keyboard in them.
-final class DiffDocumentView: NSView {
+final class DiffDocumentView: NSView, DrawnTextSelection {
     struct Mark { var rect: NSRect; var removes: Bool; var adds: Bool }
     private struct Spot: Equatable { var row: Int; var offset: Int }
 
@@ -12,6 +12,10 @@ final class DiffDocumentView: NSView {
     /// Called when anything the change map shows has moved.
     var changed: () -> Void = {}
     var currentBlock: Int? { didSet { if currentBlock != oldValue { needsDisplay = true; changed() } } }
+
+    /// Kept free at the right edge for the change map.
+    var mapWidth: CGFloat = 0
+    var showsNumbers = true { didSet { if showsNumbers != oldValue { laidOutWidth = 0 } } }
 
     private var report: DiffReport?
     private var rows: DiffLayout = DiffLayout()
@@ -64,7 +68,7 @@ final class DiffDocumentView: NSView {
             let font = config.font
             numberFont = .monospacedDigitSystemFont(ofSize: max(9, font.pointSize - 2), weight: .regular)
             let digits = max(2, String(max(report.model.leftCount, report.model.rightCount)).count)
-            numberWidth = CGFloat(digits) * ("0" as NSString).size(withAttributes: [.font: numberFont]).width
+            numberWidth = showsNumbers ? CGFloat(digits) * ("0" as NSString).size(withAttributes: [.font: numberFont]).width : 0
             measure = DiffMeasure(font: font, width: 100, tabWidth: config.tabWidth)
             measure = DiffMeasure(font: font, width: textWidth, tabWidth: config.tabWidth)
             lineHeight = (font.ascender - font.descender + font.leading).rounded(.up) + Space.xs
@@ -83,7 +87,7 @@ final class DiffDocumentView: NSView {
             tops.append(y)
             contentHeight = y + Space.sm + (report.footnote == nil ? 0 : foldHeight)
             blockMarks = rows.blocks.map { b in
-                Mark(rect: NSRect(x: 0, y: tops[b.lowerBound], width: size.width, height: tops[b.upperBound] - tops[b.lowerBound]),
+                Mark(rect: NSRect(x: 0, y: tops[b.lowerBound], width: size.width - mapWidth, height: tops[b.upperBound] - tops[b.lowerBound]),
                      removes: rows.rows[b].contains { $0.left != nil }, adds: rows.rows[b].contains { $0.right != nil })
             }
             rowElements = nil
@@ -100,10 +104,19 @@ final class DiffDocumentView: NSView {
 
     private let barWidth: CGFloat = 3
     private var foldHeight: CGFloat { lineHeight + Space.sm }
-    private var sideWidth: CGFloat { unified ? laidOutWidth : ((laidOutWidth - 1) / 2).rounded(.down) }
+    /// To the nearest pixel, which is where SwiftUI puts the divider above it.
+    private var sideWidth: CGFloat {
+        guard !unified else { return laidOutWidth }
+        let scale = window?.backingScaleFactor ?? 2
+        return ((laidOutWidth - 1) / 2 * scale).rounded() / scale
+    }
     private func sideX(_ s: DiffSide) -> CGFloat { unified || s == .original ? 0 : sideWidth + 1 }
-    private var gutter: CGFloat { barWidth + Space.sm + (unified ? 2 * numberWidth + Space.sm : numberWidth) + Space.sm + measure.charWidth + Space.sm }
-    private var textWidth: CGFloat { max(40, sideWidth - gutter - Space.sm) }
+    private var gutter: CGFloat {
+        let numbers = showsNumbers ? (unified ? 2 * numberWidth + Space.sm : numberWidth) + Space.sm : 0
+        return barWidth + Space.sm + numbers + measure.charWidth + Space.sm
+    }
+    /// The same on both sides, though only the right one has the map beside it: lines have to wrap alike.
+    private var textWidth: CGFloat { max(40, sideWidth - gutter - Space.sm - mapWidth) }
 
     private func row(atY y: CGFloat) -> Int? {
         guard !rows.rows.isEmpty else { return nil }
@@ -164,6 +177,10 @@ final class DiffDocumentView: NSView {
 
     private struct Colours {
         let background, text, quiet, danger, success, accent, filler, separator, fold, selection: NSColor
+        /// Token colours on a plain, a removed and an added line, each made to be readable there.
+        let tokens: [[UInt8: NSColor]]
+        static let line = 0.12, mark = 0.32
+        static func wash(_ isOld: Bool) -> NSColor { isOld ? .systemRed : .systemGreen }
         @MainActor init(_ config: EditorConfig, dark: Bool, active: Bool) {
             let c = dark ? config.theme.dark : config.theme.light
             background = NSColor(hex: c.background); text = NSColor(hex: c.text)
@@ -173,6 +190,16 @@ final class DiffDocumentView: NSView {
             separator = NSColor(Palette.separator)
             fold = NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04)
             selection = active ? .selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor
+            let (background, text) = (background, text)
+            tokens = [nil, true, false].map { (isOld: Bool?) in
+                let behind = isOld.flatMap { background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: Self.wash($0).usingColorSpace(.sRGB) ?? .gray) } ?? background
+                return Dictionary(uniqueKeysWithValues: Highlighter.Token.allCases.map { t in
+                    let own = NSColor(hex: Highlighter.color(for: t, c))
+                    // Towards the text colour just as far as reading it takes, so a keyword stays recognisable.
+                    let steps = [0, 0.25, 0.5, 0.75].lazy.compactMap { own.usingColorSpace(.sRGB)?.blended(withFraction: $0, of: text.usingColorSpace(.sRGB) ?? text) }
+                    return (t.rawValue, steps.first { Contrast.ratio($0, behind) >= 4.5 } ?? text)
+                })
+            }
         }
     }
 
@@ -188,11 +215,11 @@ final class DiffDocumentView: NSView {
         var i = first
         while i < rows.rows.count, tops[i] < dirtyRect.maxY {
             let r = rows.rows[i]
-            let box = NSRect(x: 0, y: tops[i], width: laidOutWidth, height: tops[i + 1] - tops[i])
+            let box = NSRect(x: 0, y: tops[i], width: laidOutWidth - mapWidth, height: tops[i + 1] - tops[i])
             if case .fold(_, let count) = r.kind { drawFold(count, box, hover: hoverFold == i, c) }
             else if unified { drawSide(i, .original, box, c, dirtyRect) }
             else {
-                for s in DiffSide.allCases { drawSide(i, s, NSRect(x: sideX(s), y: box.minY, width: sideWidth, height: box.height), c, dirtyRect) }
+                for s in DiffSide.allCases { drawSide(i, s, NSRect(x: sideX(s), y: box.minY, width: s == .original ? sideWidth : box.width - sideX(s), height: box.height), c, dirtyRect) }
             }
             i += 1
         }
@@ -243,9 +270,9 @@ final class DiffDocumentView: NSView {
         let isChange = r.block != nil
         // Signs are text and use the text-safe colours; behind text the clearer system hues stay fresh at low strength.
         let tint = isOld ? c.danger : c.success
-        let wash: NSColor = isOld ? .systemRed : .systemGreen
+        let wash = Colours.wash(isOld)
         if isChange {
-            wash.withAlphaComponent(0.12).setFill(); box.fill()
+            wash.withAlphaComponent(Colours.line).setFill(); box.fill()
             tint.withAlphaComponent(0.85).setFill(); NSRect(x: box.minX, y: box.minY, width: barWidth, height: box.height).fill()
         }
         // Gutter: line number, then a sign, so the kind of change does not hang on its colour.
@@ -256,7 +283,7 @@ final class DiffDocumentView: NSView {
             s.draw(at: NSPoint(x: right - s.size().width, y: numberTop))
         }
         var x = box.minX + barWidth + Space.sm + numberWidth
-        if unified { number(r.left?.no, right: x); x += Space.sm + numberWidth; number(r.right?.no, right: x) } else { number(cell.no, right: x) }
+        if !showsNumbers { x = box.minX + barWidth } else if unified { number(r.left?.no, right: x); x += Space.sm + numberWidth; number(r.right?.no, right: x) } else { number(cell.no, right: x) }
         let textTop = Space.xxs
         if isChange {
             NSAttributedString(string: isOld ? "−" : "+", attributes: [.font: measure.font, .foregroundColor: tint]).draw(at: NSPoint(x: x + Space.sm, y: box.minY + textTop))
@@ -276,7 +303,7 @@ final class DiffDocumentView: NSView {
             }
             for m in line.marks {
                 guard let box = rect(m) else { continue }
-                wash.withAlphaComponent(0.32).setFill()
+                wash.withAlphaComponent(Colours.mark).setFill()
                 NSBezierPath(roundedRect: box.insetBy(dx: -0.5, dy: 1), xRadius: 3, yRadius: 3).fill()
             }
             if let picked {
@@ -289,6 +316,10 @@ final class DiffDocumentView: NSView {
             }
             guard range.length > 0 else { continue }
             let s = NSMutableAttributedString(string: line.text.substring(with: range), attributes: [.font: measure.font, .foregroundColor: c.text])
+            if let syntax = report?.syntax {
+                let onLine = c.tokens[!isChange ? 0 : isOld ? 1 : 2], from = unified && r.right != nil ? DiffSide.changed : unified ? .original : side
+                colour(s, line, range, onLine) { syntax.token(from, line: cell.no - 1, at: $0) }
+            }
             for g in line.ghosts {
                 if let part = g.intersection(range), part.length > 0 {
                     s.addAttribute(.foregroundColor, value: c.quiet, range: NSRange(location: part.location - range.location, length: part.length))
@@ -298,6 +329,22 @@ final class DiffDocumentView: NSView {
             ctx.textPosition = CGPoint(x: left, y: y + textTop + measure.font.ascender)
             CTLineDraw(CTLineCreateWithAttributedString(s), ctx)
         }
+    }
+
+    /// Token colours for one visual line. A changed word keeps the plain text colour: on its stronger tint that reads best, and
+    /// it is the word to look at.
+    private func colour(_ s: NSMutableAttributedString, _ line: DiffShownLine, _ range: NSRange, _ colours: [UInt8: NSColor], token: (Int) -> UInt8) {
+        var run = 0, current: UInt8 = 0
+        func flush(_ end: Int) {
+            if end > run, let c = colours[current] { s.addAttribute(.foregroundColor, value: c, range: NSRange(location: run, length: end - run)) }
+            run = end
+        }
+        for i in 0..<range.length {
+            let at = range.location + i
+            let t = line.marks.contains { NSLocationInRange(at, $0) } ? 0 : token(line.original(at))
+            if t != current { flush(i); current = t }
+        }
+        flush(range.length)
     }
 
     /// "Nothing here": faint diagonal lines, which no real line has. They run on from row to row.
@@ -374,10 +421,10 @@ final class DiffDocumentView: NSView {
         window?.makeFirstResponder(self)
         let p = convert(event.locationInWindow, from: nil)
         if let i = rowHit(p), case .fold(let part, _) = rows.rows[i].kind { hoverFold = nil; actions.expand(part); return }
-        if event.clickCount == 2, let i = rowHit(p) {
+        if event.clickCount == 2, let edit = actions.edit, let i = rowHit(p) {
             let r = rows.rows[i]
             let s: DiffSide = unified ? (r.right == nil ? .original : .changed) : side(p)
-            if let c = s == .original ? r.left : r.right { actions.edit(s, c.no) }
+            if let c = s == .original ? r.left : r.right { edit(s, c.no) }
             return
         }
         if event.modifierFlags.contains(.shift), anchor != nil { head = spot(p); needsDisplay = true; return }
@@ -459,7 +506,7 @@ final class DiffDocumentView: NSView {
         if selectedText != nil { menu.addItem(DiffMenuItem("Copy selection") { [weak self] in self?.copy(nil) }) }
         if let c = s == .original ? r.left : r.right {
             menu.addItem(DiffMenuItem("Copy line \(c.no)") { Clipboard.copy(c.text) })
-            menu.addItem(DiffMenuItem("Edit \(s.title.lowercased()) here") { [weak self] in self?.actions.edit(s, c.no) })
+            if let edit = actions.edit { menu.addItem(DiffMenuItem("Edit \(s.title.lowercased()) here") { edit(s, c.no) }) }
             menu.addItem(.separator())
         }
         menu.addItem(DiffMenuItem("Copy \(s.title.lowercased())") { [weak self] in self?.actions.copySide(s) })
@@ -471,7 +518,7 @@ final class DiffDocumentView: NSView {
 
     override func isAccessibilityElement() -> Bool { true }
     override func accessibilityRole() -> NSAccessibility.Role? { .list }
-    override func accessibilityLabel() -> String? { "Comparison, \(report.map(DiffWording.summary) ?? "")" }
+    override func accessibilityLabel() -> String? { "Comparison, \(report.map { DiffWording.summary($0) } ?? "")" }
     override func accessibilityChildren() -> [Any]? {
         if let rowElements { return rowElements }
         let made = rows.rows.indices.map { DiffRowElement(self, row: $0, label: spoken(rows.rows[$0]), part: rows.rows[$0].kind) }

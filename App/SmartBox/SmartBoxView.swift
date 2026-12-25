@@ -83,7 +83,7 @@ struct SmartBoxView: View {
         .onChange(of: SourceLayout(model: model).isFolded, initial: true) { _, folded in source.staysAtTop = folded }
         .onChange(of: model.isEditingSource && !SourceLayout(model: model).isOneLine, initial: true) { _, scrolls in source.hasScroller = scrolls }
         .onDisappear { model.replaceInEditor = nil }
-        .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } }
+        .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } else { app.emptied = nil } }
     }
 
     /// The editor theme's own background, so a formatted document sits on the window rather than in a box on it.

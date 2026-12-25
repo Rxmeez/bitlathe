@@ -666,13 +666,17 @@ public enum ToolViewRegistry {
     public typealias Builder = @MainActor (ToolSession) -> AnyView
     private static var builders: [String: Builder] = [:]
     private static var copying: Set<String> = []
+    private static var headed: Set<String> = []
 
     /// `ownsCopy` says the view has its own Copy button beside its result, so the header does not add one.
-    public static func register(_ id: String, ownsCopy: Bool = false, _ builder: @escaping Builder) {
+    /// `ownsHeader` says it draws the whole screen, the first row included.
+    public static func register(_ id: String, ownsCopy: Bool = false, ownsHeader: Bool = false, _ builder: @escaping Builder) {
+        if ownsHeader { headed.insert(id) } else { headed.remove(id) }
         builders[id] = builder
         if ownsCopy { copying.insert(id) } else { copying.remove(id) }
     }
     public static func builder(for id: String) -> Builder? { builders[id] }
+    static func ownsHeader(_ id: String) -> Bool { headed.contains(id) }
     static func headerNeedsCopy(_ id: String) -> Bool { builders[id] != nil && !copying.contains(id) }
 }
 

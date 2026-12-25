@@ -3,6 +3,43 @@ import SwiftUI
 import BitlatheCore
 import BitlatheUI
 
+/// The whole-text changes made on the comparison screen, for ⌘Z. It belongs to the session rather than the screen, which is
+/// gone once clearing both sides has led back home.
+@MainActor
+final class DiffHistory {
+    struct Snapshot { var a: String; var b: String; var nameA: String?; var nameB: String? }
+    /// The screen that is showing the session now. A screen on its way out must not take the session's actions with it.
+    weak var owner: DiffState?
+    private var steps: [(before: Snapshot, after: Snapshot)] = []
+
+    static func of(_ session: ToolSession) -> DiffHistory {
+        if let known = session.screenMemory as? DiffHistory { return known }
+        let new = DiffHistory()
+        session.screenMemory = new
+        return new
+    }
+
+    static func write(_ s: Snapshot, to session: ToolSession) {
+        session.inputText = s.a
+        session.inputFileName = s.nameA
+        session.secondaryText = s.b
+        if session.option("secondName").stringValue != (s.nameB ?? "") { session.setOption("secondName", .string(s.nameB ?? "")) }
+    }
+
+    func add(_ before: Snapshot, _ after: Snapshot) {
+        steps.append((before, after))
+        if steps.count > 20 { steps.removeFirst() }
+    }
+
+    /// Only undoes while the texts are still what the last whole-text change left; typing has its own undo in the editor.
+    func undo(in session: ToolSession) -> Bool {
+        guard let last = steps.last, last.after.a == session.inputText, last.after.b == session.secondaryText else { return false }
+        steps.removeLast()
+        Self.write(last.before, to: session)
+        return true
+    }
+}
+
 /// State and actions of the comparison screen. The texts and options live in the session; this holds what is only on screen.
 @MainActor
 @Observable
@@ -11,7 +48,7 @@ final class DiffState {
     struct Pending: Equatable { var text: String; var name: String? }
     enum Layout: Equatable { case sideBySide, unified, paths }
     enum Mode { case collecting, editing, comparing }
-    private struct Snapshot { var a: String; var b: String; var nameA: String?; var nameB: String? }
+    private typealias Snapshot = DiffHistory.Snapshot
 
     let session: ToolSession
     var report: DiffReport?
@@ -23,6 +60,8 @@ final class DiffState {
     var pending: Pending?
     var notice: [DiffSide: String] = [:]
     var width: CGFloat = 0
+    /// The side the pointer is over: its buttons show.
+    var hovered: DiffSide?
     /// Which layout the person asked for. nil follows the width.
     var chosenLayout: Layout? = UserDefaults.standard.bool(forKey: DiffState.unifiedKey) ? .unified : nil
     /// True from the first typed character or Edit until Done: typing must never be interrupted by the panes changing.
@@ -32,7 +71,7 @@ final class DiffState {
     let editors: [DiffSide: EditorController] = [.original: EditorController(), .changed: EditorController()]
     /// The view that has the focus while a side is empty, set by that side.
     @ObservationIgnored var emptyFocus: [DiffSide: () -> Void] = [:]
-    private var undoStack: [(before: Snapshot, after: Snapshot)] = []
+    private let history: DiffHistory
 
     static let unifiedKey = "diff.prefersUnified"
     /// Below this, two columns leave too few characters each to read code.
@@ -40,6 +79,7 @@ final class DiffState {
 
     init(session: ToolSession) {
         self.session = session
+        history = .of(session)
         #if DEBUG
         // Screenshot harness: `-BLDiffLayout paths|unified` opens on that layout.
         switch UserDefaults.standard.string(forKey: "BLDiffLayout") { case "paths": chosenLayout = .paths; case "unified": chosenLayout = .unified; default: break }
@@ -79,7 +119,7 @@ final class DiffState {
     var settings: DiffSettings {
         DiffSettings(a: session.inputText, b: session.secondaryText, granularity: session.option("granularity").stringValue,
                      ignoreWhitespace: session.option("ignoreWhitespace").boolValue, ignoreCase: session.option("ignoreCase").boolValue,
-                     ignoreOrder: session.option("ignoreOrder").boolValue)
+                     ignoreOrder: session.option("ignoreOrder").boolValue, names: DiffSide.allCases.compactMap { name($0) })
     }
 
     var contextLines: Int? {
@@ -90,6 +130,11 @@ final class DiffState {
     /// Tells the tool it is on this screen, so what Copy gives is the patch for what is shown. "auto" only replaces the
     /// default, once, so a choice made in the inspector or restored from history stays.
     func adoptSession() {
+        // The menus and ⌘K act on the session: here they are to do what the screen does, with its way back.
+        history.owner = self
+        session.clearAction = { [weak self] in self?.clearBoth() }
+        session.swapAction = { [weak self] in self?.swap() }
+        session.commands = { [weak self] in self?.commands ?? [] }
         guard !session.option("surface").boolValue else { return }
         var o = session.options
         o["surface"] = .bool(true)
@@ -97,16 +142,33 @@ final class DiffState {
         session.options = o
     }
 
+    /// The screen is going: from now on the session is on its own.
+    func leave() {
+        guard history.owner === self || history.owner == nil else { return }
+        session.clearAction = nil
+        session.swapAction = nil
+        session.commands = nil
+    }
+
+    private var commands: [ToolCommand] {
+        guard !text(.original).isEmpty || !text(.changed).isEmpty else { return [] }
+        var list = [ToolCommand("swap-sides", "Swap sides", symbol: "arrow.left.arrow.right", keywords: "exchange original changed reverse turn round") { [weak self] in self?.swap() }]
+        guard mode == .comparing else { return list }
+        list += DiffSide.allCases.map { s in
+            ToolCommand("edit-\(s.rawValue)", "Edit \(s.title.lowercased())", symbol: "pencil", keywords: "change text side") { [weak self] in self?.edit(s) }
+        }
+        if report?.model.isIdentical == false, layout != .paths {
+            list.append(ToolCommand("next-change", "Next change", symbol: "chevron.down", shortcut: "⌥↓", keywords: "difference jump") { [weak self] in self?.step(1) })
+            list.append(ToolCommand("previous-change", "Previous change", symbol: "chevron.up", shortcut: "⌥↑", keywords: "difference jump") { [weak self] in self?.step(-1) })
+            let other: Layout = layout == .unified ? .sideBySide : .unified
+            list.append(ToolCommand("layout", other == .unified ? "Unified layout" : "Side by side layout", symbol: "rectangle.split.2x1", keywords: "view columns") { [weak self] in self?.choose(other) })
+        }
+        return list
+    }
+
     // MARK: Changing the texts
 
     private var snapshot: Snapshot { Snapshot(a: text(.original), b: text(.changed), nameA: name(.original), nameB: name(.changed)) }
-
-    private func write(_ s: Snapshot) {
-        session.inputText = s.a
-        session.inputFileName = s.nameA
-        session.secondaryText = s.b
-        if (name(.changed) ?? "") != (s.nameB ?? "") { session.setOption("secondName", .string(s.nameB ?? "")) }
-    }
 
     /// Everything that replaces a whole text goes through here, so ⌘Z always brings it back.
     private func change(toast: String? = nil, _ edit: (inout Snapshot) -> Void) {
@@ -115,20 +177,18 @@ final class DiffState {
         edit(&after)
         pending = nil
         guard after.a != before.a || after.b != before.b else { return }
-        write(after)
-        undoStack.append((before, after))
-        if undoStack.count > 20 { undoStack.removeFirst() }
+        DiffHistory.write(after, to: session)
+        history.add(before, after)
+        // An empty comparison goes home, and ⌘Z has to work from there too.
+        session.bringBack = { [history, weak session] in session.map { history.undo(in: $0) } ?? false }
         notice = [:]
         currentBlock = nil
         if after.a.isEmpty || after.b.isEmpty { report = nil; isEditing = false }
         if let toast { ToastCenter.shared.show("\(toast). ⌘Z brings it back", symbol: "arrow.uturn.backward.circle.fill") }
     }
 
-    /// Only undoes while the texts are still what the last whole-text change left; typing has its own undo in the editor.
     func undo() -> Bool {
-        guard let last = undoStack.last, last.after.a == text(.original), last.after.b == text(.changed) else { return false }
-        undoStack.removeLast()
-        write(last.before)
+        guard history.undo(in: session) else { return false }
         currentBlock = nil
         if nextSide != nil { report = nil }
         return true
@@ -181,6 +241,7 @@ final class DiffState {
         if let side = side ?? nextSide { set(side, text, name: name) } else { pending = Pending(text: text, name: name) }
     }
 
+    /// nil starts a new comparison with it.
     func resolvePending(_ side: DiffSide?) {
         guard let p = pending else { return }
         if let side { set(side, p.text, name: p.name) }
@@ -253,6 +314,16 @@ final class DiffState {
         }
     }
 
+    /// To the place in a side that keeps it from being JSON, ready to mend.
+    func show(_ m: DiffReport.JSONMistake) {
+        isEditing = true
+        Task { @MainActor [weak self] in
+            // The editor appears a moment after the comparison goes.
+            try? await Task.sleep(for: .milliseconds(60))
+            self?.editors[m.side]?.reveal(m.error)
+        }
+    }
+
     // MARK: Moving between changes
 
     func step(_ d: Int) {
@@ -266,8 +337,8 @@ final class DiffState {
 
     func copy(_ s: DiffSide) { Clipboard.copy(text(s), toast: "Copied \(s.title.lowercased())") }
     func copyPatch() {
-        guard let p = session.output?.payload, !p.isEmpty else { return }
-        Clipboard.copy(p, toast: report?.model.isIdentical == true ? "Copied" : "Copied as a patch")
+        guard let p = session.copyPayload else { return ToastCenter.shared.show("Nothing differs, so there is no patch", symbol: "equal.circle") }
+        Clipboard.copy(p, toast: report?.footnote == nil ? "Copied as a patch" : "Copied as a patch, line endings included")
     }
 
     // MARK: Keys that work whatever has the focus
@@ -277,6 +348,11 @@ final class DiffState {
         let responder = window?.firstResponder as? NSText
         if responder?.isFieldEditor == true { return false }
         let flags = e.modifierFlags.intersection([.command, .option, .shift, .control])
+        // The question about a pasted text: the arrows point at the side it goes to.
+        if pending != nil, flags.isEmpty, let arrow = e.specialKey, arrow == .leftArrow || arrow == .rightArrow {
+            resolvePending(arrow == .leftArrow ? .original : .changed)
+            return true
+        }
         let key = e.charactersIgnoringModifiers?.lowercased()
         switch (flags, key) {
         case (.command, "v"):

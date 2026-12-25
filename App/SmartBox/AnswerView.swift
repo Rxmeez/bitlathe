@@ -34,7 +34,7 @@ private struct AnswerBody: View {
     let jumpToError: () -> Void
 
     var body: some View {
-        if shown.action.opensTool {
+        if shown.action.opensTool, shown.session == nil {
             OpenToolInvitation(action: shown.action) { model.openTool() }.frame(width: width, alignment: .leading)
         } else if let error = shown.session?.error ?? shown.chain?.error {
             VStack(spacing: 0) {
@@ -43,6 +43,8 @@ private struct AnswerBody: View {
                     .padding(.bottom, Space.md)
                 if model.showsInPlace { OriginalSlot() }
             }
+        } else if shown.action.isComparison, let session = shown.session {
+            ComparisonAnswer(session: session, width: width)
         } else if model.showsInPlace, model.isEditingSource {
             OriginalSlot()
         } else if let session = shown.result, let output = session.output {
@@ -205,15 +207,15 @@ private struct WarningNote: View {
     }
 }
 
-/// A request for a tool that needs its own screen (comparing two texts).
+/// A request for a tool that needs its own screen.
 private struct OpenToolInvitation: View {
     let action: SmartBox.Action
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            if action.secondaryInput == nil { Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.md) {
-                Button(action.secondaryInput == nil ? "Open \(action.tool.name)" : "Show the comparison", action: open)
+                Button("Open \(action.tool.name)", action: open)
                     .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
                 Keycap("↩")
             }

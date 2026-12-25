@@ -104,7 +104,7 @@ public struct URLParseTool: DevTool {
             }
             if h.contains("xn--"), let decoded = try? Punycode.decodeDomain(h) { rows.append(MetaRow("Unicode host", decoded)) }
         }
-        rows.append(MetaRow("Port", p.port.map(String.init) ?? Self.defaultPort(p.scheme).map { "\($0) (default)" } ?? "—", style: .mono))
+        rows.append(MetaRow("Port", p.port.map(String.init) ?? Self.defaultPort(p.scheme).map { "\($0) (default)" } ?? "None", style: .mono))
         rows.append(MetaRow("Path", p.path.isEmpty ? "/" : p.path, style: .mono))
         let segments = p.path.split(separator: "/").map(String.init)
         if !segments.isEmpty { rows.append(MetaRow("Path segments", segments.enumerated().map { "[\($0.offset)] \($0.element.removingPercentEncoding ?? $0.element)" }.joined(separator: "  "), style: .mono)) }

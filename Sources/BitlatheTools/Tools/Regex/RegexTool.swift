@@ -174,7 +174,7 @@ public struct RegexTool: DevTool {
         for m in result.matches.prefix(500) {
             let (l, c) = text.lineAndColumn(utf16Offset: m.range.lowerBound)
             lines.append("Match \(m.index + 1) @ \(l):\(c)  \(JSONSerializer.quoted(m.text))")
-            for g in m.groups { lines.append("   \(g.name.map { "<\($0)>" } ?? "$\(g.index)")  \(g.text.map(JSONSerializer.quoted) ?? "—")") }
+            for g in m.groups { lines.append("   \(g.name.map { "<\($0)>" } ?? "$\(g.index)")  \(g.text.map(JSONSerializer.quoted) ?? "none")") }
         }
         if !result.explanation.isEmpty { rows.append(MetaRow("Explanation", result.explanation.joined(separator: "\n"))) }
         var facets: [OutputFacet] = []

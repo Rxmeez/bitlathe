@@ -55,6 +55,13 @@ public extension Detect {
         return nil
     }
 
+    /// The language of a piece of code, as a title ("Swift code", "Dockerfile"). Nil where `otherLanguage` is.
+    static func codeName(_ s: String) -> String? { otherLanguage(s).map(codeName(language:)) }
+
+    private static func codeName(language: String) -> String {
+        ["Shell script", "Dockerfile", "Makefile"].contains(language) ? language : language == "nginx" ? "nginx settings" : "\(language) code"
+    }
+
     // MARK: Logs, traces, headers
 
     static func looksLikeStackTrace(_ text: String) -> Bool {
@@ -247,7 +254,7 @@ public extension Detect {
         if looksLikeStackTrace(head) { return .stackTrace }
         if looksLikeLog(head) { return .log }
         if let language = otherLanguage(s) {
-            return .code(["Shell script", "Dockerfile", "Makefile"].contains(language) ? language : language == "nginx" ? "nginx settings" : "\(language) code")
+            return .code(codeName(language: language))
         }
         if looksLikeHeaders(head) { return head.lowercased().contains("subject:") ? .emailMessage : .headers }
         let parts = s.prefix(64 * 1024).split(whereSeparator: { ",;\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

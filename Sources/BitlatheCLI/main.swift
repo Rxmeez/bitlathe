@@ -46,7 +46,7 @@ func printUsage() {
 }
 
 func toolHelp(_ tool: AnyTool) {
-    print("\(tool.id) — \(tool.name)\n\(tool.summary)\n")
+    print("\(tool.id): \(tool.name)\n\(tool.summary)\n")
     print("Category: \(tool.category.title)   Input: \(tool.io.input.rawValue)   Output: \(tool.io.output.rawValue)")
     if !tool.optionFields.isEmpty {
         print("\nOPTIONS")

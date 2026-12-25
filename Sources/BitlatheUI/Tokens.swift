@@ -201,6 +201,11 @@ public struct EditorTheme: Identifiable, Sendable, Hashable {
         public var currentLine: UInt32
         public var gutter: UInt32
         public var gutterText: UInt32
+
+        // Red and amber mean the same in every theme, and both reach 4.5:1 on a light and on a dark one.
+        private var isDark: Bool { (background >> 8) & 0xFF < 0x80 }
+        public var error: UInt32 { isDark ? 0xFF8A80 : 0xB3261E }
+        public var warning: UInt32 { isDark ? 0xF0B429 : 0x8A5A00 }
     }
 
     public static let all: [EditorTheme] = [

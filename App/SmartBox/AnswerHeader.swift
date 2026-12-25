@@ -14,6 +14,10 @@ struct AnswerHeader: View {
         let error = model.mistake
         let isOriginal = model.showsInPlace && model.isEditingSource
         HStack(spacing: Space.sm) {
+            if let verdict {
+                Image(systemName: verdict.isGood ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(Typography.title).foregroundStyle(verdict.isGood ? Palette.success : Palette.danger).accessibilityHidden(true)
+            }
             Text(title(error: error, isOriginal: isOriginal))
                 .font(Typography.title).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
@@ -23,7 +27,7 @@ struct AnswerHeader: View {
             if !shown.action.opensTool || shown.session != nil {
                 HStack(spacing: Space.xs) {
                     if shown.action.formatsInPlace, error == nil {
-                        OriginalToggle(isOn: model.isEditingSource && (model.showsInPlace)) { model.toggleSource() }
+                        OriginalToggle(title: shown.action.tool.isViewer ? "Edit" : "Original", isOn: model.isEditingSource && (model.showsInPlace)) { model.toggleSource() }
                     }
                     if canRunAgain, let result {
                         QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.run() }
@@ -41,15 +45,30 @@ struct AnswerHeader: View {
         }
     }
 
+    /// Asked whether it is valid, the answer is yes or no.
+    private var verdict: (title: String, isGood: Bool)? {
+        guard let session = shown.result, shown.chain == nil, !model.isTypingNow else { return nil }
+        return SmartBox.verdict(session.tool, options: session.options, output: session.output, failed: shown.error != nil)
+    }
+
+    /// A few words about the answer that belong beside its name: how big a table is, how many errors a log has.
+    private var detail: [MetaRow] {
+        guard let session = shown.result, session.error == nil, let output = session.output, verdict != nil || ["csv.viewer", "log.view"].contains(session.tool.id) else { return [] }
+        return session.tool.id == "csv.viewer" ? Array(output.metadata.prefix(2)) : output.metadata
+    }
+
     private func title(error: ToolError?, isOriginal: Bool) -> String {
+        if let verdict { return verdict.title }
         if error != nil { return shown.action.formatsInPlace ? "\(AnswerText.noun(shown.action.tool)) with a mistake" : "This did not work" }
         if shown.error != nil, shown.action.formatsInPlace, !isOriginal { return AnswerText.noun(shown.action.tool) }
-        if isOriginal { return "Original \(AnswerText.noun(shown.action.tool))" }
+        if isOriginal, !shown.action.tool.isViewer { return "Original \(AnswerText.noun(shown.action.tool))" }
         return AnswerText.title(shown.action)
     }
 
     private func copyTitle(isOriginal: Bool) -> String {
-        if isOriginal { return "Copy formatted" }
+        if isOriginal { return shown.action.tool.isViewer ? "Copy" : "Copy formatted" }
+        // What is on screen is a table or a page; what is copied is a text, and which one is worth saying.
+        if let s = shown.result, s.selectedFacet == nil, let name = ["csv.viewer": "Copy CSV", "markdown.preview": "Copy HTML", "html.preview": "Copy HTML"][s.tool.id] { return name }
         if shown.action.isComparison, let s = shown.session { return (s.inputText + s.secondaryText).contains(where: \.isNewline) ? "Copy patch" : "Copy" }
         if case .values(let values)? = shown.result.flatMap({ s in s.output.map { AnswerShape.of($0, tool: s.tool, input: s.inputText, facet: s.selectedFacet) } }), values.count > 1 { return "Copy all" }
         return "Copy"
@@ -61,8 +80,13 @@ struct AnswerHeader: View {
             if error == nil {
                 if shown.action.options["inputMode"]?.stringValue == "repair", !shown.action.key.hasSuffix("&lines") {
                     Label(shown.action.reason, systemImage: "wrench.adjustable").foregroundStyle(Palette.warning).help("Check the result against the original")
-                } else if shown.result?.output?.isValid == false {
+                } else if verdict == nil, shown.result?.output?.isValid == false {
                     Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
+                }
+            }
+            if error == nil {
+                ForEach(detail, id: \.label) { row in
+                    if let text = MetadataSummary.text([row]) { Text(text).foregroundStyle(row.style == .plain || row.style == .mono ? AnyShapeStyle(.secondary) : AnyShapeStyle(row.style == .danger ? Palette.danger : Palette.warning)) }
                 }
             }
             if model.analysis?.isSensitive == true {
@@ -134,13 +158,14 @@ private struct NotRight: View {
 }
 
 private struct OriginalToggle: View {
+    let title: String
     let isOn: Bool
     let action: () -> Void
     @State private var hovering = false
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.sm) {
-                Text("Original").foregroundStyle(isOn ? .primary : .secondary)
+                Text(title).foregroundStyle(isOn ? .primary : .secondary)
                 Keycap("⌘E")
             }
             .font(.callout)
@@ -151,7 +176,7 @@ private struct OriginalToggle: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help(isOn ? "Back to the formatted text (⌘E)" : "See and edit the text as you pasted it (⌘E)")
+        .help(isOn ? "Back to the answer (⌘E)" : "See and edit the text as you pasted it (⌘E)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

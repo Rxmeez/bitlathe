@@ -56,17 +56,33 @@ extension SmartBox {
         case "range": return "Version range"
         default: break
         }
+        switch options["level"]?.stringValue {
+        case "errors" where tool.id == "log.view": return "Errors"
+        case "warnings" where tool.id == "log.view": return "Warnings"
+        default: break
+        }
         if tool.category == .format, tool.id != "text.lines" {
             let name = tool.name.replacingOccurrences(of: " Formatter", with: "")
             switch mode {
             case "minify": return "Minified \(name)"
-            case "validate": return "Checked \(name)"
+            case "validate": return "\(name) check"
             default: return "Formatted \(name)"
             }
         }
         if mode == "decode" || mode == "decompress" || mode == "unescape", let name = decoded[tool.id] { return name }
         if mode == nil || mode == "encode" || mode == "escape", let name = encoded[tool.id] { return name }
         return headlines[tool.id] ?? (tool.io.input == .none ? tool.name : nil)
+    }
+
+    /// The outcome of a check, which is the answer: "Valid JSON", "Not valid YAML". Nil unless a check was asked for.
+    public static func verdict(_ tool: AnyTool, options: OptionValues, output: ToolOutput?, failed: Bool) -> (title: String, isGood: Bool)? {
+        guard options["mode"]?.stringValue == "validate", failed || output?.isValid != nil else { return nil }
+        let read = options["inputMode"]?.stringValue ?? "json"
+        let name = tool.id == "json.format" ? (["json5": "JSON5", "jsonc": "JSONC"][read] ?? "JSON") : tool.name.replacingOccurrences(of: " Formatter", with: "")
+        if failed { return ("Not valid \(name)", false) }
+        let hasSchema = output?.metadata.contains { $0.label == "Schema" } == true
+        if output?.isValid == false { return (hasSchema ? "Does not match the schema" : "Not valid \(name)", false) }
+        return (hasSchema ? "Valid, and matches the schema" : "Valid \(name)", true)
     }
 
     private static let decoded = [
@@ -91,8 +107,25 @@ extension SmartBox {
         "convert.json-xml": "XML as JSON", "json.to-code": "Types from JSON", "php.array-json": "PHP array as JSON", "php.serialize": "Unserialised PHP",
         "curl.to-code": "Request as code", "code.to-curl": "As a curl command", "text.case": "Every case", "number.base": "Number in every base",
         "convert.bytesize": "Size in every unit", "convert.units": "Converted units", "math.calc": "Calculator", "binary.decode": "Decoded bytes", "base64.image": "Decoded image",
-        "gha.visualize": "Workflow", "k8s.visualize": "Kubernetes resources", "aes.gcm": "Decrypted text",
+        "gha.visualize": "Workflow", "log.view": "Log", "code.view": "Code", "k8s.visualize": "Kubernetes resources", "aes.gcm": "Decrypted text",
     ]
+
+    // MARK: Text that is read rather than worked on
+
+    /// What else can be done with a log or with code: the lines that matter first, then the general text tools.
+    static func viewerActions(for s: String, best: DetectionResult, tools byID: [String: AnyTool]) -> [Action] {
+        var out: [Action] = []
+        let isTrace = best.score.reason == "Stack trace"
+        if best.tool.id == "log.view", !isTrace, s.utf8.count <= 4_000_000 {
+            let counts = LogText.counts(LogText.entries(s))
+            for (level, title, count) in [("errors", "Errors", counts.errors), ("warnings", "Warnings", counts.warnings)] where count > 0 {
+                let options: OptionValues = ["level": .string(level)]
+                out.append(Action(key: key(best.tool.id, options), tool: best.tool, options: options, then: nil, inputOverride: nil, opensTool: false,
+                                  title: title, detail: nil, reason: "Only the \(level)", confidence: 0.6 - Double(out.count) * 0.01, learned: 0))
+            }
+        }
+        return out + textActions(for: s, shape: isTrace ? .stackTrace : best.tool.id == "log.view" ? .log : .code(best.score.reason), isList: false, tools: byID)
+    }
 
     // MARK: Text nobody recognised
 
@@ -151,9 +184,10 @@ extension SmartBox {
         case .secret: wanted = [characters, hash, base64, url]
         case .emoji: wanted = [look, make("unicode.escape", "Show code points", ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")]), url, make("html.entities", "Encode for HTML"), base64]
         case .command: wanted = [escape, countLines, base64, url, qr]
-        case .code, .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash, url]
-        case .stackTrace: wanted = [countLines, compare, escape, base64, hash]
-        case .log: wanted = s.contains("\n") ? [countLines, dedupe, compare, sort, escape, base64] : [countLines, escape, base64, url]
+        case .code: wanted = [compare, escape, countLines, base64]
+        case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash, url]
+        case .stackTrace: wanted = [compare, escape, countLines, base64]
+        case .log: wanted = s.contains("\n") ? [compare, dedupe, countLines] : [escape, base64, countLines]
         case nil:
             if isList { wanted = [countLines, sort, join, cases, dedupe, base64, hash] }
             else if !s.contains(where: \.isLetter) { wanted = [characters, base64, url, hash, qr] }

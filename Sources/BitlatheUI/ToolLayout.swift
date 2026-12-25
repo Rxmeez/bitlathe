@@ -14,7 +14,7 @@ public enum ToolLayout: Equatable, Sendable {
 
     public static func of(_ tool: AnyTool, options: OptionValues = [:]) -> ToolLayout {
         if tool.io.input == .none || (tool.id == "id.generate" && mode(tool, options) == "generate") { return .generator }
-        if tool.category == .format { return .document }
+        if tool.category == .format || tool.isViewer { return .document }
         if tool.io.input == .text, !tool.io.dualInput {
             if short.contains(tool.id) || ToolSession.prefersCompactInput(tool) { return .field }
         }

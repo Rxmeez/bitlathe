@@ -1,9 +1,10 @@
 import AppKit
 import BitlatheCore
 
-/// Regex-based syntax highlighter. Fast enough for the outputs tools produce; skipped above 512 KB.
+/// Regex-based syntax highlighter. Fast enough for the outputs tools produce; above 512 KB the editor asks only for the
+/// part that is on screen (`whole`, `runs`).
 public struct Highlighter: Sendable {
-    public enum Token: UInt8, Sendable, CaseIterable { case keyword = 1, string, number, comment, key, punctuation, tag, attribute }
+    public enum Token: UInt8, Sendable, CaseIterable { case keyword = 1, string, number, comment, key, punctuation, tag, attribute, error, warning }
 
     struct Rule: Sendable {
         let regex: NSRegularExpression
@@ -83,14 +84,40 @@ public struct Highlighter: Sendable {
                 rule("!important|@[a-z-]+", .keyword),
                 rule("[{};:]", .punctuation),
             ]
-        case .javascript, .typescript, .swift, .go, .rust, .kotlin, .java, .csharp, .php, .python, .ruby:
+        case .javascript, .typescript, .swift, .go, .rust, .kotlin, .java, .csharp, .c, .php, .python, .ruby:
+            let comment = switch language {
+            case .python, .ruby: "#[^\\n]*"
+            case .php: "//[^\\n]*|/\\*[\\s\\S]*?\\*/|#(?!\\[)[^\\n]*"
+            default: "//[^\\n]*|/\\*[\\s\\S]*?\\*/"
+            }
+            // A quote in Rust may be a lifetime ('a), and in Swift it is only a quote.
+            let single = switch language {
+            case .swift: ""
+            case .rust, .c, .java, .kotlin, .csharp, .go: "|'(?:[^'\\\\\\n]|\\\\[^\\n]{1,8})'"
+            default: "|'(?:[^'\\\\\\n]|\\\\.)*'"
+            }
+            let string = "\"\"\"[\\s\\S]*?\"\"\"|" + (language == .python ? "'''[\\s\\S]*?'''|" : "") + "\"(?:[^\"\\\\\\n]|\\\\.)*\"" + single + "|`(?:[^`\\\\]|\\\\.)*`"
+            // One pass over comments and strings for each colour: a keyword in a comment is only a word, and "//" in a
+            // string is an address.
+            let skip = "(?:\(string)|\(comment))|"
             out = [
-                rule("//[^\\n]*|/\\*[\\s\\S]*?\\*/|#(?![\\[{])[^\\n]*", .comment),
-                rule("\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*'|`(?:[^`\\\\]|\\\\.)*`|\"\"\"[\\s\\S]*?\"\"\"", .string),
-                rule(cKeywords, .keyword),
-                rule("\\b0x[0-9a-fA-F_]+\\b|\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFLuUn]?\\b", .number),
-                rule("@[A-Za-z_]\\w*|\\b[A-Z][A-Za-z0-9_]*\\b", .tag),
-                rule("[{}()\\[\\];,]", .punctuation),
+                rule("(?:\(string))|(\(comment))", .comment, group: 1),
+                rule("(?:\(comment))|(\(string))", .string, group: 1),
+                rule(skip + "(" + cKeywords + (language == .c || language == .swift ? "|#[a-z]+\\b" : "") + ")", .keyword, group: 1),
+                rule(skip + "(\\b0x[0-9a-fA-F_]+\\b|\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFLuUn]?\\b)", .number, group: 1),
+                rule(skip + "(@[A-Za-z_]\\w*|\\b(?!(?:String|Int|Bool|Double|None|Self|True|False)\\b)[A-Z][A-Za-z0-9_]*\\b)", .tag, group: 1),
+                rule(skip + "([{}()\\[\\];,])", .punctuation, group: 1),
+            ]
+        case .log:
+            out = [
+                rule("\"[^\"\\n]*\"", .string),
+                rule("\\b[\\w.]+=(?=\\S)", .attribute),
+                rule("^[ \\t]+(?:at |File |\\.\\.\\. )[^\\n]*", .comment, options: .anchorsMatchLines),
+                rule("^\\[?\\d{4}[-/]\\d{2}[-/]\\d{2}[T ]\\d{2}:\\d{2}\\S*|^[A-Z][a-z]{2} [ \\d]\\d \\d{2}:\\d{2}:\\d{2}|\\[\\d{2}/[A-Z][a-z]{2}/\\d{4}:[^\\]\\n]*\\]", .comment, options: .anchorsMatchLines),
+                rule("\\b(?:INFO|NOTICE)\\b|(?i:[\\[<](?:info|notice)[\\]>])|(?i:\\b(?:level|lvl|severity)[=:]\"?(?:info|notice)\\b)", .key),
+                rule("\\b(?:TRACE|DEBUG)\\b|(?i:[\\[<](?:trace|debug)[\\]>])", .comment),
+                rule("\\b(?:WARN|WARNING)\\b|(?i:[\\[<](?:warn|warning)[\\]>])|(?i:\\b(?:level|lvl|severity)[=:]\"?warn(?:ing)?\\b)|\\bwarning(?=: )|(?<=\" )4\\d\\d(?= (?:\\d|-))", .warning),
+                rule("\\b(?:ERROR|ERR|FATAL|CRITICAL|CRIT|SEVERE|PANIC|EMERG|ALERT)\\b|(?i:[\\[<](?:error|err|fatal|critical|crit|severe|panic|emerg|alert)[\\]>])|(?i:\\b(?:level|lvl|severity)[=:]\"?(?:error|err|fatal|critical|crit|panic)\\b)|\\b(?:error|fatal|panic)(?=: )|\\b[\\w.]+(?:Error|Exception)\\b|(?<=\" )5\\d\\d(?= (?:\\d|-))", .error),
             ]
         case .sql:
             out = [
@@ -196,6 +223,43 @@ public struct Highlighter: Sendable {
         }
     }
 
+    /// Stretches of one colour, in order. Plain text between them is left out.
+    static func runs(in string: String, language: CodeLanguage) -> [(range: Range<Int>, token: Token)] {
+        let map = tokens(in: string, language: language)
+        var out: [(range: Range<Int>, token: Token)] = [], start = 0
+        for k in 0..<map.count where k + 1 == map.count || map[k + 1] != map[k] {
+            if let token = Token(rawValue: map[k]) { out.append((start..<k + 1, token)) }
+            start = k + 1
+        }
+        return out
+    }
+
+    /// The same part of the text from the start of a line to the end of one, so that nothing is cut in two. A line may be
+    /// the whole document (minified JSON); then it starts at the nearest place that is not inside a string.
+    static func whole(_ part: NSRange, in text: NSString, language: CodeLanguage) -> NSRange {
+        let longest = 16 * 1024
+        let lines = text.lineRange(for: part)
+        var start = lines.location
+        if part.location - start > longest {
+            let from = part.location - longest / 4
+            var inString = false, escaped = false, at = start
+            var buffer = [unichar](repeating: 0, count: 64 * 1024)
+            start = from
+            scan: while language == .json, at < part.location {
+                let n = min(buffer.count, part.location - at)
+                text.getCharacters(&buffer, range: NSRange(location: at, length: n))
+                for k in 0..<n {
+                    if !inString, at + k >= from { start = at + k; break scan }
+                    let c = buffer[k]
+                    if escaped { escaped = false } else if c == 0x5C { escaped = inString } else if c == 0x22 { inString.toggle() }
+                }
+                at += n
+            }
+        }
+        let end = min(NSMaxRange(lines), NSMaxRange(part) + longest / 4)
+        return NSRange(location: start, length: max(0, end - start))
+    }
+
     /// The token at each UTF-16 unit of `range`, as `Token.rawValue`; 0 is plain text. Later rules paint over earlier ones.
     public static func tokens(in string: String, language: CodeLanguage, range: NSRange? = nil) -> [UInt8] {
         let full = range ?? NSRange(location: 0, length: string.utf16.count)
@@ -222,6 +286,8 @@ public struct Highlighter: Sendable {
         case .punctuation: c.punctuation
         case .tag: c.tag
         case .attribute: c.attribute
+        case .error: c.error
+        case .warning: c.warning
         }
     }
 }

@@ -193,7 +193,7 @@ public struct CIDRTool: DevTool {
             MetaRow("Address", v6Compressed(addr), style: .mono), MetaRow("Expanded", v6Full(addr), style: .mono), MetaRow("CIDR", "\(v6Compressed(net))/\(prefix)", style: .mono),
             MetaRow("Network", v6Full(net), style: .mono), MetaRow("Last address", v6Full(last), style: .mono), MetaRow("Total addresses", count, copy: count.filter { $0 != "," }), MetaRow("Type", type),
             MetaRow("Reverse DNS", nibbles.reversed().joined(separator: ".") + ".ip6.arpa", style: .mono),
-            MetaRow("Interface ID", prefix <= 64 ? v6Full(Array(addr[4...])).replacingOccurrences(of: "^0000:0000:0000:0000$", with: "—", options: .regularExpression) : "—", style: .mono),
+            MetaRow("Interface ID", prefix <= 64 ? v6Full(Array(addr[4...])).replacingOccurrences(of: "^0000:0000:0000:0000$", with: "None", options: .regularExpression) : "None", style: .mono),
         ]
         return ToolOutput(text: "\(v6Compressed(net))/\(prefix)", facets: [OutputFacet("Expanded", text: v6Full(addr)), OutputFacet("Compressed", text: v6Compressed(addr))], metadata: rows)
     }

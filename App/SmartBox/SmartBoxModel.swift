@@ -765,6 +765,7 @@ final class SmartBoxModel {
 
     var inputLanguage: CodeLanguage {
         guard let a = analysis, a.kind == .data, let tool = a.actions.first?.tool else { return .plain }
+        if tool.isViewer, let language = session?.output?.language { return language }
         return tool.io.inputLanguage
     }
 }

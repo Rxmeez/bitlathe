@@ -417,8 +417,28 @@ private final class CSVHeaderView: NSTableHeaderView {
         let col = column(at: convert(event.locationInWindow, from: nil))
         return col >= 0 ? menuProvider?(col) : nil
     }
+    /// The titles and their lines, on the page itself: the system's own header has a grey band behind it in dark mode, which
+    /// would end right at the first letter.
     override func draw(_ dirtyRect: NSRect) {
-        CSVNSTable.withinText(bounds) { super.draw(dirtyRect) }
+        guard let table = tableView else { return }
+        NSColor(Palette.edge).setFill()
+        CSVNSTable.withinText(bounds) { NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill() }
+        let sorted = table.sortDescriptors.first
+        for (i, column) in table.tableColumns.enumerated() {
+            let box = headerRect(ofColumn: i)
+            guard box.intersects(dirtyRect) else { continue }
+            NSColor(Palette.edge).setFill()
+            NSRect(x: box.maxX - 1, y: box.minY + Space.xs, width: 1, height: box.height - Space.sm).fill()
+            // Left to itself the cell puts its words at the top.
+            let text = column.headerCell.attributedStringValue.size().height.rounded(.up)
+            var words = NSRect(x: box.minX, y: box.minY + ((box.height - text) / 2).rounded(), width: box.width, height: text)
+            let isSorted = sorted?.key != nil && column.sortDescriptorPrototype?.key == sorted?.key
+            if isSorted { words.size.width = column.headerCell.sortIndicatorRect(forBounds: box).minX - box.minX }
+            column.headerCell.drawInterior(withFrame: words, in: self)
+            if let sorted, isSorted {
+                column.headerCell.drawSortIndicator(withFrame: box, in: self, ascending: sorted.ascending, priority: 0)
+            }
+        }
     }
 }
 

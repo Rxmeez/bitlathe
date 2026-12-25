@@ -10,7 +10,7 @@ struct AnswerHeader: View {
 
     var body: some View {
         let result = shown.result
-        let error = shown.session?.error ?? shown.chain?.error
+        let error = model.mistake
         let isOriginal = model.showsInPlace && model.isEditingSource
         HStack(spacing: Space.sm) {
             Text(title(error: error, isOriginal: isOriginal))
@@ -42,6 +42,7 @@ struct AnswerHeader: View {
 
     private func title(error: ToolError?, isOriginal: Bool) -> String {
         if error != nil { return shown.action.formatsInPlace ? "\(AnswerText.noun(shown.action.tool)) with a mistake" : "This did not work" }
+        if shown.error != nil, shown.action.formatsInPlace, !isOriginal { return AnswerText.noun(shown.action.tool) }
         if isOriginal { return "Original \(AnswerText.noun(shown.action.tool))" }
         return AnswerText.title(shown.action)
     }
@@ -185,23 +186,29 @@ struct CopyAnswerButton: View {
                     .opacity(isCopied ? 1 : 0)
                     .scaleEffect(isCopied ? 1 : 0.9)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
             .padding(.horizontal, Space.md)
             .frame(height: SmartMetrics.iconButton + Space.xs)
             // A shade under the accent, which alone is too light for white text (3.9:1).
-            .background(Color.black.opacity(isCopied ? 0.36 : hovering ? 0.12 : 0.2), in: shape)
-            .background(Palette.accent, in: shape)
-            .opacity(isEnabled ? 1 : 0.4)
+            .background(Color.black.opacity(!isEnabled ? 0 : isCopied ? 0.36 : hovering ? 0.12 : 0.2), in: shape)
+            // Nothing to copy: a plain button, still easy to read.
+            .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(AsDrawn())
         .onHover { hovering = $0 }
         .animation(Motion.animation(Motion.normal), value: isCopied)
+        .animation(Motion.animation(), value: isEnabled)
         .help("Copy the answer (⌘↩)")
         .accessibilityLabel(isCopied ? "Copied" : title)
     }
 
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous) }
+}
+
+/// Leaves the label as it is. The plain style greys out what is disabled, on top of the quiet colours it already has.
+private struct AsDrawn: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.85 : 1) }
 }
 
 // MARK: - Footer

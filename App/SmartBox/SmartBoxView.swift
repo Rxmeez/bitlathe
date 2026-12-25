@@ -15,7 +15,6 @@ struct SmartBoxView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     @State private var editor = EditorController()
-    @State private var source = SourceTextView()
 
     var body: some View {
         GeometryReader { geo in
@@ -36,8 +35,9 @@ struct SmartBoxView: View {
                         }
                         .transition(.opacity)
                 case .waiting:
-                    SourceSlot(model: model, available: geo.size)
-                        .frame(maxHeight: .infinity, alignment: .top)
+                    WaitingView(model: model, available: geo.size)
+                case .completing:
+                    CompletionView(model: model, available: geo.size).transition(.opacity)
                 case .unsure:
                     UnsureView(model: model, available: geo.size).transition(.opacity)
                 case .answer:
@@ -67,10 +67,12 @@ struct SmartBoxView: View {
             .animation(model.showsInPlace ? nil : Motion.animation(Motion.normal), value: model.isEditingSource)
         }
         .background(surface)
-        .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor), source: source))
+        .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor)))
         .focusedSceneValue(\.toolSession, model.resultSession)
         .focusedSceneValue(\.smartBox, model)
         .onAppear {
+            model.editorOnScreen = editor
+            model.isUndoing = { [editor] in editor.isUndoing }
             model.replaceInEditor = { [editor] new in
                 let length = (editor.string as NSString).length
                 guard editor.replace(ranges: [NSRange(location: 0, length: length)], with: [new]) else { return false }
@@ -80,9 +82,11 @@ struct SmartBoxView: View {
             Task { await model.reloadMemory() }
             DispatchQueue.main.async { editor.focus() }
         }
-        .onChange(of: SourceLayout(model: model).isFolded, initial: true) { _, folded in source.staysAtTop = folded }
-        .onChange(of: model.isEditingSource && !SourceLayout(model: model).isOneLine, initial: true) { _, scrolls in source.hasScroller = scrolls }
-        .onDisappear { model.replaceInEditor = nil }
+        // Going away and straight back, the old screen is gone only after the new one has arrived.
+        .onDisappear {
+            guard model.editorOnScreen === editor else { return }
+            model.replaceInEditor = nil; model.isUndoing = nil
+        }
         .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } }
     }
 
@@ -94,7 +98,7 @@ struct SmartBoxView: View {
 
     /// Puts the caret on the mistake.
     private func jumpToError() {
-        guard let error = model.error else { return }
+        guard let error = model.shown?.error else { return }
         model.editSource()
         let length = (model.text as NSString).length
         let at = error.range?.lowerBound ?? error.line.map { model.text.utf16Offset(line: $0, column: error.column ?? 1) } ?? 0
@@ -118,7 +122,7 @@ private struct SourceEditor: View {
         let place = frame.map { model.screen == .home ? layout.frame(aroundText: $0) : $0 } 
             ?? CGRect(x: 0, y: 0, width: window.width, height: SmartMetrics.fieldHeight)
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
-                   error: layout.isDocument ? model.error : nil, config: layout.config, controller: controller)
+                   error: layout.isDocument ? model.mistake : nil, config: layout.config, controller: controller)
             .accessibilityLabel("Smart Box text")
             .frame(width: max(place.width, 1), height: max(place.height, 1))
             .opacity(visible ? 1 : 0)

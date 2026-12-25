@@ -648,7 +648,6 @@ extension SmartBox {
 
     // MARK: Answers
 
-    private static func list(_ names: [String]) -> String { names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " and " + (names.last ?? "") }
     private static func sentence(_ parts: [String]) -> String { let s = parts.filter { !$0.isEmpty }.joined(separator: ", "); return s.prefix(1).uppercased() + s.dropFirst() }
 
     static func said(_ c: DataPick.Condition, in source: DataPick.Source) -> String {

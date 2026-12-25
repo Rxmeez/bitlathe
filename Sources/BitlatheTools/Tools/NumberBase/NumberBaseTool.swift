@@ -10,7 +10,7 @@ public struct NumberBaseTool: DevTool {
     public static let keywords = ["binary", "hex", "octal", "decimal", "base", "radix", "bits", "two's complement", "convert"]
     public static let samples = [ToolSample("Decimal", "255"), ToolSample("Hex", "0xDEADBEEF"), ToolSample("Negative", "-42")]
     public static let optionFields: [OptionField] = [
-        .picker("inputBase", "From", [.init("auto", "Auto (0x, 0b, 0o prefixes)"), .init("2", "Binary"), .init("8", "Octal"), .init("10", "Decimal"), .init("16", "Hex"), .init("32", "Base 32"), .init("36", "Base 36"), .init("custom", "Custom")], default: "auto"),
+        .picker("inputBase", "From", [.init("auto", "Auto (0x, 0b, 0o prefixes)"), .init("2", "Binary"), .init("8", "Octal"), .init("10", "Decimal"), .init("16", "Hex"), .init("32", "Base 32"), .init("36", "Base 36"), .init("roman", "Roman numerals"), .init("custom", "Custom")], default: "auto"),
         .stepper("customBase", "Custom base", min: 2, max: 36, default: 7, visibleWhen: ("inputBase", ["custom"])),
         .picker("bits", "Width", [.init("auto", "Auto"), .init("8", "8-bit"), .init("16", "16-bit"), .init("32", "32-bit"), .init("64", "64-bit")], default: "auto"),
         .toggle("grouping", "Group digits", default: true),
@@ -31,7 +31,12 @@ public struct NumberBaseTool: DevTool {
         if text.hasPrefix("-") { negative = true; text.removeFirst() }
         if text.hasPrefix("+") { text.removeFirst() }
         var base: Int
+        if options.inputBase == "roman" {
+            guard !negative, let n = SmartBox.roman(text) else { throw ToolError("Not a Roman numeral", hint: "I V X L C D M, from I to MMMCMXCIX") }
+            text = String(n)
+        }
         switch options.inputBase {
+        case "roman": base = 10
         case "auto":
             let l = text.lowercased()
             if l.hasPrefix("0x") { base = 16; text = String(text.dropFirst(2)) }
@@ -90,6 +95,7 @@ public struct NumberBaseTool: DevTool {
         rows.append(MetaRow("Two's complement hex", "0x" + fmt(twos, 16, group: 4, pad: bits / 4), style: .mono))
         rows.append(MetaRow("Two's complement binary", fmt(twos, 2, group: 4, pad: bits), style: .mono))
         rows.append(MetaRow("Bits set", "\(twos.nonzeroBitCount)"))
+        if !negative, let numeral = SmartBox.roman(Int(clamping: magnitude)) { rows.append(MetaRow("Roman", numeral, style: .mono)) }
         if magnitude <= 0x10FFFF, let scalar = UnicodeScalar(UInt32(magnitude)), !negative {
             rows.append(MetaRow("Unicode", "U+" + String(format: "%04X", magnitude) + "  \(scalar.properties.name ?? "")" + (scalar.properties.isWhitespace ? "" : "  \(Character(scalar))")))
         }

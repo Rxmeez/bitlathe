@@ -193,6 +193,9 @@ public struct RegexTool: DevTool {
         }
         guard (try? NSRegularExpression(pattern: s)) != nil else { return nil }
         if s.hasPrefix("^") || s.hasSuffix("$"), s.contains("\\") || s.contains("[") || s.contains("(") { return DetectionScore(0.75, "Regular expression", options: ["pattern": .string(s)]) }
+        // A sentence with a pattern in it ("the regex \\d+ is slow on long lines") is not one itself.
+        let words = s.split(separator: " ")
+        guard words.count < 4 || words.count(where: { $0.allSatisfy(\.isLetter) }) * 2 <= words.count else { return nil }
         // Character classes with a count, or a named group. C:\Users\dan and \u0041 are neither.
         if s.range(of: "^[A-Za-z]:\\\\", options: .regularExpression) == nil,
            s.range(of: "\\(\\?(<\\w+>|:|=|!)|(\\\\[dwsDWS]|\\[[^\\]\\s]+\\])([+*?]|\\{\\d)|^\\\\b.*\\\\b$", options: .regularExpression) != nil {

@@ -7,12 +7,12 @@ public struct CaseConverterTool: DevTool {
     public static let summary = "camelCase, PascalCase, snake_case, kebab-case, CONSTANT_CASE, Title, Sentence, dot.case and path/case at once"
     public static let category = ToolCategory.convert
     public static let symbol = "textformat"
-    public static let keywords = ["case", "camel", "pascal", "snake", "kebab", "constant", "title", "sentence", "upper", "lower", "dot", "path", "slug"]
+    public static let keywords = ["case", "camel", "pascal", "snake", "kebab", "constant", "title", "sentence", "upper", "lower", "dot", "path", "slug", "backwards", "rot13"]
     public static let samples = [ToolSample("Identifier", "userProfileImageURL"), ToolSample("Sentence", "The quick brown fox jumps over the lazy dog")]
     public static let optionFields: [OptionField] = [
         .picker("target", "Show", [.init("all", "All variants"), .init("camel", "camelCase"), .init("pascal", "PascalCase"), .init("snake", "snake_case"), .init("kebab", "kebab-case"),
                                    .init("constant", "CONSTANT_CASE"), .init("title", "Title Case"), .init("sentence", "Sentence case"), .init("dot", "dot.case"), .init("path", "path/case"),
-                                   .init("upper", "UPPER CASE"), .init("lower", "lower case"), .init("header", "Header-Case"), .init("swap", "sWAP cASE"), .init("slug", "slug")], default: "all"),
+                                   .init("upper", "UPPER CASE"), .init("lower", "lower case"), .init("header", "Header-Case"), .init("swap", "sWAP cASE"), .init("slug", "slug"), .init("reverse", "Reversed"), .init("rot13", "ROT13")], default: "all"),
         .toggle("perLine", "Convert each line", default: true),
     ]
     public struct Options: ToolOptions {
@@ -76,6 +76,12 @@ public struct CaseConverterTool: DevTool {
         case "header": return lower.map { $0.capitalizedFirst() }.joined(separator: "-")
         case "upper": return s.uppercased()
         case "lower": return s.lowercased()
+        case "reverse": return String(s.reversed())
+        case "rot13":
+            return String(String.UnicodeScalarView(s.unicodeScalars.map { u in
+                guard let start: UInt32 = (65...90).contains(u.value) ? 65 : (97...122).contains(u.value) ? 97 : nil else { return u }
+                return UnicodeScalar((u.value - start + 13) % 26 + start) ?? u
+            }))
         case "swap": return String(s.map { $0.isUppercase ? Character($0.lowercased()) : Character($0.uppercased()) })
         default: return s
         }

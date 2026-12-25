@@ -5,7 +5,7 @@ import BitlatheCore
 public struct RegexTool: DevTool {
     public static let id = "regex.test"
     public static let name = "RegExp Tester"
-    public static let summary = "Live matches, capture groups, replacements and a plain-English explanation — ICU/PCRE-style or JavaScript semantics"
+    public static let summary = "See what a regular expression matches as you type, with its groups, replacements and meaning in plain English"
     public static let category = ToolCategory.inspect
     public static let symbol = "asterisk.circle"
     public static let keywords = ["regex", "regexp", "regular expression", "pattern", "match", "capture", "replace", "pcre", "icu", "javascript"]
@@ -44,7 +44,7 @@ public struct RegexTool: DevTool {
     }
 
     public static func test(_ text: String, options: Options) throws -> Result {
-        guard !options.pattern.isEmpty else { throw ToolError("Enter a pattern in the options bar", hint: "Example: (\\w+)@(\\w+)\\.com") }
+        guard !options.pattern.isEmpty else { throw ToolError.needs("Type a pattern to test", hint: "For example (\\w+)@(\\w+)\\.com") }
         let explanation = RegexExplainer.explain(options.pattern)
         if options.engine == "js" { return try testJS(text, options: options, explanation: explanation) }
         var opts: NSRegularExpression.Options = []
@@ -163,7 +163,8 @@ public struct RegexTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         let result = try Self.test(text, options: options)
-        var rows: [MetaRow] = [MetaRow("Matches", "\(result.matches.count)")]
+        // With no text there is only the pattern to explain: "0 matches" would sound like a finding.
+        var rows: [MetaRow] = text.trimmed().isEmpty && result.matches.isEmpty ? [] : [MetaRow("Matches", "\(result.matches.count)")]
         var annotations: [Annotation] = []
         for m in result.matches.prefix(2000) {
             annotations.append(Annotation(.input, range: m.range, style: .match, tooltip: "Match \(m.index + 1)"))
@@ -193,6 +194,9 @@ public struct RegexTool: DevTool {
         }
         guard (try? NSRegularExpression(pattern: s)) != nil else { return nil }
         if s.hasPrefix("^") || s.hasSuffix("$"), s.contains("\\") || s.contains("[") || s.contains("(") { return DetectionScore(0.75, "Regular expression", options: ["pattern": .string(s)]) }
+        // A sentence with a pattern in it ("the regex \\d+ is slow on long lines") is not one itself.
+        let words = s.split(separator: " ")
+        guard words.count < 4 || words.count(where: { $0.allSatisfy(\.isLetter) }) * 2 <= words.count else { return nil }
         // Character classes with a count, or a named group. C:\Users\dan and \u0041 are neither.
         if s.range(of: "^[A-Za-z]:\\\\", options: .regularExpression) == nil,
            s.range(of: "\\(\\?(<\\w+>|:|=|!)|(\\\\[dwsDWS]|\\[[^\\]\\s]+\\])([+*?]|\\{\\d)|^\\\\b.*\\\\b$", options: .regularExpression) != nil {
@@ -234,7 +238,7 @@ public enum RegexExplainer {
             if !q.isEmpty, i < chars.count {
                 if chars[i] == "?" { q += " (lazy)"; i += 1 } else if chars[i] == "+" { q += " (possessive)"; i += 1 }
             }
-            return q.isEmpty ? "" : " — \(q)"
+            return q.isEmpty ? "" : ", \(q)"
         }
         while i < chars.count {
             let c = chars[i]

@@ -30,6 +30,7 @@ public struct CIDRTool: DevTool {
             let inside = a & mask == net & mask
             return ToolOutput(text: inside ? "yes" : "no", metadata: [MetaRow("Result", inside ? "\(ip) is inside \(block)" : "\(ip) is outside \(block)", style: inside ? .success : .danger)])
         }
+        if text.hasPrefix("/"), let prefix = Int(text.dropFirst()) { return try Self.size(of: prefix) }
         if text.contains(":") { return try Self.ipv6(text) }
         return try Self.ipv4(text)
     }
@@ -65,6 +66,16 @@ public struct CIDRTool: DevTool {
     static func mask(_ prefix: Int) -> UInt32 { prefix == 0 ? 0 : UInt32.max << UInt32(32 - prefix) }
     static func format(_ v: UInt32) -> String { "\(v >> 24).\((v >> 16) & 255).\((v >> 8) & 255).\(v & 255)" }
 
+    /// "/27" with no address: what is true of every block that size.
+    static func size(of prefix: Int) throws -> ToolOutput {
+        guard (0...32).contains(prefix) else { throw ToolError("An IPv4 prefix is /0 to /32") }
+        let total = UInt64(1) << UInt64(32 - prefix), m = mask(prefix)
+        return ToolOutput(text: "", metadata: [
+            MetaRow("Prefix", "/\(prefix)", style: .mono), MetaRow("Netmask", format(m), style: .mono), MetaRow("Wildcard", format(~m), style: .mono),
+            MetaRow("Total addresses", total.formatted()), MetaRow("Usable hosts", (prefix >= 31 ? total : total - 2).formatted()),
+        ])
+    }
+
     static func ipv4(_ text: String) throws -> ToolOutput {
         let (ip, prefix) = try parseIPv4Block(text)
         let m = mask(prefix)
@@ -82,10 +93,13 @@ public struct CIDRTool: DevTool {
         for (base, p, name) in ranges {
             if let b = try? parseIPv4(base), ip & mask(p) == b { special.append(name) }
         }
-        let rows = [
+        // One address is not a range.
+        let range = prefix == 32 ? [] : [MetaRow("Address range", "\(format(net)) – \(format(bcast))", style: .mono, copy: "\(format(net)) - \(format(bcast))")]
+        let rows = range + [
             MetaRow("Address", format(ip), style: .mono), MetaRow("CIDR", "\(format(net))/\(prefix)", style: .mono), MetaRow("Netmask", format(m), style: .mono), MetaRow("Wildcard", format(~m), style: .mono),
-            MetaRow("Network", format(net), style: .mono), MetaRow("Broadcast", prefix >= 31 ? "— (point-to-point)" : format(bcast), style: .mono),
-            MetaRow("Host range", "\(format(firstHost)) – \(format(lastHost))", style: .mono), MetaRow("Total addresses", total.formatted()), MetaRow("Usable hosts", usable.formatted()),
+            MetaRow("Network", format(net), style: .mono), MetaRow("Broadcast", prefix >= 31 ? "None (point-to-point)" : format(bcast), style: .mono),
+            MetaRow("Host range", "\(format(firstHost)) – \(format(lastHost))", style: .mono, copy: "\(format(firstHost)) - \(format(lastHost))"), MetaRow("First host", format(firstHost), style: .mono), MetaRow("Last host", format(lastHost), style: .mono),
+            MetaRow("Total addresses", Readable.whole(total), copy: String(total)), MetaRow("Usable hosts", Readable.whole(usable), copy: String(usable)),
             MetaRow("Class", cls), MetaRow("Type", special.isEmpty ? "Public" : special.joined(separator: ", "), style: special.isEmpty ? .plain : .warning),
             MetaRow("Binary", String(ip, radix: 2).leftPad(32).chunked(8).joined(separator: "."), style: .mono), MetaRow("Hex", String(format: "0x%08X", ip), style: .mono), MetaRow("Integer", String(ip), style: .mono),
             MetaRow("Reverse DNS", format(ip).split(separator: ".").reversed().joined(separator: ".") + ".in-addr.arpa", style: .mono),
@@ -172,11 +186,12 @@ public struct CIDRTool: DevTool {
         else if addr[0] == 0x2002 { type = "6to4" }
         else if addr[0] == 0x2001, addr[1] == 0 { type = "Teredo" }
         let hostBits = 128 - prefix
-        let count = hostBits >= 64 ? "2^\(hostBits)" : (UInt64(1) << UInt64(hostBits)).formatted()
+        let count = hostBits >= 64 ? "2^\(hostBits)" : Readable.whole(UInt64(1) << UInt64(hostBits))
         let nibbles = addr.flatMap { g in (0..<4).map { String((g >> UInt16(12 - 4 * $0)) & 0xF, radix: 16) } }
-        let rows = [
+        let range = prefix == 128 ? [] : [MetaRow("Address range", "\(v6Compressed(net)) – \(v6Compressed(last))", style: .mono, copy: "\(v6Compressed(net)) - \(v6Compressed(last))")]
+        let rows = range + [
             MetaRow("Address", v6Compressed(addr), style: .mono), MetaRow("Expanded", v6Full(addr), style: .mono), MetaRow("CIDR", "\(v6Compressed(net))/\(prefix)", style: .mono),
-            MetaRow("Network", v6Full(net), style: .mono), MetaRow("Last address", v6Full(last), style: .mono), MetaRow("Addresses", count), MetaRow("Type", type),
+            MetaRow("Network", v6Full(net), style: .mono), MetaRow("Last address", v6Full(last), style: .mono), MetaRow("Total addresses", count, copy: count.filter { $0 != "," }), MetaRow("Type", type),
             MetaRow("Reverse DNS", nibbles.reversed().joined(separator: ".") + ".ip6.arpa", style: .mono),
             MetaRow("Interface ID", prefix <= 64 ? v6Full(Array(addr[4...])).replacingOccurrences(of: "^0000:0000:0000:0000$", with: "—", options: .regularExpression) : "—", style: .mono),
         ]

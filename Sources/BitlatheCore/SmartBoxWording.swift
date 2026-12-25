@@ -91,7 +91,7 @@ extension SmartBox {
         "convert.yaml-json": "Converted between YAML and JSON", "convert.json-plist": "Property list as JSON", "convert.json-query": "Query as JSON", "convert.json-toml": "TOML as JSON",
         "convert.json-xml": "XML as JSON", "json.to-code": "Types from JSON", "php.array-json": "PHP array as JSON", "php.serialize": "Unserialised PHP",
         "curl.to-code": "Request as code", "code.to-curl": "As a curl command", "text.case": "Every case", "number.base": "Number in every base",
-        "convert.bytesize": "Size in every unit", "convert.units": "Converted units", "binary.decode": "Decoded bytes", "base64.image": "Decoded image",
+        "convert.bytesize": "Size in every unit", "convert.units": "Converted units", "math.calc": "Calculator", "binary.decode": "Decoded bytes", "base64.image": "Decoded image",
         "gha.visualize": "Workflow", "k8s.visualize": "Kubernetes resources", "aes.gcm": "Decrypted text",
     ]
 
@@ -134,8 +134,10 @@ extension SmartBox {
     static func textActions(for s: String, shape: Detect.Shape?, isList: Bool, tools byID: [String: AnyTool]) -> [Action] {
         func make(_ id: String, _ title: String, _ options: OptionValues = [:], _ reason: String = "Works on any text") -> Action? {
             guard let tool = byID[id] else { return nil }
-            return Action(key: key(id, options), tool: tool, options: options, then: nil, inputOverride: nil, opensTool: false,
-                          title: title, detail: nil, reason: reason, confidence: 0, learned: 0)
+            var action = Action(key: key(id, options), tool: tool, options: options, then: nil, inputOverride: nil, opensTool: false,
+                                title: title, detail: nil, reason: reason, confidence: 0, learned: 0)
+            action.answerFact = ["Count words": "Words", "Count characters": "Characters (", "Count lines": "Lines"][title]
+            return action
         }
         let count = make("string.inspect", "Count words"), characters = make("string.inspect", "Count characters"), countLines = make("string.inspect", s.contains("\n") ? "Count lines" : "Count characters")
         let look = make("string.inspect", "Show each character", ["view": .string("chars")], "Names every character and its code point")

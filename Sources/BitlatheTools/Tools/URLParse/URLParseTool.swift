@@ -4,14 +4,18 @@ import BitlatheCore
 public struct URLParseTool: DevTool {
     public static let id = "url.parse"
     public static let name = "URL Parser"
-    public static let summary = "Break a URL into scheme, host, port, path, query parameters and fragment — and rebuild it live"
+    public static let summary = "Break a URL into its host, path, query parameters and the rest"
     public static let category = ToolCategory.inspect
     public static let symbol = "link.badge.plus"
     public static let keywords = ["url", "parse", "query", "params", "host", "path", "fragment", "uri", "builder"]
     public static let samples = [ToolSample("API URL", "https://user:pass@api.example.com:8443/v1/search?q=bitlathe&page=2&tags=a&tags=b&empty=#results")]
-    public static let optionFields: [OptionField] = [.toggle("decode", "Decode values", default: true)]
+    public static let optionFields: [OptionField] = [
+        .toggle("decode", "Decode values", default: true),
+        .segmented("clean", "Address", [.init("keep", "As it is"), .init("tracking", "Without tracking"), .init("query", "Without the query")], default: "keep"),
+    ]
     public struct Options: ToolOptions {
         public var decode = true
+        public var clean = "keep"
         public init() {}
     }
     public init() {}
@@ -48,12 +52,22 @@ public struct URLParseTool: DevTool {
 
     public static func parse(_ text: String) throws -> Parsed {
         var s = text.trimmed()
-        if !s.contains("://"), !s.hasPrefix("mailto:"), !s.hasPrefix("tel:") {
+        let notURL = ToolError("This is not a web address", hint: "One looks like https://example.com/page?id=1")
+        // "mailto:" and "urn:" have a scheme too; the colon of "localhost:3000" is before a port.
+        let bare = s.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:(//|[^\\s\\d]\\S*$|\\+?\\d{6,})", options: .regularExpression) == nil
+        // With no scheme to go by, only something that could be a host counts: "not a url" and "hello" are words.
+        if bare, !s.hasPrefix("/"), !s.hasPrefix("?") {
+            let host = s.prefix { !"/?#".contains($0) }
+            let shape = "^([^\\s@/]+@)?(localhost|\\[[0-9a-fA-F:.]+\\]|[\\p{L}\\p{N}_-]+(\\.[\\p{L}\\p{N}_-]+)+\\.?|[\\p{L}\\p{N}_-]+(?=:\\d))(:\\d{1,5})?$"
+            guard host.range(of: shape, options: .regularExpression) != nil else { throw notURL }
+        }
+        if bare {
             if s.hasPrefix("//") { s = "https:" + s } else if s.hasPrefix("/") || s.hasPrefix("?") { s = "https://localhost" + s } else { s = "https://" + s }
         }
         guard let c = URLComponents(string: s) ?? URLComponents(string: s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.union(CharacterSet(charactersIn: "#"))) ?? s) else {
-            throw ToolError("Not a valid URL")
+            throw notURL
         }
+        if let host = c.host, host.contains(where: { $0 == " " || $0 == "<" || $0 == ">" }) { throw notURL }
         var query: [(key: String, value: String)] = []
         if let raw = c.percentEncodedQuery {
             for pair in raw.split(separator: "&", omittingEmptySubsequences: true) {
@@ -69,6 +83,12 @@ public struct URLParseTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
+        if options.clean != "keep" {
+            let results = try text.split(whereSeparator: \.isNewline).map { try Self.cleaned(String($0), all: options.clean == "query") }
+            let removed = results.flatMap(\.removed)
+            let urls = results.map(\.url).joined(separator: "\n")
+            return ToolOutput(text: urls, metadata: [MetaRow("Address", urls, style: .mono), MetaRow("Removed", removed.isEmpty ? "Nothing" : removed.joined(separator: ", "))])
+        }
         let p = try Self.parse(text)
         var rows: [MetaRow] = []
         if let s = p.scheme { rows.append(MetaRow("Scheme", s, style: .mono)) }
@@ -99,6 +119,24 @@ public struct URLParseTool: DevTool {
             (key: "query", value: .object(p.query.map { (key: $0.key, value: .string($0.value)) })), (key: "fragment", value: p.fragment.map { .string($0) } ?? .null),
         ]))
         return ToolOutput(text: json, language: .json, facets: [OutputFacet("Rebuilt URL", text: p.build())], metadata: rows)
+    }
+
+    /// Parameters that only say where a click came from.
+    private static let trackers: Set<String> = ["fbclid", "gclid", "gclsrc", "dclid", "gbraid", "wbraid", "msclkid", "yclid", "twclid", "ttclid", "li_fat_id", "igshid", "igsh", "mc_cid", "mc_eid", "_ga", "_gl", "_hsenc", "_hsmi",
+                                                "vero_id", "mkt_tok", "oly_anon_id", "oly_enc_id", "rb_clickid", "s_cid", "wickedid", "ref_src", "ref_url", "srsltid", "epik", "scid"]
+
+    /// The address without its tracking parameters, or without its query. What stays is not touched, so it still works.
+    static func cleaned(_ line: String, all: Bool) throws -> (url: String, removed: [String]) {
+        let url = line.trimmed()
+        _ = try parse(url)
+        guard let start = url.firstIndex(of: "?"), start < url.firstIndex(of: "#") ?? url.endIndex else { return (url, []) }
+        let end = url.firstIndex(of: "#") ?? url.endIndex
+        var kept: [Substring] = [], removed: [String] = []
+        for pair in url[url.index(after: start)..<end].split(separator: "&") {
+            let name = pair.prefix { $0 != "=" }.lowercased()
+            if all || name.hasPrefix("utm_") || trackers.contains(name) { removed.append(name) } else { kept.append(pair) }
+        }
+        return (url[..<start] + (kept.isEmpty ? "" : "?" + kept.joined(separator: "&")) + url[end...], removed)
     }
 
     static func defaultPort(_ scheme: String?) -> Int? {

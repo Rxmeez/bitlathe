@@ -18,7 +18,7 @@ public struct HashGeneratorTool: DevTool {
     ]
     public static let optionFields: [OptionField] = [
         .picker("algorithm", "Algorithm", algorithms.map { OptionChoice($0.0, $0.1) }, default: "all"),
-        .segmented("encoding", "Output", [.init("hex", "Hex"), .init("base64", "Base64"), .init("base64url", "Base64URL")], default: "hex"),
+        .segmented("encoding", "Written as", [.init("hex", "Hex"), .init("base64", "Base64"), .init("base64url", "Base64URL")], default: "hex"),
         .toggle("uppercase", "Uppercase", visibleWhen: ("encoding", ["hex"])),
         .toggle("hmac", "HMAC"),
         .secret("key", "Key", placeholder: "HMAC key", visibleWhen: ("hmac", ["true"])),
@@ -106,7 +106,7 @@ public struct HashGeneratorTool: DevTool {
             return ToolOutput(text: out.joined(separator: "\n"), metadata: [MetaRow("Lines", "\(lines.count)")])
         }
         let algos = options.algorithm == "all" ? Self.algorithms.dropFirst().filter { !["sha512_256"].contains($0.0) || true } : Self.algorithms.filter { $0.0 == options.algorithm }
-        var rows: [MetaRow] = [MetaRow("Input", "\(ByteFormatter.string(data.count))" + (input.fileName.map { " · \($0)" } ?? "") + (key != nil ? " · HMAC" : ""))]
+        var rows: [MetaRow] = [MetaRow("Source", "\(ByteFormatter.string(data.count))" + (input.fileName.map { " · \($0)" } ?? "") + (key != nil ? " · HMAC" : ""))]
         var facets: [OutputFacet] = []
         var primary = ""
         for (id, name) in algos {

@@ -21,9 +21,8 @@ extension SmartBox {
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
             }
         }
-        guard let sentence = Sentence(text) else { return (nil, nil) }
-        if let command = Command.parse(sentence, tools: tools) { return (command, nil) }
-        return (nil, Intent.parse(sentence, tools: tools))
+        if let sum = Command.sum(text, tools: tools) { return (sum, nil) }
+        return reading(of: text, tools: tools) ?? (nil, nil)
     }
 
     // MARK: - Word lists
@@ -76,6 +75,8 @@ extension SmartBox {
         var isData = false
         /// Followed by a colon.
         var colon = false
+        /// Ends a question that began the sentence, with more after it: "is this token expired? eyJ…".
+        var asks = false
     }
 
     struct Sentence: Sendable {
@@ -214,9 +215,10 @@ extension SmartBox {
         private mutating func append(_ range: Range<String.Index>) {
             let s = source
             var low = range.lowerBound, high = range.upperBound
-            var colon = false
+            var colon = false, asks = false
             while high > low {
                 let last = s[s.index(before: high)]
+                asks = asks || last == "?"
                 if last == ":" { colon = true } else if !",;?!.".contains(last) { break }
                 if last == "?" { isQuestion = true }
                 high = s.index(before: high)
@@ -242,6 +244,7 @@ extension SmartBox {
             } else {
                 words.append(Word(text: text, range: range, core: core, number: Self.number(text), colon: colon))
             }
+            if asks { words[words.count - 1].asks = true }
         }
 
         static func number(_ s: String) -> Int? {
@@ -268,7 +271,7 @@ extension SmartBox {
         private static let contractions: [String: [String]] = [
             "what's": ["what", "is"], "whats": ["what", "is"], "when's": ["when", "is"], "whens": ["when", "is"], "how's": ["how", "is"],
             "it's": ["it", "is"], "i'd": ["i", "would"], "i'm": ["i", "am"], "i've": ["i", "have"], "let's": ["let", "us"], "gimme": ["give", "me"],
-            "lemme": ["let", "me"], "today's": ["today"], "todays": ["today"], "tomorrow's": ["tomorrow"], "urlencode": ["url", "encode"], "urldecode": ["url", "decode"], "wanna": ["want", "to"], "gonna": ["going", "to"], "that's": ["that", "is"], "json->yaml": ["json", "to", "yaml"],
+            "lemme": ["let", "me"], "today's": ["today"], "todays": ["today"], "tomorrow's": ["tomorrow"], "urlencode": ["url", "encode"], "urldecode": ["url", "decode"], "unbase64": ["base64", "decode"], "debase64": ["base64", "decode"], "b64decode": ["base64", "decode"], "b64encode": ["base64", "encode"], "wanna": ["want", "to"], "gonna": ["going", "to"], "that's": ["that", "is"], "json->yaml": ["json", "to", "yaml"],
         ]
 
         // MARK: Courtesies
@@ -319,7 +322,7 @@ extension SmartBox {
         /// Two words that are one name, and numbers said in words.
         private static let compounds = Lexicon<String>([
             ("base 64", "base64"), ("base 32", "base32"), ("base 58", "base58"), ("base 85", "base85"), ("sha 1", "sha1"), ("sha 256", "sha256"), ("sha 384", "sha384"),
-            ("sha 512", "sha512"), ("sha2 256", "sha256"), ("sha2 512", "sha512"), ("sha 2", "sha256"), ("sha3 256", "sha3-256"), ("sha3 512", "sha3-512"), ("sha 3", "sha3"), ("md 5", "md5"), ("crc 32", "crc32"),
+            ("sha 512", "sha512"), ("sha2 256", "sha256"), ("sha2 512", "sha512"), ("sha 2", "sha256"), ("sha3 256", "sha3-256"), ("sha3 512", "sha3-512"), ("sha 3", "sha3"), ("md 5", "md5"), ("crc 32", "crc32"), ("rot 13", "rot13"),
             ("pass phrase", "passphrase"), ("pass word", "password"), ("pass code", "pin"), ("nano id", "nanoid"), ("object id", "objectid"), ("mongo object? objectid|id", "objectid"),
             ("lorem ipsum", "lorem"), ("place holder", "placeholder"), ("q r", "qr"), ("bar code", "barcode"), ("url safe", "urlsafe"), ("query string", "querystring"),
             ("url params|parameters", "querystring"), ("query params|parameters", "querystring"),
@@ -352,7 +355,7 @@ extension SmartBox {
             "alphabetise": "alphabetize", "summarise": "summarize", "colourise": "colorize", "capitalise": "capitalize", "capitalised": "titlecase", "capitalized": "titlecase",
             ".gitignore": "gitignore", ".env": "env", "dotenv": "env", "envfile": "env", "user-agent": "useragent", "ua": "useragent", "url-safe": "urlsafe", "query-string": "querystring", "regexp": "regex",
             "content-type": "contenttype", "mimetype": "mime", "c#": "csharp", "ts": "typescript", "js": "javascript", "golang": "go", "py": "python", "tz": "timezone", "json-schema": "jsonschema",
-            "placeholer": "placeholder", "placehodler": "placeholder", "epoc": "epoch", "cronjob": "cron", "crontab": "cron", "cronjobs": "cron", "adress": "address", "adresses": "address", "addresses": "address",
+            "placeholer": "placeholder", "rot-13": "rot13", "e-mail": "email", "e-mails": "email", "placehodler": "placeholder", "epoc": "epoch", "cronjob": "cron", "crontab": "cron", "cronjobs": "cron", "adress": "address", "adresses": "address", "addresses": "address",
             "dupes": "duplicate", "duplicated": "duplicate", "companies": "company", "countries": "country", "cities": "city", "currencies": "currency", "utc": "utc", "&": "and", "+": "and", "→": "to", "->": "to", "=>": "to",
         ]
         /// Nouns whose plural means the same to every rule. ("lines", "words" and "keys" have their own meanings.)
@@ -373,7 +376,7 @@ extension SmartBox {
             var i = 0
             func merged(_ n: Int, text: String?, number: Int?) -> Word {
                 let a = words[i], b = words[i + n - 1]
-                return Word(text: text ?? "\(number ?? 0)", range: a.range.lowerBound..<b.range.upperBound, core: a.core.lowerBound..<b.core.upperBound, number: number, colon: b.colon)
+                return Word(text: text ?? "\(number ?? 0)", range: a.range.lowerBound..<b.range.upperBound, core: a.core.lowerBound..<b.core.upperBound, number: number, colon: b.colon, asks: b.asks)
             }
             while i < words.count {
                 if let m = Self.compounds.match(words, at: i) {

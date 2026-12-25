@@ -157,7 +157,7 @@ tune | hash.generate | | quarterly-report | I need a fingerprint of "quarterly-r
 tune | id.generate | | | I need five unique identifiers for my test rows
 tune | random.string | | | think up a strong login secret for me
 tune | text.case | | user profile image | turn "user profile image" into something python would accept as a variable
-tune | none | | | my oven is in fahrenheit and the recipe says 180 celsius
+tune | convert.units | | 180 celsius | my oven is in fahrenheit and the recipe says 180 celsius
 tune | convert.bytesize | | | how many megabytes is 734003200 bytes really
 tune | number.base | | 48879 | what does 48879 look like to a computer in hex
 tune | chmod.calc | | 640 | who can read a file with mode 640

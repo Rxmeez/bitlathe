@@ -43,6 +43,9 @@ public struct SemverTool: DevTool {
                 out.append("\(ok ? "✓" : "✗") \(v)")
             }
             if let max = versions.filter({ range.satisfies($0, includePrerelease: options.includePrerelease) }).max() { rows.append(MetaRow("Max satisfying", max.description, style: .success)) }
+            let fitting = versions.filter { range.satisfies($0, includePrerelease: options.includePrerelease) }.map(\.description)
+            rows.insert(versions.count == 1 ? MetaRow("Answer", fitting.isEmpty ? "No, \(versions[0]) is outside \(rangeText)" : "Yes, \(versions[0]) satisfies \(rangeText)", style: fitting.isEmpty ? .danger : .success)
+                        : MetaRow("Answer", fitting.isEmpty ? "None of them" : fitting.joined(separator: ", "), copy: fitting.joined(separator: "\n")), at: 0)
             return ToolOutput(text: out.joined(separator: "\n"), metadata: rows)
         }
         guard !versions.isEmpty else { throw ToolError("No valid semantic versions found", hint: "Expected MAJOR.MINOR.PATCH[-prerelease][+build]") }
@@ -63,6 +66,8 @@ public struct SemverTool: DevTool {
         if let stable = sorted.last(where: { $0.prerelease.isEmpty }) { rows.append(MetaRow("Highest stable", stable.description, style: .mono)) }
         if versions.count == 2 {
             let c = versions[0] < versions[1] ? "<" : (versions[0] == versions[1] ? "==" : ">")
+            let newer = max(versions[0], versions[1])
+            rows.insert(c == "==" ? MetaRow("Answer", "They are equal") : MetaRow("Answer", "\(newer) is newer", copy: newer.description), at: 0)
             rows.append(MetaRow("Comparison", "\(versions[0]) \(c) \(versions[1])", style: .mono))
             rows.append(MetaRow("Difference", versions[0].diffKind(versions[1])))
         }

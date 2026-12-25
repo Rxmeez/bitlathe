@@ -105,6 +105,31 @@ struct ReturnKey: NSViewRepresentable {
     }
 }
 
+/// The one main action of a screen: white on the accent colour, a shade darker, since the accent alone is too light for
+/// white text (3.9:1). Drawn here rather than by the system, whose label turned black on blue in light mode.
+public struct MainButtonStyle: ButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Drawn(configuration: configuration) }
+
+    private struct Drawn: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+            configuration.label
+                .fontWeight(.medium)
+                .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
+                .padding(.horizontal, Space.md)
+                .frame(height: 24)
+                .background(Color.black.opacity(!isEnabled ? 0 : configuration.isPressed ? 0.36 : hovering ? 0.12 : 0.2), in: shape)
+                .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
+                .contentShape(shape)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
 /// The one prominent control of a tool screen, beside the thing it copies.
 public struct CopyAnswerButton: View {
     @Bindable var session: ToolSession
@@ -134,11 +159,8 @@ public struct CopyAnswerButton: View {
                     Text(title)
                     if !compact { Text("⌘↩").opacity(0.7).accessibilityHidden(true) }
                 }
-                // Greyed out by the system alone, the label can hardly be read. Otherwise the system chooses: the button is
-                // blue in the window in front and pale in the others.
-                .foregroundStyle(session.copyPayload == nil ? AnyShapeStyle(Palette.subtle) : AnyShapeStyle(.foreground))
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(MainButtonStyle())
             .background(ReturnKey(.command, enabled: session.copyPayload != nil) { if let action { action() } else { session.copyOutput() } })
             .disabled(session.copyPayload == nil)
             .fixedSize()
@@ -152,7 +174,7 @@ public struct CopyAnswerButton: View {
         guard let output = session.output, session.error == nil, session.selectedFacet == nil else { return [] }
         guard ResultViewRegistry.builder(for: session.tool.id) == nil, !ResultForm.hasTextVariant(output, tool: session.tool) else { return [] }
         guard case .facts = ResultForm.of(output, payload: output.payload, session: session) else { return [] }
-        let listed = Set(output.metadata.map(\.value) + [output.headline ?? ""])
+        let listed = Set(output.metadata.flatMap { [$0.value, $0.copyText] } + [output.headline ?? ""])
         return output.facets.filter { !listed.contains($0.payload.text ?? "") }
     }
 }
@@ -253,7 +275,7 @@ public struct SourceCard: View {
                            config: config, selection: $session.selection, onDrop: { session.load(urls: $0) },
                            controller: controller, onHeight: onHeight)
                 if !isField, session.inputPayload.isEmpty {
-                    EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.labels.source)", samples: session.tool.samples,
+                    EmptyState(symbol: session.tool.symbol, title: session.labels.invitation, samples: session.tool.samples,
                                onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
                 }
                 if let notice = session.inputNotice { InputNotice(text: notice).padding(Space.sm) }
@@ -347,7 +369,7 @@ public struct ResultCard<Actions: View>: View {
     private func detail(_ form: ResultForm?) -> String? {
         guard let output = session.output, session.settledError == nil, session.selectedFacet == nil else { return nil }
         switch form {
-        case .image: return output.metadata.first { $0.label == "Output" }?.value ?? MetadataSummary.text(output.metadata)
+        case .image: return output.metadata.first { $0.label == "Result" }?.value ?? MetadataSummary.text(output.metadata)
         case .text, .hero: return MetadataSummary.text(output.metadata)
         default: return nil
         }
@@ -405,11 +427,14 @@ public enum MetadataSummary {
     /// "4 rows, 3 columns": the short facts of a result on one line, or nil when they need more room than that.
     public static func text(_ rows: [MetaRow]) -> String? {
         // How big the text was before and after is not something anyone acts on.
-        let telling = rows.filter { !["Input", "Output", "Decoded", "Documents", "Bytes", "Characters", "Generated", "Type", "Depth", "Modules", "Payload", "Error correction"].contains($0.label) }
+        let telling = rows.filter { !["Source", "Result", "Decoded", "Documents", "Bytes", "Characters", "Generated", "Type", "Depth", "Modules", "Payload", "Error correction"].contains($0.label) }
         guard !telling.isEmpty, MetadataStrip.fits(telling) else { return nil }
         return telling.prefix(4).map { row in
-            guard let n = Int(row.value), !row.label.contains(" "), row.label.hasSuffix("s") else { return "\(row.label) \(row.value)" }
-            return "\(row.value) \(n == 1 ? row.label.lowercased().dropLast() + "" : row.label.lowercased())"
+            // "PNG" and "1200 × 630" say what they are.
+            if ["Format", "Size", "File size", "Dimensions"].contains(row.label) { return row.value }
+            guard let n = Int(row.value), row.label.hasSuffix("s") else { return "\(row.label) \(row.value)" }
+            let name = row.label.dropFirst().first?.isLowercase == true ? row.label.prefix(1).lowercased() + row.label.dropFirst() : row.label
+            return "\(row.value) \(n == 1 ? String(name.dropLast()) : name)"
         }.joined(separator: "  ·  ")
     }
 }

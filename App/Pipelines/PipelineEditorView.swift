@@ -97,7 +97,7 @@ struct PipelineEditorView: View {
     private var inputCard: some View {
         card {
             HStack {
-                Label("Input", systemImage: "square.and.arrow.down").font(.headline)
+                Label("Source", systemImage: "square.and.arrow.down").font(.headline)
                 Spacer()
                 Button("Paste") { if let s = Clipboard.string { editor.input = s } }.buttonStyle(.borderless)
                 Button("Clear") { editor.input = "" }.buttonStyle(.borderless).disabled(editor.input.isEmpty)
@@ -126,7 +126,7 @@ struct PipelineEditorView: View {
         let run = editor.run
         card {
             HStack {
-                Label("Output", systemImage: "square.and.arrow.up").font(.headline)
+                Label("Result", systemImage: "square.and.arrow.up").font(.headline)
                 Spacer()
                 if let run, run.error == nil {
                     Text("\(run.steps.filter { !$0.skipped }.count) steps · \(DurationFormatter.ms(run.duration))")

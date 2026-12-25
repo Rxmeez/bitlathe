@@ -25,7 +25,9 @@ extension SmartBox {
             for word in s.words {
                 if let make = makers[word.text], let made = make(kit) { return made }
             }
-            return kit.time() ?? kit.schedule() ?? kit.measure() ?? kit.numberBase() ?? kit.colour() ?? kit.reference() ?? kit.network() ?? kit.versions()
+            // In two steps: one chain of nine is more than the compiler's type checker likes.
+            if let made = kit.time() ?? kit.schedule() ?? kit.measure() ?? kit.numberBase() ?? kit.colour() { return made }
+            return kit.reference() ?? kit.network() ?? kit.versions() ?? kit.numbers()
         }
 
         /// The noun that names the thing to make → the rule that reads the rest.
@@ -544,7 +546,7 @@ extension SmartBox.Kit {
 
     private enum Time: Sendable { case noise, time, date, stamp, unix, until(Calendar.Component?), since(Calendar.Component?), between }
     private static let timeWords = Lexicon<Time>([
-        ("what|is|are|the|a|an|of|at|in|to|as|on|it|when|was|will|be|did|for|from|into|convert|turn|change|translate|show|tell|give|get|make|me|current|currently|local|exact|right|here|this|please|and|mean|does|value|equal|there|over|exactly", .noise),
+        ("what|is|are|the|a|an|of|at|in|to|as|on|it|when|was|will|be|did|for|from|into|convert|turn|change|translate|show|tell|give|get|make|me|current|currently|local|exact|right|here|this|that|please|and|mean|does|value|equal|there|over|exactly", .noise),
         ("time|clock|datetime|timezone|hour", .time), ("time is it", .time), ("time zone", .time), ("date|day|weekday", .date), ("day of the week", .date), ("week number?", .date), ("day number", .date), ("current|this week", .date),
         ("human? readable|human-readable date|time|format?", .date), ("human time|date|format?", .date), ("iso 8601?", .date), ("iso8601|rfc3339|iso-8601", .date), ("normal|actual|real date|time", .date),
         ("timestamp", .stamp), ("unix|epoch|posix time|timestamp|date|seconds|stamp?", .unix), ("unix epoch time|timestamp?", .unix), ("seconds since epoch", .unix), ("milliseconds", .noise),
@@ -561,14 +563,14 @@ extension SmartBox.Kit {
         var literal: String?, moments: [Moment] = [], gate = false, unix = false, readable = false, noiseOnly = true
         var until: Calendar.Component??, since: Calendar.Component??, between = false
         var places: [(zone: String, name: String, said: Bool)] = []
-        var momentRange: Range<Int>?
+        var momentRange: Range<Int>?, typedMoments: [String] = []
         var i = 0
         while i < words.count {
             let before = i > 0 ? words[i - 1].text : ""
             let leads = ["in", "at", "for", "to", "from", "into", "the", "over"].contains(before)
             if let m = Moment.match(words, at: i) {
                 guard moments.count < 2 else { return nil }
-                moments.append(m.moment); momentRange = momentRange ?? i..<(i + m.length); i += m.length
+                moments.append(m.moment); typedMoments.append(sentence.typed(i..<(i + m.length))); momentRange = momentRange ?? i..<(i + m.length); i += m.length
                 continue
             }
             if let p = SmartBox.Places.match(words, at: i),
@@ -602,9 +604,14 @@ extension SmartBox.Kit {
             place.map { ["timeZone": .string($0.zone)] } ?? [:]
         }
         func show(_ name: String, input: String, _ place: (zone: String, name: String, said: Bool)?, title: String, headline: String, reason: String) -> Command? {
-            var found = action("time.unix", zoned(place), input: input, title: title, headline: headline, reason: reason)
-            // "how long until friday" is answered by "in 3 days", "unix time for …" by the number of seconds.
-            found?.answerFact = until != nil || since != nil ? "Relative" : unix ? "Unix seconds" : nil
+            var options = zoned(place)
+            // "what time is it in tokyo", "3pm london in tokyo": the hour is the answer, and the day is below it.
+            let asksClock = literal == nil && (input == "now" ? words.contains { ["time", "clock"].contains($0.text) } : place != nil && moments.first?.hasClock == true)
+            let counting = until ?? since
+            if let counting { options["countIn"] = .string(counting.flatMap { Self.countNames[$0] } ?? "auto") }
+            var found = action("time.unix", options, input: input, title: title, headline: headline, reason: reason)
+            // "how long until friday" is answered by "3 days", "unix time for …" by the number of seconds.
+            found?.answerFact = counting != nil ? "How long " : unix ? words.contains { $0.text == "milliseconds" } ? "Unix milliseconds" : "Unix seconds" : timePart() ?? (asksClock ? "Time" : nil)
             return command(name, found, exact: true)
         }
 
@@ -617,7 +624,9 @@ extension SmartBox.Kit {
         if between {
             guard moments.count == 2, places.isEmpty, let a = moments[0].date(in: .current), let b = moments[1].date(in: .current) else { return nil }
             let days = abs(Calendar.current.dateComponents([.day], from: a, to: b).day ?? 0)
-            return command("time", action("convert.units", ["kind": .string("duration")], input: "\(days) days", title: "Time between", headline: "\(days) days apart", reason: "Counted from one date to the other"), exact: true)
+            var found = action("convert.units", ["kind": .string("duration"), "to": .string("days")], input: "\(days) days", title: "Time between", headline: "From \(typedMoments[0]) to \(typedMoments[1])", reason: "Counted from one date to the other")
+            found?.answerFact = "Days"
+            return command("time", found, exact: true)
         }
         guard moments.count <= 1 else { return nil }
         guard let moment = moments.first, let range = momentRange else {
@@ -629,7 +638,7 @@ extension SmartBox.Kit {
             }
             // "date of the …" never gets here; "what is the" has no gate. A place without "in" needs the word "time" beside it.
             let place = places.last
-            let headline = place.map { "\(unix ? "Unix time" : readable && !words.contains { $0.text == "time" } ? "Date" : "Time") in \($0.name)" } ?? (unix ? "Unix time now" : "Current time")
+            let headline = place.map { "\(unix ? "Unix time" : readable && !words.contains { $0.text == "time" } ? "Date" : "Time") in \($0.name)" } ?? (unix ? "Unix time now" : timePart().map { ["Date", "Day"].contains($0) ? "Today" : "\($0) today" } ?? "Current time")
             return show("now", input: "now", place, title: place.map { "Time in \($0.name)" } ?? "Current time", headline: headline, reason: "The time right now in every format")
         }
 
@@ -655,15 +664,12 @@ extension SmartBox.Kit {
             input = f.string(from: date)
         }
         let headline: String
-        if until != nil || since != nil { headline = Self.distance(to: date, typed: typed, in: (until ?? since) ?? nil) }
+        if let counting = until ?? since {
+            headline = "\(counting.flatMap { Self.countNames[$0] }.map(Self.capital) ?? "Time") \(date < Date() ? "since" : "until") \(typed)"
+        }
         else if let target, target.name != source?.name, moment.hasClock { headline = "\(Self.capital(typed))\(source.map { " \($0.name)" } ?? "") in \(target.name)" }
         else if unix { headline = "Unix time for \(typed)" }
-        else if readable, words.contains(where: { $0.text == "day" || $0.text == "weekday" }) {
-            var cal = Calendar(identifier: .gregorian)
-            cal.timeZone = zone
-            cal.locale = Locale(identifier: "en_GB")
-            headline = "\(Self.capital(typed)) is a \(cal.weekdaySymbols[cal.component(.weekday, from: date) - 1])"
-        }
+        else if readable, let part = timePart(), part != "Date" { headline = "\(part == "Day" ? "Day of the week" : part) for \(typed)" }
         else { headline = Self.capital(typed) }
         return show("date", input: input, target ?? source, title: moment.isRelative ? Self.capital(typed) : "Date & time", headline: headline,
                     reason: moment.isRelative ? "Counted from now, in every format" : "A date in words, in every format")
@@ -671,87 +677,28 @@ extension SmartBox.Kit {
 
     static func capital(_ s: String) -> String { s.prefix(1).uppercased() + s.dropFirst() }
 
-    /// "8 days until 1 jan 2027", "3 weeks since …".
-    private static func distance(to date: Date, typed: String, in unit: Calendar.Component?) -> String {
-        let now = Date(), past = date < now
-        let cal = Calendar.current
-        let hours = abs(date.timeIntervalSince(now)) / 3600
-        var u = unit ?? (hours < 48 ? .hour : .day)
-        // "0 weeks until christmas" answers nothing.
-        if hours < 1 || u == .hour && hours < 2 { u = .minute }
-        if u == .weekOfYear && hours < 24 * 7 || u == .month && hours < 24 * 31 { u = .day }
-        // Whole days are counted from midnight to midnight: tomorrow is one day away, whatever the time is now.
-        let from = u == .day ? cal.startOfDay(for: now) : now, to = u == .day ? cal.startOfDay(for: date) : date
-        let c = cal.dateComponents([u], from: from, to: to)
-        let n = abs(c.value(for: u) ?? 0)
-        let name = [.day: "day", .hour: "hour", .weekOfYear: "week", .month: "month", .minute: "minute"][u] ?? "day"
-        return "\(n.formatted(.number.locale(Locale(identifier: "en_GB")))) \(name)\(n == 1 ? "" : "s") \(past ? "since" : "until") \(typed)"
+    /// The units a wait is counted in, as the date tool names them.
+    private static let countNames: [Calendar.Component: String] = [.minute: "minutes", .hour: "hours", .day: "days", .weekOfYear: "weeks", .month: "months"]
+
+    /// The part of a date the question names: "what week number is it", "what day is 25 december".
+    private func timePart() -> String? {
+        let said = Set(words.map(\.text))
+        if said.contains("weekday") || said.contains("day"), !said.contains("number") { return "Day" }
+        if said.contains("week") { return "ISO week" }
+        if said.contains("day") { return "Day of the year" }
+        if !said.isDisjoint(with: ["iso", "iso8601", "iso-8601", "rfc3339"]) { return "ISO 8601 (UTC)" }
+        // A timestamp "as a date" is wanted with its time.
+        return said.contains("date") && !said.contains("time") && !words.contains { ($0.number ?? 0) > 9999 } ? "Date" : nil
     }
 
     // MARK: Schedules
 
-    private enum Cron: Sendable { case noise, cron, every, other, unit(Int), repeated(String), days(String), at, on, between, twice }
-    private static let cronWords = Lexicon<Cron>([
-        ("a|an|the|for|that|which|runs|run|running|expression|expressions|syntax|string|schedule|job|me|to|of|is|what|something|starting|past|and|in|past", .noise), ("give|make|get|show|create|generate|write|build me?", .noise),
-        ("cron", .cron), ("every|each", .every), ("once a|an|every|per", .every), ("other|second", .other), ("minute|minutes", .unit(0)), ("hour|hours", .unit(1)), ("day|days", .unit(2)), ("week|weeks", .unit(3)), ("month|months", .unit(4)), ("year|years", .unit(5)),
-        ("hourly", .repeated("0 * * * *")), ("daily|nightly", .repeated("0 0 * * *")), ("weekly", .repeated("0 0 * * 0")), ("monthly", .repeated("0 0 1 * *")), ("yearly|annually", .repeated("0 0 1 1 *")), ("twice a day|daily", .twice), ("twice daily", .twice),
-        ("weekday|weekdays", .days("1-5")), ("working|business|week day|days", .days("1-5")), ("weekend|weekends", .days("0,6")), ("monday|mondays|mon", .days("1")), ("tuesday|tuesdays|tue", .days("2")), ("wednesday|wednesdays|wed", .days("3")), ("thursday|thursdays|thu", .days("4")),
-        ("friday|fridays|fri", .days("5")), ("saturday|saturdays|sat", .days("6")), ("sunday|sundays|sun", .days("0")), ("at", .at), ("on", .on), ("between|from", .between),
-    ])
     /// "every 5 minutes cron", "cron for weekdays at 9am", "crontab every monday at 18:30".
     func schedule() -> Command? {
-        guard words.contains(where: { $0.text == "cron" }) else { return nil }
-        var fields = ["*", "*", "*", "*", "*"], days: [String] = [], number: Int?, every = false, other = false, clock: (Int, Int)?, hours: (Int, Int)?
-        var wantsHours = false, said = false, spoken: [Int] = [], i = 0
-        func set(_ unit: Int) -> Bool {
-            let n = other ? 2 : number ?? 1
-            number = nil; other = false
-            guard n >= 1, every else { return false }
-            switch unit {
-            case 0: guard n < 60 else { return false }; fields[0] = n == 1 ? "*" : "*/\(n)"
-            case 1: guard n < 24 else { return false }; fields[0] = "0"; fields[1] = n == 1 ? "*" : "*/\(n)"
-            case 2: guard n < 29 else { return false }; fields[0] = "0"; fields[1] = "0"; fields[2] = n == 1 ? "*" : "*/\(n)"
-            case 3: guard n == 1 else { return false }; fields[0] = "0"; fields[1] = "0"; fields[4] = "0"
-            case 4: guard n < 12 else { return false }; fields[0] = "0"; fields[1] = "0"; if fields[2] == "*" { fields[2] = "1" }; fields[3] = n == 1 ? "*" : "*/\(n)"
-            default: guard n == 1 else { return false }; fields = ["0", "0", "1", "1", "*"]
-            }
-            return true
-        }
-        while i < words.count {
-            // "9am", "18:30", "midnight"; a bare number after "at" is an hour too.
-            if let c = Moment.clock(words, at: i, bare: i > 0 && ["at", "between", "from"].contains(words[i - 1].text) || wantsHours && i > 0 && ["and", "to"].contains(words[i - 1].text)) {
-                if wantsHours { if let h = hours { hours = (h.0, c.hour) ; wantsHours = false } else { hours = (c.hour, -1) } } else { guard clock == nil else { return nil }; clock = (c.hour, c.minute) }
-                said = true; spoken.append(i); i += c.length
-                continue
-            }
-            if let day = Moment.ordinal(words[i].text) {
-                guard fields[2] == "*" || fields[2] == "1" else { return nil }
-                fields[2] = String(day); if clock == nil { fields[0] = "0"; fields[1] = "0" }
-                said = true; i += 1
-                // "on the 1st of every month": the month adds nothing.
-                while i < words.count, ["of", "every", "each", "the", "month", "day"].contains(words[i].text) { i += 1 }
-                continue
-            }
-            if let m = Self.cronWords.match(words, at: i) {
-                switch m.meaning {
-                case .noise, .cron, .at, .on: break
-                case .every: every = true
-                case .other: other = true
-                case .unit(let u): guard set(u) else { return nil }; said = true
-                case .repeated(let e): fields = e.split(separator: " ").map(String.init); said = true
-                case .days(let d): days.append(d); said = true
-                case .between: wantsHours = true
-                case .twice: fields = ["0", "0,12", "*", "*", "*"]; said = true
-                }
-                i += m.length
-            } else if let n = words[i].number, number == nil { number = n; i += 1 } else { return nil }
-        }
-        guard said, number == nil, !other, !wantsHours else { return nil }
-        if !days.isEmpty { fields[4] = days.joined(separator: ","); if fields[0] == "*", clock == nil, !words.contains(where: { $0.text.hasPrefix("minute") }) { fields[0] = "0"; fields[1] = "0" } }
-        if let clock { guard !fields[1].contains("/") else { return nil }; fields[0] = String(clock.1); fields[1] = String(clock.0) }
-        if let hours { guard hours.0 < hours.1 else { return nil }; fields[1] = "\(hours.0)-\(hours.1)"; if fields[0] == "*", !words.contains(where: { $0.text.hasPrefix("minute") }) { fields[0] = "0" } }
-        let expression = fields.joined(separator: " ")
-        return command("cron", action("cron.parse", [:], input: expression, title: "Cron schedule", detail: expression, headline: "Cron schedule: \(expression)", reason: "Written from your words"), exact: true)
+        guard let expression = cronExpression() else { return nil }
+        var found = action("cron.parse", [:], input: expression, title: "Cron schedule", detail: expression, headline: "Cron expression", reason: "Written from your words")
+        found?.answerFact = "Expression"
+        return command("cron", found, exact: true)
     }
 
     // MARK: Sizes, durations, CSS units
@@ -788,33 +735,26 @@ extension SmartBox.Kit {
         guard let value, others.count <= 1, others.allSatisfy({ $0.family == value.unit.family }), !wantsBase else { return nil }
         guard !others.isEmpty || asked || words.contains(where: { $0.text == "what" }) else { return nil }
         guard base == nil || value.unit.family == .css && (8...32).contains(base ?? 0) else { return nil }
-        func factor(_ u: Command.Unit) -> Double { u.symbol == "rem" || u.symbol == "em" ? base ?? 16 : u.factor }
         let typedUnit = value.unit.family == .duration ? value.unit.name : value.unit.symbol
         let one = value.number == 1 && ["seconds", "minutes", "hours", "days", "weeks", "years", "milliseconds", "bytes", "bits"].contains(value.unit.name)
         let spaced = value.unit.family == .css ? "" : " "
         let said = value.typed + spaced + (one ? String(value.unit.name.dropLast()) : value.unit.name)
         var headline = "\(said) in other units"
-        if let target = others.first {
-            let answer = value.number * factor(value.unit) / factor(target)
-            headline = "\(said) is \(Self.tidy(answer))\(target.family == .css ? "" : " ")\(target.name)"
-        }
+        if let target = others.first { headline = "\(said) in \(target.name)" }
         let input = "\(value.typed.replacingOccurrences(of: ",", with: ""))\(spaced)\(typedUnit)"
         let id = value.unit.family == .bytes ? "convert.bytesize" : "convert.units"
         var options: OptionValues = [:]
         if value.unit.family == .css { options["kind"] = .string("css"); if let base { options["baseFont"] = .int(Int(base)) } }
+        // "how many seconds is 90 minutes": the converter leads with the unit that was named.
+        if let target = others.first { options["to"] = .string(target.symbol) }
         return command("units", action(id, options, input: input, title: value.unit.family == .bytes ? "Size" : value.unit.family == .css ? "CSS units" : value.unit.family == .rate ? "Data rate" : "Duration", headline: headline, reason: "In every unit"), exact: true)
-    }
-    static func tidy(_ d: Double) -> String {
-        if d == d.rounded(), abs(d) < 1e15 { return Int(d).formatted(.number.locale(Locale(identifier: "en_GB"))) }
-        let f = d.formatted(.number.precision(.significantDigits(1...6)).grouping(.automatic).locale(Locale(identifier: "en_GB")))
-        return f
     }
 
     // MARK: Number bases
 
     private enum Base: Sendable { case noise, asks, base(Int), wantsBase }
     private static let baseWords = Lexicon<Base>([
-        ("the|a|an|number|value|of|for|representation|form|notation|me|this|equal|equals|and|integer|please|it", .noise), ("what|is|convert|turn|change|show|give|get|write", .asks), ("to|in|into|as|from", .noise),
+        ("the|a|an|number|value|of|for|representation|form|notation|me|this|equal|equals|and|integer|please|it", .noise), ("look|looks like?", .noise), ("like|written|represented|represent|expressed|be|would|does|do|how|you", .noise), ("version of", .noise), ("to a computer", .noise), ("normal|regular|ordinary|plain number|integer", .base(10)), ("what|is|convert|turn|change|show|give|get|write", .asks), ("to|in|into|as|from", .noise),
         ("hex", .base(16)), ("decimal|dec|denary", .base(10)), ("binary|bin", .base(2)), ("octal|oct", .base(8)), ("base", .wantsBase),
     ])
     func numberBase() -> Command? {
@@ -830,7 +770,8 @@ extension SmartBox.Kit {
                         guard i + 1 < words.count, let n = words[i + 1].number, (2...36).contains(n) else { return nil }
                         b = n; length = 2
                     }
-                    switch i > 0 ? words[i - 1].text : "" {
+                    let before = i > 1 && ["a", "an", "the"].contains(words[i - 1].text) ? i - 2 : i - 1
+                    switch before >= 0 ? words[before].text : "" {
                     case "to", "in", "into", "as": target = target ?? b
                     case "from": source = b
                     default: bare.append((b, i))
@@ -847,10 +788,15 @@ extension SmartBox.Kit {
         guard let literal, asked || linked || !bare.isEmpty else { return nil }
         for b in bare {
             // "hex of 255" asks for hex; "binary 1010" and "ff hex" say what the number is.
-            let asksFor = b.at < literalAt && b.at + 1 < words.count && ["of", "for", "value", "representation", "form"].contains(words[b.at + 1].text)
+            let asksFor = b.at < literalAt && b.at + 1 < words.count && ["of", "for", "value", "representation", "form", "version"].contains(words[b.at + 1].text)
             if asksFor, target == nil { target = b.base } else if source == nil { source = b.base } else { return nil }
         }
         var digits = literal.lowercased().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: ",", with: "")
+        // "48656c6c6f from hex": every byte is a letter, so it is text and not a number of eleven digits.
+        if source == 16, target == nil, digits.count >= 8, digits.count % 2 == 0, digits.allSatisfy(\.isHexDigit) {
+            let d = Array(digits)
+            if stride(from: 0, to: d.count, by: 2).allSatisfy({ (0x20...0x7E).contains(UInt8(String(d[$0...($0 + 1)]), radix: 16) ?? 0) }) { return nil }
+        }
         let negative = digits.hasPrefix("-")
         if negative { digits.removeFirst() }
         let prefixes = ["0x": 16, "0b": 2, "0o": 8]
@@ -867,9 +813,7 @@ extension SmartBox.Kit {
         }
         let names = [2: "binary", 8: "octal", 10: "decimal", 16: "hex"]
         let into = target ?? (radix == 10 ? 16 : 10)
-        let mark = [2: "0b", 8: "0o", 16: "0x"][into] ?? ""
-        let answer = (negative ? "-" : "") + (into == 10 ? value.formatted(.number.locale(Locale(identifier: "en_GB"))) : mark + String(value, radix: into).uppercased())
-        let headline = answer.count <= 28 ? "\(literal) in \(names[into] ?? "base \(into)") is \(answer)" : "\(literal) in \(names[into] ?? "base \(into)")"
+        let headline = "\(literal) in \(names[into] ?? "base \(into)")"
         var found = action("number.base", options, input: literal, title: "Number bases", headline: headline, reason: "In every base")
         found?.answerFact = [2: "Binary", 8: "Octal", 10: "Decimal", 16: "Hex", 32: "Base 32", 36: "Base 36"][into]
         return command("base", found, exact: true)
@@ -920,13 +864,17 @@ extension SmartBox.Kit {
         guard written || space != nil || saysColour || contrast || palette != nil else { return nil }
         if found.count == 2 {
             guard contrast else { return nil }
-            return command("colour", action("color.convert", ["against": .string(found[1])], input: first, title: "Contrast", headline: "Contrast of \(first) on \(found[1])", reason: "WCAG contrast between the two"), exact: true)
+            var ratio = action("color.convert", ["against": .string(found[1])], input: first, title: "Contrast", headline: "Contrast of \(first) on \(found[1])", reason: "WCAG contrast between the two")
+            ratio?.answerFact = "Contrast vs "
+            return command("colour", ratio, exact: true)
         }
         // "hex to rgb #fff": the last space named is the one wanted; the first one may only describe the value.
         var options: OptionValues = [:]
         if let palette, palette != "tints" { options["paletteKind"] = .string(palette) }
-        let headline = palette.map { "\($0 == "harmony" ? "Harmonies" : $0 == "scale" ? "Colour scale" : "Tints and shades") of \(first)" } ?? (contrast ? "Contrast of \(first) on white" : space.map { "\(first) in \($0)" } ?? "Colour \(first)")
-        return command("colour", action("color.convert", options, input: first, title: "Colour", headline: headline, reason: "In every colour space"), exact: true)
+        let headline = palette.map { "\($0 == "harmony" ? "Harmonies" : $0 == "scale" ? "Colour scale" : "Tints and shades") of \(first)" } ?? (contrast ? "Contrast of \(first) on white" : space.map { "\(written ? first : Self.capital(first)) in \($0)" } ?? "Colour \(first)")
+        var answer = action("color.convert", options, input: first, title: "Colour", headline: headline, reason: "In every colour space")
+        answer?.answerFact = palette != nil ? "Palette" : contrast ? "Contrast vs " : space.map { ["hex": "HEX", "HSB": "HSB / HSV", "Lab": "CIELAB", "Tailwind": "Tailwind (nearest)"][$0] ?? $0 }
+        return command("colour", answer, exact: true)
     }
 
     // MARK: Permissions, status codes, MIME types, cron expressions
@@ -966,7 +914,9 @@ extension SmartBox.Kit {
             var options: OptionValues = [:]
             if let number { options["count"] = .int(min(max(number, 1), 50)) }
             if let place { options["timeZone"] = .string(place.zone) }
-            return command("cron", action("cron.parse", options, input: expression, title: "Cron schedule", headline: "What \(expression) means", reason: "In words, with the next runs"), exact: true)
+            var found = action("cron.parse", options, input: expression, title: "Cron schedule", headline: runs ? "\(number.map { "Next \($0) runs" } ?? "Next run") of \(expression)" : "What \(expression) means", reason: "In words, with the next runs")
+            if runs { found?.answerFact = (number ?? 1) > 1 ? SmartBox.allRuns : "Next run" }
+            return command("cron", found, exact: true)
         }
         guard rest.count == 1, words.count > 1 else { return nil }
         let typed = sentence.typed(rest[0]), lower = typed.lowercased()
@@ -975,7 +925,9 @@ extension SmartBox.Kit {
         if bits || mode && (octal || typed.contains(where: { "+=".contains($0) }) && typed.allSatisfy { "ugoarwxXst+-=,".contains($0) }) {
             // "chmod 755" by itself is a command someone pasted; it is recognised as one.
             guard words.count > 2 || !words.contains(where: { $0.text == "chmod" }) else { return nil }
-            return command("chmod", action("chmod.calc", [:], input: typed, title: "Permissions", headline: "Permissions \(typed)", reason: "Who may read, write and run"), exact: true)
+            var found = action("chmod.calc", [:], input: typed, title: "Permissions", headline: "Permissions \(typed)", reason: "Who may read, write and run")
+            found?.answerFact = words.contains { ["octal", "numeric"].contains($0.text) } ? "Octal" : words.contains { $0.text == "symbolic" } ? "Symbolic" : asked ? "Meaning" : nil
+            return command("chmod", found, exact: true)
         }
         if let n = words[rest[0]].number, typed.count == 3, Self.statuses.contains(n) || words.contains(where: { ["http", "status"].contains($0.text) }) && (100...599).contains(n), http || asked, !mode, !mime {
             return command("http", action("http.reference", [:], input: typed, title: "HTTP status", headline: "HTTP status \(typed)", reason: "What the status code means"), exact: true)
@@ -1026,8 +978,12 @@ extension SmartBox.Kit {
             return command("net", action("cidr.calc", [:], input: "\(ip) in \(block)", title: "Subnet", headline: "Is \(ip) in \(block)?", reason: "Checks one address against the block"), exact: true)
         }
         guard said || ["what", "explain", "how"].contains(words[0].text) else { return nil }
-        let counts = words.contains { $0.text == "many" }
-        return command("net", action("cidr.calc", [:], input: first, title: "Subnet", headline: counts ? "Addresses in \(first)" : first.contains("/") ? "Subnet \(first)" : "Address \(first)", reason: "Range, mask and hosts"), exact: true)
+        func says(_ any: String...) -> Bool { words.contains { any.contains($0.text) } }
+        let part: (row: String, name: String)? = says("many", "number", "total") ? says("host", "hosts", "usable") ? ("Usable hosts", "Usable hosts in") : ("Total addresses", "Addresses in")
+            : says("netmask", "mask") ? ("Netmask", "Netmask of") : says("broadcast") ? ("Broadcast", "Broadcast address of") : says("first", "gateway") ? ("First host", "First host in") : says("last") ? ("Last host", "Last host in") : nil
+        var answer = action("cidr.calc", [:], input: first, title: "Subnet", headline: part.map { "\($0.name) \(first)" } ?? (first.contains("/") ? "Subnet \(first)" : "Address \(first)"), reason: "Range, mask and hosts")
+        answer?.answerFact = part?.row
+        return command("net", answer, exact: true)
     }
     private func isAddress(_ s: String) -> Bool {
         let parts = s.split(separator: "/", omittingEmptySubsequences: false)
@@ -1060,7 +1016,12 @@ extension SmartBox.Kit {
         }
         guard !found.isEmpty else { return nil }
         let headline = found.count == 1 ? "Version \(found[0])" : found.count == 2 ? "\(found[0]) and \(found[1]) compared" : "\(found.count) versions, in order"
-        return command("semver", action("semver.compare", [:], input: found.joined(separator: "\n"), title: "Versions", headline: headline, reason: "Semantic versioning rules"), exact: true)
+        var answer = action("semver.compare", [:], input: found.joined(separator: "\n"), title: "Versions", headline: headline, reason: "Semantic versioning rules")
+        // "next minor of 1.2.3"; "which is the lowest" of several.
+        let bump = words.first { ["major", "minor", "patch"].contains($0.text) }?.text
+        if found.count == 1, let bump, words.contains(where: { ["next", "bump"].contains($0.text) }) { answer?.answerFact = "Next \(bump)"; answer?.headline = "Next \(bump) version after \(found[0])" }
+        else if found.count > 1, words.contains(where: { ["lowest", "oldest"].contains($0.text) }) { answer?.answerFact = "Lowest" }
+        return command("semver", answer, exact: true)
     }
     private static func isVersion(_ s: String) -> Bool {
         let t = s.hasPrefix("v") ? s.dropFirst() : s[...]

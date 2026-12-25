@@ -27,6 +27,18 @@ public struct ChmodTool: DevTool {
             }
             return s
         }
+        /// "Owner can read, write and run. Group and others can read and run."
+        public var meaning: String {
+            func can(_ shift: Int) -> String {
+                let all = [("read", 4), ("write", 2), ("run", 1)].filter { bits & ($0.1 << shift) != 0 }.map(\.0)
+                return all.isEmpty ? "cannot do anything" : "can " + (all.count == 1 ? all[0] : all.dropLast().joined(separator: ", ") + " and " + all[all.count - 1])
+            }
+            let owner = can(6), group = can(3), others = can(0)
+            if owner == group, group == others { return "Everyone \(owner)." }
+            if owner == group { return "Owner and group \(owner). Others \(others)." }
+            if group == others { return "Owner \(owner). Group and others \(group)." }
+            return "Owner \(owner). Group \(group). Others \(others)."
+        }
         public func has(_ mask: Int) -> Bool { bits & mask != 0 }
         public var ugo: String {
             func part(_ shift: Int) -> String {
@@ -102,7 +114,7 @@ public struct ChmodTool: DevTool {
             [("read", 4), ("write", 2), ("execute", 1)].filter { m.bits & ($0.1 << shift) != 0 }.map(\.0).joined(separator: ", ").ifEmpty("none")
         }
         var rows = [
-            MetaRow("Octal", m.octal, style: .mono), MetaRow("Symbolic", m.symbolic, style: .mono), MetaRow("Clauses", m.ugo, style: .mono),
+            MetaRow("Octal", m.octal, style: .mono), MetaRow("Symbolic", m.symbolic, style: .mono), MetaRow("Meaning", m.meaning), MetaRow("Clauses", m.ugo, style: .mono),
             MetaRow("Owner", who(6)), MetaRow("Group", who(3)), MetaRow("Others", who(0)),
             MetaRow("Command", "chmod \(m.octal) <file>", style: .mono),
             MetaRow("umask equivalent", String(format: "%03o", (~m.bits) & 0o777), style: .mono),

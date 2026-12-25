@@ -119,14 +119,16 @@ public struct UserAgentTool: DevTool {
             return ToolOutput(text: out)
         }
         let r = Self.parse(text)
+        let system = [r.os, r.osVersion].filter { !$0.isEmpty }.joined(separator: " "), browser = "\(r.browser) \(r.browserVersion)".trimmed()
         var rows = [
+            MetaRow("In short", r.isBot ? "\(r.botName.ifEmpty("A bot")), a bot" : system.isEmpty ? browser : "\(browser) on \(system)"),
             MetaRow("Browser", "\(r.browser) \(r.browserVersion)".trimmed()),
             MetaRow("Engine", "\(r.engine) \(r.engineVersion)".trimmed()),
             MetaRow("OS", "\(r.os) \(r.osVersion)".trimmed()),
             MetaRow("Device", r.device + (r.deviceModel.isEmpty ? "" : " · \(r.deviceModel)") + (r.vendor.isEmpty ? "" : " (\(r.vendor))")),
         ]
         if !r.cpu.isEmpty { rows.append(MetaRow("CPU", r.cpu)) }
-        rows.append(MetaRow("Bot", r.isBot ? "Yes — \(r.botName)" : "No", style: r.isBot ? .warning : .plain))
+        rows.append(MetaRow("Bot", r.isBot ? "Yes, \(r.botName)" : "No", style: r.isBot ? .warning : .plain))
         let json = JSONSerializer.string(.object([
             (key: "browser", value: .object([(key: "name", value: .string(r.browser)), (key: "version", value: .string(r.browserVersion))])),
             (key: "engine", value: .object([(key: "name", value: .string(r.engine)), (key: "version", value: .string(r.engineVersion))])),

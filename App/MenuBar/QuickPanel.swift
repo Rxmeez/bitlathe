@@ -15,11 +15,14 @@ final class QuickPanelModel {
         /// Labelled facts for tools whose result is a table rather than text (number bases, timestamps, CIDR…).
         var rows: [MetaRow] = []
         var error: String?
+        /// The one fact that answers, as on the home screen.
+        var answer: SmartBox.Answer?
 
         /// What Copy puts on the clipboard: the text output, or the facts as "Label: value" lines.
         var copyText: String {
+            if let answer { return answer.copyText }
             if !output.isEmpty { return output }
-            return rows.map { "\($0.label): \($0.value)" }.joined(separator: "\n")
+            return rows.map { "\($0.label): \($0.copyText)" }.joined(separator: "\n")
         }
     }
 
@@ -120,7 +123,8 @@ final class QuickPanelModel {
                 out = second
                 used = chain
             }
-            return Computed(action: used, output: out.payload.text ?? "", rows: out.metadata, error: nil)
+            return Computed(action: used, output: out.payload.text ?? "", rows: out.metadata, error: nil,
+                            answer: SmartBox.answer(out, tool: used.tool, input: used.then == nil ? used.inputOverride ?? text : "", wants: used.answerFact))
         } catch {
             return Computed(action: action, output: "", error: (error as? ToolError)?.message ?? error.localizedDescription)
         }
@@ -198,6 +202,11 @@ struct QuickPanelView: View {
         Group {
             if let c = model.computed, let err = c.error {
                 Label(err, systemImage: "exclamationmark.triangle").font(.callout).foregroundStyle(Palette.warning)
+            } else if let answer = model.computed?.answer {
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    if let headline = answer.headline { Text(headline).font(.title3.weight(.medium)).lineLimit(3).textSelection(.enabled) }
+                    facts(answer.rows.filter { $0.value != answer.headline && !$0.isHeading })
+                }
             } else if let c = model.computed, !c.output.isEmpty {
                 Text(c.output)
                     .font(Typography.captionMono)
@@ -225,7 +234,7 @@ struct QuickPanelView: View {
                 GridRow {
                     Text(row.label).font(.caption).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
                     Button {
-                        Clipboard.copy(row.value, toast: nil)
+                        Clipboard.copy(row.copyText, toast: nil)
                         model.copiedRowID = row.id
                     } label: {
                         HStack(spacing: Space.sm) {

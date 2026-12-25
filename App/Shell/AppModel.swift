@@ -182,7 +182,7 @@ final class AppModel {
         let s = session(for: tool)
         var options = options
         let secondary = secondary ?? ToolSession.takeSecond(from: &options)     // a comparison from the history has it with its options
-        for (k, v) in options { s.options[k] = v }
+        for (k, v) in options { s.setOption(k, v) }
         if let input { s.inputText = input }
         if let secondary { s.secondaryText = secondary }
         if isHome, input != nil { openedFromBox.insert(toolID) } else { openedFromBox.remove(toolID) }

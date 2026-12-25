@@ -4,14 +4,14 @@ import BitlatheCore
 public struct XMLFormatTool: DevTool {
     public static let id = "xml.format"
     public static let name = "XML Formatter"
-    public static let summary = "Beautify, minify and validate XML"
+    public static let summary = "Format, minify and check XML"
     public static let category = ToolCategory.format
     public static let symbol = "chevron.left.slash.chevron.right"
     public static let keywords = ["xml", "beautify", "minify", "validate", "pretty"]
     public static let io = ToolIO.text(.xml, .xml)
     public static let samples = [ToolSample("Feed", "<?xml version=\"1.0\"?><rss version=\"2.0\"><channel><title>Bitlathe</title><item><title>Hello</title><link>https://example.com</link></item></channel></rss>")]
     public static let optionFields: [OptionField] = [
-        .mode([.init("format", "Beautify"), .init("minify", "Minify"), .init("validate", "Validate")], default: "format"),
+        .mode([.init("format", "Format"), .init("minify", "Minify"), .init("validate", "Validate")], default: "format"),
         .picker("indent", "Indent", [.init("2", "2 spaces"), .init("4", "4 spaces"), .init("tab", "Tab")], default: "2", visibleWhen: ("mode", ["format"])),
         .toggle("declaration", "XML declaration", default: true, visibleWhen: ("mode", ["format"])),
     ]
@@ -77,20 +77,7 @@ public struct XMLFormatTool: DevTool {
     }
 
     static func translate(_ error: any Error, text: String) -> ToolError {
-        let ns = error as NSError
-        var msg = (ns.userInfo[NSLocalizedDescriptionKey] as? String) ?? "Invalid XML"
-        var line: Int?
-        var col: Int?
-        if let r = msg.range(of: "line (\\d+)", options: .regularExpression) {
-            line = Int(msg[r].split(separator: " ").last ?? "")
-        }
-        if let r = msg.range(of: "column (\\d+)", options: .regularExpression) {
-            col = Int(msg[r].split(separator: " ").last ?? "")
-        }
-        msg = msg.replacingOccurrences(of: "Line \\d+: ", with: "", options: .regularExpression).trimmed()
-        if let first = msg.split(separator: Character("\n")).first { msg = String(first) }
-        if line == nil, let first = msg.split(separator: ":").first, let n = Int(first) { line = n }
-        return ToolError(msg.isEmpty ? "Invalid XML" : msg, line: line, column: col)
+        PlainErrors.xml((error as NSError).localizedDescription, text: text)
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -98,7 +85,8 @@ public struct XMLFormatTool: DevTool {
         // An SVG is XML, but nobody pastes a drawing to indent it.
         if s.contains("<svg") { return DetectionScore(0.7, "XML declaration") }
         if s.hasPrefix("<?xml") { return DetectionScore(Detect.parsesAsXML(s) ? 0.95 : 0.8, "XML declaration") }
-        guard s.hasSuffix(">"), s.lowercased().range(of: "<(html|body|div|span|p|a)\\b", options: .regularExpression) == nil else { return nil }
+        // What the document is, its first element says: a <note> may well have a <body>.
+        guard s.hasSuffix(">"), s.lowercased().range(of: "^(<!--[\\s\\S]*?-->\\s*)*<(html|body|div|span|p|a)\\b", options: .regularExpression) == nil else { return nil }
         if Detect.parsesAsXML(s) { return DetectionScore(HTMLFormatTool.detect(s) == nil ? 0.92 : 0.6, "XML markup") }
         if s.range(of: "</[A-Za-z][\\w:.-]*>\\s*$", options: .regularExpression) != nil, !Detect.looksLikeJSX(s) { return DetectionScore(0.65, "XML markup") }
         return nil

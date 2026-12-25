@@ -9,6 +9,7 @@ The home page and the tool screens were redesigned around the answer.
 
 ### Added
 - **Plain English.** `give me 2 uuids`, `what time is it in tokyo`, `255 in hex`, `cron for weekdays at 9am`, `hash hello with sha256`. Rules read the request, with no model.
+- **Sums and quantities.** `17% of 240`, `(12+8)*3/4`, `sqrt 144`, `0xff + 1`, `72f in celsius`, `seconds in a fortnight`, `2026 in roman numerals`, `is 2028 a leap year`, `how old is someone born 17 may 1990`. There is a Calculator, and the unit converter knows length, weight, temperature, volume, area and speed.
 - **Not sure.** Text with no one answer is named for what it is ("Email address", "Stack trace, 4 lines", "Text, 34 words"), with things to do that fit it. Nothing runs until you pick one, or until the on-device model finds a tool for a request. A likely answer is marked as a guess, with "Not right?" beside it.
 - **Data inside other text.** JSON in a code block, in quotes, after a label or in a log line is found and used. Two JSON documents in one paste can be compared.
 - **Ways to finish a request.** Type `give me 2` and the box lists what it could become ("give me 2 uuids", "give me 2 passwords"). `⇥` takes the first, `↓` and `↩` any other; every one listed works. Tools join the list by name.
@@ -16,6 +17,8 @@ The home page and the tool screens were redesigned around the answer.
 
 ### Changed
 - **One answer on screen.** What you typed or pasted is above it, small; `⌘E` opens it. Formatted JSON takes the place of the pasted text.
+- **What you ask for is what you get.** `#3366ff in rgb` shows and copies the RGB value, `1.5 gb in mb` the megabytes, `cron for every weekday at 7:30am` the expression. Numbers are grouped and rounded to read and copy as plain digits. The facts few people need wait behind More.
+- **Repaired JSON** says what was wrong and where: "Removed a trailing comma on line 3".
 - **Tool screens** put the source on a quiet card and the result on a raised one, each named for what it is. Formatters show one document. A tool you empty goes back to the home page.
 - **Text Diff is one surface.** The two panes you paste into become the comparison, and Edit turns them back into text. JSON is compared by structure, and `⌘↩` copies a patch.
 - **Lists look the same everywhere.** Values, facts, errors and warnings are drawn alike on the home page and in tools. Each row has its own Copy, which turns into a tick; text in a row can be selected.

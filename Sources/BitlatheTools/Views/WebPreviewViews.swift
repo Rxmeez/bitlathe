@@ -49,6 +49,12 @@ struct WebPreview: NSViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
+        #if DEBUG
+        // Scripted pictures are taken of windows that others cover, and WebKit does not draw those.
+        if StorePaths.isHarnessLaunch, web.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
+            web.setValue(false, forKey: "windowOcclusionDetectionEnabled")
+        }
+        #endif
         context.coordinator.web = web
         context.coordinator.install(on: web)
         return web
@@ -313,4 +319,3 @@ enum WebPreviewViews {
     }
 }
 
-extension String { func appendingToFile(_ p: String) throws { if let h = FileHandle(forWritingAtPath: p) { h.seekToEndOfFile(); h.write(Data(utf8)); h.closeFile() } else { try write(toFile: p, atomically: false, encoding: .utf8) } } }

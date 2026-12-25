@@ -5,7 +5,7 @@ import BitlatheCore
 public struct PKCETool: DevTool {
     public static let id = "oauth.pkce"
     public static let name = "OAuth PKCE"
-    public static let summary = "Generate a PKCE code verifier and S256 challenge, plus state and nonce values — or verify a pair"
+    public static let summary = "Generate a PKCE code verifier and S256 challenge, with state and nonce, or check a pair you have"
     public static let category = ToolCategory.generate
     public static let symbol = "person.badge.key"
     public static let keywords = ["pkce", "oauth", "oidc", "code verifier", "code challenge", "s256", "state", "nonce", "authorization code"]

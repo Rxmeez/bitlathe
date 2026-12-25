@@ -12,7 +12,7 @@ public struct SVGToCSSTool: DevTool {
     public static let samples = [ToolSample("Icon", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#333\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M8 12l3 3 5-6\"/></svg>")]
     public static let optionFields: [OptionField] = [
         .segmented("encoding", "Encoding", [.init("url", "URL-encoded"), .init("base64", "Base64")], default: "url"),
-        .segmented("output", "Output", [.init("background", "background-image"), .init("uri", "Data URI only"), .init("mask", "mask-image")], default: "background"),
+        .segmented("output", "Convert to", [.init("background", "background-image"), .init("uri", "Data URI only"), .init("mask", "mask-image")], default: "background"),
         .text("selector", "Selector", placeholder: ".icon", default: ".icon", visibleWhen: ("output", ["background", "mask"])),
     ]
     public struct Options: ToolOptions {
@@ -24,7 +24,7 @@ public struct SVGToCSSTool: DevTool {
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         var svg = input.text.trimmed()
-        guard svg.contains("<svg") else { throw ToolError("Input is not an SVG", hint: "Paste markup that starts with <svg") }
+        guard svg.contains("<svg") else { throw ToolError("This is not an SVG", hint: "Paste markup that starts with <svg") }
         if !svg.contains("xmlns=") { svg = svg.replacingOccurrences(of: "<svg", with: "<svg xmlns=\"http://www.w3.org/2000/svg\"") }
         svg = svg.replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
         svg = svg.replacingOccurrences(of: ">\\s+<", with: "><", options: .regularExpression).replacingOccurrences(of: "\\s{2,}", with: " ", options: .regularExpression)
@@ -78,7 +78,7 @@ public struct SVGToCodeTool: DevTool {
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
-        guard text.contains("<svg") else { throw ToolError("Input is not an SVG") }
+        guard text.contains("<svg") else { throw ToolError("This is not an SVG") }
         let doc: XMLDocument
         do { doc = try XMLDocument(xmlString: text, options: []) } catch { throw XMLFormatTool.translate(error, text: text) }
         guard let root = doc.rootElement() else { throw ToolError("No <svg> root") }

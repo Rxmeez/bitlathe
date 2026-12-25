@@ -229,7 +229,8 @@ final class ToolSessionBehaviourTests: XCTestCase {
     func testFactsHaveSomethingToCopy() async throws {
         let s = try session("time.unix", input: "1700000000")
         try await wait("the result") { s.output != nil }
-        XCTAssertEqual(s.copyPayload, .text("2023-11-14T22:13:20Z"))
+        // The same fact as on the home page.
+        XCTAssertTrue(s.copyPayload?.text?.contains("14 November 2023") == true, s.copyPayload?.text ?? "nothing")
     }
 
     func testAgainMovesAFixedSeedOn() async throws {

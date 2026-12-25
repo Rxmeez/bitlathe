@@ -725,7 +725,7 @@ final class PasteCorpusTests: XCTestCase {
         let piece = try XCTUnwrap(try analyse("\"name\": \"x\",\n\"address\": {\n  \"city\": \"Leeds\"\n},").actions.first)
         XCTAssertNil(piece.inputOverride)
         XCTAssertEqual(piece.headline, "Formatted JSON")
-        XCTAssertEqual(piece.reason, "Added the outer braces, removed 1 stray comma")
+        XCTAssertEqual(piece.reason, "Added the outer braces, removed a trailing comma on line 4")
         let out = try await piece.tool.run(text: "\"name\": \"x\",\n\"address\": {\n  \"city\": \"Leeds\"\n},", options: piece.options)
         XCTAssertTrue(out.text.contains("\"name\": \"x\""), out.text)
         // Several documents in a log are all shown.

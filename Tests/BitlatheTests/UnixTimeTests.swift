@@ -80,7 +80,7 @@ final class UnixTimeTests: XCTestCase {
         XCTAssertEqual(TT.meta(out, "Unix microseconds"), "1700000000000000")
         XCTAssertEqual(TT.meta(out, "Unix nanoseconds"), "1700000000000000000")
         XCTAssertEqual(TT.meta(out, "UTC offset"), "UTC+00:00")
-        XCTAssertTrue(TT.meta(out, "Day")?.hasPrefix("Tuesday, day 318 of the year, ISO week 46 of 2023") == true, TT.meta(out, "Day") ?? "")
+        XCTAssertEqual(TT.meta(out, "Day"), "Tuesday"); XCTAssertEqual(TT.meta(out, "Day of the year"), "318"); XCTAssertEqual(TT.meta(out, "ISO week"), "Week 46 of 2023")
         XCTAssertEqual(TT.meta(out, "Excel serial"), "45244.925926")
         XCTAssertEqual(TT.meta(out, "Julian day"), "2460263.42593")
         XCTAssertEqual(TT.meta(out, "Mac absolute time"), "721692800.000")

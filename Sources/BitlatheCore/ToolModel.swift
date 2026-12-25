@@ -222,10 +222,13 @@ public struct MetaRow: Sendable, Equatable, Identifiable {
     public var label: String
     public var value: String
     public var style: Style
-    public init(_ label: String, _ value: String, style: Style = .plain) {
+    /// What Copy puts on the clipboard, where that is not what is shown: "3,735,928,559" pastes as 3735928559.
+    public var copyText: String
+    public init(_ label: String, _ value: String, style: Style = .plain, copy: String? = nil) {
         self.label = label
         self.value = value
         self.style = style
+        self.copyText = copy ?? value
     }
 }
 
@@ -254,6 +257,9 @@ public struct ToolOutput: Sendable, Equatable {
     /// For validators: nil = not applicable.
     public var isValid: Bool?
     public var suggestedFileName: String?
+    /// What Copy, Save and "use as the source" hand over, where the screen shows something less: secrets are masked in
+    /// `payload` and whole here. Nil when they are the same.
+    public var whole: ToolPayload?
 
     public init(_ payload: ToolPayload, language: CodeLanguage = .plain, facets: [OutputFacet] = [],
                 metadata: [MetaRow] = [], annotations: [Annotation] = [], warnings: [String] = [],
@@ -288,6 +294,8 @@ public struct ToolError: Error, Sendable, Equatable, CustomStringConvertible, Lo
     public var hint: String?
     /// UTF-16 offset range in the input, when known.
     public var range: Range<Int>?
+    /// Nothing is wrong yet: the tool is waiting for something (a pattern, a passphrase), so it asks rather than warns.
+    public var isRequest = false
     /// An option change that gets past this error ("Repair": inputMode = repair), offered as a button beside it.
     public var fix: Fix?
 
@@ -306,6 +314,12 @@ public struct ToolError: Error, Sendable, Equatable, CustomStringConvertible, Lo
         self.range = range
     }
 
+    /// What the tool still needs before it can start.
+    public static func needs(_ message: String, hint: String? = nil) -> ToolError {
+        var e = ToolError(message, hint: hint)
+        e.isRequest = true
+        return e
+    }
     public static func invalid(_ what: String) -> ToolError { ToolError("Invalid \(what)") }
     public static let emptyInput = ToolError("Nothing to process")
     public static func unsupported(_ what: String) -> ToolError { ToolError("\(what) is not supported on this system") }

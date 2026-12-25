@@ -1,5 +1,6 @@
 #if DEBUG
 import AppKit
+import WebKit
 import BitlatheCore
 import BitlatheUI
 
@@ -18,6 +19,8 @@ import BitlatheUI
 ///     click:<x>,<y>     a mouse click, in points from the window's top left; move:<x>,<y> only hovers; double:<x>,<y>
 ///     drag:<x>,<y>,<x>,<y>
 ///     menu:<title>      print a menu's items, shortcuts and whether they are on
+///     web:              print what the preview's page holds, and whether other windows cover it: a covered page is not
+///                       drawn, so its picture is blank though the page is there
 ///     refocus           look at the clipboard as if the app had just come forward
 @MainActor
 enum DebugSteps {
@@ -77,6 +80,7 @@ enum DebugSteps {
                 say("\(item.title) [\(item.keyEquivalentModifierMask.rawValue >> 17) \(item.keyEquivalent.unicodeScalars.map { $0.value < 33 ? "U+\($0.value)" : String($0) }.joined())] \(item.isEnabled ? "on" : "off")")
             }
         case "seed": if value == "none" { try? await DataStore.shared.clearHistory(toolID: nil, includePinned: true); await app.smartBox.refreshRecent() } else { await seedRecents(app) }
+        case "web": await web()
         case "wait": try? await Task.sleep(for: .milliseconds(Int(value) ?? 500))
         case "log": log(to: value, app)
         default: NSLog("DebugSteps: unknown step \(step)")
@@ -99,6 +103,13 @@ enum DebugSteps {
         guard let line = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]) else { return }
         say(String(decoding: line, as: UTF8.self))
         if !path.isEmpty { try? line.write(to: url) }
+    }
+
+    private static func web() async {
+        func find(_ view: NSView?) -> WKWebView? { (view as? WKWebView) ?? view?.subviews.lazy.compactMap { find($0) }.first }
+        guard let window = mainWindow, let page = find(window.contentView) else { return say("no web page") }
+        let text = try? await page.evaluateJavaScript("document.visibilityState + ' | ' + document.body.innerText.slice(0, 200) + ' | svg ' + document.querySelectorAll('svg').length")
+        say("web covered=\(!window.occlusionState.contains(.visible)) \(text ?? "nil")".replacingOccurrences(of: "\n", with: " / "))
     }
 
     private static func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }

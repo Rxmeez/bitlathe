@@ -19,7 +19,7 @@ final class CertificateTests: XCTestCase {
         XCTAssertTrue(TT.meta(out, "Public key")?.contains("RSA") == true)
         XCTAssertTrue(TT.meta(out, "Public key")?.contains("2048") == true)
         XCTAssertEqual(TT.meta(out, "Version"), "v3")
-        XCTAssertFalse((TT.meta(out, "Valid until") ?? "").contains("EXPIRED"))
+        XCTAssertFalse((TT.meta(out, "Valid until") ?? "").contains("expired"))
     }
 
     func testECSelfSignedCertificate() async throws {

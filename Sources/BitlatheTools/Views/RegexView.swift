@@ -8,6 +8,8 @@ struct RegexView: View {
     @State private var editor = EditorController()
     @State private var tab: Tab = .matches
     @State private var result: RegexTool.Result?
+    @State private var hoveredMatch: Int?
+    @FocusState private var patternFocused: Bool
 
     enum Tab: String, CaseIterable, Identifiable {
         case matches = "Matches", replace = "Replace", explain = "Explain", cheat = "Syntax"
@@ -22,6 +24,9 @@ struct RegexView: View {
     private var pattern: Binding<String> { stringBinding("pattern") }
     private var replacement: Binding<String> { stringBinding("replacement") }
     private var engine: Binding<String> { stringBinding("engine") }
+    private var hasPattern: Bool { !pattern.wrappedValue.isEmpty }
+    /// An empty pattern is where everyone starts, not a mistake.
+    private var shownError: ToolError? { hasPattern ? session.settledError : nil }
     private var flags: String { session.option("flags").stringValue }
 
     private func stringBinding(_ key: String) -> Binding<String> {
@@ -39,6 +44,16 @@ struct RegexView: View {
             }
         }
         .task(id: session.runCount) { recompute() }
+        .task {
+            // The palette that opened the tool gives the keyboard back first, and the window then offers it to the
+            // editor, so this asks again until the pattern has it.
+            guard !hasPattern else { return }
+            for wait in [80, 160, 260, 400] {
+                patternFocused = true
+                try? await Task.sleep(for: .milliseconds(wait))
+                if Task.isCancelled || hasPattern { return }
+            }
+        }
     }
 
     private func recompute() {
@@ -69,9 +84,10 @@ struct RegexView: View {
                 }
                 HStack(spacing: Space.xs) {
                     Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                    TextField("Pattern", text: pattern, prompt: Text("(\\w+)@(\\w+)\\.com"))
+                    TextField("Pattern", text: pattern, prompt: Text(verbatim: "(\\w+)@(\\w+)\\.com"))
                         .textFieldStyle(.plain)
                         .autocorrectionDisabled()
+                        .focused($patternFocused)
                         .accessibilityLabel("Regular expression pattern")
                     Text("/" + flags).foregroundStyle(Palette.subtle).accessibilityHidden(true)
                 }
@@ -82,7 +98,7 @@ struct RegexView: View {
         }
         // An error is about the pattern, so it hangs from the pattern, over what is below rather than pushing it down.
         .overlay(alignment: .bottom) {
-            if let error = session.settledError {
+            if let error = shownError {
                 ErrorNote(error: error, session: session)
                     .fixedSize(horizontal: false, vertical: true)
                     .alignmentGuide(.bottom) { $0[.top] - Space.xs }
@@ -127,14 +143,15 @@ struct RegexView: View {
                             .buttonStyle(.plain).foregroundStyle(Palette.subtle).help("Clear (⌘⌫)").accessibilityLabel("Clear")
                     }
                 }
-                ZStack {
-                    CodeEditor(text: $session.inputText, language: .plain,
+                ZStack(alignment: .topLeading) {
+                    CodeEditor(text: $session.inputText, language: .plain, placeholder: "Text to test the pattern on",
                                annotations: session.error == nil ? (session.output?.annotations ?? []) : [],
                                config: EditorConfig.current.on(.source), selection: $session.selection,
                                onDrop: { session.load(urls: $0) }, controller: editor)
                     if session.inputText.isEmpty {
-                        EmptyState(symbol: session.tool.symbol, title: "Paste or type text to test", samples: session.tool.samples,
-                                   onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
+                        SampleChips(samples: session.tool.samples) { session.useSample($0) }
+                            .padding(.horizontal, Space.lg)
+                            .padding(.top, Space.xxl + Space.sm)
                     }
                 }
             }
@@ -159,7 +176,7 @@ struct RegexView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                .opacity(session.settledError == nil || tab == .cheat ? 1 : 0.35)
+                .opacity(shownError == nil || tab == .cheat ? 1 : 0.35)
             }
         }
     }
@@ -215,8 +232,9 @@ struct RegexView: View {
                                 ForEach(0..<groupCount, id: \.self) { i in
                                     headerCell(groupTitle(r, i))
                                 }
+                                Color.clear.gridCellUnsizedAxes([.horizontal, .vertical])
                             }
-                            Divider().gridCellColumns(3 + groupCount)
+                            Divider().gridCellColumns(4 + groupCount)
                             ForEach(r.matches.prefix(500)) { m in
                                 GridRow {
                                     Text("\(m.index + 1)").foregroundStyle(.secondary)
@@ -224,9 +242,15 @@ struct RegexView: View {
                                     Text("\(m.range.lowerBound)–\(m.range.upperBound)").foregroundStyle(.secondary)
                                     ForEach(0..<groupCount, id: \.self) { i in
                                         if i < m.groups.count, let t = m.groups[i].text { cell(t, color: .green) }
-                                        else { Text("—").foregroundStyle(Palette.subtle) }
+                                        else { Text("none").foregroundStyle(Palette.subtle) }
                                     }
+                                    Button { Clipboard.copy(m.text) } label: { Image(systemName: "doc.on.doc") }
+                                        .buttonStyle(.borderless).foregroundStyle(Palette.subtle)
+                                        .opacity(hoveredMatch == m.index ? 1 : 0)
+                                        .help("Copy this match").accessibilityLabel("Copy match \(m.index + 1)")
                                 }
+                                .onHover { inside in if inside { hoveredMatch = m.index } else if hoveredMatch == m.index { hoveredMatch = nil } }
+                                .contextMenu { Button("Copy match") { Clipboard.copy(m.text) } }
                             }
                         }
                         .font(Typography.mono)
@@ -261,7 +285,7 @@ struct RegexView: View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
                 Text("Replace with").font(.callout).foregroundStyle(Palette.subtle)
-                TextField("Replacement", text: replacement, prompt: Text("$1 or ${name}"))
+                TextField("Replacement", text: replacement, prompt: Text(verbatim: "$1 or ${name}"))
                     .textFieldStyle(.roundedBorder)
                     .font(Typography.mono)
             }

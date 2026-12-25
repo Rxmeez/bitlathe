@@ -10,14 +10,14 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | ID | Tool | Status | Notes |
 |----|------|--------|-------|
 | json.format | JSON format / validate / minify | ✅ | indent, sort keys, escape non-ASCII, ★ tree view, ★ JSONPath/jq-style query, ★ JSON Schema validation, ★ JSON5/JSONC input |
-| html.format | HTML beautify / minify | ✅ | prettier |
-| css.format | CSS beautify / minify | ✅ | prettier + own minifier |
-| js.format | JavaScript beautify / minify | ✅ | prettier + terser |
-| ts.format | ★ TypeScript beautify | ✅ | prettier |
-| xml.format | XML beautify / minify | ✅ | XMLDocument |
-| scss.format | SCSS beautify | ✅ | prettier |
-| less.format | LESS beautify | ✅ | prettier |
-| erb.format | ERB beautify | ✅ | placeholder-protected HTML formatting |
+| html.format | HTML format / minify | ✅ | prettier |
+| css.format | CSS format / minify | ✅ | prettier + own minifier |
+| js.format | JavaScript format / minify | ✅ | prettier + terser |
+| ts.format | ★ TypeScript format | ✅ | prettier |
+| xml.format | XML format / minify | ✅ | XMLDocument |
+| scss.format | SCSS format | ✅ | prettier |
+| less.format | LESS format | ✅ | prettier |
+| erb.format | ERB format | ✅ | placeholder-protected HTML formatting |
 | sql.format | SQL formatter | ✅ | standard, PostgreSQL, MySQL, ★ BigQuery, ★ Snowflake, ★ SQLite; keyword case |
 | graphql.format | ★ GraphQL formatter | ✅ | prettier |
 | yaml.format | ★ YAML formatter / validator | ✅ | Yams |
@@ -42,10 +42,11 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | curl.to-code | cURL → code | ✅ | Swift, Python, JS fetch, Node axios, Go, Rust, PHP, Ruby |
 | code.to-curl | ★ code / raw HTTP → cURL | ✅ | |
 | text.case | String case converter | ✅ | all variants shown at once |
-| number.base | Number base converter | ✅ | 2/8/10/16/32/36/custom, signed, bit width |
+| number.base | Number base converter | ✅ | 2/8/10/16/32/36/Roman/custom, signed, bit width |
 | hex.text | Hex ⇄ ASCII / ★ UTF-8 bytes / ★ binary | ✅ | |
 | convert.bytesize | ★ Byte-size converter | ✅ | |
-| convert.units | ★ Unit converter | ✅ | durations, data rates, px/pt/rem/em |
+| convert.units | ★ Unit converter | ✅ | durations, length, weight, temperature, volume, area, speed, data rates, px/pt/rem/em |
+| math.calc | ★ Calculator | ✅ | percentages, powers, roots, hex/binary operands, leap years, age |
 | csv.viewer | ★ CSV table viewer | ✅ | sort, filter, column stats |
 | convert.markdown-html | ★ Markdown ⇄ HTML | ✅ | |
 

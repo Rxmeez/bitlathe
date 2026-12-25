@@ -48,7 +48,7 @@ struct BitlatheCommands: Commands {
                 .keyboardShortcut("c", modifiers: [.command, .shift]).disabled(!hasResult)
             Button(atHome ? "Replace Clipboard with Answer" : "Replace Clipboard with Result") { session?.replaceClipboardWithOutput() }
                 .keyboardShortcut("v", modifiers: [.command, .shift]).disabled(!hasResult)
-            Button(atHome ? "Use Answer as Input" : "Swap Input and Output") { if let smartBox { smartBox.replace() } else { session?.swapInputOutput() } }
+            Button(atHome ? "Use Answer as Source" : "Use Result as Source") { if let smartBox { smartBox.replace() } else { session?.swapInputOutput() } }
                 .keyboardShortcut("s", modifiers: [.command, .shift]).disabled(!hasResult)
             Button("Clear") { if let smartBox { smartBox.clear() } else { session?.clear() } }
                 .keyboardShortcut(.delete, modifiers: .command).disabled(atHome ? smartBox?.text.isEmpty == true : session?.holdsWork != true)

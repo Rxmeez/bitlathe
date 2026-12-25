@@ -117,8 +117,11 @@ final class FakeDataTests: XCTestCase {
         let germanSurnames = Set(FakeDataTool.de.last)
         XCTAssertTrue(de.allSatisfy { germanSurnames.contains($0["lastName"] as? String ?? "") })
         XCTAssertTrue(de.allSatisfy { ["Deutschland", "Österreich", "Schweiz"].contains($0["country"] as? String ?? "") })
-        let en = try await run("postcode", count: 1, seed: 2, locale: "en")
-        XCTAssertNotNil(en.text.range(of: "\"[A-Z]{1,2}\\d{1,2} \\d[A-Z]{2}\"", options: .regularExpression), en.text)
+        let en = try rows(try await run("countryCode, postcode", count: 60, seed: 2, locale: "en"))
+        for row in en {
+            let british = (row["postcode"] as? String ?? "").range(of: "^[A-Z]{1,2}\\d{1,2} \\d[A-Z]{2}$", options: .regularExpression) != nil
+            XCTAssertEqual(british, row["countryCode"] as? String == "GB", "\(row)")
+        }
     }
 
     // MARK: formats and options

@@ -20,7 +20,8 @@ final class PipelineLibrary {
     func bootstrap(model: AppModel) async {
         self.model = model
         var list = (try? await DataStore.shared.pipelines()) ?? []
-        if list.isEmpty, !UserDefaults.standard.bool(forKey: seededKey) {
+        // A harness launch has a database of its own, which starts empty whatever these settings remember.
+        if list.isEmpty, StorePaths.isHarnessLaunch || !UserDefaults.standard.bool(forKey: seededKey) {
             for seed in PipelineSeeds.make() {
                 try? await DataStore.shared.save(seed.pipeline)
                 PipelineEditor.storeInput(seed.sampleInput, for: seed.pipeline.id)
@@ -35,6 +36,7 @@ final class PipelineLibrary {
         if !model.isHome, let p = pipelines.first(where: { $0.toolID == last }) { model.selectedToolID = p.toolID } // smartbox: launch stays home
         #if DEBUG
         let defaults = UserDefaults.standard
+        if let id = defaults.string(forKey: "BLTool"), pipelines.contains(where: { $0.toolID == id }) { model.selectedToolID = id }
         if let name = defaults.string(forKey: "BLPipeline"), let p = pipelines.first(where: { $0.name == name || $0.slug == name }) {
             model.selectedToolID = p.toolID
             let editor = self.editor(for: p)

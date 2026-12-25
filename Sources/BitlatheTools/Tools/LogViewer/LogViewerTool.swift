@@ -49,6 +49,8 @@ public struct LogViewerTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
+        // "2024-06-01T14:00:00Z for someone in new york" is a question about a time.
+        if !s.contains("\n"), s.range(of: "(?i)^\\s*\\d{4}-\\d\\d-\\d\\d[T ][\\d:.,]+(?:Z|[+-]\\d\\d:?\\d\\d)?\\s+(?:for|in|to|as|is|what|when|plus|minus|from)\\b", options: .regularExpression) != nil { return nil }
         let isTrace = Detect.looksLikeStackTrace(s)
         // One line is a message, and what it carries (JSON, a query) is worth more than the line.
         if Detect.looksLikeLog(s) || isTrace && Detect.startsLikeLog(s) { return DetectionScore(s.contains("\n") ? 0.85 : 0.72, "Log") }

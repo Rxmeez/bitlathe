@@ -304,6 +304,11 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertEqual(changed.actions.first?.tool.id, "text.diff")
     }
 
+    func testATimeWithARequestBehindItIsNotALog() throws {
+        XCTAssertNotNil(Advisor.query(for: "2024-06-01T14:00:00Z for someone sitting in new york", analysis: try analyse("2024-06-01T14:00:00Z for someone sitting in new york"), tools: tools))
+        XCTAssertEqual(try analyse("2024-06-01T14:00:00Z ERROR worker failed in 3 s").formatKey, "log.view")
+    }
+
     func testAnotherFormatIsNotACondition() {
         XCTAssertNil(Advisor.condition(in: "can I have this without the yaml"))
         XCTAssertNil(Advisor.condition(in: "sort these please"))

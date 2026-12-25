@@ -5,6 +5,7 @@
 # set: "tune" lines may be looked at while working on the instructions and word lists. "held" lines are the honest score:
 # do not read their failures and then adjust for them; if you must, move them to "tune" and write new ones.
 # "blind" lines were written last and scored once, with nothing adjusted afterwards.
+# "quiet" and "quietblind" lines are texts that ask for nothing. They pass when nothing at all is suggested.
 # Data is only checked when given. "open" means there is no data, so the tool should only be offered.
 
 # --- tune: time, tokens, network
@@ -106,17 +107,12 @@ held | http.reference | | 429 | why would I be getting a 429
 held | url.parse | | | pull this link apart https://example.org:8443/a/b?x=1&y=2#top
 held | text.diff | | | did anything move between the old and the new one\nalpha\nbeta\n---\nalpha\ngamma
 held | text.lines | operation=shuffle | | draw a random order for the presentations\nmia\nleo\nzoe
-held | text.lines | operation=number | | put 1 2 3 in front of each step\nopen the box\nread the manual\nplug it in
-held | text.case | target=camel | | how would a javascript developer name "total order count"
 held | string.inspect | | | how many letters are there in "antidisestablishmentarianism"
 held | json.format | | | where is the mistake in this\n{"name": "Ada" "age": 36}
-held | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
 held | json.to-code | language=go | | I have to read this payload in golang\n{"id":1,"ok":true}
-held | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
 held | convert.json-csv | | | turn my spreadsheet rows into something javascript can use\nname,age\nada,36\ngrace,45
 held | xml.format | | | nobody can read this feed\n<rss><channel><title>News</title><item><title>A</title></item></channel></rss>
 held | base64.text | mode=decode | | this looks like gibberish, what is it really: eyJoZWxsbyI6IndvcmxkIn0=
-held | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
 held | hash.generate | algorithm=md5 | | md5 sum for the word banana
 held | convert.bytesize | | 750 MB | what is 750 MB in kilobytes
 held | color.convert | | rgb(255, 128, 0) | what is the hex code for rgb(255, 128, 0)
@@ -134,50 +130,261 @@ held | none | | | play some music
 held | none | | | find me a cheap flight to rome
 held | none | | | how old is the queen
 
-# --- what is this: text nothing recognises. The label is only checked for being usable; one of the tools must be offered.
-what | string.inspect,text.lines,regex.test | | | 192.168.1.4 - - [10/Oct/2024:13:55:36 +0000] "GET /index.html HTTP/1.1" 200 2326\n192.168.1.9 - - [10/Oct/2024:13:55:40 +0000] "GET /a.css HTTP/1.1" 304 0
-what | string.inspect,text.lines,text.case | | | milk\neggs\nbread\ncoffee\nbatteries
-what | string.inspect,text.lines,regex.test | | | Exception in thread "main" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)
-what | string.inspect,text.lines,text.case | | | The committee met on Tuesday and agreed that the budget would be revised before the end of the quarter, pending review.
-what | string.inspect,text.lines,text.case,regex.test | | | ./src/main.swift\n./src/util/io.swift\n./README.md\n./Package.swift
-what | string.inspect,text.lines,text.case,hash.generate | | | AB-1023-XZ / lot 77 / rev C
-what | string.inspect,text.lines,regex.test | | | total 48\ndrwxr-xr-x  5 ada staff 160 Oct 3 09:12 docs\n-rw-r--r--  1 ada staff 1204 Oct 3 09:12 notes.txt
-what | string.inspect,text.lines,text.case,csv.viewer,convert.json-csv | | | Name    Qty   Price\nBolt    12    0.40\nNut     30    0.10
-what | string.inspect,text.lines,text.case,regex.test | | | 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6
-what | string.inspect,text.lines,text.case | | | 14 Harbour Street\nWhitby\nYO21 3PU
-what | string.inspect,text.lines,regex.test | | |  src/app.js   | 12 ++++++------\n src/index.js |  3 +++\n 2 files changed, 9 insertions(+), 6 deletions(-)
-what | string.inspect,text.lines,text.case,hash.generate | | | ISBN 978-0-13-468599-1
+# --- what is this: text nothing recognises. Passes when the guess is usable, or when nothing is asked because the text is plain prose or already known.
+what | none | | | 192.168.1.4 - - [10/Oct/2024:13:55:36 +0000] "GET /index.html HTTP/1.1" 200 2326\n192.168.1.9 - - [10/Oct/2024:13:55:40 +0000] "GET /a.css HTTP/1.1" 304 0
+what | none | | | milk\neggs\nbread\ncoffee\nbatteries
+what | none | | | Exception in thread "main" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)
+what | none | | | The committee met on Tuesday and agreed that the budget would be revised before the end of the quarter, pending review.
+what | none | | | ./src/main.swift\n./src/util/io.swift\n./README.md\n./Package.swift
+what | none | | | AB-1023-XZ / lot 77 / rev C
+what | none | | | total 48\ndrwxr-xr-x  5 ada staff 160 Oct 3 09:12 docs\n-rw-r--r--  1 ada staff 1204 Oct 3 09:12 notes.txt
+what | none | | | Name    Qty   Price\nBolt    12    0.40\nNut     30    0.10
+what | none | | | 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6
+what | none | | | 14 Harbour Street\nWhitby\nYO21 3PU
+what | none | | |  src/app.js   | 12 ++++++------\n src/index.js |  3 +++\n 2 files changed, 9 insertions(+), 6 deletions(-)
+what | none | | | ISBN 978-0-13-468599-1
 
 # --- tune: found while trying the app
 tune | qr.code | | example.com | I want something people can scan to open example.com
 
-# --- blind
-blind | qr.code | | shop.example.org/menu | put shop.example.org/menu on a sticker that phones can read
-blind | time.unix | | 1718000000 | when on earth was 1718000000
-blind | cron.parse | | 15 3 * * 1 | how often does 15 3 * * 1 fire
-blind | cidr.calc | | 172.16.0.0/20 | how many machines fit in 172.16.0.0/20
-blind | base64.text | | aGVsbG8gd29ybGQ= | someone sent me aGVsbG8gd29ybGQ= and I cannot read it
-blind | hash.generate | | quarterly-report | I need a fingerprint of "quarterly-report" to compare later
-blind | id.generate | | | I need five unique identifiers for my test rows
-blind | random.string | | | think up a strong login secret for me
-blind | text.case | | user profile image | turn "user profile image" into something python would accept as a variable
-blind | convert.units | | | my oven is in fahrenheit and the recipe says 180 celsius
-blind | convert.bytesize | | | how many megabytes is 734003200 bytes really
-blind | number.base | | 48879 | what does 48879 look like to a computer in hex
-blind | chmod.calc | | 640 | who can read a file with mode 640
-blind | http.reference | | 429 | the server keeps answering 429, why
-blind | color.convert | | #ff8800 | my designer needs #ff8800 as hue and saturation
-blind | semver.compare | | | does 2.10.0 come after 2.9.3
-blind | lorem.ipsum | | | fill my mockup with a couple of dummy paragraphs
-blind | text.lines | | | get rid of the repeats here\npear\napple\npear\nplum
-blind | text.lines | | | put these in alphabetical order please\npear\napple\nplum
-blind | sql.format | | | this query is an unreadable mess\nselect a,b from t left join u on t.id=u.id where a>1 order by b
-blind | convert.json-csv | | | my boss only opens spreadsheets\n[{"name":"Ada","age":36},{"name":"Bob","age":41}]
-blind | json.to-code | | | I want kotlin classes for this\n{"id":1,"email":"a@example.com"}
-blind | convert.yaml-json | | | the api will not take yaml, fix that\nname: web\nport: 80
-blind | url.parse | | | split this link into its parts https://example.com/a?b=1&c=2
-blind | none | | | what should I cook tonight
-blind | none | | | write an email to my landlord about the heating
-blind | none | | | who won the football yesterday
-blind | none | | | remind me to call mum at six
-blind | none | | | is it going to rain in leeds
+# --- tune: the blind set of the first round, read since
+tune | qr.code | | shop.example.org/menu | put shop.example.org/menu on a sticker that phones can read
+tune | time.unix | | 1718000000 | when on earth was 1718000000
+tune | cron.parse | | 15 3 * * 1 | how often does 15 3 * * 1 fire
+tune | cidr.calc | | 172.16.0.0/20 | how many machines fit in 172.16.0.0/20
+tune | base64.text | | aGVsbG8gd29ybGQ= | someone sent me aGVsbG8gd29ybGQ= and I cannot read it
+tune | hash.generate | | quarterly-report | I need a fingerprint of "quarterly-report" to compare later
+tune | id.generate | | | I need five unique identifiers for my test rows
+tune | random.string | | | think up a strong login secret for me
+tune | text.case | | user profile image | turn "user profile image" into something python would accept as a variable
+tune | convert.units | | 180 celsius | my oven is in fahrenheit and the recipe says 180 celsius
+tune | convert.bytesize | | | how many megabytes is 734003200 bytes really
+tune | number.base | | 48879 | what does 48879 look like to a computer in hex
+tune | chmod.calc | | 640 | who can read a file with mode 640
+tune | http.reference | | 429 | the server keeps answering 429, why
+tune | color.convert | | #ff8800 | my designer needs #ff8800 as hue and saturation
+tune | semver.compare | | | does 2.10.0 come after 2.9.3
+tune | lorem.ipsum | | | fill my mockup with a couple of dummy paragraphs
+tune | text.lines | | | get rid of the repeats here\npear\napple\npear\nplum
+tune | text.lines | | | put these in alphabetical order please\npear\napple\nplum
+tune | sql.format | | | this query is an unreadable mess\nselect a,b from t left join u on t.id=u.id where a>1 order by b
+tune | convert.json-csv | | | my boss only opens spreadsheets\n[{"name":"Ada","age":36},{"name":"Bob","age":41}]
+tune | json.to-code | | | I want kotlin classes for this\n{"id":1,"email":"a@example.com"}
+tune | convert.yaml-json | | | the api will not take yaml, fix that\nname: web\nport: 80
+tune | url.parse | | | split this link into its parts https://example.com/a?b=1&c=2
+tune | none | | | what should I cook tonight
+tune | none | | | write an email to my landlord about the heating
+tune | none | | | who won the football yesterday
+tune | none | | | remind me to call mum at six
+tune | none | | | is it going to rain in leeds
+
+# --- tune: from the review
+tune | time.unix | | 1700000000 | someone sent me 1700000000, when's that
+tune | json.format | | {"a":1 "b":2} | my api chokes on this, can you spot why? {"a":1 "b":2}
+tune | url.encode | mode=encode | a b&c | the thing that makes text safe to put in a link: a b&c
+tune | convert.yaml-json | | {"name":"Ann","age":3} | {"name":"Ann","age":3}\nturn this into yaml
+tune | text.lines | operation=dedupe | a\nb\na\nc | a\nb\na\nc\nget rid of the dupes
+tune | color.convert | | #999 | can people read grey #999 text on a white page
+tune | jwt.debug | | | is this token expired? eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm5hbWUiOiJBbm4iLCJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJlMTI
+
+# --- tune: from the judge
+tune | none | | | 20 usd to eur
+tune | none | | | random number between 1 and 100
+tune | none,math.calc | | | split 128.50 between 3 people
+tune | none | | | what is the bitcoin price in pounds
+tune | none | | | book a table for 4 at 19:30
+tune | none | | | set a timer for 25 minutes
+quiet | none | | | TypeError: Cannot read properties of undefined (reading 'map')\n    at UserList (/app/src/UserList.js:14:22)\n    at renderWithHooks (/app/node_modules/react-dom/index.js:16305:18)
+
+# --- quiet: asks for nothing
+quiet | none | | | 2024-03-10 14:30:01 ERROR [worker-3] Failed to decode base64 payload: invalid length 17\n2024-03-10 14:30:02 INFO retrying in 5 seconds
+quiet | none | | | def sha256(text):\n    return hashlib.sha256(text.encode()).hexdigest()
+quiet | none | | | Traceback (most recent call last):\n  File "app.py", line 12, in <module>\n    main()\nValueError: invalid literal for int()
+quiet | none | | | npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree
+quiet | none | | | HTTP/1.1 200 OK\nContent-Type: application/json\nCache-Control: no-store
+quiet | none | | | 10.0.0.5 - - [10/Mar/2024:14:30:01 +0000] "GET /api/items?id=3 HTTP/1.1" 200 512
+quiet | none | | | The password must be at least 12 characters long and contain a number.
+quiet | none | | | Hi Sam,\n\nPlease find the invoice attached. Total is 1,250.00 due in 30 days.\n\nBest,\nAnn
+quiet | none | | | Meeting moved to 3pm on Tuesday, see you in room 204
+quiet | none | | | asdkjh qwe zxmcn
+quiet | none | | | We should convert the marketing site to the new brand before the end of March.
+quiet | none | | | I sorted the lines at the shop and then we counted the days until the holiday.
+quiet | none | | | TODO: generate uuid for each row before insert
+quiet | none | | | Fix: decode base64 payload before hashing (#482)
+quiet | none | | | git commit -m "convert timestamps to utc"
+quiet | none | | | for f in *.json; do jq . "$f" > out/$f; done
+quiet | none | | | docker run -d -p 8080:80 --name web nginx
+quiet | none | | | Remove unused imports from the parser
+quiet | none | | | Buy milk\nFix the bike\nClean the kitchen\nCall mum
+quiet | none | | | A user reported that the password reset email never arrives
+quiet | none | | | 3 people have signed up since Monday
+quiet | none | | | When the token expires, the client asks for a new one.
+quiet | none | | | Fixed in version 1.2.3, released on 2024-05-01
+quiet | none | | | Add timestamps to the audit log\n\nEvery row now carries created_at in UTC.
+quiet | none | | | You can find the hash of each file in the release notes.
+quiet | none | | | Notes from standup\nAda: finishing the colour picker\nLinus: json export is blocked
+
+tune | text.lines | operation=number | | put 1 2 3 in front of each step\nopen the box\nread the manual\nplug it in
+tune | text.case | target=camel | | how would a javascript developer name "total order count"
+tune | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
+tune | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
+tune | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
+
+# --- blind: round two. Run once, on 25 December 2026: 36 of 44 right (82 %). Read since, so a later run says less.
+blind | time.unix | | 1655555555 | our logs show 1655555555, what day was that
+blind | time.unix | timeZone=Asia/Singapore | 2025-03-01T08:30:00Z | what will the clock say in singapore at 2025-03-01T08:30:00Z
+blind | jwt.debug | | | has this login run out yet\neyJhbGciOiJIUzI1NiJ9.eyJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlMTIz
+blind | cidr.calc | | 192.168.10.77 in 192.168.8.0/22 | is 192.168.10.77 part of the network 192.168.8.0/22
+blind | cidr.calc | | 10.4.0.0/14 | which addresses does 10.4.0.0/14 run from and to
+blind | semver.compare | | 4.0.0-rc.2\n4.0.0-rc.10 | which came first, 4.0.0-rc.2 or 4.0.0-rc.10
+blind | cron.parse | | 0 22 * * 0 | at what moments does 0 22 * * 0 go off
+blind | http.reference | | 304 | the browser says 304, is that bad
+blind | mime.lookup | | .svg | what should the content type header be for .svg
+blind | chmod.calc | | rwxr-x--- | can others open a folder that is rwxr-x---
+blind | url.parse | | https://news.example.com/story?id=7&utm_medium=social | what is all the stuff after the question mark in https://news.example.com/story?id=7&utm_medium=social
+blind | color.convert | | #0a84ff | how much blue is there in #0a84ff
+blind | convert.bytesize | | 48 GB | what is 48 GB when you count in 1024s
+blind | convert.units | | | how long is 7200 minutes in normal terms
+blind | number.base | | 0b110101 | what number is 0b110101
+blind | base64.text | mode=decode | bWVldCBtZSBhdCBub29u | a friend sent me bWVldCBtZSBhdCBub29u, what is it supposed to say
+blind | base64.text | mode=encode | | I have to pass "client:pa55" as a basic auth header value
+blind | url.encode | mode=decode | caf%C3%A9%20au%20lait | what is caf%C3%A9%20au%20lait without the percent signs
+blind | html.entities | mode=encode | | show "a < b && c" literally on a web page
+blind | hash.generate | algorithm=md5 | | what is the md5 of "open sesame"
+blind | string.escape | language=json | | how do I put "say \"hi\"" inside a json string
+blind | text.case | target=kebab | | what would "Main Navigation Bar" be as a css class name with dashes
+blind | text.case | target=title | | write "a tale of two cities" the way it is on a book cover
+blind | string.inspect | | | will "Thanks for your patience, we are back online" fit in 40 characters
+blind | text.diff | | | what is different about the second one\ncolor: red;\ncolor: rod;
+blind | text.lines | operation=sort | | alphabetise the guest list\nzoe\nmarta\nabel
+blind | text.lines | operation=dedupe | | some of these are in here twice\n10.0.0.1\n10.0.0.2\n10.0.0.1\n10.0.0.9
+blind | text.lines | operation=join | | make one comma separated line out of these\nmon\ntue\nwed
+blind | json.format | | | something is off in here and I cannot find it\n{"id": 7, "tags": ["a", "b"}
+blind | json.format | mode=minify | | make this as small as possible\n{\n  "on": true,\n  "off": false\n}
+blind | json.to-code | language=python | | what would a python dataclass for this look like\n{"id":1,"title":"x"}
+blind | convert.yaml-json | | | our helm chart needs this in yaml\n{"image":{"tag":"1.2"},"replicas":2}
+blind | convert.json-csv | | | I want one row per person in a sheet\n[{"name":"Ada","city":"London"},{"name":"Linus","city":"Helsinki"}]
+blind | convert.json-xml | | | the old soap service only eats xml\n{"order":{"id":5,"sku":"A1"}}
+blind | sql.format | | | who writes sql on one line, make this legible\nselect id,name from users u inner join teams t on t.id=u.team_id where t.name='core'
+blind | curl.to-code | target=go | | I need to make this call from go\ncurl -H 'Accept: application/json' https://api.example.com/v2/orders
+blind | markdown.preview,convert.markdown-html | | | what will this look like once it is rendered\n## Install\n\n1. Download\n2. Run `setup`
+blind | random.string | | | I need something nobody will guess for the router
+blind | random.string | kind=pin | | pick a pin for my new bank card
+blind | id.generate | count=3 | | three ids that will never clash for my database rows
+blind | fake.data | | | I need a handful of invented users for a demo
+blind | lorem.ipsum | | | some filler text for a page layout please
+blind | qr.code | | https://example.com/wifi | let guests open https://example.com/wifi with their camera
+blind | password.hash | algorithm=bcrypt | | how would "tr0ub4dor" look after bcrypt
+blind | key.generate | | | I need a fresh key pair to log in to my server
+blind | aes.gcm | | | scramble this so only someone with the password can read it: the keys are under the mat
+blind | none | | | how tall is mount everest
+blind | none | | | write me a cover letter for a design job
+blind | none | | | which laptop should I buy
+blind | none | | | why does my docker container keep restarting
+blind | none | | | turn off the wifi on my mac
+
+# --- quietblind: texts that ask for nothing, written with the set above. Same run: 26 of 28 left alone.
+quietblind | none | | | The server room will be closed for maintenance on Saturday morning.
+quietblind | none | | | We hash every password with bcrypt before it reaches the database.
+quietblind | none | | | Standup is at 9:30 from now on
+quietblind | none | | | Her new phone number is on the back of the card
+quietblind | none | | | feat(api): return ISO timestamps instead of unix seconds
+quietblind | none | | | Convert all dates to UTC in the exporter
+quietblind | none | | | FIXME this breaks when the csv has empty rows
+quietblind | none | | | Hello team,\n\nThe quarterly report is ready. You can download it from the shared folder until Friday.\n\nRegards,\nMarta
+quietblind | none | | | Dear Ada, thank you for the lovely flowers.
+quietblind | none | | | lorem dolor flibber wobble
+quietblind | none | | | qwerty uiop asdf ghjk
+quietblind | none | | | 2025-11-02T10:22:31Z WARN cache miss for key user:42:json\n2025-11-02T10:22:32Z INFO refreshed cache in 18 ms\n2025-11-02T10:22:35Z ERROR could not parse yaml
+quietblind | none | | | Exception in thread "main" java.lang.IllegalArgumentException: Invalid UUID string: abc\n\tat java.base/java.util.UUID.fromString(UUID.java:280)\n\tat com.example.Main.main(Main.java:9)
+quietblind | none | | | error[E0382]: borrow of moved value: `token`\n --> src/main.rs:14:20
+quietblind | none | | | fn encode_base64(input: &str) -> String {\n    general_purpose::STANDARD.encode(input)\n}
+quietblind | none | | | class ColorPicker:\n    def to_hex(self):\n        return "#%02x%02x%02x" % self.rgb
+quietblind | none | | | Host: example.com\nUser-Agent: curl/8.4.0\nAccept: */*
+quietblind | none | | | kubectl get pods -n production -o yaml
+quietblind | none | | | brew install jq && jq --version
+quietblind | none | | | Eggs, flour, butter, two lemons and some sugar
+quietblind | none | | | Water the plants\nFeed the cat\nPay the rent\nSort the recycling
+quietblind | none | | | The token expired while I was still typing, so I had to sign in again.
+quietblind | none | | | Version 2.4.1 is out and it fixes the crash on launch.
+quietblind | none | | | Chapter 3\n\nThe captain counted the lines on the map and said nothing for a long while.
+quietblind | none | | | Please note that passwords are case sensitive.
+quietblind | none | | | I generated the ids yesterday and put them in the spreadsheet.
+quietblind | none | | | Flat 4, 27 Orchard Road, Bristol BS6 5QT
+quietblind | none | | | Tests: 1 failed, 212 passed, 213 total\nTime: 8.41 s
+
+# --- fresh: round three, written after the model was made to suggest rather than answer. Run once, on 25 December 2026: 36 of 40 right
+# (90 %); 8 shown as the answer, all right; 27 as the first suggestion, 24 right. Read since.
+fresh | time.unix | | 1580000000 | a log line ends in 1580000000, which date is it
+fresh | time.unix | timeZone=Australia/Sydney | 2025-07-04T18:00:00Z | our call is 2025-07-04T18:00:00Z, tell me that for sydney
+fresh | jwt.debug | | | what does this token let me do\neyJhbGciOiJIUzI1NiJ9.eyJzY29wZSI6ImFkbWluIn0.c2lnbmF0dXJlMTIz
+fresh | cidr.calc | | 10.20.0.0/22 | how big is the block 10.20.0.0/22
+fresh | semver.compare | | 2.0.0-beta.3\n2.0.0-beta.12 | is 2.0.0-beta.3 older than 2.0.0-beta.12
+fresh | cron.parse | | 15 6 1 * * | what does 15 6 1 * * stand for
+fresh | http.reference | | 409 | our api returns 409, what does it want from me
+fresh | mime.lookup | | .woff2 | which content type goes with .woff2
+fresh | chmod.calc | | 750 | what exactly does chmod 750 allow
+fresh | url.parse | | https://shop.example.com/p/42?ref=mail&lang=de | pull https://shop.example.com/p/42?ref=mail&lang=de to pieces for me
+fresh | color.convert | | #1e90ff | I need #1e90ff as hsl for my stylesheet
+fresh | convert.bytesize | | 1500 MB | is 1500 MB more than a gigabyte and a half
+fresh | number.base | | 0xBEEF | can you read 0xBEEF as an ordinary number
+fresh | base64.text | mode=decode | c2VlIHlvdSBhdCBzaXg= | this came in an email header: c2VlIHlvdSBhdCBzaXg=, what is it
+fresh | url.encode | mode=decode | M%C3%BCnchen%20Ost | clean up M%C3%BCnchen%20Ost so a human can read it
+fresh | url.encode | mode=encode | | make "fish & chips" safe for a query string
+fresh | hash.generate | algorithm=sha256 | | I want the sha256 of "release-7" to compare
+fresh | html.entities | mode=encode | | escape "if (a < b)" so it shows in html
+fresh | text.case | target=snake | | "Customer Billing Address" as a database column name
+fresh | text.case | target=constant | | turn "max retry count" into a constant name
+fresh | string.inspect | | | how many letters has "incomprehensibilities"
+fresh | text.lines | operation=reverse | | show these the other way round\nfirst\nsecond\nthird
+fresh | text.lines | operation=dedupe | | throw out the doubles\na@example.com\nb@example.com\na@example.com
+fresh | text.lines | operation=sort | | put the names in alphabetical order please\nWren\nAsh\nMaple
+fresh | json.format | | | why will this not parse\n{"port": 80, "hosts": ["a", "b",]}
+fresh | json.format | | | I cannot read this blob\n{"id":4,"items":[{"sku":"A","n":2},{"sku":"B","n":1}]}
+fresh | json.to-code | language=kotlin | | I want kotlin classes out of this\n{"id":1,"title":"x"}
+fresh | convert.yaml-json | | | ansible needs yaml, here is what I have\n{"hosts":"all","tasks":[{"name":"ping"}]}
+fresh | convert.json-csv | | | the finance people want to see this in excel\n[{"month":"Jan","cost":10},{"month":"Feb","cost":12}]
+fresh | sql.format | | | break this query over several lines\nselect id,total from orders where total>100 order by total desc
+fresh | curl.to-code | target=python | | I would rather call this from python\ncurl https://api.example.com/v1/items -H 'X-Key: 1'
+fresh | html.to-jsx | | | react will not accept this markup\n<div class="box" onclick="go()"><br></div>
+fresh | random.string | | | come up with a passphrase for my backup disk
+fresh | random.string | | | I need a new api key for the staging server
+fresh | id.generate | | | give every row its own identifier, I need one to start with
+fresh | fake.data | | | make up a few people for my address book test
+fresh | lorem.ipsum | | | I need dummy text to fill a web page
+fresh | qr.code | | https://example.org/menu | make https://example.org/menu scannable with a phone
+fresh | password.hash | | | how should I store the password "hunter22", hash it with argon2
+fresh | key.generate | | | make me an ed25519 key pair
+fresh | none | | | what is the weather in oslo tomorrow
+fresh | none | | | how do I centre a div
+fresh | none | | | play some jazz
+fresh | none | | | 50 dollars in yen
+fresh | none | | | remind me to water the plants at 6
+
+# --- freshquiet: asks for nothing, written with the set above. Same run: the model left all 25 it saw alone.
+freshquiet | none | | | We moved the images to a new bucket last night.
+freshquiet | none | | | The hash in the footer is the build number.
+freshquiet | none | | | Lunch is at one, bring a coat
+freshquiet | none | | | refactor: split the csv parser into two files
+freshquiet | none | | | Encode video at 1080p by default
+freshquiet | none | | | TODO check why the token refresh runs twice
+freshquiet | none | | | Hi Tom,\n\nI have added you to the calendar. See you on Monday.\n\nKind regards,\nLena
+freshquiet | none | | | florb gindle wex
+freshquiet | none | | | mmm nnn ooo ppp
+freshquiet | none | | | [2025-01-09 08:12:44] INFO  Starting sync\n[2025-01-09 08:12:45] WARN  2 uuid collisions, retrying
+freshquiet | none | | | Traceback (most recent call last):\n  File "run.py", line 3, in <module>\nbase64.Error: Incorrect padding
+freshquiet | none | | | panic: runtime error: index out of range [3] with length 3\n\ngoroutine 1 [running]:\nmain.main()
+freshquiet | none | | | const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
+freshquiet | none | | | import qrcode\nimg = qrcode.make("hello")\nimg.save("hello.png")
+freshquiet | none | | | HTTP/2 404\ncontent-type: text/html\ncache-control: max-age=60
+freshquiet | none | | | git rebase --onto main feature~3 feature
+freshquiet | none | | | ssh deploy@example.com 'tail -n 50 /var/log/app.log'
+freshquiet | none | | | Rice, beans, an onion, coriander and lime
+freshquiet | none | | | Call the bank\nPrint the tickets\nCheck the tyres
+freshquiet | none | | | It took me an hour to find the missing comma in that json file.
+freshquiet | none | | | Released 3.0.2 with a fix for dark mode.
+freshquiet | none | | | She closed the door, counted to ten and opened it again.
+freshquiet | none | | | Colours may look different on your screen.
+freshquiet | none | | | They sorted the names by hand and lost two of them.
+freshquiet | none | | | 12 Mill Lane, Leeds LS1 4AB
+freshquiet | none | | | BUILD FAILED in 14s\n3 actionable tasks: 1 executed, 2 up-to-date

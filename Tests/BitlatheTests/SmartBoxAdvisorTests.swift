@@ -115,7 +115,162 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertEqual(diff.secondaryInput, "a: 2")
     }
 
+    // MARK: What is not asked
+
+    /// Texts that ask for nothing: the model never sees them, so it cannot make anything of them.
+    static let quiet = [
+        "2024-03-10 14:30:01 ERROR [worker-3] Failed to decode base64 payload: invalid length 17\n2024-03-10 14:30:02 INFO retrying in 5 seconds",
+        "def sha256(text):\n    return hashlib.sha256(text.encode()).hexdigest()",
+        "Traceback (most recent call last):\n  File \"app.py\", line 12, in <module>\n    main()\nValueError: invalid literal for int()",
+        "npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree",
+        "HTTP/1.1 200 OK\nContent-Type: application/json\nCache-Control: no-store",
+        "The password must be at least 12 characters long and contain a number.",
+        "Hi Sam,\n\nPlease find the invoice attached. Total is 1,250.00 due in 30 days.\n\nBest,\nAnn",
+        "Meeting moved to 3pm on Tuesday, see you in room 204", "asdkjh qwe zxmcn", "TODO: generate uuid for each row before insert",
+        "Fix: decode base64 payload before hashing (#482)", "We should convert the marketing site to the new brand before the end of March.",
+        "I sorted the lines at the shop and then we counted the days until the holiday.", "Remove unused imports from the parser",
+        "Buy milk\nFix the bike\nClean the kitchen\nCall mum", "When the token expires, the client asks for a new one.", "git commit -m \"convert timestamps to utc\"",
+        "Add timestamps to the audit log\n\nEvery row now carries created_at in UTC.",
+    ]
+
+    func testTextThatAsksForNothingIsNeverAsked() {
+        for text in Self.quiet { XCTAssertNil(Advisor.reading(of: text, tools: tools).map(\.request), text) }
+    }
+
+    func testRequestsAreHeard() {
+        for text in ["someone sent me 1700000000, when's that", "the server keeps answering 429, why", "a uuid that sorts by time", "md5 sum for the word banana", "1719830400 on a clock in sydney",
+                     "give me something I can use as an api key", "people should be able to scan https://example.com with their phone", "my designer needs #ff8800 as hue and saturation", "I need a pin for the office door"] {
+            XCTAssertEqual(Advisor.reading(of: text, tools: tools), .init(request: text, body: ""), text)
+        }
+    }
+
+    func testOnlyAnInstructionIsSetAside() {
+        func read(_ text: String) -> Advisor.Reading? { Advisor.reading(of: text, tools: tools) }
+        XCTAssertEqual(read("my boss only opens spreadsheets\n[{\"a\":1},{\"a\":2}]"), .init(request: "my boss only opens spreadsheets", body: "[{\"a\":1},{\"a\":2}]"))
+        XCTAssertEqual(read("pear\napple\npear\nget rid of the dupes"), .init(request: "get rid of the dupes", body: "pear\napple\npear"), "said afterwards")
+        XCTAssertNil(read("Names\nada\ngrace\nlinus"), "a heading")
+        XCTAssertNil(read("milk\neggs\nbread\ncoffee"), "a list")
+        XCTAssertNil(read("The committee met on Tuesday.\nIt agreed that the budget would be revised before the end of the quarter."))
+    }
+
     // MARK: What is believed
+
+    func testNothingIsMadeForSomeoneWhoOnlyMentionsIt() throws {
+        let q = try forced("how long does a password have to be here")
+        XCTAssertNil(pick(#"{"tool":"random.string"}"#, q).flatMap { $0.tool.id == "random.string" && !Advisor.wantsSomethingMade(q.request) ? $0 : nil })
+        XCTAssertFalse(Advisor.wantsSomethingMade("the password must have 12 characters"))
+        XCTAssertTrue(Advisor.wantsSomethingMade("think up a strong login secret for me"))
+    }
+
+    func testAPickIsTriedBeforeItIsShown() async throws {
+        func works(_ tool: String, _ input: String, _ options: OptionValues = [:]) async throws -> Bool {
+            await Advisor.works(SmartBox.requested(tools.first { $0.id == tool }, options, input: input, title: "", headline: nil, reason: "")!)
+        }
+        let decoded = try await works("base64.text", "SGVsbG8gd29ybGQ=", ["mode": .string("decode")])
+        XCTAssertTrue(decoded)
+        for (tool, input, options) in [("json.format", "not json", [:]), ("jwt.debug", "hello", [:]), ("url.encode", "hello", ["mode": OptionValue.string("decode")]),
+                                       ("semver.compare", "npm ERR", [:])] as [(String, String, OptionValues)] {
+            let ok = try await works(tool, input, options)
+            XCTAssertFalse(ok, "\(tool) on \(input)")
+        }
+        let mistake = try await works("json.format", #"{"a": 1 "b": 2}"#)
+        XCTAssertTrue(mistake, "showing the mistake is the answer")
+    }
+
+    func testAFailedPickIsReplacedOnceAndThenItIsSilent() async throws {
+        // Nothing in "hello" needs percent-encoding, so that gives it back as it was.
+        let text = "can you encode hello for a link", analysis = SmartBox.Analysis.notUnderstood
+        let query = try XCTUnwrap(Advisor.query(for: text, analysis: analysis, tools: tools))
+        var asked: [[String]] = []
+        let second = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { q in
+            asked.append(q.shortlist)
+            return asked.count == 1 ? #"{"tool":"url.encode","data":"hello"}"# : #"{"tool":"base64.text","data":"hello"}"#
+        }
+        XCTAssertEqual(second?.action.tool.id, "base64.text")
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertFalse(asked.last?.contains("url.encode") ?? true)
+        var times = 0
+        let none = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { _ in times += 1; return #"{"tool":"none"}"# }
+        XCTAssertNil(none)
+        XCTAssertEqual(times, 1)
+    }
+
+    func testARequestBelowTheDataIsHeardAndTheDataStaysWhole() throws {
+        let people = "[\n  {\"name\": \"Ada\", \"age\": 36},\n\n  {\"name\": \"Bob\", \"age\": 41}\n]", yaml = "name: web\nports:\n  - 80\n  - 443"
+        let short = #"[{"name":"Ada","age":36},{"name":"Bob","age":41}]"#
+        XCTAssertNotNil(Advisor.query(for: short + "\nmy boss only opens spreadsheets", analysis: try analyse(short + "\nmy boss only opens spreadsheets"), tools: tools))
+        for (data, line, tool) in [(short, "my boss only opens spreadsheets", "convert.json-csv"), (people, "my boss only opens spreadsheets", "convert.json-csv"), (people, "can you make this something a spreadsheet opens?", "convert.json-csv"),
+                                   (yaml, "the api only takes json, fix that", "convert.yaml-json"), (yaml, "I need this as json for the api", "convert.yaml-json")] {
+            for text in [data + "\n" + line, data + "\n\n" + line] {
+                let analysis = try analyse(text)
+                // The rules may have understood it, and then nobody needs to ask.
+                guard let query = Advisor.query(for: text, analysis: analysis, tools: tools) else {
+                    XCTAssertEqual(analysis.actions.first?.tool.id, tool, text)
+                    continue
+                }
+                XCTAssertEqual(query.request, line)
+                XCTAssertTrue(query.shortlist.contains(tool), "\(text) \(query.shortlist)")
+                XCTAssertEqual(Advisor.action(fromReply: "{\"tool\":\"\(tool)\"}", query: query, tools: tools)?.inputOverride, data)
+            }
+        }
+        // The last line of a list, a letter or a log is part of it.
+        for text in ["milk\neggs\nsome bread", "Water the plants\nFeed the cat\nPay the rent\nSort the recycling", "Hello Ada,\nthe report is ready for you to read now.\nCan you check this?", "2024-03-10 14:30:01 ERROR no json\nwill retry this in 5 seconds"] {
+            XCTAssertNil(Advisor.query(for: text, analysis: try analyse(text), tools: tools), text)
+        }
+    }
+
+    func testOnlyAPickThatUsesTheWholeRequestIsAnAnswer() async throws {
+        func pick(_ text: String, _ tool: String) async throws -> Advisor.Pick? {
+            let analysis = SmartBox.Analysis.notUnderstood
+            let query = try XCTUnwrap(Advisor.query(for: text, analysis: analysis, tools: tools), text)
+            return await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { $0.shortlist.contains(tool) ? "{\"tool\":\"\(tool)\"}" : #"{"tool":"none"}"# }
+        }
+        let date = try await pick("someone sent me 1700000000, when's that", "time.unix")
+        XCTAssertEqual(date?.isAnswer, true)
+        // A column's total is one figure, and a table is not that.
+        let total = try await pick("total the qty column\nitem,qty,price\nbolt,12,0.40\nnut,30,0.10", "csv.viewer")
+        XCTAssertEqual(total?.isAnswer, false)
+        // The number is not used, so it is only a suggestion.
+        let limit = try await pick("does this fit into 40 characters: we are back online", "string.inspect")
+        XCTAssertNotNil(limit)
+        XCTAssertEqual(limit?.isAnswer, false)
+        // Nothing to suggest either: half a number, a request taken for data, a password for a number.
+        for (text, tool) in [("split 128.50 between 3 people", "number.base"), ("20 usd to eur", "url.encode"), ("make a random number between 1 and 100", "random.string")] {
+            let query = Advisor.query(for: text, analysis: .notUnderstood, tools: tools)
+            guard let query else { continue }
+            let action = Advisor.action(fromReply: "{\"tool\":\"\(tool)\",\"data\":\"\(text)\"}", query: query, tools: tools)
+            XCTAssertNil(action, text)
+        }
+    }
+
+    func testAGuessAtTheKindDoesNotContradictTheRules() throws {
+        let text = "AB-1023-XZ / lot 77 / rev C", query = try XCTUnwrap(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools))
+        XCTAssertEqual(Advisor.identification(fromReply: #"{"label":"Item code"}"#, query: query), "Item code")
+        XCTAssertNil(Advisor.identification(fromReply: #"{"label":"URL"}"#, query: query))
+        XCTAssertNil(Advisor.identification(fromReply: #"{"label":"JSON object"}"#, query: query))
+    }
+
+    func testBrokenJSONIsNotRenamed() throws {
+        let query = try forced("something is off in here and I cannot find it\n{\"id\": 7, \"tags\": [\"a\", \"b\"}")
+        XCTAssertNil(Advisor.action(fromReply: #"{"tool":"text.case","target":"camel"}"#, query: query, tools: tools))
+        XCTAssertEqual(Advisor.action(fromReply: #"{"tool":"json.format"}"#, query: query, tools: tools)?.tool.id, "json.format")
+    }
+
+    func testToolsTheRequestSpeaksAgainstAreNotOffered() throws {
+        XCTAssertFalse(try forced("the api will not take yaml, fix that\nname: web\nport: 80").shortlist.contains("yaml.format"))
+        XCTAssertFalse(try forced("turn this into yaml\n{\"name\":\"Ann\",\"age\":3}").shortlist.contains("json.format"))
+        XCTAssertTrue(try forced("tidy this json up\n{\"name\":\"Ann\",\"age\":3}").shortlist.contains("json.format"))
+    }
+
+    func testAnswersAreNamedAsTheRulesNameThem() throws {
+        // The same thing asked for in words the rules know, and as the model's pick.
+        for (asked, tool, options) in [("5 passwords 24 characters", "random.string", ["kind": .string("password"), "length": .int(24), "count": .int(5)]), ("password", "random.string", ["kind": .string("password"), "count": .int(1)]),
+                                       ("2 uuid v7", "id.generate", ["mode": .string("generate"), "kind": .string("uuid7"), "count": .int(2)]), ("3 paragraphs of lorem ipsum", "lorem.ipsum", ["count": .int(3)])] as [(String, String, OptionValues)] {
+            let rules = try XCTUnwrap(analyse(asked).actions.first, asked)
+            XCTAssertEqual(rules.tool.id, tool)
+            XCTAssertEqual(Advisor.titles(rules.tool, options, input: "").headline, rules.headline, asked)
+        }
+    }
 
     func testRepliesAreChecked() async throws {
         let q = try forced("what is 1700000000 in tokyo time")
@@ -124,7 +279,7 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertEqual(action.inputOverride, "1700000000")
         XCTAssertEqual(action.options, ["timeZone": .string("Asia/Tokyo")])
         XCTAssertEqual(action.reason, "Picked by the on-device model")
-        XCTAssertEqual(action.headline, "Date and time in Tokyo")
+        XCTAssertEqual(action.headline, "1700000000 in Tokyo")
         let out = try await action.tool.run(text: try XCTUnwrap(action.inputOverride), options: action.options)
         XCTAssertTrue(out.metadata.contains { $0.value.contains("2023") }, "the tool, not the model, produces the result")
 
@@ -189,15 +344,12 @@ final class SmartBoxAdvisorTests: XCTestCase {
         let q = try XCTUnwrap(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools))
         XCTAssertEqual(q.kind, .identify)
         XCTAssertTrue(q.prompt.contains(text))
-        func identify(_ reply: String) -> (label: String, actions: [SmartBox.Action])? { Advisor.identification(fromReply: reply, query: q, tools: tools) }
-        let guess = try XCTUnwrap(identify(#"{"label":"product  label.","tools":["string.inspect","string.inspect","shell.exec","text.case"]}"#))
-        XCTAssertEqual(guess.label, "Product label")
-        XCTAssertEqual(guess.actions.map(\.tool.id), ["string.inspect", "text.case"])
-        XCTAssertNil(guess.actions.first?.inputOverride, "runs on the whole box")
-        XCTAssertNil(identify(#"{"label":"unknown text","tools":["string.inspect"]}"#), "says nothing")
-        XCTAssertNil(identify(#"{"label":"this is a very long description of the text","tools":["string.inspect"]}"#))
-        XCTAssertNil(identify(#"{"label":"Product label","tools":["shell.exec"]}"#))
+        func identify(_ reply: String) -> String? { Advisor.identification(fromReply: reply, query: q) }
+        XCTAssertEqual(identify(#"{"label":"product  label."}"#), "Product label")
+        XCTAssertNil(identify(#"{"label":"unknown text"}"#), "says nothing")
+        XCTAssertNil(identify(#"{"label":"this is a very long description of the text"}"#))
         XCTAssertNil(identify("Product label"))
+        XCTAssertNil(Advisor.identifyQuery(for: "The committee met on Tuesday and agreed on the budget.", analysis: .notUnderstood, tools: tools), "prose needs no name")
         XCTAssertNil(Advisor.identifyQuery(for: #"{"a":1}"#, analysis: try analyse(#"{"a":1}"#), tools: tools), "recognised")
         let trace = "Exception in thread \"main\" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)"
         XCTAssertNil(Advisor.identifyQuery(for: trace, analysis: try analyse(trace), tools: tools), "the rules already know it is a stack trace")
@@ -222,7 +374,9 @@ final class SmartBoxAdvisorTests: XCTestCase {
                 }
                 XCTAssertTrue(values.contains(kv[1]), "\(tool.id) has no \(meant)")
             }
-            XCTAssertNotNil(Advisor.headline(tool, [:]), "\(tool.id): its headline names an option it does not have")
+            let words = Advisor.titles(tool, [:], input: "abc")
+            XCTAssertNotNil(words.headline, "\(tool.id) has no title over its answer")
+            for text in [words.title, words.headline].compactMap({ $0 }) { XCTAssertFalse(text.contains(tool.name) && tool.name.contains("&"), "\(tool.id): “\(text)” is the name of the tool, not of the answer") }
         }
     }
 

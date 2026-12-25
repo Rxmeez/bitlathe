@@ -298,8 +298,8 @@ struct QuickPanelView: View {
         let hasText = !model.clipboardText.trimmed().isEmpty
         return VStack(spacing: Space.sm) {
             Image(systemName: "doc.on.clipboard").font(.title).foregroundStyle(Palette.subtle).accessibilityHidden(true)
-            Text(hasText ? "Not sure what this is" : "The clipboard is empty").font(.headline)
-            Text(hasText ? "It is text, but not a format Bitlathe knows. The box can still count, change or compare it."
+            Text(hasText ? "No one answer for this text" : "The clipboard is empty").font(.headline)
+            Text(hasText ? "It is not a format Bitlathe knows. The box can still count, change or compare it."
                          : "Copy some JSON, a token, a timestamp or a colour, or a request such as “sha256 hello”.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button(hasText ? "Put it in the box" : "Open Bitlathe") {

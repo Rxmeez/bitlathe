@@ -477,9 +477,11 @@ extension SmartBox {
                 }
                 return true
             })
+            // "some sample json", "give me example csv"
+            if ok, !whole, fields.isEmpty, format != nil, fake || weak, count != nil || sentence.isPolite || Self.asks.match(words, at: 0) != nil || words[0].text == "some" { whole = true; weak = true }
             guard ok, whole || !fields.isEmpty else { return nil }
             // "test email" can be anything; "give me a test email", "5 test emails" and "test emails as csv" are requests.
-            let wanted = count != nil || format != nil || sentence.isPolite || Self.asks.match(words, at: 0) != nil
+            let wanted = count != nil || format != nil || sentence.isPolite || Self.asks.match(words, at: 0) != nil || words[0].text == "some"
             guard fake || (weak || words.contains { $0.text == "random" }) && (wanted || fields == ["creditCard"]) || whole && words.contains(where: { $0.text == "data" }) else { return nil }
             let many = words.contains { source($0).lowercased().hasSuffix("s") && Self.personWords.contains($0.text) }
             let n = min(max(count ?? (whole && fields.isEmpty ? (many || words.contains { $0.text == "data" } ? 10 : 1) : many ? 5 : 1), 1), 10_000)
@@ -828,8 +830,8 @@ extension SmartBox.Kit {
     }
     private enum Hue: Sendable { case noise, colour, space(String), contrast, palette(String), on }
     private static let hueWords = Lexicon<Hue>([
-        ("what|is|the|a|an|of|for|this|convert|turn|change|show|give|get|make|me|to|in|into|as|from|value|code|css|does|look|like|between|with|it|please|format|and|readable|legible|accessible|text|background", .noise), ("colour", .colour), ("hex colour|code|value?", .space("hex")),
-        ("rgb|rgba", .space("RGB")), ("hsl|hsla", .space("HSL")), ("hsb|hsv", .space("HSB")), ("cmyk", .space("CMYK")), ("oklch", .space("OKLCH")), ("oklab", .space("OKLab")), ("lab", .space("Lab")), ("display? p3", .space("Display P3")), ("swiftui", .space("SwiftUI")), ("tailwind", .space("Tailwind")),
+        ("what|is|the|a|an|of|for|this|convert|turn|change|show|give|get|make|me|to|in|into|as|from|value|code|css|does|look|like|between|with|it|please|format|version|equivalent|and|readable|legible|accessible|text|background|page|website|site|button|label|link|words|writing|person|users|user|someone|i|can|could|would|be|enough|good|ok|okay|fine|easy|hard|any|still|use|put|if|have", .noise), ("read|see", .noise), ("colour", .colour), ("hex colour|code|value?", .space("hex")),
+        ("but? just? a? bit|little|touch|shade? lighter|darker|brighter|paler", .palette("tints")), ("rgb|rgba", .space("RGB")), ("hsl|hsla", .space("HSL")), ("hsb|hsv", .space("HSB")), ("cmyk", .space("CMYK")), ("oklch", .space("OKLCH")), ("oklab", .space("OKLab")), ("lab", .space("Lab")), ("display? p3", .space("Display P3")), ("swiftui", .space("SwiftUI")), ("tailwind", .space("Tailwind")),
         ("contrast ratio?", .contrast), ("wcag contrast?", .contrast), ("on|against|vs|versus|over", .on), ("tint|shade", .palette("tints")), ("tints and shade", .palette("tints")), ("palette", .palette("tints")), ("complementary|harmony|harmonies|harmonious|matching", .palette("harmony")), ("tailwind? scale", .palette("scale")),
     ])
     func colour() -> Command? {
@@ -842,6 +844,8 @@ extension SmartBox.Kit {
                 continue
             }
             let typed = sentence.typed(i)
+            // "grey #999" is one colour, with its name.
+            if i + 1 < words.count, sentence.typed(i + 1).hasPrefix("#"), typed.first?.isLetter == true, Self.isColour(typed, tools: tools) { i += 1; continue }
             if typed.hasPrefix("#") || typed.contains("("), Self.isColour(typed, tools: tools) { found.append(typed); i += 1; continue }
             if let m = Self.hueWords.match(words, at: i) {
                 switch m.meaning {
@@ -881,8 +885,8 @@ extension SmartBox.Kit {
 
     private enum Fact: Sendable { case noise, asks, mode, http, header, mime, cron, runs, version }
     private static let factWords = Lexicon<Fact>([
-        ("the|a|an|of|for|this|to|in|as|is|me|on|it|that|do|does|at|will|be|and|its|my|from|are|octal|symbolic|numeric|notation|linux|file|files|unix", .noise), ("mean|means|explain|describe|what|when|show|tell|parse|read|meaning|which|decode|translate|convert", .asks), ("look up", .asks),
-        ("permission|chmod|perms|mode", .mode), ("file permission", .mode), ("http|https status? codes|code?", .http), ("status codes|code?", .http), ("error codes|code?", .http), ("response codes|code", .http), ("code", .http), ("header|headers", .header),
+        ("the|a|an|of|for|this|to|in|as|is|me|on|it|that|do|does|at|will|be|and|its|my|from|are|octal|symbolic|numeric|notation|linux|file|files|unix", .noise), ("stand|stands|got|getting|get|see|seeing|keep|returns|returned", .asks), ("mean|means|explain|describe|what|when|show|tell|parse|read|meaning|which|decode|translate|convert", .asks), ("look up", .asks),
+        ("permission|chmod|perms|mode|rwx", .mode), ("rwx form|format|notation|letters|style", .mode), ("form", .noise), ("file permission", .mode), ("http|https status? codes|code?", .http), ("status codes|code?", .http), ("error codes|code?", .http), ("response codes|code", .http), ("code", .http), ("header|headers", .header),
         ("mime type|types?", .mime), ("contenttype", .mime), ("content|media type|types", .mime), ("file? extension|extensions", .mime), ("cron expression|schedule|string|syntax|line?", .cron), ("expression|schedule", .noise), ("next", .runs), ("run|runs|fire|fires|execute|times|dates", .runs),
     ])
     /// The codes in use: "code 128" is a barcode.
@@ -978,6 +982,15 @@ extension SmartBox.Kit {
             return command("net", action("cidr.calc", [:], input: "\(ip) in \(block)", title: "Subnet", headline: "Is \(ip) in \(block)?", reason: "Checks one address against the block"), exact: true)
         }
         guard said || ["what", "explain", "how"].contains(words[0].text) else { return nil }
+        // "convert mask 255.255.240.0 to cidr": the mask of a network, not an address in one.
+        if words.contains(where: { ["mask", "netmask", "cidr", "prefix"].contains($0.text) }), first.hasPrefix("255."), !first.contains("/") {
+            let bits = first.split(separator: ".").compactMap { UInt8($0) }.reduce(UInt32(0)) { $0 << 8 | UInt32($1) }
+            if ~bits & (~bits &+ 1) == 0 {
+                var a = action("cidr.calc", [:], input: "/\(bits.nonzeroBitCount)", title: "Subnet", headline: "\(first) is a /\(bits.nonzeroBitCount)", reason: "The mask as a prefix")
+                a?.answerFact = "Prefix"
+                return command("net", a, exact: true)
+            }
+        }
         func says(_ any: String...) -> Bool { words.contains { any.contains($0.text) } }
         let part: (row: String, name: String)? = says("many", "number", "total") ? says("host", "hosts", "usable") ? ("Usable hosts", "Usable hosts in") : ("Total addresses", "Addresses in")
             : says("netmask", "mask") ? ("Netmask", "Netmask of") : says("broadcast") ? ("Broadcast", "Broadcast address of") : says("first", "gateway") ? ("First host", "First host in") : says("last") ? ("Last host", "Last host in") : nil

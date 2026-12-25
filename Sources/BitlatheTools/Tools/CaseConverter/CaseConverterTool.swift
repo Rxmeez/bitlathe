@@ -60,7 +60,25 @@ public struct CaseConverterTool: DevTool {
         return out
     }
 
+    /// Written text, and not a name in code: its commas and full stops stay.
+    private static func isProse(_ s: String) -> Bool {
+        s.contains(" ") && !s.contains("_") && s.range(of: "[a-z][A-Z]", options: .regularExpression) == nil && s.contains { ",.;:!?'’\"()".contains($0) }
+    }
+
+    /// "THE END. IT STOPS." → "The end. It stops."
+    private static func prose(_ s: String, everyWord: Bool) -> String {
+        var out = "", starts = true, inWord = false
+        for c in s.lowercased() {
+            if c.isLetter || c.isNumber { out += starts || everyWord && !inWord ? String(c).uppercased() : String(c); starts = false; inWord = true; continue }
+            if ".!?".contains(c) { starts = true } else if starts, !c.isWhitespace, !"\"'’”)(“‘".contains(c) { starts = false }
+            if c != "'" && c != "’" { inWord = false }
+            out.append(c)
+        }
+        return out
+    }
+
     static func convert(_ s: String, to target: String) -> String {
+        if target == "sentence" || target == "title", isProse(s) { return prose(s, everyWord: target == "title") }
         let w = words(s)
         let lower = w.map { $0.lowercased() }
         switch target {

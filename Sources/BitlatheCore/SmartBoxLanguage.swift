@@ -76,6 +76,8 @@ extension SmartBox {
         var colon = false
         /// Ends a question that began the sentence, with more after it: "is this token expired? eyJ…".
         var asks = false
+        /// A common misspelling that the lists put right, as typed and as read. Not set for abbreviations.
+        var mended: (typed: String, read: String)?
     }
 
     struct Sentence: Sendable {
@@ -281,6 +283,7 @@ extension SmartBox {
             ("can|could|would|will you|u|ya please? help? me? to?", true), ("can|could|may i|we please? have|get", true), ("can|could|may i|we", true),
             ("i|we would like you? to?", true), ("i|we would like to have", true), ("i would love", true), ("i|we need|want you? to", true), ("i|we need|want", true), ("i am looking for", true),
             ("i am trying to", true), ("i have to", true), ("help me to?", true), ("let me|us have|see|get", true), ("let us", true),
+            ("have? you? got any", true), ("i|we have got to", true), ("do|does anyone|anybody|somebody have|know?", true), ("i|we could|can do with|use?", true), ("i|we could use", true), ("would love|like", true), ("need|want", true), ("i|we am? after", true), ("i|we am in need of", true), ("i|we was|were wondering|hoping if? you? could?", true), ("any chance of|you? could|can?", true), ("do me a favour|favor and?", true), ("quick one|question", false), ("is there a way|any way to", true), ("throw|chuck|hit|fetch|find|grab me", true), ("knock|whip|spit up|out me?", true), ("got any", true),
             ("do you have", true), ("is it possible to", true), ("how do|can|would i|you|we", true), ("how to", true), ("would you mind", true),
         ])
         private static let closing = Lexicon<Bool>([
@@ -340,7 +343,7 @@ extension SmartBox {
         ])
         private static let spelling: [String: String] = [
             "pasword": "password", "passwrod": "password", "pssword": "password", "passord": "password", "passwd": "password", "pwd": "password", "passcode": "pin", "paswword": "password",
-            "guuid": "uuid", "uudi": "uuid", "uiid": "uuid", "uuids": "uuid", "guids": "uuid", "guid": "uuid", "uuidv4": "uuid4", "uuidv7": "uuid7", "uuidv1": "uuid1",
+            "guuid": "uuid", "uudi": "uuid", "uiid": "uuid", "uuids": "uuid", "guids": "uuid", "guid": "uuid", "uuidv4": "uuid4", "v4s": "v4", "v7s": "v7", "uuidv7": "uuid7", "uuidv1": "uuid1",
             "jason": "json", "jsno": "json", "josn": "json", "jsn": "json", "yml": "yaml", "ymal": "yaml", "yamel": "yaml", "xlm": "xml", "cvs": "csv", "md": "markdown", "querystrings": "querystring",
             "fromat": "format", "formt": "format", "foramt": "format", "covnert": "convert", "conver": "convert", "convet": "convert", "covert": "convert", "converty": "convert",
             "deocde": "decode", "decod": "decode", "dcode": "decode", "endcode": "encode", "enocde": "encode", "encod": "encode", "lorum": "lorem", "loerm": "lorem", "ipsom": "ipsum",
@@ -357,6 +360,10 @@ extension SmartBox {
             "placeholer": "placeholder", "rot-13": "rot13", "e-mail": "email", "e-mails": "email", "placehodler": "placeholder", "epoc": "epoch", "cronjob": "cron", "crontab": "cron", "cronjobs": "cron", "adress": "address", "adresses": "address", "addresses": "address",
             "dupes": "duplicate", "duplicated": "duplicate", "companies": "company", "countries": "country", "cities": "city", "currencies": "currency", "utc": "utc", "&": "and", "+": "and", "→": "to", "->": "to", "=>": "to",
         ]
+        static let misspelt: Set<String> = Set("""
+            pasword passwrod pssword passord paswword guuid uudi uiid jason jsno josn jsn ymal yamel xlm cvs fromat formt foramt covnert conver convet covert converty deocde decod dcode endcode enocde encod lorum loerm ipsom hexidecimal \
+            timestmap timestap timstamp bas64 bse64 base46 sha265 sah256 barcod genrate generat genarate valdiate validte minfy prettyfy prettifiy beutify upercase placeholer placehodler epoc adress adresses
+            """.split(whereSeparator: \.isWhitespace).map(String.init))
         /// Nouns whose plural means the same to every rule. ("lines", "words" and "keys" have their own meanings.)
         private static let singular: Set<String> = [
             "ulid", "nanoid", "objectid", "password", "passphrase", "pin", "token", "secret", "paragraph", "sentence", "email", "user", "person", "customer", "name", "phone", "address", "iban", "uuid",
@@ -367,7 +374,7 @@ extension SmartBox {
         private mutating func normalise() {
             for i in words.indices where !words[i].isData {
                 let t = words[i].text
-                if let known = Self.spelling[t] { words[i].text = known } else if t.count > 2, t.hasSuffix("s"), Self.singular.contains(String(t.dropLast())) { words[i].text = String(t.dropLast()) }
+                if let known = Self.spelling[t] { words[i].text = known; if Self.misspelt.contains(t) { words[i].mended = (t, known) } } else if t.count > 2, t.hasSuffix("s"), Self.singular.contains(String(t.dropLast())) { words[i].text = String(t.dropLast()) }
                 else if t == "dashes" || t == "hashes" { words[i].text = String(t.dropLast(2)) }
                 else if t == "people" { words[i].text = "person" }
             }
@@ -375,7 +382,7 @@ extension SmartBox {
             var i = 0
             func merged(_ n: Int, text: String?, number: Int?) -> Word {
                 let a = words[i], b = words[i + n - 1]
-                return Word(text: text ?? "\(number ?? 0)", range: a.range.lowerBound..<b.range.upperBound, core: a.core.lowerBound..<b.core.upperBound, number: number, colon: b.colon, asks: b.asks)
+                return Word(text: text ?? "\(number ?? 0)", range: a.range.lowerBound..<b.range.upperBound, core: a.core.lowerBound..<b.core.upperBound, number: number, colon: b.colon, asks: b.asks, mended: words[i..<(i + n)].compactMap(\.mended).first)
             }
             while i < words.count {
                 if let m = Self.compounds.match(words, at: i) {

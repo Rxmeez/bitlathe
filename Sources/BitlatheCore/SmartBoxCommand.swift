@@ -881,7 +881,7 @@ extension SmartBox.Kit {
 
     private enum Fact: Sendable { case noise, asks, mode, http, header, mime, cron, runs, version }
     private static let factWords = Lexicon<Fact>([
-        ("the|a|an|of|for|this|to|in|as|is|me|on|it|that|do|does|at|will|be|and|its|my|from|are|octal|symbolic|numeric|notation|linux|file|files|unix", .noise), ("mean|means|explain|describe|what|when|show|tell|parse|read|meaning|which|decode|translate|convert", .asks), ("look up", .asks),
+        ("the|a|an|of|for|this|to|in|as|is|me|on|it|that|do|does|at|will|be|and|its|my|from|are|octal|symbolic|numeric|notation|linux|file|files|unix", .noise), ("stand|stands|got|getting|get|see|seeing|keep|returns|returned", .asks), ("mean|means|explain|describe|what|when|show|tell|parse|read|meaning|which|decode|translate|convert", .asks), ("look up", .asks),
         ("permission|chmod|perms|mode", .mode), ("file permission", .mode), ("http|https status? codes|code?", .http), ("status codes|code?", .http), ("error codes|code?", .http), ("response codes|code", .http), ("code", .http), ("header|headers", .header),
         ("mime type|types?", .mime), ("contenttype", .mime), ("content|media type|types", .mime), ("file? extension|extensions", .mime), ("cron expression|schedule|string|syntax|line?", .cron), ("expression|schedule", .noise), ("next", .runs), ("run|runs|fire|fires|execute|times|dates", .runs),
     ])

@@ -28,6 +28,8 @@ extension SmartBox {
             var cuts: [(at: Int, order: Order)] = []
             var i = 0
             let words = s.words
+            // "The order of things", "in order: …": a noun, not something to do.
+            if words.count > 1, words[1].text == "order", ["the", "in"].contains(words[0].text) { return nil }
             while i < words.count, !words[i].isData, let n = order.read(words, at: i) {
                 i += n
                 // "can you make hello world title case"

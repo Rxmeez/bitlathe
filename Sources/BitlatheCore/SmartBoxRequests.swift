@@ -93,6 +93,11 @@ extension SmartBox {
             return first.isEmpty || Order.goesOn.contains(first) || ["of", "for", "as", "it", "this", "that", "them", "these", "those", "me", "us", "you", "i", "we", "now", "later", "again", "please"].contains(first)
         }
 
+        /// What people do backwards.
+        private static func moves(_ w: String) -> Bool {
+            w.hasSuffix("ing") || w.hasSuffix("ed") || ["go", "goes", "went", "gone", "bend", "bent", "step", "walk", "run", "runs", "ran", "lean", "fall", "fell", "look", "count", "move", "moves", "drive", "think", "work", "works", "scroll", "roll", "spin", "skip", "travel", "slide", "swim", "ride", "is", "it", "time", "time's", "all", "completely", "totally", "that's", "it's"].contains(w)
+        }
+
         private static let families: [Family] = [
             family("token", needs: "expired expire expires expiry expiration exp valid", [
                 ("is|has|does|did|do|when|will|was|this|the|my|a|it|that|if|still|yet|already|check|tell|me|whether|see|of|for|what|time|date|at|how|long|until|to|be|left|on|or|not|now|and|these|are|show|find|out|get|give", ""),
@@ -147,7 +152,9 @@ extension SmartBox {
                 ("string|text|word|phrase|name|sentence", "noun"), ("letters|letter|character of|in?", "noun"),
             ]) { a, tags, cut in
                 let whole = tags.contains("reverse") && (tags.contains("noun") || cut.marked && cut.words.count == 1 && !cut.data.contains("\n") && !cut.data.contains(","))
-                guard whole || tags.contains("back") && tags.contains("verb"), cut.marked || !Asked.goesOn(cut.data) else { return nil }
+                // "drawer backwards", but not "moving backwards".
+                let bare = tags.contains("back") && !cut.marked && cut.isOneWord && cut.words.first?.text.hasPrefix("backward") == true && a.sentence.words.last?.text.hasPrefix("backward") == true && !Asked.moves(cut.data.lowercased())
+                guard whole || bare || tags.contains("back") && tags.contains("verb"), cut.marked || !Asked.goesOn(cut.data) else { return nil }
                 return a.act("text.case", ["target": .string("reverse")], cut.data, "Reverse the text", "\(SmartBox.quote(cut.data)) backwards").map { [$0] }
             },
             family("rot13", needs: "rot13", [
@@ -191,18 +198,24 @@ extension SmartBox {
         /// "http code for too many requests".
         private func status(_ said: Set<String>) -> Command? {
             guard said.contains("code") || said.contains("codes") || said.contains("status") || said.contains("http") || said.contains("error") || said.contains("response"), let tags = SmartBox.tags(Self.statusWords, sentence.words) else { return nil }
-            let codes = tags.compactMap(Int.init)
+            var codes = tags.compactMap(Int.init)
+            if codes.isEmpty, tags.contains("redirect"), tags.contains("permanent") != tags.contains("temporary") { codes = [tags.contains("permanent") ? 301 : 302] }
             // "the code for forbidden" leaves open what code; "what's the code for forbidden" is still about HTTP for whoever asks here.
             guard let code = codes.first, codes.count == 1, tags.contains("http") || tags.contains("code") && tags.contains("asks") else { return nil }
             return command("http", SmartBox.requested(tools["http.reference"], [:], input: String(code), title: "HTTP status", headline: "HTTP status \(code)", reason: "Found by its name"))
         }
         private static let statusWords = Lexicon<String>([
-            ("the|a|an|is|for|of|to|in|on|as|if|should|i|we|return|send|use|give|get|show|me|that|with|mean|means|meaning|does|do|it|resource|response|correct|right|proper|say|says|something|name|called|be|would|am|are|you|and|request|error|server|user|client|page|find|tell", ""),
-            ("what|which|when", "asks"), ("http|https status|response|error? codes|code|status?", "http"), ("status|response|error codes|code", "http"), ("status", "http"), ("codes|code", "code"),
+            ("the|a|an|is|for|of|to|in|on|as|if|should|i|we|return|send|use|used|give|get|got|getting|show|me|that|this|with|mean|means|meaning|does|do|it|resource|response|correct|right|proper|say|says|something|name|called|be|would|am|are|you|and|request|error|server|user|client|page|find|tell|stand|stands|has|have|someone|somebody|anyone|they|their|they're|was|been|again|my|there|appropriate|best|one|goes|record|entry|item|upload|uploaded|file|body|api|site|service|call|caller|by|from|url|address|endpoint|number|no|already|so|or|back", ""),
+            ("what|which|when|why", "asks"), ("http|https status|response|error? codes|code|status?", "http"), ("status|response|error codes|code", "http"), ("status", "http"), ("codes|code", "code"),
             ("ok|success|successful", "200"), ("created", "201"), ("accepted", "202"), ("no content", "204"), ("partial content", "206"), ("moved permanently", "301"), ("permanent redirect", "308"), ("temporary redirect", "307"), ("found", "302"), ("see other", "303"), ("not modified", "304"),
             ("bad request", "400"), ("unauthorized|unauthorised|unauthenticated", "401"), ("not logged in", "401"), ("payment required", "402"), ("forbidden", "403"), ("access denied", "403"), ("not found", "404"), ("missing page", "404"), ("method not allowed", "405"), ("not acceptable", "406"),
             ("request timeout", "408"), ("request timed out", "408"), ("conflict", "409"), ("gone", "410"), ("length required", "411"), ("precondition failed", "412"), ("payload|content|entity too large", "413"), ("request entity too large", "413"), ("uri too long", "414"), ("unsupported media type", "415"),
             ("i|i'm am? a? teapot", "418"), ("teapot", "418"), ("unprocessable entity|content?", "422"), ("validation failed|error", "422"), ("locked", "423"), ("upgrade required", "426"), ("too many requests", "429"), ("rate limited|limit|limiting", "429"), ("rate limit exceeded", "429"),
+            // In the words of someone who does not know the name.
+            ("permanent|permanently", "permanent"), ("temporary|temporarily", "temporary"), ("redirect|redirects|redirected|redirection|moved|move", "redirect"), ("for good|ever", "permanent"), ("overloaded|overload|maintenance|busy", "503"), ("down for? maintenance?", "503"), ("too busy", "503"),
+            ("isn't|not logged|signed in", "401"), ("without logging|signing in", "401"), ("wrong|bad|invalid|missing|expired|no password|credentials|token|login", "401"), ("duplicate|duplicated", "409"), ("already exists|exist|there|taken", "409"), ("too big|large|long", "413"),
+            ("no|without|lacks|lacking|not|have the? permission|permissions|rights|access", "403"), ("not|isn't|aren't allowed", "403"), ("doesn't|don't|not exist", "404"), ("can't|cannot|not be? found|find", "404"), ("slow down", "429"), ("malformed|garbled", "400"), ("fails|failed|failing validation", "422"),
+            ("nothing to return|send|say", "204"), ("empty response|body", "204"), ("new record|resource|item|entry created?", "201"), ("wrong|bad method|verb", "405"), ("wrong|bad|unsupported content|media? contenttype|type|format", "415"), ("crashed|crashes|crash|exploded", "500"), ("upstream|gateway|backend timed out", "504"), ("upstream|backend timeout", "504"), ("took|taking too long", "504"),
             ("internal server? error", "500"), ("server error", "500"), ("not implemented", "501"), ("bad gateway", "502"), ("service? unavailable", "503"), ("gateway timeout", "504"), ("gateway timed out", "504"),
         ])
 
@@ -218,7 +231,7 @@ extension SmartBox {
             return command("net", a)
         }
         private static let blockWords = Lexicon<String>([
-            ("a|an|the|in|of|for|does|do|have|has|there|are|fit|contain|contains|network|subnet|block|cidr|range|ipv4|prefix|me|show|give|get|to|with|available|number|inside|per|on|it|be|can|as|i|you", ""),
+            ("a|an|the|in|of|for|does|do|have|has|there|are|fit|contain|contains|network|subnet|block|cidr|range|ipv4|prefix|me|show|give|get|to|with|available|number|inside|per|on|it|be|can|as|i|you|we|put|hold|holds|will|get|squeeze", ""),
             ("what|is|explain", "asks"), ("how many|big|large", "size"), ("size", "size"), ("ip|ips|address", "total"), ("ip address", "total"), ("usable|host|hosts|machines|devices", "hosts"), ("usable ip|ips|address address?", "hosts"), ("netmask|mask", "mask"), ("subnet|network mask", "mask"),
         ])
 
@@ -240,7 +253,7 @@ extension SmartBox {
             return command("port", SmartBox.requested(tools["http.reference"], ["scope": .string("ports")], input: input, title: "Port", headline: service.map { "Port for \($0)" } ?? "Port \(input)", reason: "Where services listen by default"))
         }
         private static let portWords = Lexicon<Bool>([
-            ("the|a|is|are|does|do|for|on|by|of|tcp|udp|listen|listens|run|runs|running|use|uses|used|using|number|it|server|service|database|db|protocol|connect|to|me|show|tell|give|get|port|ports", false), ("what|which|default|standard|usual|common", true),
+            ("the|a|is|are|does|do|for|on|by|of|tcp|udp|listen|listens|run|runs|running|use|uses|used|using|number|it|server|service|database|db|protocol|connect|to|me|show|tell|give|get|port|ports|should|i|we|you|my|open|need|normally|usually|typically|normal|live|lives|sit|sits|expose|default|in|be|would|will|can|go|firewall", false), ("what|which|default|standard|usual|common", true),
         ])
         private static let services: Set<String> = Set("""
             ftp ssh sftp scp telnet smtp smtps dns dhcp http https kerberos pop3 pop3s ntp imap imaps snmp ldap ldaps smb syslog mssql sqlserver oracle mqtt nfs zookeeper docker etcd grafana mysql mariadb rdp nats flask \
@@ -266,7 +279,9 @@ extension SmartBox {
             let quotes = CharacterSet(charactersIn: "\"'“”‘’`")
             if last.count > 1, last.hasSuffix("?") { last.removeLast() }
             if last.count == 3 { last = last.trimmingCharacters(in: quotes) }
-            guard last.count == 1, let c = last.first, !c.isWhitespace, let lead = Sentence(pieces.dropLast().joined(separator: " ")), let tags = SmartBox.tags(Self.characterWords, lead.words), tags.contains("code") || tags.contains("unicode") else { return nil }
+            guard last.count == 1, let c = last.first, !c.isWhitespace, let lead = Sentence(pieces.dropLast().joined(separator: " ")),
+                  // "unicode for the euro sign €": its own name.
+                  let tags = SmartBox.tags(Self.characterWords, lead.words.filter { w in !(c.unicodeScalars.first?.properties.name?.lowercased().split(separator: " ").contains { $0 == w.text } ?? false) || w.text == "character" }), tags.contains("code") || tags.contains("unicode") else { return nil }
             if !tags.contains("unicode"), c.isASCII {
                 return command("char", SmartBox.requested(tools["hex.text"], ["mode": .string("encode"), "format": .string("decimal")], input: last, title: "ASCII code", headline: "ASCII code of “\(last)”", reason: "The character's number"))
             }
@@ -300,7 +315,7 @@ extension SmartBox {
             return command("base", a)
         }
         private static let romanWords = Lexicon<String>([
-            ("what|is|the|a|as|in|to|into|from|for|of|write|convert|turn|change|show|me|give|get|does|do|mean|it|say|read|how|you|would|be", ""), ("roman numerals|numeral|number?", "roman"), ("decimal|digits", "number"), ("number|numbers|arabic", "number"), ("normal|regular number", "number"),
+            ("what|is|the|a|as|in|to|into|from|for|of|write|convert|turn|change|show|me|give|get|does|do|mean|it|say|read|how|you|would|be", ""), ("roman numerals|numeral|number?", "roman"), ("decimal|digits", "number"), ("number|numbers|arabic", "number"), ("normal|regular number", "number"), ("roman way|style|form", "roman"), ("the? romans", "roman"),
         ])
     }
 

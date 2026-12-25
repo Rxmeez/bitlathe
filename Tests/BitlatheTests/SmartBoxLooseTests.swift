@@ -1,0 +1,84 @@
+import XCTest
+@testable import BitlatheCore
+@testable import BitlatheTools
+
+/// Requests in the words people happen to use: with a reason behind them, their parts in any order, a synonym, a story in
+/// front. What they have in common is that every word is a part of the request, a courtesy or a purpose.
+final class SmartBoxLooseTests: XCTestCase {
+    typealias Ask = SmartBoxLanguageTests.Ask
+    let language = SmartBoxLanguageTests(), patterns = SmartBoxPatternTests()
+
+    func testThingsToMakeWithAPurpose() async {
+        await language.check([
+            Ask("8 uuids for my seed file", "id.generate", headline: "8 UUIDs, version 4"), Ask("can i get 8 uuids for my seed file", "id.generate", headline: "8 UUIDs, version 4"), Ask("need a password for the new staging database", "random.string", headline: "Password, 20 characters"),
+            Ask("two passphrases, six words each", "random.string", headline: "2 passphrases, 6 words"), Ask("i'm setting up a server and need a 24 character password", "random.string", headline: "Password, 24 characters"), Ask("got any test card numbers i can use in the checkout", "fake.data"),
+            Ask("a ulid to use as a primary key", "id.generate", headline: "ULID"), Ask("3 paragraphs of lorem ipsum for a mockup", "lorem.ipsum"), Ask("some filler text to put in the footer", "lorem.ipsum"), Ask("throwaway password please", "random.string"),
+            Ask("a random 32 byte hex key for encrypting cookies", "random.string", headline: "Random hex, 32 bytes"), Ask("wifi password, 16 characters, no symbols", "random.string", headline: "Password, 16 characters, no symbols"), Ask("a pin with 6 digits for the door", "random.string", headline: "PIN, 6 digits"),
+            Ask("5 fake users so i can test the signup page", "fake.data"), Ask("i could do with a couple of guids", "id.generate", headline: "2 UUIDs, version 4"), Ask("would love 4 uuid v7s for a migration", "id.generate", headline: "4 UUIDs, version 7"), Ask("uuids, ten of them", "id.generate", headline: "10 UUIDs, version 4"),
+        ])
+        patterns.none(["the password for the staging database is wrong", "password for the server: ask Dan", "we need a new password policy for the team", "uuid for each row before insert", "a key for my flat", "need a token of appreciation for my team", "the uuid for my order never arrived", "I need 3 words from you for the poster",
+                       "a pin for my jacket", "random thoughts for my blog", "5 users for the beta so far", "we lost the passwords for two accounts", "one code for all of us", "test the numbers for the board meeting", "need fake plants for the office", "need 2 keys for the office door"])
+    }
+
+    func testSchedulesHoweverTheyAreSaid() throws {
+        for (s, expression) in [
+            ("every 4 hours in cron format", "0 */4 * * *"), ("run my script every weekday evening at 6", "0 18 * * 1-5"), ("cron to clean up the logs every night at 2", "0 2 * * *"), ("i need a cron that emails the report on fridays at 5pm", "0 17 * * 5"), ("cron for my backup, daily at 3:30am", "30 3 * * *"),
+            ("crontab for friday nights at 10", "0 22 * * 5"), ("what would i write in crontab for 7am every weekday", "0 7 * * 1-5"), ("how would you say every ten minutes in cron", "*/10 * * * *"), ("kick off my backup script at 4am every day", "0 4 * * *"), ("run the nightly backup every day at 1am", "0 1 * * *"),
+            ("cron notation, sundays 8pm", "0 20 * * 0"), ("weekday mornings at 9 as a cron schedule", "0 9 * * 1-5"), ("mondays and thursdays 6pm cron", "0 18 * * 1,4"), ("cron: quarter past every hour", "15 * * * *"), ("a cron line that runs my sync every 3 hours", "0 */3 * * *"), ("need this job to run at noon on the first of the month", "0 12 1 * *"),
+        ] {
+            let action = try XCTUnwrap(SmartBox.analyse(s, tools: language.tools)?.actions.first, s)
+            XCTAssertEqual(action.tool.id, "cron.parse", s)
+            XCTAssertEqual(action.inputOverride, expression, s)
+        }
+        patterns.none(["the cron to clean up logs failed every night at 2", "cron did not run at 3am", "run the dishwasher every night at 10", "our cron stopped on friday at 5pm", "cron keeps running every minute", "I run every weekday evening at 6", "run my mouth every day", "my script ran every hour", "friday nights at 10", "why does cron run twice a day",
+                       "cron for the last weekday of the month", "the backup every night at 2 is not needed", "kick off is at 4pm on sunday"])
+    }
+
+    func testJobsOnDataInOtherWords() async {
+        let rows = "name,qty\nbolt,4\nnut,9", json = "{\"name\":\"bolt\",\"qty\":4}"
+        await language.check([
+            Ask(rows + "\n\nmake a json array out of this", "convert.json-csv", "\"name\": \"bolt\""), Ask("i have some csv here and want json\n" + rows, "convert.json-csv", "\"qty\""), Ask("got a csv, need it as json\n" + rows, "convert.json-csv", "\"qty\""), Ask("json version of this csv\n" + rows, "convert.json-csv", "\"qty\""),
+            Ask(json + "\nyaml version of that please", "convert.yaml-json", "name: bolt"), Ask("could i have this as yaml instead: " + json, "convert.yaml-json", "name: bolt"), Ask("what would this look like as yaml? " + json, "convert.yaml-json", "name: bolt"), Ask("my config needs to be yaml not json " + json, "convert.yaml-json", "name: bolt"),
+            Ask("my api chokes on this, can you spot why? {\"a\":1 \"b\":2}", "json.format", "\"b\": 2"), Ask("my api chokes on this\n{\"a\":1 \"b\":2}", "json.format", "\"b\": 2"), Ask("why won't this parse\n{\"a\":1,}", "json.format", "\"a\": 1"), Ask("the parser complains about this json, what's off? {\"a\":1,}", "json.format", "\"a\": 1"), Ask("something is broken in here: {\"a\":1,}", "json.format", "\"a\": 1"),
+            Ask("make this easier to read {\"a\":1,\"b\":[1]}", "json.format", "\"a\": 1,\n"), Ask("this is a mess, neaten it up\n{\"a\":1,\"b\":[1]}", "json.format", "\"a\": 1,\n"), Ask("squash this down to one line\n{\n \"a\": 1\n}", "json.format", "{\"a\":1}"), Ask("lay this query out nicely: select a,b from t where x=1", "sql.format", "SELECT\n  a"),
+            Ask("the thing that makes text safe to put in a link: a b&c", "url.encode", "a%20b%26c"), Ask("make this safe for a url: a b&c", "url.encode", "a%20b%26c"), Ask("make this safe to show on a web page: <b>x</b>", "html.entities", "&lt;b&gt;"), Ask("what does this base64 say? aGVsbG8gdGhlcmU=", "base64.text", "hello there"), Ask("turn this back into normal text: aGVsbG8gdGhlcmU=", "base64.text", "hello there"),
+        ])
+        await language.check([
+            Ask("red\ngreen\nred\nonly keep the unique ones", "text.lines", "red\ngreen"), Ask("i only want each of these once\nred\ngreen\nred", "text.lines", "red\ngreen"), Ask("kill the repeats in this\nred\ngreen\nred", "text.lines", "red\ngreen"), Ask("turn this list into a comma separated one\na\nb\nc", "text.lines", "a, b, c"), Ask("a\nb\nc\nall on one line with commas between", "text.lines", "a, b, c"),
+            Ask("put each of these on its own line: a, b, c", "text.lines", "a\nb\nc"), Ask("one per line please: a, b, c", "text.lines", "a\nb\nc"), Ask("abc order please\nzoe\namy", "text.lines", "amy\nzoe"), Ask("arrange these from a to z\nzoe\namy", "text.lines", "amy\nzoe"), Ask("shortest first\nlonger\nabc", "text.lines", "abc\nlonger"), Ask("upside down please\n1\n2\n3", "text.lines", "3\n2\n1"),
+            Ask("make this shouty: hello there", "text.case", "HELLO THERE"), Ask("no capitals please: Hello There", "text.case", "hello there"), Ask("underscores instead of spaces: user first name", "text.case", "user_first_name"), Ask("i want this in capitals: mind the gap", "text.case", "MIND THE GAP"), Ask("drawer backwards", "text.case", "reward"), Ask("drawer backwards please", "text.case", "reward"),
+            Ask("how many words have i written here: one two three", "string.inspect", "Words: 3"), Ask("word count for this please: one two three", "string.inspect", "Words: 3"), Ask("what do these have different\nabc\nabd", "text.diff"), Ask("give me a typescript type i can use for this {\"id\":1}", "json.to-code", "id: number"), Ask("python version of this please\ncurl https://a.test/x", "curl.to-code", "requests"),
+            Ask("a checksum i can compare, sha256, of this: hello", "hash.generate", "2cf24dba"),
+        ])
+        patterns.none(["my api chokes on this", "my api chokes on large files, can you look?", "Dear all,\nplease find the list below\nbread\nmilk", "this is a mess", "Hi Tom,\ncan you sort these out before lunch\nthanks", "we need it as json by friday", "yaml not json", "make this safe for children", "one per line", "i only want one of these", "turn this into a party",
+                       "moving backwards", "leaning backwards", "bend backwards", "went backwards", "Notes\nwe turned the list into a table\nand sent it", "make this work: the plan for june", "why won't this start", "the shortest first draft", "json is easier to read than xml", "upside down cake\nflour\neggs", "this list: a, b, c", "in capitals on the sign: STOP"])
+    }
+
+    /// Notes, messages and lists whose every word is an everyday one: the widest lists are the likeliest to take them.
+    func testEverydayTextIsLeftAlone() {
+        patterns.none(["Things to bring\ntent\nstove", "for each of these\nbread\nmilk", "what we need\neggs\nflour", "what is wrong with this one\nthe left leg\nthe right leg", "we have to keep these\nbox one\nbox two", "here is the list\nanna\nbob", "same again please\ntea\ncoffee", "once more\nthe first verse\nthe second verse",
+                       "bread\nmilk\nwe need more of these", "anna\nbob\nthey could not open it", "anna\nbob\nare on the list", "It was a mess.\nWe had to clean it up.", "The order of things\nfirst this\nthen that", "we could do with some new ones", "do you have a table for two", "can you find me a quiet place", "hit me with your best shot",
+                       "i want this to be easier", "it is not safe to go in", "what a mess: the kitchen", "one line: I am out", "my words: be kind", "how to read this: from left to right", "work in progress: the shed", "please keep it clean: no shoes", "is it broken? the boiler", "need more: paper, ink", "not valid: ticket 7", "different: how?", "any chance of a lift home", "is there a way to the beach",
+                       "I'm after a used bike", "find me some shoes for my wedding", "we were hoping you could come", "in order: a, b, c", "back to normal: monday", "caps for the kids", "one for the road", "wrong: the third answer", "copies: 3", "the same line: twice", "own goal: Smith", "unique: yes", "the changes: none"])
+    }
+
+    func testLookUpsInOtherWords() async {
+        await language.check([
+            Ask("http 418 stand for", "http.reference", "teapot"), Ask("what does http 418 stand for", "http.reference", "teapot"), Ask("got a 503, what's that", "http.reference", "Service Unavailable"), Ask("which http code is used for a redirect that is permanent", "http.reference", "301"), Ask("status code when the server is overloaded", "http.reference", "503"),
+            Ask("what status do i send when someone isn't logged in", "http.reference", "401"), Ask("http status for a duplicate record", "http.reference", "409"), Ask("what do i return when the upload is too big, http code", "http.reference", "413"), Ask("http code when a user has no permission", "http.reference", "403"), Ask("status code for a page that doesn't exist", "http.reference", "404"),
+            Ask("unicode for the euro sign €", "unicode.escape", "U+20AC"), Ask("what port should i open for postgres", "http.reference", "5432"), Ask("which port is redis normally on", "http.reference", "6379"), Ask("how many machines can i fit in a /26", "cidr.calc", "Usable hosts: 62"), Ask("ascii number of the letter Q", "hex.text", "81"), Ask("1999 the roman way", "number.base", "MCMXCIX"),
+        ])
+        patterns.none(["the server is overloaded", "the status of the upload is unknown", "permanent redirect to the new office", "status update when the server is back", "error in the code for the redirect", "what is the code for the garage", "stand for something", "http is the protocol of the web", "I got 503 replies", "the euro sign is missing", "which port did the ship leave", "code for a page that does not load on my phone"])
+    }
+
+    func testSeveralSlips() async {
+        await language.check([
+            Ask("genrate a rnadom pasword", "random.string"), Ask("generate a rnadom pasword", "random.string"), Ask("5 radnom uiuds", "id.generate"), Ask("remvoe the duplictes\na\nb\na", "text.lines", "a\nb"), Ask("convrt this to yalm {\"a\":1}", "convert.yaml-json", "a: 1"), Ask("sotr these lnies\nb\na", "text.lines", "a\nb"),
+            Ask("pasword with 12 charactrs and no symblos", "random.string", headline: "Password, 12 characters, no symbols"), Ask("cron evrey 5 mintues", "cron.parse"), Ask("uppercase tihs: abc", "text.case", "ABC"), Ask("base64 decdoe aGk=", "base64.text", "hi"), Ask("lorem ispum two paragrahps", "lorem.ipsum"),
+        ])
+        patterns.none(["the pastor sent a letter", "random passage from a book", "the sorted lnies are fine", "coverts and hedges", "reserve the hall", "remote the dupes", "hush hello", "dedicate the song", "count der worms", "shuttle the guests", "fomat is a word", "a tolken of thanks"])
+        let action = SmartBox.analyse("3 uiuds", tools: language.tools)?.actions.first
+        XCTAssertEqual(action?.correction, "Read as “uuids”")
+        XCTAssertNil(SmartBox.analyse("3 uuids", tools: language.tools)?.actions.first?.correction)
+    }
+}

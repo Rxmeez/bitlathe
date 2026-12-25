@@ -16,6 +16,8 @@ extension SmartBox.Kit {
         var clocks: [(hour: Int, minute: Int)] = [], window: (Int, Int)?, past: Int?
         var dates: [Int] = [], months: [Int] = [], days: [String] = []
         var twice = false, part: String?, afterEvery = false, i = 0
+        var inPurpose = false, unknown = 0
+        if w.contains(where: { Self.tellsOfASchedule.contains($0.text) }) { return nil }
 
         /// "9am", "18:30", "noon", or a bare hour where one is expected; then "in the morning", "at night".
         func clock(at i: Int, bare: Bool) -> (hour: Int, minute: Int, length: Int)? {
@@ -87,6 +89,8 @@ extension SmartBox.Kit {
                 twice = true; i += 1
                 continue
             }
+            // "run the nightly backup every day at 1am": the name of the job.
+            if isAny(i, "nightly|daily|weekly|monthly|hourly"), i > 0, isAny(i - 1, "the|my|our|this|a"), i + 1 < w.count, !isAny(i + 1, "at|on|cron|schedule|job|run|expression"), w[(i + 1)...].contains(where: { ["every", "each", "at"].contains($0.text) }) { inPurpose = true; i += 1; continue }
             if let macro = ["hourly": 1, "daily": 2, "nightly": 2, "weekly": 3, "monthly": 4, "yearly": 5, "annually": 5, "quarterly": 6][text(i)] {
                 guard macro == 6 ? set(3, 4) : set(1, macro) else { return nil }
                 i += 1; continue
@@ -107,6 +111,8 @@ extension SmartBox.Kit {
                 if isAny(i + 1, "to|through|thru|until|till|-"), let b = day(i + 2) { guard a < b || b == 0 else { return nil }; days.append("\(a)-\(b == 0 ? 7 : b)"); i += 3 } else { days.append(String(a)); i += 1 }
                 continue
             }
+            // "friday nights at 10", "every weekday evening at 6"
+            if !days.isEmpty, isAny(i, "morning|mornings|night|nights|evening|evenings|afternoon|afternoons") { part = text(i).hasSuffix("s") ? String(text(i).dropLast()) : text(i); i += 1; continue }
             if isAny(i, "weekday|weekdays") { days.append("1-5"); i += 1; continue }
             if isAny(i, "working|business|work|week"), unit(i + 1) == 2 { days.append("1-5"); i += 2; continue }
             if isAny(i, "weekend|weekends") { days.append("0,6"); i += 1; continue }
@@ -127,8 +133,10 @@ extension SmartBox.Kit {
             }
             let expectsHour = i > 0 && (isAny(i - 1, "at") || !clocks.isEmpty && isAny(i - 1, "and|&") || twice)
             if let c = clock(at: i, bare: expectsHour) { clocks.append((c.hour, c.minute)); i += c.length; continue }
-            guard Self.scheduleNoise.contains(text(i)) else { return nil }
-            i += 1
+            // What the job is for says nothing about when it runs: "a cron that emails the report on fridays at 5pm".
+            if Self.scheduleNoise.contains(text(i)) { inPurpose = inPurpose || isAny(i, "to|that|which|for|my|our|this"); i += 1; continue }
+            guard inPurpose, unknown < 6, w[i].number == nil, text(0) != "the", !Self.tellsOfASchedule.contains(text(i)) else { return nil }
+            unknown += 1; i += 1
         }
         return Self.fields(step: step, clocks: clocks, window: window, past: past, dates: dates, months: months, days: days, twice: twice)
     }
@@ -177,12 +185,15 @@ extension SmartBox.Kit {
     }
 
     private static let scheduleNoise: Set<String> = ["cron", "a", "an", "the", "for", "that", "which", "runs", "run", "running", "expression", "expressions", "syntax", "string", "schedule", "job", "me", "to", "of", "is", "what", "something", "starting", "and", "in", "on", "at", "as",
-                                                     "give", "make", "get", "show", "create", "generate", "write", "build", "entry", "line", "task", "script", "go", "off", "fire", "fires", "firing", "trigger", "execute", "please", "it", "only", "time", "set", "up", "with", "goes", "triggers", "executes", "would", "be", "i", "want", "&", "backup"]
+                                                     "give", "make", "get", "show", "create", "generate", "write", "build", "entry", "line", "task", "script", "go", "off", "fire", "fires", "firing", "trigger", "execute", "please", "it", "only", "time", "set", "up", "with", "goes", "triggers", "executes", "would", "be", "i", "want", "&", "backup", "sync", "notation", "format", "style", "syntax", "kick", "start", "launch", "how", "say", "you", "crontab", "write", "need", "my", "this", "our"]
+
+    /// Words of a story about a schedule, or of one that cron cannot say.
+    private static let tellsOfASchedule: Set<String> = ["failed", "fails", "fail", "did", "didn't", "does", "doesn't", "not", "isn't", "stopped", "stops", "keeps", "kept", "why", "ran", "never", "broken", "broke", "was", "were", "had", "has", "last", "except", "unless", "but", "they", "instead", "too", "than", "because", "late", "if", "when", "missed", "skipped", "skips", "random", "alternate"]
 
     /// "cron …", or a job that someone asks to be run. "The job runs every 5 minutes" only tells.
     private var asksForSchedule: Bool {
         if words.contains(where: { $0.text == "cron" }) { return true }
-        guard let first = words.first?.text, words.contains(where: { ["job", "task", "script"].contains($0.text) }) else { return false }
-        return ["run", "schedule", "create", "make", "trigger", "execute", "set"].contains(first) || sentence.isPolite && ["a", "my", "this", "job"].contains(first)
+        guard let first = words.first?.text, words.contains(where: { ["job", "task", "script", "backup", "sync", "cleanup", "import", "export"].contains($0.text) }) else { return false }
+        return ["run", "schedule", "create", "make", "trigger", "execute", "set", "kick", "start", "launch", "fire"].contains(first) || sentence.isPolite && ["a", "my", "this", "job"].contains(first)
     }
 }

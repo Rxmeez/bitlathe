@@ -5,6 +5,10 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-25
+
+Tool screens that look like the home page, and wrong results put right.
+
 ### Added
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
 
@@ -20,6 +24,8 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
+- **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.
+- **The ERB, Blade and other template formatters** keep all of your code. Some of it could be replaced by a made-up tag.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 
 ## [0.2.0] - 2026-12-25
@@ -103,7 +109,8 @@ what you pasted and what you probably want done with it.
 - Bitlathe is not notarised by Apple. The first time you open it, allow it in System Settings › Privacy & Security › Open Anyway. Updates install themselves after that.
 - Everything runs locally. Bitlathe sends nothing anywhere.
 
-[Unreleased]: https://github.com/Rxmeez/bitlathe/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Rxmeez/bitlathe/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Rxmeez/bitlathe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rxmeez/bitlathe/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Rxmeez/bitlathe/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Rxmeez/bitlathe/releases/tag/v0.1.0

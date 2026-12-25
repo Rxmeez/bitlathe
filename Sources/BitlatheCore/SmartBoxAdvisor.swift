@@ -224,7 +224,11 @@ extension SmartBox {
             if material == nil, tool.id == "time.unix", !Set(tokens(query.text)).isDisjoint(with: ["now", "current", "currently", "today", "right"]) {
                 material = Material(input: "now")
             }
-            guard let material else { return make(input: nil, opens: true) }
+            guard let material else {
+                // Opened empty, it would drop the numbers the request gave.
+                let empty = make(input: nil, opens: true)
+                return leftOver(of: query.request, body: "", by: empty).contains { $0.first?.isNumber == true } ? nil : empty
+            }
             return make(input: material.input, opens: needsMore(tool, options, material))
         }
 
@@ -351,6 +355,8 @@ extension SmartBox {
             guard !label.isEmpty, label.count <= 48, label.split(separator: " ").count <= 6, label.contains(where: \.isLetter) else { return nil }
             // "Unknown text" tells the person nothing they had not worked out, and nor does "Plain text".
             guard Set(tokens(label)).isDisjoint(with: ["unknown", "unclear", "unidentified", "unrecognised", "unrecognized", "random", "plain", "text", "string", "gibberish", "nonsense"]) else { return nil }
+            // A URL or JSON would have been recognised. A guess that says so contradicts what is already known.
+            guard Set(tokens(label)).isDisjoint(with: ["url", "link", "json", "yaml", "xml", "html", "csv", "toml", "uuid", "jwt", "hash", "base64", "sql", "email", "phone", "timestamp", "regex", "colour", "color"]) else { return nil }
             return label.prefix(1).uppercased() + label.dropFirst()
         }
 

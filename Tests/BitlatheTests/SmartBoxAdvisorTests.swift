@@ -243,6 +243,13 @@ final class SmartBoxAdvisorTests: XCTestCase {
         }
     }
 
+    func testAGuessAtTheKindDoesNotContradictTheRules() throws {
+        let text = "AB-1023-XZ / lot 77 / rev C", query = try XCTUnwrap(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools))
+        XCTAssertEqual(Advisor.identification(fromReply: #"{"label":"Item code"}"#, query: query), "Item code")
+        XCTAssertNil(Advisor.identification(fromReply: #"{"label":"URL"}"#, query: query))
+        XCTAssertNil(Advisor.identification(fromReply: #"{"label":"JSON object"}"#, query: query))
+    }
+
     func testBrokenJSONIsNotRenamed() throws {
         let query = try forced("something is off in here and I cannot find it\n{\"id\": 7, \"tags\": [\"a\", \"b\"}")
         XCTAssertNil(Advisor.action(fromReply: #"{"tool":"text.case","target":"camel"}"#, query: query, tools: tools))

@@ -155,8 +155,9 @@ container's copy first so both share one file.
 `unsure` shows the choices, under a title that names what the text is (`SmartBox.introduction`). For words that ask for
 something (`SmartBoxAdvisorAsks.swift` decides, and is silent when in doubt), `SmartBox.Advisor` can ask the on-device
 model, through the `bl-advisor` helper, to pick a tool from a shortlist. Tools that fail on the text are taken off the list
-first. The reply is checked against that list and the person's own text, then run out of sight (`Advisor.pick`); it is
-shown only if something useful came out, and never over a screen that is already in use.
+first. The reply is checked against that list and the person's own text, then run out of sight (`Advisor.pick`). A pick
+that works leads the choices; it is the answer only when it used every word of the request (`SmartBoxAdvisorCheck.swift`).
+It never replaces the answer to recognised data, or changes a screen that is already in use.
 
 In the app, `SmartBoxModel` runs the chosen action through an ordinary `ToolSession` and records accepted choices in the
 `smart_choices` table. `SmartBoxView` shows one of three screens: home, answer or not sure. `AnswerShape` picks how an

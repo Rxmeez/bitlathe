@@ -24,7 +24,7 @@ The home page and the tool screens were redesigned around the answer.
 - **Lists look the same everywhere.** Values, facts, errors and warnings are drawn alike on the home page and in tools. Each row has its own Copy, which turns into a tick; text in a row can be selected.
 - **Half-typed JSON and XML** are called unfinished, with what is still to close, and not wrong. Red is for what is pasted, and for real mistakes once you stop typing.
 - **`⌘Z` after a clear or a replace** brings back the very answer that was there, random values included.
-- **The on-device model is asked less and checked more.** Only text that asks for something reaches it, never logs, code or a note. Its pick is tried first and shown only if it works, marked as a guess.
+- **The on-device model is asked less and checked more.** Only text that asks for something reaches it, never logs, code or a note. Its pick is tried out of sight. It is the answer only when it used every word of the request; otherwise it leads the suggestions, and data that was recognised keeps its own answer. "Not right?" leaves out the tool that was not right.
 
 ## [0.1.1] - 2026-11-14
 

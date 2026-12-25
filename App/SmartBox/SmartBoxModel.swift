@@ -373,7 +373,8 @@ final class SmartBoxModel {
             guard !Task.isCancelled else { return }
             if let request {
                 let slow = Task { [weak self] in
-                    try? await Task.sleep(for: .milliseconds(1400))
+                    // Nine picks in ten are in by now. Waiting for them lets the pick lead the list without moving it.
+                    try? await Task.sleep(for: .milliseconds(2000))
                     guard !Task.isCancelled else { return }
                     withAnimation(Motion.animation(Motion.normal)) { self?.holdsChoices = false }
                 }

@@ -22,6 +22,8 @@ The home page and the tool screens were redesigned around the answer.
 
 ### Changed
 - **One answer on screen.** What you typed or pasted is above it, small; `⌘E` opens it. Formatted JSON takes the place of the pasted text.
+- **Formatted text can be edited where it stands.** Click into it and type. `⌘↩` copies what you see, `⌘E` formats it again, `⌘Z` goes back.
+- **JSON repair keeps everything.** It mends a wrong bracket in place, reads Python tuples, lists every change and marks it in the text. What it cannot mend without losing something, it leaves alone and shows the mistake.
 - **What you ask for is what you get.** `#3366ff in rgb` shows and copies the RGB value, `1.5 gb in mb` the megabytes, `cron for every weekday at 7:30am` the expression. Numbers are grouped and rounded to read and copy as plain digits. The facts few people need wait behind More.
 - **Repaired JSON** says what was wrong and where: "Removed a trailing comma on line 3".
 - **Tool screens** put the source on a quiet card and the result on a raised one, each named for what it is. Formatters show one document. A tool you empty goes back to the home page.

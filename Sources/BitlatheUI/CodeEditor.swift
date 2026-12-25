@@ -215,10 +215,10 @@ public struct CodeEditor: NSViewRepresentable {
             announceErrorIfNeeded(p.error, in: tv)
             tv.highlightCurrentLine = p.config.highlightCurrentLine && p.isEditable
 
-            if initial || lastConfig?.isTransparent != p.config.isTransparent || lastConfig?.showsScroller != p.config.showsScroller {
+            defer { updateScroller() }
+            if initial || lastConfig?.isTransparent != p.config.isTransparent {
                 tv.drawsBackground = !p.config.isTransparent
                 tv.enclosingScrollView?.drawsBackground = !p.config.isTransparent
-                tv.enclosingScrollView?.hasVerticalScroller = p.config.showsScroller
             }
             defer { if p.config.staysAtTop { holdAtTop() } }
             let configChanged = lastConfig?.typesetting != p.config.typesetting
@@ -294,6 +294,18 @@ public struct CodeEditor: NSViewRepresentable {
             }
         }
 
+        /// A short text that fits has no scroll bar to show. AppKit works that out a frame late while a pane grows or
+        /// shrinks, and where scroll bars are always visible one flashed by.
+        private func updateScroller() {
+            guard let tv = textView, let scroll = tv.enclosingScrollView else { return }
+            var needed = parent.config.showsScroller
+            if needed, (tv.textStorage?.length ?? 0) <= 8_000, let lm = tv.layoutManager, let container = tv.textContainer {
+                lm.ensureLayout(for: container)
+                needed = lm.usedRect(for: container).height + tv.textContainerInset.height * 2 > scroll.contentView.bounds.height
+            }
+            if scroll.hasVerticalScroller != needed { scroll.hasVerticalScroller = needed }
+        }
+
         private func holdAtTop() {
             guard let scroll = textView?.enclosingScrollView, scroll.contentView.bounds.origin.y != 0 else { return }
             scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: 0))
@@ -344,12 +356,7 @@ public struct CodeEditor: NSViewRepresentable {
         @objc func clipFrameChanged(_ note: Notification) {
             if parent.config.staysAtTop { holdAtTop() } else if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
-            // The view keeps the height it had when the pane was taller. While a pane shrinks and grows that is enough to
-            // bring up a scroll bar for a moment, over a text that fits.
-            if tv.frame.height > clip.bounds.height, (tv.textStorage?.length ?? 0) < 20_000, let lm = tv.layoutManager, let container = tv.textContainer,
-               lm.usedRect(for: container).height + tv.textContainerInset.height * 2 <= clip.bounds.height {
-                tv.setFrameSize(NSSize(width: tv.frame.width, height: clip.bounds.height))
-            }
+            updateScroller()
             let insets = clip.contentInsets
             let width = clip.bounds.width - insets.left - insets.right
             if width > 0, abs(tv.frame.width - width) > 0.5 {
@@ -450,6 +457,7 @@ public struct CodeEditor: NSViewRepresentable {
             staysAtTopUntil = .distantPast
             ruler?.invalidateLineIndex()
             measure()
+            updateScroller()
             parent.text = tv.string
             scheduleHighlight()
         }

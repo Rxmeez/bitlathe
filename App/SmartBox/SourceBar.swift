@@ -12,6 +12,8 @@ struct SourceLayout {
     /// The original fills the body instead of the formatted document.
     let isDocument: Bool
     let isVisible: Bool
+    /// More text than the open strip can show at once in a window of the usual size.
+    private let isLong: Bool
     /// A document that has the whole window, rather than the column.
     let isWide: Bool
 
@@ -19,6 +21,7 @@ struct SourceLayout {
         // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
         isOneLine = model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
         isExpanded = model.isEditingSource
+        isLong = model.text.utf8.count > 800 || model.text.utf8.lazy.filter { $0 == 10 }.count > 8
         isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.mistake != nil)
         isWide = AnswerColumn.isWide(model)
         isVisible = !(model.screen == .answer && model.showsInPlace) || isDocument
@@ -39,7 +42,7 @@ struct SourceLayout {
         // It lies on the field the screen draws. The bar would flash by as the field moves and grows, so only where a
         // long text is open to be scrolled.
         c.isTransparent = true
-        c.showsScroller = isExpanded && !isOneLine
+        c.showsScroller = isExpanded && isLong
         c.staysAtTop = isFolded
         if isOneLine { c.fontSize = max(SmartMetrics.requestFontSize, c.fontSize) }
         return c

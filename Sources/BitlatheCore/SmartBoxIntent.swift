@@ -622,7 +622,7 @@ extension SmartBox {
             /// Type of data → the tool that takes it apart, and what its answer is called.
             private static let readers: [String: (tool: String, options: OptionValues, headline: String)] = [
                 "jwt": ("jwt.debug", [:], "Decoded token"), "cert": ("cert.x509", [:], "Certificate details"), "url": ("url.parse", [:], "Parts of the URL"), "useragent": ("useragent.parse", [:], "Browser and system"), "uuid": ("id.generate", ["mode": .string("decode")], "What the ID says"),
-                "sshkey": ("ssh.fingerprint", [:], "SSH key fingerprint"), "env": ("env.inspect", [:], "Variables"), "csv": ("csv.viewer", [:], "Table"), "cron": ("cron.parse", [:], "Cron schedule"), "timestamp": ("time.unix", [:], "Date & time"), "colour": ("color.convert", [:], "Colour"), "query": ("convert.json-query", ["direction": .string("query2json")], "Query parameters"),
+                "sshkey": ("ssh.fingerprint", [:], "SSH key fingerprint"), "env": ("env.inspect", ["output": .string("values")], "Variables"), "csv": ("csv.viewer", [:], "Table"), "cron": ("cron.parse", [:], "Cron schedule"), "timestamp": ("time.unix", [:], "Date & time"), "colour": ("color.convert", [:], "Colour"), "query": ("convert.json-query", ["direction": .string("query2json")], "Query parameters"),
                 "k8s": ("k8s.visualize", [:], "Kubernetes diagram"), "workflow": ("gha.visualize", [:], "Workflow diagram"),
             ]
             private func explain() -> Answer? {

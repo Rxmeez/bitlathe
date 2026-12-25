@@ -8,6 +8,8 @@ import BitlatheUI
 @MainActor
 struct SourceLayout {
     let isOneLine: Bool
+    /// The first line with its secret hidden, where the folded strip would show one. Opening the strip shows the text itself.
+    let masked: String?
     let isExpanded: Bool
     /// The body is the text's: it shows there, or waits behind the document made from it, set in the same way.
     let isDocument: Bool
@@ -19,12 +21,13 @@ struct SourceLayout {
 
     init(model: SmartBoxModel) {
         // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
-        isOneLine = model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
+        masked = model.maskedFirstLine
+        isOneLine = masked == nil && model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
         isExpanded = model.isEditingSource
         isLong = model.text.utf8.count > 800 || model.text.utf8.lazy.filter { $0 == 10 }.count > 8
         isDocument = model.screen == .answer && model.showsInPlace
         isWide = AnswerColumn.isWide(model)
-        isVisible = !isDocument || model.showsText
+        isVisible = (!isDocument || model.showsText) && (masked == nil || model.isEditingSource)
     }
 
     var config: EditorConfig {
@@ -96,6 +99,16 @@ struct SourceSlot: View {
                     .anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 }
                     .padding(.bottom, layout.isFolded ? Space.sm : 0)
                     .frame(maxHeight: .infinity)
+                    .overlay(alignment: .leading) {
+                        if layout.isFolded, let masked = layout.masked {
+                            Text(masked).font(Font(layout.config.font as CTFont)).lineLimit(1)
+                                .padding(.leading, layout.config.horizontalInset + 5)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                .contentShape(Rectangle())
+                                .onTapGesture { model.editSource() }
+                                .accessibilityLabel("Source, with its secrets hidden")
+                        }
+                    }
             }
             if isLong {
                 SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }

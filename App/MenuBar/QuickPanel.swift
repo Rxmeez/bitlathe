@@ -17,10 +17,13 @@ final class QuickPanelModel {
         var error: String?
         /// The one fact that answers, as on the home screen.
         var answer: SmartBox.Answer?
+        /// The result with its secrets, where the panel shows it without.
+        var whole: String?
 
         /// What Copy puts on the clipboard: the text output, or the facts as "Label: value" lines.
         var copyText: String {
             if let answer { return answer.copyText }
+            if let whole { return whole }
             if !output.isEmpty { return output }
             return rows.map { "\($0.label): \($0.copyText)" }.joined(separator: "\n")
         }
@@ -124,7 +127,7 @@ final class QuickPanelModel {
                 used = chain
             }
             return Computed(action: used, output: out.payload.text ?? "", rows: out.metadata, error: nil,
-                            answer: SmartBox.answer(out, tool: used.tool, input: used.then == nil ? used.inputOverride ?? text : "", wants: used.answerFact))
+                            answer: SmartBox.answer(out, tool: used.tool, input: used.then == nil ? used.inputOverride ?? text : "", wants: used.answerFact), whole: out.whole?.text)
         } catch {
             return Computed(action: action, output: "", error: (error as? ToolError)?.message ?? error.localizedDescription)
         }

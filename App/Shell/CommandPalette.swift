@@ -283,7 +283,8 @@ struct CommandPalette: View {
         let namesTool = !q.contains(" ") && tools.first?.name.lowercased().hasPrefix(q.lowercased()) == true
         if let request, !namesTool { add("Answer", [request], to: &out) }
         // An action named outright ("settings", "back") goes above tools that only mention the word.
-        let actionFirst = Double(actions.first?.score ?? 0) > (hits.first?.score ?? 0) + 200
+        // Where both are guesses the app's own few names are the safer one: "setings".
+        let actionFirst = isGuess ? !actions.isEmpty : Double(actions.first?.score ?? 0) > (hits.first?.score ?? 0) + 200
         if actionFirst { add("Actions", actions.map(\.item), to: &out) }
         add(isGuess ? "Perhaps you mean" : "Tools", toolItems, to: &out)
         if let request, namesTool { add("Answer", [request], to: &out) }

@@ -125,7 +125,8 @@ public enum SmartBox {
         if let intent = request.intent {
             let key = "intent:\(intent.name)"
             let dataTrimmed = intent.data.trimmingCharacters(in: .whitespacesAndNewlines)
-            let otherwise = plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
+            // "compare two texts" brings nothing yet, and there is nothing to count or to encode.
+            let otherwise = dataTrimmed.isEmpty ? [] : plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
             let offered = intent.actions + otherwise.filter { a in
                 // The same tool again in its usual mode is only a choice for formatters ("Format" beside "Minify").
                 !a.opensTool && a.inputOverride == nil && (a.tool.category == .format || !intent.actions.contains { $0.tool.id == a.tool.id })

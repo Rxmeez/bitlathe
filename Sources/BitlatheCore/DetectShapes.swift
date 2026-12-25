@@ -35,9 +35,14 @@ public extension Detect {
         if s.hasPrefix("<?php") { return "PHP" }
         if s.hasPrefix("<") { return nil }
         if has("(?m)^[ \\t]*#include[ \\t]*[<\"]|\\bint main[ \\t]*\\(") { return "C" }
+        // Said only in Swift. Asked early, because generics and semicolons in strings look like Rust or Java.
+        if has("(?m)^import (Foundation|SwiftUI|AppKit|UIKit|Combine|Observation|XCTest|Testing|SwiftData|\\w+Kit)[ \\t]*$|^[ \\t]*guard [^\\n]+ else \\{|: some View\\b"
+                + "|^[ \\t]*((public|private|internal|static|final|override|mutating) )*func \\w+(<[^>\\n]*>)?\\((_ \\w+|\\w+ \\w+|\\w+): ") { return "Swift" }
         if has("(?m)^package \\w+[ \\t]*$|^type \\w+ (struct|interface)[ \\t]*\\{|^func \\(\\w+ \\*?\\w+\\) |\\bfmt\\.[A-Z]\\w+\\(") { return "Go" }
         if has("(?m)^[ \\t]*(pub )?(fn \\w+[ \\t]*[(<]|(struct|trait|mod) \\w+[^\\n;]*\\{[ \\t]*$[^;]*,[ \\t]*$)|^[ \\t]*pub (enum|mod|use|type) |^impl\\b[^\\n]*\\{|\\blet mut \\w|\\w!\\([^\\n]*\\);|^use \\w+::|\\b(Vec|Option|Result|HashMap|Box|Arc|Rc)<[\\w&<>, ]+>|: (&str|&?[iu](8|16|32|64|128|size))\\b|\\(\\|\\w+\\| ") { return "Rust" }
-        if has("(?m)^[ \\t]*(from [\\w.]+ import |(async )?def \\w+\\([^\\n]*\\)[^\\n{]*:[ \\t]*(#.*)?$|class \\w+(\\([^)\\n]*\\))?:[ \\t]*$|if __name__|(for|while|if|elif|with|try|except)\\b[^\\n{]*:[ \\t]*$|import \\w+(\\.\\w+)*( as \\w+)?[ \\t]*$)"),
+        if has("(?m)^[ \\t]*(from [\\w.]+ import |(async )?def \\w+\\([^\\n]*\\)[^\\n{]*:[ \\t]*(#.*)?$|class \\w+(\\([^)\\n]*\\))?:[ \\t]*$|if __name__|(for|while|if|elif|with|try|except)\\b[^\\n{]*:[ \\t]*$)")
+            // "import Foundation" alone could be Swift, and so could "return": then the rest must not look like it.
+            || has("(?m)^import \\w+(\\.\\w+)*( as \\w+)?[ \\t]*$") && !has("(?m)[{;][ \\t]*$|^[ \\t]*((public|private|static|final|override) )*(let|var|func|val|fun) "),
            has("(?m)^[ \\t]*(def|class|from|for|while|if|elif|with|try|except|print|return|raise)\\b|^import [a-z_.]+[ \\t]*$") { return "Python" }
         if has("(?m)^[ \\t]*(data class \\w|(override |suspend |private )*fun [\\w<>.]+\\(|val \\w+(: [\\w<>?]+)? = )") { return "Kotlin" }
         if !has("(?m)\\bconst \\w|;[ \\t]*$"),
@@ -55,6 +60,13 @@ public extension Detect {
         return nil
     }
 
+    /// The language of a piece of code, as a title ("Swift code", "Dockerfile"). Nil where `otherLanguage` is.
+    static func codeName(_ s: String) -> String? { otherLanguage(s).map(codeName(language:)) }
+
+    private static func codeName(language: String) -> String {
+        ["Shell script", "Dockerfile", "Makefile"].contains(language) ? language : language == "nginx" ? "nginx settings" : "\(language) code"
+    }
+
     // MARK: Logs, traces, headers
 
     static func looksLikeStackTrace(_ text: String) -> Bool {
@@ -69,6 +81,11 @@ public extension Detect {
         let lines = text.prefix(shapeSample).split(separator: "\n").prefix(12)
         let hits = lines.filter { String($0.prefix(200)).range(of: "^" + logPrefix, options: .regularExpression) != nil }.count
         return hits > 0 && hits * 2 >= lines.count
+    }
+
+    /// A log whose first entry is followed by a long trace is a log all the same; a trace on its own is not.
+    static func startsLikeLog(_ text: String) -> Bool {
+        String(text.prefix(200)).range(of: "^" + logPrefix, options: .regularExpression) != nil
     }
 
     /// "Name: value" lines as HTTP (or e-mail) writes them, with or without the status line. YAML reads them too, but
@@ -247,7 +264,7 @@ public extension Detect {
         if looksLikeStackTrace(head) { return .stackTrace }
         if looksLikeLog(head) { return .log }
         if let language = otherLanguage(s) {
-            return .code(["Shell script", "Dockerfile", "Makefile"].contains(language) ? language : language == "nginx" ? "nginx settings" : "\(language) code")
+            return .code(codeName(language: language))
         }
         if looksLikeHeaders(head) { return head.lowercased().contains("subject:") ? .emailMessage : .headers }
         let parts = s.prefix(64 * 1024).split(whereSeparator: { ",;\n".contains($0) }).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }

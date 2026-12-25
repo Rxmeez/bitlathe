@@ -75,7 +75,7 @@ public struct KeyGenTool: DevTool {
         let spkiData = PEM.parse(publicPEM).first?.data ?? Data()
         let fingerprint = Data(SHA256.hash(data: spkiData)).base64EncodedString()
         let rows = [MetaRow("Key", key.description), MetaRow("SPKI SHA-256", fingerprint, style: .mono), MetaRow("JWK thumbprint", Self.jwkThumbprint(pub), style: .mono),
-                    MetaRow("Private PEM", privatePEM, style: .mono), MetaRow("Public PEM", publicPEM, style: .mono), MetaRow("OpenSSH public", ssh.isEmpty ? "—" : ssh, style: .mono)]
+                    MetaRow("Private PEM", privatePEM, style: .mono), MetaRow("Public PEM", publicPEM, style: .mono), MetaRow("OpenSSH public", ssh.isEmpty ? "None" : ssh, style: .mono)]
         let text: String = switch options.format {
         case "jwk": "// Private JWK (keep secret)\n\(privateJWK)\n\n// Public JWK\n\(publicJWK)"
         case "ssh": ssh + "\n\n" + privatePEM

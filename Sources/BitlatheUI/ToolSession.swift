@@ -350,7 +350,7 @@ public final class ToolSession: Identifiable {
 
     public func copyOutput() {
         guard let p = copyPayload else { return }
-        Clipboard.copy(p, toast: output?.whole == p ? "Copied, secrets included" : "Copied")
+        Clipboard.copy(p, toast: output?.whole == p && tool.id == "env.inspect" ? "Copied, secrets included" : "Copied")
     }
 
     public func replaceClipboardWithOutput() {
@@ -472,6 +472,7 @@ public final class ToolSession: Identifiable {
         case .csharp: "cs"
         case .ruby: "rb"
         case .shell: "sh"
+        case .log: "log"
         case .dotenv: "env"
         case .regex: "txt"
         case .hex: "txt"

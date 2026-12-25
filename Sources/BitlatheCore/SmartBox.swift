@@ -38,7 +38,7 @@ public enum SmartBox {
         public var correction: String? = nil
 
         /// The answer is the same document, tidied: show it once, in place of the source, not underneath it.
-        public var formatsInPlace: Bool { tool.category == .format && then == nil && inputOverride == nil && !opensTool }
+        public var formatsInPlace: Bool { (tool.category == .format || tool.isViewer) && then == nil && inputOverride == nil && !opensTool }
 
         // 4 points per accept: one stray copy does not reorder things, two or three consistent choices do.
         public var score: Double { confidence * 100 + Double(min(learned, 40)) * 4 }
@@ -176,7 +176,7 @@ public enum SmartBox {
         // Data inside something else. Pure wrapping (quotes, a code block) always comes off; otherwise only when the
         // whole is not something in its own right.
         if depth < 2 {
-            let known = (report.results.first { $0.tool.kind != .script }?.score.confidence ?? 0) >= 0.7
+            let known = (report.results.first { $0.tool.kind != .script && !$0.tool.isViewer }?.score.confidence ?? 0) >= 0.7
             for wrapped in unwrappings(of: trimmed, tools: tools) where wrapped.firm || !known {
                 guard !wrapped.inner.isEmpty, var inside = plain(wrapped.inner, trimmed: wrapped.inner.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools, byID: byID,
                                                                  ignoring: ignoring, learned: learned, limit: limit, depth: depth + 1) else { continue }
@@ -233,6 +233,7 @@ public enum SmartBox {
             }
             let name = formatName(for: best)
             if ![nearMiss, fragment, "JSON Lines", "Two JSON documents"].contains(name) { actions.insert(contentsOf: modeVariants(of: best), at: min(1, actions.count)) }
+            if best.tool.isViewer { actions += viewerActions(for: trimmed, best: best, tools: byID).filter { !ignoring.contains($0.tool.id) } }
             if let repairAction {
                 // For JSON Lines, and for a piece of an object, the plain formatter can only report an error; the join or
                 // the added braces replace it.
@@ -246,9 +247,11 @@ public enum SmartBox {
                                at: min(1, actions.count))
             }
             let key = best.tool.id
+            // Part of a log is never what a paste opens with, however often it was chosen: the rest would be missing unseen.
+            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") }
             let sensitive = !best.tool.historyEnabledByDefault || looksSecret(trimmed)
             return Analysis(kind: .data, formatKey: key, formatName: name, confidence: best.score.confidence,
-                            actions: headlined(rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit)), isSensitive: sensitive)
+                            actions: headlined(rank(actions, learned: learned, tools: byID, limit: limit)), isSensitive: sensitive)
         }
 
         // Not data. Say what it looks like, and offer what helps with that kind of text.
@@ -329,6 +332,8 @@ public enum SmartBox {
     private static func headlined(_ actions: [Action]) -> [Action] {
         actions.map { a in
             var a = a
+            // "Swift code", "Stack trace": what it is says more than that it is code.
+            if a.headline == nil, a.tool.isViewer, a.options.isEmpty { a.headline = a.reason }
             if a.headline == nil { a.headline = headline(a) }
             return a
         }

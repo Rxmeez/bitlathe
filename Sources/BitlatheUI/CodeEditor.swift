@@ -373,6 +373,7 @@ public struct CodeEditor: NSViewRepresentable {
         /// On macOS 14+ the scroll view makes room for the line-number ruler with a content inset, so "fully left"
         /// is x = -contentInsets.left (not 0); forcing 0 slides the first columns underneath the ruler.
         @objc func clipFrameChanged(_ note: Notification) {
+            paintSoon()
             if parent.config.staysAtTop { holdAtTop() } else if Date.now < staysAtTopUntil { toTop() }
             guard parent.config.wrap, let tv = textView, let clip = tv.enclosingScrollView?.contentView else { return }
             updateScroller()
@@ -414,6 +415,9 @@ public struct CodeEditor: NSViewRepresentable {
             storage.beginEditing()
             Highlighter.highlight(storage, language: parent.language, colors: colors)
             storage.endEditing()
+            if !painted.isEmpty { tv.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length)) }
+            painted = []
+            paintSoon()
             // New colours make the text lay itself out again. Until it has, the view is short, and a long text that is
             // scrolled down would jump.
             guard top > 0, storage.length < 200_000, let lm = tv.layoutManager, let container = tv.textContainer, let scroll = tv.enclosingScrollView else { return }
@@ -422,6 +426,35 @@ public struct CodeEditor: NSViewRepresentable {
             guard abs(clip.bounds.origin.y - top) > 0.5 else { return }
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
             scroll.reflectScrolledClipView(clip)
+        }
+
+        /// The parts of a very long text that have their colours. Colouring all of it at once would hold up the paste, so
+        /// it is done for what is on screen, as it comes into view.
+        private var painted = IndexSet()
+        private var willPaint = false
+
+        private func paintSoon() {
+            guard !willPaint, parent.language != .plain, (textView?.textStorage?.length ?? 0) > Highlighter.sizeLimit else { return }
+            willPaint = true
+            DispatchQueue.main.async { [weak self] in
+                self?.willPaint = false
+                self?.paintVisible()
+            }
+        }
+
+        private func paintVisible() {
+            guard let tv = textView, let lm = tv.layoutManager, let container = tv.textContainer, let text = tv.textStorage?.mutableString,
+                  parent.language != .plain, text.length > Highlighter.sizeLimit else { return }
+            // Half a screen more on either side, so that scrolling seldom overtakes it.
+            let rect = tv.visibleRect.insetBy(dx: 0, dy: -tv.visibleRect.height / 2)
+            let seen = lm.characterRange(forGlyphRange: lm.glyphRange(forBoundingRect: rect, in: container), actualGlyphRange: nil)
+            guard seen.length > 0, !painted.contains(integersIn: seen.location..<NSMaxRange(seen)) else { return }
+            let range = Highlighter.whole(seen, in: text, language: parent.language)
+            for run in Highlighter.runs(in: text.substring(with: range), language: parent.language) {
+                lm.addTemporaryAttribute(.foregroundColor, value: NSColor(hex: Highlighter.color(for: run.token, colors)),
+                                         forCharacterRange: NSRange(location: range.location + run.range.lowerBound, length: run.range.count))
+            }
+            painted.insert(integersIn: range.location..<NSMaxRange(range))
         }
 
         private func scheduleHighlight() {

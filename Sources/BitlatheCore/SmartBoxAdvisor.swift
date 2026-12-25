@@ -78,6 +78,8 @@ extension SmartBox {
             // Tokens are the one kind of secret people ask about ("when does this expire"). They are taken out before
             // anything is sent: the model learns that there is one, not what it says.
             let request = withoutTokens(line)
+            // "def add(a, b):" is the first line of the code, not a request about it.
+            guard analysis.actions.first?.tool.isViewer != true || !opensDocument(line) else { return nil }
             // A weak guess ("could be a file name") does not outweigh a sentence that reads as a request. Nor does a
             // fair one, when it is about a sentence with data beside it: such a mixture is not one thing. And where the
             // rules lifted the data out and answered for that, they passed over what was asked ("my cluster wants yaml").
@@ -115,6 +117,13 @@ extension SmartBox {
                 : SmartBox.looksLikeBrokenJSON(body) ? Set(material.fits.keys).union(["json.format"]).subtracting(["text.case"]) : nil
             return Query(kind: .request, text: trimmed, request: request, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
                          schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: dataTools, named: named)
+        }
+
+        /// Whether a line above code or a log belongs to it.
+        private static func opensDocument(_ line: String) -> Bool {
+            let keywords: Set<String> = ["import", "from", "package", "using", "class", "struct", "enum", "func", "def", "fn", "fun", "let", "var", "const", "pub", "public", "private", "type",
+                                         "module", "namespace", "protocol", "extension", "interface", "syntax", "resource", "FROM", "RUN", "if", "for", "while", "return", "end"]
+            return line.contains { "(){}[]=;<>#@\\".contains($0) } || line.hasSuffix(":") || Detect.startsLikeLog(line) || keywords.contains(String(line.prefix { !$0.isWhitespace }))
         }
 
         /// The same query without the tools whose answer would be thrown away: they fail on this data, give it back

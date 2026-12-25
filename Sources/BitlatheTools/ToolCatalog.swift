@@ -74,6 +74,8 @@ public enum ToolCatalog {
         AnyTool(CertificateTool.self),
         AnyTool(SSHFingerprintTool.self),
         AnyTool(RegexTool.self),
+        AnyTool(LogViewerTool.self),
+        AnyTool(CodeViewerTool.self),
         AnyTool(DiffTool.self),
         AnyTool(StringInspectorTool.self),
         AnyTool(ColorTool.self),

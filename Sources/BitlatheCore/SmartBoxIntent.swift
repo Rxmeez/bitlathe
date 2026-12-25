@@ -300,6 +300,12 @@ extension SmartBox {
                                                               act("password.hash", ["algorithm": .string(other)], other == "bcrypt" ? "bcrypt instead" : "Argon2id instead", "\(other == "bcrypt" ? "bcrypt" : "Argon2id") hash of \(quoted)", confidence: 0.9)])
                 }
                 var options: OptionValues = [:]
+                // "sha256 and base64 of hello" are two answers from two tools; "base64 sha256 of hello" is one, in Base64.
+                let other = order.mentioned.filter { $0 != "hex" && $0 != "text" }
+                if !other.isEmpty, order.target == nil {
+                    guard other == ["base64"], !sentence.words.contains(where: { $0.text == "and" }) else { return nil }
+                    options["encoding"] = .string("base64")
+                }
                 if order.target == "base64" || order.target == "base64url" { options["encoding"] = .string(order.target ?? "") }
                 if order.style == "upper" { options["uppercase"] = .bool(true) }
                 if order.hmac || order.secret != nil {
@@ -422,6 +428,9 @@ extension SmartBox {
                 // "hex of 101 in binary" is about a number and its bases. Where the rule for those cannot tell what is meant, the
                 // letters "hex of 101" are not it either.
                 if name == "hex" || name == "binary", mode == "encode", !clear, data.contains(where: \.isNumber), data.range(of: "\\b(hex|binary|octal|decimal|base)\\b", options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+                // "25 and 30 in hex", "red and blue in hex": the numbers and the colours are meant, not their letters.
+                if name == "hex" || name == "binary", mode == "encode", !clear, case let parts = data.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init).filter({ $0.lowercased() != "and" && $0 != "&" }), parts.count > 1,
+                   parts.allSatisfy({ UInt64($0) != nil }) || parts.allSatisfy({ SmartBox.Kit.isColour($0, tools: tools) }) { return nil }
                 if name == "msgpack" || name == "cbor" || name == "protobuf", mode == "encode", !bracketed { return nil }
                 let title = "\(c.name) \(mode)"
                 let headline = mode == "decode" ? "Decoded \(c.name)" : name == "url" ? "URL encoded" : name == "entities" ? "Escaped as HTML entities" : name == "unicode" ? "Unicode escapes" : "\(quoted) in \(name == "hex" || name == "binary" ? c.name.lowercased() : c.name)"

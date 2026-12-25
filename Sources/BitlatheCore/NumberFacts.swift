@@ -66,7 +66,7 @@ public enum NumberFacts {
     }
 
     /// "is 7919 a prime number", "prime factors of 360", "divisors of 28".
-    enum Question { case prime, primeFactors, divisors }
+    enum Question { case prime, primeFactors, divisors, next, previous }
     static func question(_ text: String) -> (Question, UInt64)? {
         guard text.utf8.count <= 120, case let low = text.lowercased(), ["prime", "factor", "divisor"].contains(where: { low.contains($0) }) else { return nil }
         let s = text.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ?.!")).split(whereSeparator: \.isWhitespace).joined(separator: " ")
@@ -76,12 +76,19 @@ public enum NumberFacts {
         if let g = s.captures("^(?:is|check if|check whether|tell me if|test if|whether) (?:the number )?\(n) (?:is )?(?:a )?prime(?: number)?(?: or not)?$") ?? s.captures("^is it prime:? \(n)$") ?? s.captures("^\(n) (?:is )?(?:a )?prime(?: number)?$") { return number(g[1]).map { (.prime, $0) } }
         if let g = s.captures("^\(ask)(?:prime factors?|prime factori[sz]ation|prime decomposition|factori[sz]ation) (?:of|for) (?:the number )?\(n)$") ?? s.captures("^(?:prime )?(?:factori[sz]e|factor) (?:the number )?\(n)$") { return number(g[1]).map { (.primeFactors, $0) } }
         if let g = s.captures("^\(ask)(?:factors|divisors) (?:of|for) (?:the number )?\(n)$") { return number(g[1]).map { (.divisors, $0) } }
+        if let g = s.captures("^\(ask)(?:next|first) prime(?: number)? (?:after|above|over|greater than|larger than|bigger than) \(n)$") { return number(g[1]).map { (.next, $0) } }
+        if let g = s.captures("^\(ask)(?:previous|last|largest|biggest) prime(?: number)? (?:before|below|under|less than|smaller than) \(n)$") { return number(g[1]).map { (.previous, $0) } }
         return nil
     }
 
     /// Nil for anything that is not such a question.
     public static func rows(for text: String) -> [MetaRow]? {
         guard let (question, n) = Self.question(text), n > 0 else { return nil }
+        func near(_ step: Int64) -> UInt64? { var k = Int64(n) + step; while k > 1 { if isPrime(UInt64(k)) { return UInt64(k) }; k += step }; return nil }
+        if question == .next || question == .previous {
+            guard n < 1_000_000_000_000, let p = near(question == .next ? 1 : -1) else { return nil }
+            return [MetaRow("Answer", Readable.whole(p), style: .mono, copy: String(p))]
+        }
         let shown = Readable.whole(n), prime = isPrime(n), factors = primeFactors(n)
         let written: String? = factors.map { product($0) }
         let every: [UInt64]? = factors.flatMap { divisors($0) }
@@ -99,13 +106,13 @@ public enum NumberFacts {
         case .divisors:
             guard let all else { return nil }
             rows = [MetaRow("Answer", all.value, copy: all.copyText), MetaRow("How many", String(all.value.components(separatedBy: ", ").count))]
+        case .next, .previous: return nil
         }
         if question != .primeFactors, !prime, n > 1, let written { rows.append(MetaRow("Prime factors", written)) }
         if n == 1, question == .prime { rows.append(MetaRow("Why", "A prime has exactly two factors, itself and 1")) }
         if question == .primeFactors, prime { rows.append(MetaRow("Why", "\(shown) is a prime number")) }
         if question != .divisors, !prime, n > 1, let all { rows.append(all) }
         if n < 1_000_000_000_000 {
-            func near(_ step: Int64) -> UInt64? { var k = Int64(n) + step; while k > 1 { if isPrime(UInt64(k)) { return UInt64(k) }; k += step }; return nil }
             if question == .prime { rows += [near(-1).map { MetaRow("Prime before", Readable.whole($0), copy: String($0)) }, near(1).map { MetaRow("Prime after", Readable.whole($0), copy: String($0)) }].compactMap { $0 } }
         }
         return rows

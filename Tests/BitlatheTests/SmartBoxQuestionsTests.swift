@@ -23,7 +23,7 @@ final class SmartBoxQuestionsTests: XCTestCase {
             ("5 miles in km and metres", "Kilometres: 8.0467\nMetres: 8046.72"), ("100 celsius in fahrenheit and kelvin", "Fahrenheit: 212\nKelvin: 373.15"),
             ("90 minutes in hours and seconds", "Hours: 1.5\nSeconds: 5400"), ("1.5 gb in mb, kb and bytes", "MB: 1500\nKB: 1500000\nBytes: 1500000000"), ("how many mb and kb in 3 gb", "MB: 3000\nKB: 3000000"),
             // Too small to be shown unless it is asked for.
-            ("5 mm in cm and km", "Centimetres: 0.5\nKilometres: 0.000005"), ("1 kb in mb and gb", "MB: 0.001\nGB: 0.000001"),
+            ("5'10\" in cm and m", "Centimetres: 177.8\nMetres: 1.778"), ("2 hours and 15 minutes in minutes", "135"), ("5 mm in cm and km", "Centimetres: 0.5\nKilometres: 0.000005"), ("1 kb in mb and gb", "MB: 0.001\nGB: 0.000001"),
             ("24px in rem and pt", "rem (base 16): 1.5rem\npt: 18pt"), ("100 mbps in mb/s and kbps", "MB/s: 12.5\nKbit/s: 100000"),
             // One amount said in two units.
             ("90 minutes in hours and minutes", "1 hour 30 minutes"), ("180 cm in feet and inches", "5 ft 10.87 in"), ("70 kg in stone and pounds", "11 st 0.32 lb"), ("2 hours in hours and minutes", "2 hours"),
@@ -37,6 +37,14 @@ final class SmartBoxQuestionsTests: XCTestCase {
             ("md5 and sha1 of hello", "MD5: 5d41402abc4b2a76b9719d911017c592\nSHA-1: aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d"),
             ("md5, sha1 and crc32 of \"hello\"", "MD5: 5d41402abc4b2a76b9719d911017c592\nSHA-1: aaf4c61ddcc5e8a2dabede0f3b482cd9aea9434d\nCRC32: 3610a686"),
         ])
+    }
+
+    /// Where only a part could be answered, nothing is.
+    func testHalfAnAnswerIsNone() {
+        for text in ["sha256 and base64 of hello", "bcrypt and md5 of hello", "25 and 30 in hex", "red and blue in hex", "17% of 240 and 300", "is 7 and 11 prime", "2026 in roman numerals and hex", "3pm in london and 4pm in tokyo", "uppercase and lowercase of hello", "100 usd in eur and gbp"] {
+            let a = SmartBox.analyse(text, tools: tools)
+            XCTAssertFalse(a?.kind == .command, "\(text) → \(a?.actions.first?.headline ?? "")")
+        }
     }
 
     func testSeveralPlaces() async throws {
@@ -55,7 +63,7 @@ final class SmartBoxQuestionsTests: XCTestCase {
     func testNumbers() async throws {
         try await check([
             ("is 7919 a prime number", "Yes, 7,919 is a prime number"), ("is 7921 prime?", "No, 7,921 is not a prime number"), ("is 1 prime", "No, 1 is not a prime number"), ("is 2 prime", "Yes, 2 is a prime number"),
-            ("prime factors of 360", "2³ × 3² × 5"), ("factorise 1001", "7 × 11 × 13"), ("factors of 28", "1, 2, 4, 7, 14, 28"), ("what are the divisors of 1", "1"),
+            ("prime factors of 360", "2³ × 3² × 5"), ("factorise 1001", "7 × 11 × 13"), ("factors of 28", "1, 2, 4, 7, 14, 28"), ("what are the divisors of 1", "1"), ("next prime after 100", "101"), ("largest prime below 100", "97"),
         ])
         for n: UInt64 in [2, 3, 97, 7919, 999_983, 2_147_483_647, 18_446_744_073_709_551_557] { XCTAssertTrue(NumberFacts.isPrime(n), "\(n)") }
         // Numbers that pass weaker tests: Carmichael numbers, and a strong pseudoprime to the first four primes.
@@ -147,6 +155,14 @@ final class SmartBoxQuestionsTests: XCTestCase {
                     XCTAssertNil(a.actions.first?.correction, text)
                     XCTAssertEqual(a.actions.count, 1, text)
                 }
+            }
+        }
+        for (text, said) in [("3/4/2026", "4 March 2026"), ("03-04-2026", "4 March 2026"), ("31/12/2026", nil), ("12/31/2026", nil)] as [(String, String?)] {
+            try SlashedDate.$region.withValue(Locale(identifier: "en_GB")) {
+                let a = try XCTUnwrap(SmartBox.analyse(text, tools: tools))
+                XCTAssertEqual(a.kind, .data, text)
+                XCTAssertEqual(a.actions.dropFirst().first?.title, said, text)
+                XCTAssertEqual(a.actions.first?.correction == nil, said == nil, text)
             }
         }
         XCTAssertNil(SlashedDate.read("31/02/2026"))

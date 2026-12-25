@@ -32,6 +32,8 @@ extension SmartBox.Kit {
             let (title, input) = switch question {
             case .prime: ("Is \(number) a prime number?", "is \(n) prime")
             case .primeFactors: ("Prime factors of \(number)", "prime factors of \(n)")
+            case .next: ("The next prime after \(number)", "next prime after \(n)")
+            case .previous: ("The largest prime below \(number)", "largest prime below \(n)")
             case .divisors: ("Factors of \(number)", "factors of \(n)")
             }
             return command("sum", action("math.calc", [:], input: input, title: "Number", headline: title, reason: "Worked out on this Mac"), exact: true)

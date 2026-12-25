@@ -222,12 +222,16 @@ extension SmartBox {
 
     /// "03/04/2026" by itself: how it was read, and the other way.
     static func slashed(_ text: String, _ tool: AnyTool, confidence: Double) -> [Action] {
-        guard let r = SlashedDate.read(text), let other = r.other else { return [] }
-        return [(r.day, ""), (other, "&other")].enumerated().map { i, d in
-            var a = Action(key: tool.id + d.1, tool: tool, options: [:], then: nil, inputOverride: SlashedDate.iso(d.0), opensTool: false, title: SlashedDate.words(d.0), detail: nil,
+        guard let r = SlashedDate.read(text) else { return [] }
+        /// The day as it begins here: a bare ISO date is midnight in Greenwich.
+        func midnight(_ d: SlashedDate.Day) -> String {
+            Moment(day: (d.year, d.month, d.day)).date(in: .current).map { $0.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().timeZone(separator: .colon).time(includingFractionalSeconds: false)) } ?? SlashedDate.iso(d)
+        }
+        return ([(r.day, "")] + (r.other.map { [($0, "&other")] } ?? [])).enumerated().map { i, d in
+            var a = Action(key: tool.id + d.1, tool: tool, options: [:], then: nil, inputOverride: midnight(d.0), opensTool: false, title: SlashedDate.words(d.0), detail: nil,
                            reason: i == 0 ? "The way dates are written here" : "The day and the month the other way round", confidence: confidence - Double(i) * 0.05, learned: 0, headline: text)
             a.answerFact = "Date"
-            a.correction = "Read as \(SlashedDate.words(d.0))"
+            if r.other != nil { a.correction = "Read as \(SlashedDate.words(d.0))" }
             return a
         }
     }

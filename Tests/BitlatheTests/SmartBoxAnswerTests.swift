@@ -240,7 +240,7 @@ final class SmartBoxAnswerTests: XCTestCase {
     func testTitleHeadlineAndCopyAgree() async throws {
         let wait = try await shown("days until 25 december 2099")
         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.date(from: DateComponents(year: 2099, month: 12, day: 25))!).day!
-        XCTAssertEqual(wait.title, "Days until 25 december 2099")
+        XCTAssertEqual(wait.title, "Days until 25 December 2099")
         XCTAssertEqual(wait.headline, "\(Readable.whole(days)) days")
         XCTAssertEqual(wait.copy, String(days))
 

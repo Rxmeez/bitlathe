@@ -649,7 +649,7 @@ extension SmartBox.Kit {
             }
             let counting = until ?? since
             if let counting { options["countIn"] = .string(counting.flatMap { Self.countNames[$0] } ?? "auto") }
-            var found = action("time.unix", options, input: input, title: title, headline: headline, reason: reason)
+            var found = action("time.unix", options, input: input, title: title, headline: Moment.named(headline), reason: reason)
             // "how long until friday" is answered by "3 days", "unix time for …" by the number of seconds, and a timestamp by its date.
             if let m = moments.first, m.countsWorkingDays { found?.correction = Moment.withoutWeekends }
             if !many.isEmpty { found?.answerFact = SmartBox.several(many.map(\.name)) }
@@ -732,7 +732,7 @@ extension SmartBox.Kit {
         if unit == Moment.workingDay {
             guard s.inDays else { return nil }
             let f = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
-            var found = action("math.calc", [:], input: "working days from \(min(s.from, s.to).formatted(f)) to \(max(s.from, s.to).formatted(f))", title: "Working days", headline: headline, reason: "Counted on the calendar")
+            var found = action("math.calc", [:], input: "working days from \(min(s.from, s.to).formatted(f)) to \(max(s.from, s.to).formatted(f))", title: "Working days", headline: Moment.named(headline), reason: "Counted on the calendar")
             found?.correction = "Both days and public holidays counted, weekends left out"
             return command("time", found, exact: true)
         }
@@ -741,7 +741,7 @@ extension SmartBox.Kit {
             // Months differ in length, so these are counted on the calendar and not worked out from the days.
             guard s.inDays else { return nil }
             let f = Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
-            return command("time", action("math.calc", [:], input: "from \(min(s.from, s.to).formatted(f)) to \(max(s.from, s.to).formatted(f)) in \(unit == .month ? "months" : "years")", title: "Time between", headline: headline, reason: "Counted on the calendar"), exact: true)
+            return command("time", action("math.calc", [:], input: "from \(min(s.from, s.to).formatted(f)) to \(max(s.from, s.to).formatted(f)) in \(unit == .month ? "months" : "years")", title: "Time between", headline: Moment.named(headline), reason: "Counted on the calendar"), exact: true)
         }
         let seconds = Int(abs(s.to.timeIntervalSince(s.from)).rounded())
         let input = s.inDays ? "\(days) days" : seconds % 60 == 0 ? "\(seconds / 60) minutes" : "\(seconds) seconds"
@@ -749,7 +749,7 @@ extension SmartBox.Kit {
         let names: [Calendar.Component: String] = [.second: "seconds", .minute: "minutes", .hour: "hours", .day: "days", .weekOfYear: "weeks"]
         var options: OptionValues = ["kind": .string("duration")]
         if let name = asked.flatMap({ names[$0] }) { options["to"] = .string(name) }
-        var found = action("convert.units", options, input: input, title: "Time between", headline: headline, reason: s.inDays ? "Counted from one date to the other" : "Counted from one time to the other")
+        var found = action("convert.units", options, input: input, title: "Time between", headline: Moment.named(headline), reason: s.inDays ? "Counted from one date to the other" : "Counted from one time to the other")
         found?.answerFact = asked.flatMap { names[$0] }.map(Self.capital)
         return command("span", found, exact: true)
     }
@@ -1255,6 +1255,13 @@ extension SmartBox {
         static func month(_ w: String) -> Int? { (monthNames.firstIndex(of: w) ?? months.firstIndex(of: w) ?? (w == "sept" ? 8 : nil)).map { $0 + 1 } }
         private static let days: [String: Int] = ["sunday": 1, "sun": 1, "monday": 2, "mon": 2, "tuesday": 3, "tue": 3, "tues": 3, "wednesday": 4, "wed": 4, "thursday": 5, "thu": 5, "thur": 5, "thurs": 5, "friday": 6, "fri": 6, "saturday": 7, "sat": 7]
         static func weekday(_ w: String) -> Int? { days[w] }
+        /// "Last friday of march" → "Last Friday of March", for a title.
+        static func named(_ s: String) -> String {
+            s.split(separator: " ", omittingEmptySubsequences: false).map { w in
+                w.first?.isLowercase == true && w != "may" && w.count > 3 && (days[String(w)] != nil || monthNames.contains(String(w))) || w == "may" && s.contains(where: \.isNumber) ? capital(w) : String(w)
+            }.joined(separator: " ")
+        }
+        private static func capital(_ w: Substring) -> String { w.prefix(1).uppercased() + w.dropFirst() }
         private static let units: [String: Calendar.Component] = [
             "second": .second, "seconds": .second, "sec": .second, "secs": .second, "s": .second, "minute": .minute, "minutes": .minute, "min": .minute, "mins": .minute, "hour": .hour, "hours": .hour, "hr": .hour, "hrs": .hour, "h": .hour,
             "day": .day, "days": .day, "week": .weekOfYear, "weeks": .weekOfYear, "month": .month, "months": .month, "year": .year, "years": .year,

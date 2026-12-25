@@ -7,7 +7,6 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Added
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
-
 - **Several answers to one question.** `5 miles in km and metres`, `4pm in tokyo and sydney`, `2 gb in mb and kb`, `#ff8800 in rgb and hsl`, `md5 and sha256 of hello`: each is shown in your order, and Copy takes them all. `180 cm in feet and inches` is one length, 5 ft 10.87 in.
 - **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
 - **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.

@@ -21,6 +21,8 @@ extension SmartBox {
             // Plain digits are a decimal number, unless the title says what else they are.
             return read == "Decimal" ? decimal != String(n) : !title.contains(read.lowercased())
         case "convert.units", "convert.bytesize":
+            // "5 ft 10 in" has no row of its own to compare with.
+            guard input.split(whereSeparator: { !$0.isNumber && $0 != "." && $0 != "," }).count == 1 else { return false }
             guard let m = title.prefixMatch(of: /(-?\d[\d,]*(?:\.\d+)?) ?([^\s\d]\S*)/), let said = Double(plain(m.1)) else { return false }
             let name = String(m.2)
             let row = output.metadata.first { r in

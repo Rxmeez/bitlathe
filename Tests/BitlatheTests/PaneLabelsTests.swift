@@ -101,7 +101,7 @@ final class ToolLayoutTests: XCTestCase {
         XCTAssertEqual(AnswerRows.rows(for: ids, tool: try tool("id.generate"))?.count, 3)
         let cases = try await tool("text.case").run(ToolInput(text: "user id"), options: [:])
         let rows = try XCTUnwrap(AnswerRows.rows(for: cases, tool: try tool("text.case")))
-        XCTAssertEqual(rows.first, AnswerRow(id: 0, label: "camelCase", value: "userId"))
+        XCTAssertEqual(rows.first, MetaRow("camelCase", "userId", style: .mono))
         let hashes = try await tool("hash.generate").run(ToolInput(text: "a"), options: [:])
         XCTAssertEqual(AnswerRows.rows(for: hashes, tool: try tool("hash.generate"))?.first?.label, "MD5")
         let runs = try await tool("cron.parse").run(ToolInput(text: "*/15 * * * *"), options: ["count": .int(12)])
@@ -238,5 +238,17 @@ final class ToolSessionBehaviourTests: XCTestCase {
         let first = s.outputText
         s.again()
         try await wait("other data") { s.outputText != first }
+    }
+
+    func testSwatchesAreForHexColoursOnly() {
+        for colour in ["#3D7BFF", "#3d7bff80", "#fff"] { XCTAssertNotNil(SwatchDot.color(in: colour), colour) }
+        XCTAssertEqual(SwatchDot.color(in: "#fff"), SwatchDot.color(in: "#FFFFFFFF"))
+        for text in ["3D7BFF", "#3D7BF", "#+D7BFF", "#section", "", "colour #fff"] { XCTAssertNil(SwatchDot.color(in: text), text) }
+    }
+
+    /// A step of a chain is named the same way as an answer of its own.
+    func testStepsHaveTitles() throws {
+        XCTAssertEqual(SmartBox.headline(try XCTUnwrap(ToolCatalog.all.first { $0.id == "base64.text" }), options: ["mode": .string("decode")]), "Decoded Base64")
+        XCTAssertEqual(SmartBox.headline(try XCTUnwrap(ToolCatalog.all.first { $0.id == "json.format" }), options: [:]), "Formatted JSON")
     }
 }

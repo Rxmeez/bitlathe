@@ -13,7 +13,7 @@ struct PreviewRoot: View {
             switch model.content {
             case .jwt(let j): JWTView(info: j)
             case .certificates(let certs, let notes): CertsView(certs: certs, notes: notes)
-            case .csr(_, let rows): KeyValueList(rows)
+            case .csr(_, let rows): AnswerRows(rows)
             case .code(let text, let lang, let truncated, let notice): CodeView(text: text, language: lang, truncated: truncated, notice: notice)
             case .message(let m): Text(m).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity).padding()
             }

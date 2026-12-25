@@ -452,6 +452,9 @@ private final class CSVCellView: NSTableCellView {
 
 struct CSVNSTable: NSViewRepresentable {
     let model: CSVTableModel
+    var showsRowNumbers = true
+    /// From the edge of the table to the text of its first column.
+    static let cellInset = Space.xs
     let onSort: (CSVSort?) -> Void
     let onCopy: (String, String) -> Void
 
@@ -470,8 +473,8 @@ struct CSVNSTable: NSViewRepresentable {
         tv.allowsMultipleSelection = true
         tv.allowsColumnReordering = true
         tv.allowsColumnResizing = true
-        // Last column absorbs spare width; wider files scroll horizontally.
-        tv.columnAutoresizingStyle = .lastColumnOnlyAutoresizingStyle
+        // Columns are as wide as what is in them: stretching the last would carry its numbers off to the far edge.
+        tv.columnAutoresizingStyle = .noColumnAutoresizing
         tv.rowHeight = Space.xl - Space.xxs
         tv.intercellSpacing = NSSize(width: Space.md, height: 0)
         tv.dataSource = context.coordinator
@@ -492,6 +495,7 @@ struct CSVNSTable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         let c = context.coordinator
         c.model = model
+        c.showsRowNumbers = showsRowNumbers
         c.onSort = onSort
         c.onCopy = onCopy
         c.sync()
@@ -500,6 +504,7 @@ struct CSVNSTable: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
         var model: CSVTableModel?
+        var showsRowNumbers = true
         var onSort: ((CSVSort?) -> Void)?
         var onCopy: ((String, String) -> Void)?
         fileprivate weak var tableView: CSVNSTableView?
@@ -546,7 +551,7 @@ struct CSVNSTable: NSViewRepresentable {
             rn.minWidth = 36
             rn.maxWidth = 90
             rn.headerCell.alignment = .right
-            tv.addTableColumn(rn)
+            if showsRowNumbers { tv.addTableColumn(rn) }
             let sample = table.rows.prefix(300)
             for (c, name) in table.header.enumerated() {
                 let col = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("c\(c)"))
@@ -564,6 +569,7 @@ struct CSVNSTable: NSViewRepresentable {
                 col.minWidth = 48
                 col.maxWidth = 1200
                 col.headerCell.alignment = isNumeric(c) ? .right : .left
+                if c < model.stats.count { col.headerToolTip = CSVViewerTool.describe(model.stats[c]) }
                 tv.addTableColumn(col)
             }
         }
@@ -594,8 +600,7 @@ struct CSVNSTable: NSViewRepresentable {
             guard let c = Int(id.rawValue.dropFirst()), source < table.rows.count else { return cell }
             let value = c < table.rows[source].count ? table.rows[source][c] : ""
             if value.isEmpty {
-                label.stringValue = "—"
-                label.textColor = .quaternaryLabelColor
+                label.stringValue = ""
             } else {
                 label.stringValue = value
                 label.textColor = .labelColor
@@ -626,8 +631,8 @@ struct CSVNSTable: NSViewRepresentable {
         func rowMenu() -> NSMenu {
             let n = selectedPositions.count
             let menu = NSMenu()
-            menu.addItem(item(n > 1 ? "Copy \(n) Rows as CSV" : "Copy Row as CSV", #selector(copyRowsCSV)))
-            menu.addItem(item(n > 1 ? "Copy \(n) Rows as JSON" : "Copy Row as JSON", #selector(copyRowsJSON)))
+            menu.addItem(item(n > 1 ? "Copy \(n) rows as CSV" : "Copy row as CSV", #selector(copyRowsCSV)))
+            menu.addItem(item(n > 1 ? "Copy \(n) rows as JSON" : "Copy row as JSON", #selector(copyRowsJSON)))
             return menu
         }
 
@@ -637,7 +642,7 @@ struct CSVNSTable: NSViewRepresentable {
             guard id != Self.rowNumberID, let c = Int(id.rawValue.dropFirst()) else { return nil }
             menuColumn = c
             let menu = NSMenu()
-            menu.addItem(item("Copy Column", #selector(copyColumn)))
+            menu.addItem(item("Copy column", #selector(copyColumn)))
             return menu
         }
 

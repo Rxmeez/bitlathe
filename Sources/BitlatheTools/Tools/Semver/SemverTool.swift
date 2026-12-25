@@ -53,7 +53,7 @@ public struct SemverTool: DevTool {
             let v = versions[0]
             let rows = [
                 MetaRow("Major", "\(v.major)"), MetaRow("Minor", "\(v.minor)"), MetaRow("Patch", "\(v.patch)"),
-                MetaRow("Pre-release", v.prerelease.isEmpty ? "—" : v.prerelease.joined(separator: "."), style: .mono), MetaRow("Build metadata", v.build.isEmpty ? "—" : v.build.joined(separator: "."), style: .mono),
+                MetaRow("Pre-release", v.prerelease.isEmpty ? "None" : v.prerelease.joined(separator: "."), style: .mono), MetaRow("Build metadata", v.build.isEmpty ? "None" : v.build.joined(separator: "."), style: .mono),
                 MetaRow("Stability", v.major == 0 ? "Initial development (0.x): anything may change" : (v.prerelease.isEmpty ? "Stable" : "Pre-release")),
                 MetaRow("Next patch", v.bumped(.patch).description, style: .mono), MetaRow("Next minor", v.bumped(.minor).description, style: .mono), MetaRow("Next major", v.bumped(.major).description, style: .mono),
                 MetaRow("^ range", "\(v.caretRange)", style: .mono), MetaRow("~ range", "\(v.tildeRange)", style: .mono),

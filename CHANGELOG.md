@@ -5,7 +5,13 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
+
 ### Changed
+- **CSV is a table and Markdown a page**, on the home page as well. A click on a column's title sorts, and Copy CSV follows. Copy HTML copies the page.
+- **Validate answers with a verdict:** "Valid JSON", or "Not valid JSON" with the place.
+- **Long texts keep their colours**, however many megabytes.
 - **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions.
 - **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up.
 

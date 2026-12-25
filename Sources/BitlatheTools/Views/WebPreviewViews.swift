@@ -39,6 +39,8 @@ struct WebPreview: NSViewRepresentable {
     /// "auto", "light" or "dark".
     var appearance: String
     var reloadToken: Int = 0
+    /// Stays out of sight until the page is there, for a page without a card of its own: an empty web view is a white box.
+    var waitsForPage = false
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -49,6 +51,7 @@ struct WebPreview: NSViewRepresentable {
         let web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
+        web.alphaValue = waitsForPage ? 0 : 1
         #if DEBUG
         // Scripted pictures are taken of windows that others cover, and WebKit does not draw those.
         if StorePaths.isHarnessLaunch, web.responds(to: NSSelectorFromString("_setWindowOcclusionDetectionEnabled:")) {
@@ -143,6 +146,7 @@ struct WebPreview: NSViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            webView.alphaValue = 1
             let y = scrollY
             guard y > 0 else { return }
             Task { @MainActor [weak webView] in
@@ -264,6 +268,21 @@ private struct HTMLPreviewView: View {
 
 // MARK: - Markdown preview
 
+extension MarkdownPreviewTool {
+    /// The whole page for some rendered Markdown, with only the scripts it needs: drawing diagrams takes megabytes.
+    @MainActor
+    static func page(html: String, session: ToolSession, assets: WebPreviewAssets.Bundle, dark: Bool) -> String {
+        var o = Options()
+        o.mermaid = session.option("mermaid").boolValue && html.contains("language-mermaid")
+        o.highlight = session.option("highlight").boolValue && html.contains("<pre")
+        o.appearance = session.option("appearance").stringValue
+        // Pin the Mermaid theme to the resolved appearance (matchMedia can't see a forced appearance reliably).
+        return document(html: html, options: o, hljsJS: assets.hljsJS, hljsCSS: dark ? assets.hljsDark : assets.hljsLight, mermaidJS: assets.mermaidJS)
+            .replacingOccurrences(of: "theme: (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'default'",
+                                  with: "theme: '\(dark ? "dark" : "default")'")
+    }
+}
+
 private struct MarkdownPreviewView: View {
     @Bindable var session: ToolSession
     @State private var assets: WebPreviewAssets.Bundle?
@@ -271,17 +290,8 @@ private struct MarkdownPreviewView: View {
 
     var document: String? {
         guard let out = session.output, let assets else { return nil }
-        var o = MarkdownPreviewTool.Options()
-        o.mermaid = session.option("mermaid").boolValue
-        o.highlight = session.option("highlight").boolValue
-        o.appearance = session.option("appearance").stringValue
-        let dark = o.appearance == "dark" || (o.appearance == "auto" && scheme == .dark)
-        var doc = MarkdownPreviewTool.document(html: out.text, options: o, hljsJS: assets.hljsJS,
-                                               hljsCSS: dark ? assets.hljsDark : assets.hljsLight, mermaidJS: assets.mermaidJS)
-        // Pin the Mermaid theme to the resolved appearance (matchMedia can't see a forced appearance reliably).
-        doc = doc.replacingOccurrences(of: "theme: (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'default'",
-                                       with: "theme: '\(dark ? "dark" : "default")'")
-        return doc
+        let appearance = session.option("appearance").stringValue
+        return MarkdownPreviewTool.page(html: out.text, session: session, assets: assets, dark: appearance == "dark" || (appearance == "auto" && scheme == .dark))
     }
 
     var body: some View {

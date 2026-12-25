@@ -148,7 +148,8 @@ struct SourceField: View {
     /// has typed in it or opened it, a paste goes in at the caret.
     private func willPaste() {
         let length = (editor.string as NSString).length
-        if session.isWhole, shape != .open { editor.setSelectedRanges([NSRange(location: 0, length: length)]) }
+        // Read where it stands, it is open all the time: there a click into the text says that it is being edited.
+        if session.isWhole, shape != .open || (session.isReadInPlace && editor.selectedRanges == [NSRange(location: length, length: 0)]) { editor.setSelectedRanges([NSRange(location: 0, length: length)]) }
         startsAfresh = editor.selectedRanges.first?.length == length
     }
 

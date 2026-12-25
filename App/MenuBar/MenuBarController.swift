@@ -66,7 +66,7 @@ final class MenuBarController: NSObject {
             b.target = self
             b.action = #selector(statusClicked(_:))
             b.sendAction(on: [.leftMouseUp, .rightMouseUp])
-            b.toolTip = "Bitlathe — click for Quick Panel, Option-click to copy the result"
+            b.toolTip = "Bitlathe. Click for the Quick Panel, Option-click to copy the result"
         }
         statusItem = item
     }

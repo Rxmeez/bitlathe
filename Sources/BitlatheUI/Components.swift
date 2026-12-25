@@ -520,6 +520,12 @@ public enum ResultViewRegistry {
     public typealias Builder = @MainActor (ToolSession, ToolOutput) -> AnyView
     private static var builders: [String: Builder] = [:]
 
-    public static func register(_ id: String, _ builder: @escaping Builder) { builders[id] = builder }
+    /// `inMargins` keeps the view between the margins of the text around it; a diagram uses the whole width.
+    public static func register(_ id: String, inMargins: Bool = false, _ builder: @escaping Builder) {
+        builders[id] = builder
+        if inMargins { withMargins.insert(id) } else { withMargins.remove(id) }
+    }
     public static func builder(for id: String) -> Builder? { builders[id] }
+    public static func keepsMargins(_ id: String) -> Bool { withMargins.contains(id) }
+    private static var withMargins: Set<String> = []
 }

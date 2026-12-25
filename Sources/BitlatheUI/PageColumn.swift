@@ -22,6 +22,9 @@ public enum PageColumn {
     /// beside a text.
     public static func wantsWindow(_ session: ToolSession, source: String) -> Bool {
         guard session.error == nil, let output = session.output else { return isLong(source, tooWide: nil) }
+        // A table is as wide as its text; a page of prose reads best in the column, however long it is.
+        if session.tool.id == "csv.viewer" { return isLong(source, tooWide: shortDocument.width) }
+        if session.tool.id == "markdown.preview" { return false }
         guard case .text(let text) = output.payload, ResultViewRegistry.builder(for: session.tool.id) == nil, MetadataStrip.fits(output.metadata) else { return true }
         return isLong(text, tooWide: shortDocument.width)
     }

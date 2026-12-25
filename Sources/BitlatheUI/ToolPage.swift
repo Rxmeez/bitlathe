@@ -43,7 +43,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
                     .opacity(showsSource ? 1 : 0)
                     .allowsHitTesting(showsSource)
                     .accessibilityHidden(!showsSource)
-                PageBar(session: session, style: style, extras: extras, hasTitle: hasTitle, isOriginal: swapsInPlace && showsSource,
+                PageBar(session: session, style: style, extras: extras, hasTitle: hasTitle, isOriginal: swapsInPlace && showsSource && !session.isReadInPlace,
                         showsError: (swapsInPlace || !hasResult) && !style.showsOwnErrors, onJump: { editor.reveal($0) })
                 ZStack(alignment: .top) {
                     if hasResult { result(frame, reader).opacity(swapsInPlace && showsSource ? 0 : session.mistake == nil ? 1 : 0.35) }
@@ -54,6 +54,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
                 }
                 .allowsHitTesting(!(swapsInPlace && showsSource))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                if hasResult, QueryBar.applies(to: session.tool), !(swapsInPlace && showsSource) || session.isReadInPlace { QueryBar(session: session) }
             }
             .animation(swapsInPlace ? nil : Motion.animation(Motion.normal), value: layout)
         }
@@ -69,14 +70,16 @@ public struct ToolPage<Extras: View, Result: View>: View {
     private var hasTitle: Bool { hasResult || (isInPlace && !session.inputPayload.isEmpty) }
 
     private func arrangement(_ shape: SourceShape) -> PageLayout.Arrangement {
-        if session.layout == .generator { return .beside(Layout.optionsColumn) }
+        if session.layout == .generator { return .beside(session.showsOptionsInInspector ? 0 : Layout.optionsColumn) }
         if isInPlace { return session.inputPayload.isEmpty ? .above : .inPlace }
         return hasResult && shape == .open && session.orientation == .horizontal ? .beside(nil) : .above
     }
 
     @ViewBuilder
     private func source(_ shape: SourceShape, place: PageLayout.Arrangement, column: CGFloat, height: CGFloat) -> some View {
-        if session.layout == .generator { OptionsColumn(session: session) } else {
+        if session.layout == .generator {
+            if session.showsOptionsInInspector { Color.clear } else { OptionsColumn(session: session) }
+        } else {
             SourceField(session: session, shape: shape, place: place, isWide: isWide, column: column, isLong: textHeight > height * Layout.sourceShare,
                         folds: !style.keepsSource, placeholder: style.placeholder, editor: editor) { textHeight = $0 }
         }
@@ -102,6 +105,8 @@ public struct ToolPage<Extras: View, Result: View>: View {
     /// The keyboard goes with what is shown: ⌘C copies the result, ⌘V over it starts afresh.
     private func moveKeyboard(open: Bool) {
         guard style.takesKeyboard, open || isInPlace else { return }
+        // Someone writing a filter has turned the text of a log into a part of it, and goes on writing.
+        if session.tool.isViewer, !editor.isFocused, !reader.isFocused { return }
         let target = open ? editor : reader
         Task { try? await Task.sleep(for: .milliseconds(60)); target.focus() }
     }
@@ -165,7 +170,7 @@ struct PageLayout: SwiftUI.Layout, Equatable {
     private func side(_ size: CGSize) -> CGFloat {
         guard case .beside(let fixed) = arrangement else { return 0 }
         // In a narrow window the options give way first, down to what their controls need.
-        return fixed.map { min($0, max(size.width * 0.42, Layout.sidebarMin)) } ?? size.width * 0.44
+        return fixed.map { $0 == 0 ? 0 : min($0, max(size.width * 0.42, Layout.sidebarMin)) } ?? size.width * 0.44
     }
 
     @MainActor
@@ -193,7 +198,10 @@ struct PageLayout: SwiftUI.Layout, Equatable {
             top += Space.xs
         }
         place(1, CGRect(x: x, y: top, width: column, height: bar))
-        let rest = CGRect(x: b.minX + left, y: top + bar, width: b.width - left, height: max(b.maxY - top - bar, 0))
+        // A filter runs along the bottom edge, whatever shows above it.
+        let foot = subviews.count > 3 ? subviews[3].sizeThatFits(ProposedViewSize(width: b.width - left, height: nil)).height : 0
+        if subviews.count > 3 { place(3, CGRect(x: b.minX + left, y: b.maxY - foot, width: b.width - left, height: foot)) }
+        let rest = CGRect(x: b.minX + left, y: top + bar, width: b.width - left, height: max(b.maxY - top - bar - foot, 0))
         if arrangement == .inPlace { place(0, rest) }
         place(2, rest)
     }
@@ -247,6 +255,10 @@ private struct PageBar<Extras: View>: View {
 
     private func title(_ detail: String?, showsVariants: Bool = true) -> some View {
         HStack(spacing: Space.sm) {
+            if let verdict {
+                Image(systemName: verdict.isGood ? "checkmark.circle.fill" : "xmark.circle.fill")
+                    .font(Typography.title).foregroundStyle(verdict.isGood ? Palette.success : Palette.danger).accessibilityHidden(true)
+            }
             Text(name).font(Typography.title).lineLimit(1).layoutPriority(1)
                 .contentTransition(.opacity)
                 .accessibilityAddTraits(.isHeader)
@@ -256,7 +268,7 @@ private struct PageBar<Extras: View>: View {
             HStack(spacing: Space.xs) {
                 extras
                 if showsVariants, !isOriginal, !isOwnScreen { ResultVariants(session: session).padding(.trailing, Space.xs) }
-                if session.layout == .document {
+                if session.layout == .document, !session.isReadInPlace {
                     OriginalToggle(isOn: isOriginal) { session.toggleSource() }.disabled(session.output == nil || session.error != nil)
                 }
                 if ToolLayout.isRandom(session.tool, options: session.options, input: session.inputText) {
@@ -277,7 +289,15 @@ private struct PageBar<Extras: View>: View {
     /// Such a screen says and offers what is worth it in its own way. (The JSON one only adds a tree.)
     private var isOwnScreen: Bool { ToolViewRegistry.builder(for: session.tool.id) != nil && session.layout != .document }
 
+    /// Asked whether it is valid, the answer is yes or no, and that is the title.
+    private var verdict: (title: String, isGood: Bool)? {
+        let failed = session.mistake != nil
+        guard !isOriginal || failed, !session.inputPayload.isEmpty else { return nil }
+        return SmartBox.verdict(session.tool, options: session.options, output: session.output, failed: failed)
+    }
+
     private var name: String {
+        if let verdict { return verdict.title }
         if session.layout == .document {
             if showsError, session.mistake != nil, !session.inputPayload.isEmpty, session.option("query").stringValue.isEmpty { return "\(session.labels.source) with a mistake" }
             if isOriginal { return "Original \(session.labels.source)" }
@@ -292,6 +312,8 @@ private struct PageBar<Extras: View>: View {
     /// A few facts about a text go beside its name; a table of them has its own place.
     private var detail: String? {
         if isOriginal { return SourceFacts.summary(session) }
+        // The title is the language, and there is nothing to add.
+        if session.tool.id == "code.view" { return nil }
         guard !isOwnScreen, let output = session.output, session.mistake == nil, session.selectedFacet == nil else { return nil }
         switch form {
         case .image: return output.metadata.first { $0.label == "Result" }?.value ?? MetadataSummary.text(output.metadata)
@@ -302,6 +324,7 @@ private struct PageBar<Extras: View>: View {
 
     private var copyTitle: String {
         guard let output = session.output else { return "Copy" }
+        if isOriginal, session.tool.isViewer { return session.tool.id == "log.view" ? "Copy filtered" : "Copy" }
         if isOriginal { return session.tool.id == "text.lines" ? "Copy result" : "Copy formatted" }
         if case .rows = form { return "Copy all" }
         if case .custom = form { return "Copy outline" }
@@ -365,15 +388,17 @@ public struct ResultBody: View {
         if let output = session.output {
             let payload = session.currentOutputPayload ?? output.payload
             let isText = ResultForm.of(output, payload: payload, session: session) == .text
-            VStack(spacing: 0) {
-                OutputContent(payload: payload, output: output, session: session, config: .page(isWide: frame.isWide, language: session.outputLanguage),
-                              showsFacts: false, column: frame.column, reader: reader)
-                    // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
-                    .padding(.leading, isText && !frame.isWide ? -5 : 0)
-                    .frame(maxWidth: isText && !frame.isWide ? frame.column : .infinity)
-                if QueryBar.applies(to: session.tool) { QueryBar(session: session) }
-            }
+            OutputContent(payload: payload, output: output, session: session, config: config, showsFacts: false, column: frame.column, reader: reader)
+                // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
+                .padding(.leading, isText && !frame.isWide ? -5 : 0)
+                .frame(maxWidth: isText && !frame.isWide ? frame.column : .infinity)
         }
+    }
+
+    /// Lines picked out of a log have other numbers there than here.
+    private var config: EditorConfig {
+        let isPart = session.outputLanguage == .log && session.outputText != session.inputText
+        return .page(isWide: frame.isWide, language: isPart ? .plain : session.outputLanguage)
     }
 }
 
@@ -390,7 +415,7 @@ public extension EditorConfig {
     }
 }
 
-/// Shown only for a check the person asked for: a signature, a password, "is this valid".
+/// Shown only for a check the person asked for: a signature, a password. ("Is this valid" has its answer in the title.)
 struct ResultStatus: View {
     @Bindable var session: ToolSession
     @Environment(\.compactHeader) private var compact
@@ -398,7 +423,7 @@ struct ResultStatus: View {
 
     var body: some View {
         if let valid = session.output?.isValid, session.mistake == nil,
-           Self.checks.contains(session.tool.id) || session.option("mode").stringValue == "validate" {
+           Self.checks.contains(session.tool.id) {
             let badge = StatusBadge(valid ? "Valid" : "Not valid", valid ? .success : .danger).fixedSize().help(valid ? "Valid" : "Not valid")
             if compact { badge.labelStyle(.iconOnly) } else { badge }
         }

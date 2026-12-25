@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import WebKit
 import BitlatheUI
 
 /// Every key the Smart Box answers to, decided in one place.
@@ -52,6 +53,8 @@ struct SmartBoxKeys {
         if flags == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
             switch key {
             case "c":
+                // Rows picked in a table, or text in a page, are copied by the table and the page.
+                if (window.firstResponder as? NSTableView)?.selectedRowIndexes.isEmpty == false || window.firstResponder is WKWebView { return false }
                 // Text picked in a comparison: the menu's own Copy takes it from there.
                 if (window.firstResponder as? DrawnTextSelection)?.selectedText != nil { return false }
                 return copy(from: responder)

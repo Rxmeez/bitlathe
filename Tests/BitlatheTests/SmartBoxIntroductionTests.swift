@@ -15,7 +15,11 @@ final class SmartBoxIntroductionTests: XCTestCase {
         XCTAssertEqual(try title("5d41402abc4b2a76b9719d911017c592"), "MD5 or similar digest")
         XCTAssertEqual(try title("docker run -d -p 8080:80 --name web nginx"), "Shell command")
         XCTAssertEqual(try title("Meeting moved to 3pm on Tuesday, see you in room 204"), "Text, 11 words")
-        XCTAssertEqual(try title("def sha256(text):\n    return hashlib.sha256(text.encode()).hexdigest()"), "Python code, 2 lines")
+        // Code has an answer of its own. Told that it is not right, the screen still knows what it is.
+        let code = "def sha256(text):\n    return hashlib.sha256(text.encode()).hexdigest()"
+        XCTAssertEqual(try analyse(code).actions.first?.headline, "Python code")
+        let refused = try XCTUnwrap(SmartBox.analyse(code, tools: tools, ignoring: ["code.view"]))
+        XCTAssertEqual(SmartBox.introduction(to: code, refused).title, "Python code, 2 lines")
     }
 
     func testOnlyTheUnknownIsNotSure() throws {

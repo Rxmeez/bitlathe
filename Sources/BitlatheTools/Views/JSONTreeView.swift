@@ -230,10 +230,7 @@ struct JSONFormatterView: View {
             }
         } result: { frame, reader in
             if showsTree {
-                VStack(spacing: 0) {
-                    JSONTreeFace(session: session).frame(maxWidth: frame.isWide ? .infinity : frame.column)
-                    QueryBar(session: session)
-                }
+                JSONTreeFace(session: session).frame(maxWidth: frame.isWide ? .infinity : frame.column)
             } else { ResultBody(session: session, frame: frame, reader: reader) }
         }
     }

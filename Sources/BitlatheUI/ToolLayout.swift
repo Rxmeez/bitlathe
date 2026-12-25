@@ -12,7 +12,7 @@ public enum ToolLayout: Equatable, Sendable {
 
     public static func of(_ tool: AnyTool, options: OptionValues = [:]) -> ToolLayout {
         if tool.io.input == .none || (tool.id == "id.generate" && mode(tool, options) == "generate") { return .generator }
-        if tool.category == .format { return .document }
+        if tool.category == .format || tool.isViewer { return .document }
         return .convert
     }
 

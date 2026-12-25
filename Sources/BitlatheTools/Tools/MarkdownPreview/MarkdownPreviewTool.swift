@@ -34,7 +34,7 @@ public struct MarkdownPreviewTool: DevTool {
     code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .88em; background: var(--code); padding: .15em .35em; border-radius: 5px; }
     pre { background: var(--code); border-radius: 10px; padding: 14px 16px; overflow-x: auto; } pre code { background: none; padding: 0; font-size: .85em; }
     blockquote { border-left: 4px solid var(--border); margin: 1em 0; padding: .2em 1em; color: var(--muted); }
-    table { border-collapse: collapse; margin: 1em 0; } th, td { border: 1px solid var(--border); padding: .4em .8em; text-align: left; } th { background: var(--code); }
+    table { border-collapse: collapse; margin: 1em 0; } th, td { border: 1px solid var(--border); padding: .4em .8em; text-align: left; } [align=right] { text-align: right; } [align=center] { text-align: center; } th { background: var(--code); }
     img { max-width: 100%; } hr { border: 0; border-top: 1px solid var(--border); margin: 2em 0; }
     ul.contains-task-list, li:has(> input[type=checkbox]) { list-style: none; } ul:has(> li > input[type=checkbox]) { padding-left: 1.2em; } input[type=checkbox] { margin: 0 .5em 0 -1.2em; }
     pre code.hljs, .hljs { background: transparent !important; padding: 0 !important; }

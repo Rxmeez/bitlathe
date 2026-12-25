@@ -7,6 +7,13 @@ public struct InspectorOptions: View {
     public init(session: ToolSession) { self.session = session }
 
     public var body: some View {
+        content
+            .onAppear { session.showsOptionsInInspector = true }
+            .onDisappear { session.showsOptionsInInspector = false }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         let fields = session.visibleOptions
         if fields.isEmpty {
             Text("No options for the current settings").foregroundStyle(.secondary)

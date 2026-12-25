@@ -119,6 +119,7 @@ public final class ToolSession: Identifiable {
 
     /// What the source is written in. Tools that read two languages do not say which, but their labels know.
     public var inputLanguage: CodeLanguage {
+        if tool.isViewer, let language = output?.language { return language }
         guard tool.io.inputLanguage == .plain else { return tool.io.inputLanguage }
         let name = labels.source
         if name == "Manifests" || name == "Workflow" { return .yaml }
@@ -146,7 +147,15 @@ public final class ToolSession: Identifiable {
     private var isTyping = false
 
     /// Whether all of the source is in view, to read or change, rather than folded to a line.
-    public var sourceIsOpen: Bool { choseOpen ?? (!isWhole || sourceIsWrong) }
+    public var sourceIsOpen: Bool { isReadInPlace || (choseOpen ?? (!isWhole || sourceIsWrong)) }
+
+    /// A log or code is shown as it is, so what is read and what is edited are one text. Not while only a part of it
+    /// shows, or it is moved to the left edge.
+    var isReadInPlace: Bool {
+        tool.isViewer && option("query").stringValue.isEmpty && ["", "all"].contains(option("level").stringValue) && !option("outdent").boolValue
+    }
+    /// The options are in the inspector already, so a generator does not show them a second time.
+    var showsOptionsInInspector = false
 
     /// The mistake is in the text rather than in what was asked of it, or there is nothing else to look at. A filter that
     /// matches nothing is no mistake in the text.
@@ -161,7 +170,7 @@ public final class ToolSession: Identifiable {
     }
 
     public func toggleSource() {
-        guard !inputPayload.isEmpty else { return }
+        guard !inputPayload.isEmpty, !isReadInPlace else { return }
         withAnimation(Motion.animation(Motion.normal)) { choseOpen = !sourceIsOpen }
     }
 
@@ -178,7 +187,7 @@ public final class ToolSession: Identifiable {
 
     /// Esc: folds a source that was opened to look at. False when there was nothing to fold.
     public func foldSource() -> Bool {
-        guard choseOpen == true, output != nil else { return false }
+        guard choseOpen == true, output != nil, !isReadInPlace else { return false }
         toggleSource()
         return true
     }
@@ -405,7 +414,7 @@ public final class ToolSession: Identifiable {
     public func copyOutput() {
         guard let p = copyPayload else { return }
         // The Copy button says that it is done; that the secrets hidden on screen went along is worth words.
-        Clipboard.copy(p, toast: output?.whole == p ? "Copied, secrets included" : nil)
+        Clipboard.copy(p, toast: output?.whole == p && tool.id == "env.inspect" ? "Copied, secrets included" : nil)
         copyCount += 1
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
     }
@@ -531,6 +540,7 @@ public final class ToolSession: Identifiable {
         case .csharp: "cs"
         case .ruby: "rb"
         case .shell: "sh"
+        case .log: "log"
         case .dotenv: "env"
         case .regex: "txt"
         case .hex: "txt"

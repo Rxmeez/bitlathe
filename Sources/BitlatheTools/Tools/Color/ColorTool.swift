@@ -65,12 +65,12 @@ public struct ColorTool: DevTool {
         }
         let normal = grade(ratio, 4.5, 7), large = grade(ratio, 3, 4.5), ui = grade(ratio, 3, 3)
         return [
-            MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f : 1", ratio), style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger)),
+            MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f:1", ratio), style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger)),
             MetaRow("Normal text (AA 4.5, AAA 7)", normal.0, style: normal.1),
             MetaRow("Large text (AA 3, AAA 4.5)", large.0, style: large.1),
-            MetaRow("UI components (3)", ui.0, style: ui.1),
-            MetaRow("On white", String(format: "%.2f : 1", fg.contrast(with: RGBA(r: 1, g: 1, b: 1))), style: .mono),
-            MetaRow("On black", String(format: "%.2f : 1", fg.contrast(with: RGBA(r: 0, g: 0, b: 0))), style: .mono),
+            MetaRow("UI components (3)", ui.0 == "Fail" ? "Fail" : "AA", style: ui.1),
+            MetaRow("On white", String(format: "%.2f:1", fg.contrast(with: RGBA(r: 1, g: 1, b: 1))), style: .mono),
+            MetaRow("On black", String(format: "%.2f:1", fg.contrast(with: RGBA(r: 0, g: 0, b: 0))), style: .mono),
             MetaRow("Best text colour", fg.contrast(with: RGBA(r: 1, g: 1, b: 1)) >= fg.contrast(with: RGBA(r: 0, g: 0, b: 0)) ? "White" : "Black"),
         ]
     }
@@ -116,7 +116,7 @@ public struct ColorTool: DevTool {
             throw ToolError("Could not parse \"\(text)\" as a colour", hint: "Try #3D7BFF, rgb(61 123 255), hsl(220 100% 62%), oklch(70% 0.15 250), a CSS name or a SwiftUI Color literal")
         }
         var rows = [MetaRow("Parsed as", source)]
-        if !color.inGamut { rows.append(MetaRow("Gamut", "Outside sRGB — values clipped for sRGB outputs", style: .warning)) }
+        if !color.inGamut { rows.append(MetaRow("Gamut", "Outside sRGB, so the sRGB values are clipped", style: .warning)) }
         let formats = Self.formats(color)
         rows += formats.map { MetaRow($0.0, $0.1, style: .mono) }
         let bg = ColorParser.parse(options.against)?.0 ?? RGBA(r: 1, g: 1, b: 1)

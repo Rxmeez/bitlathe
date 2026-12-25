@@ -318,10 +318,10 @@ final class MiscConverterTests: XCTestCase {
     func testByteSizeAndUnits() async throws {
         let g = try await T.run(ByteSizeTool.self, "1.5 GB")
         func m(_ o: ToolOutput, _ k: String) -> String? { o.metadata.first { $0.label == k }?.value }
-        XCTAssertEqual(m(g, "Bytes"), "1500000000")
-        XCTAssertEqual(m(g, "Human (binary)"), "1.4 GiB")
+        XCTAssertEqual(m(g, "Bytes"), "1,500,000,000 bytes")
+        XCTAssertEqual(m(g, "Size (binary)"), "1.4 GiB")
         let mi = try await T.run(ByteSizeTool.self, "512 MiB")
-        XCTAssertEqual(m(mi, "Bytes"), "536870912")
+        XCTAssertEqual(m(mi, "Bytes"), "536,870,912 bytes")
         XCTAssertEqual(m(mi, "GiB"), "0.5")
         let plain = try await T.run(ByteSizeTool.self, "1073741824")
         XCTAssertEqual(m(plain, "GiB"), "1")
@@ -329,8 +329,8 @@ final class MiscConverterTests: XCTestCase {
         XCTAssertEqual(m(d, "ISO 8601"), "P1DT1H1M1S")
         XCTAssertEqual(m(d, "HH:MM:SS"), "25:01:01.001")
         let css = try await T.run(UnitConverterTool.self, "24px", ["kind": .string("css")])
-        XCTAssertEqual(m(css, "pt"), "18")
-        XCTAssertEqual(m(css, "rem (base 16)"), "1.5")
+        XCTAssertEqual(m(css, "pt"), "18pt")
+        XCTAssertEqual(m(css, "rem (base 16)"), "1.5rem")
         let bad = await T.error(ByteSizeTool.self, "12 zorkbytes")
         XCTAssertNotNil(bad)
         let e = await T.error(UnitConverterTool.self, "")
@@ -395,7 +395,7 @@ final class MiscConverterTests: XCTestCase {
         let sw = try await T.text(SVGToCodeTool.self, "<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\"/></svg>")
         XCTAssertTrue(sw.contains("Shape"))
         let e = await T.error(SVGToCSSTool.self, "<div>not svg</div>")
-        XCTAssertEqual(e?.message, "Input is not an SVG")
+        XCTAssertEqual(e?.message, "This is not an SVG")
         let e2 = await T.error(SVGToCodeTool.self, "<svg><path></svg>")
         XCTAssertNotNil(e2?.line)
     }

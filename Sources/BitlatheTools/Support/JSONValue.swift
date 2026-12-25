@@ -48,6 +48,18 @@ public indirect enum JSONValue: Sendable, Equatable {
         return a[index]
     }
 
+    /// Tables of a TOML document: its headings at the top level, and every one of a [[repeated]] table.
+    var tableCount: Int {
+        guard case .object(let members) = self else { return 0 }
+        return members.reduce(0) { n, member in
+            switch member.value {
+            case .object: return n + 1
+            case .array(let items): return n + items.filter { if case .object = $0 { true } else { false } }.count
+            default: return n
+            }
+        }
+    }
+
     public var typeName: String {
         switch self {
         case .null: "null"
@@ -148,7 +160,7 @@ public struct JSONParser {
     public static func parse(_ text: String, options: Options = .strict) throws -> JSONValue {
         var p = JSONParser(bytes: Array(text.utf8), options: options)
         p.skipWhitespace()
-        guard p.pos < p.bytes.count else { throw p.error("Unexpected end of input", hint: "The document is empty") }
+        guard p.pos < p.bytes.count else { throw p.error("The JSON stops before it is finished", hint: "The document is empty") }
         let v = try p.parseValue()
         p.skipWhitespace()
         if p.pos < p.bytes.count {
@@ -212,7 +224,7 @@ public struct JSONParser {
     }
 
     private mutating func parseValue() throws -> JSONValue {
-        guard pos < bytes.count else { throw error("Unexpected end of input", hint: "Missing a value") }
+        guard pos < bytes.count else { throw error("The JSON stops before it is finished", hint: "Missing a value") }
         depth += 1
         defer { depth -= 1 }
         if depth > 512 { throw error("Nesting too deep") }
@@ -224,12 +236,12 @@ public struct JSONParser {
         case 0x22: return .string(try parseString(quote: 0x22))
         case 0x27:
             if options.allowSingleQuotes { return .string(try parseString(quote: 0x27)) }
-            throw error("Single-quoted strings are not valid JSON", hint: "Use double quotes, or switch the input mode to JSON5")
+            throw error("Single-quoted strings are not valid JSON", hint: "Use double quotes, or read it as JSON5")
         case 0x74: try expectLiteral("true"); return .bool(true)
         case 0x66: try expectLiteral("false"); return .bool(false)
         case 0x6E: try expectLiteral("null"); return .null
         case 0x2F where !options.allowComments:
-            throw error("Comments are not allowed in JSON", hint: "Switch the input mode to JSONC or JSON5 to strip comments")
+            throw error("Comments are not allowed in JSON", hint: "Read it as JSONC or JSON5 to leave them out")
         default:
             let b = bytes[pos]
             if b == 0x2D || b == 0x2B || (b >= 0x30 && b <= 0x39) || b == 0x2E || b == 0x49 || b == 0x4E {

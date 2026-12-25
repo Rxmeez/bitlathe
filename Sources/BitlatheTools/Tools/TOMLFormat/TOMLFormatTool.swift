@@ -4,7 +4,7 @@ import BitlatheCore
 public struct TOMLFormatTool: DevTool {
     public static let id = "toml.format"
     public static let name = "TOML Formatter"
-    public static let summary = "Format and validate TOML"
+    public static let summary = "Tidy and check TOML; comments, quotes and order stay as they are"
     public static let category = ToolCategory.format
     public static let symbol = "doc.plaintext"
     public static let keywords = ["toml", "cargo", "pyproject", "config", "format", "validate"]
@@ -22,9 +22,12 @@ public struct TOMLFormatTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let v = try TOMLBridge.parse(text)
-        let meta = [MetaRow("Top-level keys", "\(v.count)")]
+        let tables = v.tableCount
+        let meta = tables > 0 ? [MetaRow("Tables", "\(tables)")] : []
         if options.mode == "validate" { return ToolOutput(text: text, language: .toml, metadata: meta, isValid: true) }
-        return ToolOutput(text: try TOMLBridge.serialize(v).trimmed(), language: .toml, metadata: meta, isValid: true)
+        // Only the layout moves. The result has to hold the same characters and read as the same data, or the text stays.
+        let out = TextLayout.checked(TOMLLayout.format(text), against: text) { (try? TOMLBridge.parse($0)) == v }
+        return ToolOutput(text: out ?? text, language: .toml, metadata: meta, warnings: out == nil ? [TextLayout.untouched] : [], isValid: true)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         let hasTable = s.range(of: "(?m)^[ \\t]*\\[{1,2}[A-Za-z0-9_.\"' -]+\\]{1,2}[ \\t]*(#.*)?$", options: .regularExpression) != nil

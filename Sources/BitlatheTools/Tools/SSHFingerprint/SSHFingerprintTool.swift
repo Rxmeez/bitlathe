@@ -5,7 +5,7 @@ import BitlatheCore
 public struct SSHFingerprintTool: DevTool {
     public static let id = "ssh.fingerprint"
     public static let name = "SSH Key Fingerprint"
-    public static let summary = "MD5 and SHA-256 fingerprints, key type, bits and randomart for OpenSSH public keys"
+    public static let summary = "The fingerprint, type and size of an OpenSSH public key"
     public static let category = ToolCategory.inspect
     public static let symbol = "touchid"
     public static let keywords = ["ssh", "fingerprint", "public key", "authorized_keys", "known_hosts", "ed25519", "rsa", "randomart", "md5", "sha256"]
@@ -29,7 +29,7 @@ public struct SSHFingerprintTool: DevTool {
         guard let typeIdx = tokens.firstIndex(where: { $0.hasPrefix("ssh-") || $0.hasPrefix("ecdsa-") || $0.hasPrefix("sk-") }) else {
             // Maybe a bare blob
             if let d = Data(base64Encoded: l) { return try info(blob: d, comment: "") }
-            throw ToolError("Not an OpenSSH public key", hint: "Expected 'ssh-ed25519 AAAA… comment' (the contents of id_ed25519.pub)")
+            throw ToolError("This is not an OpenSSH public key", hint: "One starts with ssh-ed25519 or ssh-rsa; it is what id_ed25519.pub holds")
         }
         guard tokens.count > typeIdx + 1, let blob = Data(base64Encoded: tokens[typeIdx + 1]) else { throw ToolError("Key data is not valid Base64") }
         let comment = tokens.dropFirst(typeIdx + 2).joined(separator: " ")
@@ -101,7 +101,7 @@ public struct SSHFingerprintTool: DevTool {
         let k = try Self.parse(text)
         let art = Self.randomart(Data(SHA256.hash(data: k.blob)), title: Self.pretty(k.type) + " " + String(k.bits), bottom: "SHA256")
         var rows = [
-            MetaRow("Type", "\(Self.pretty(k.type)) (\(k.type))"), MetaRow("Bits", "\(k.bits)"), MetaRow("SHA-256", k.sha256, style: .mono), MetaRow("MD5", k.md5, style: .mono),
+            MetaRow("Type", "\(Self.pretty(k.type)) (\(k.type))"), MetaRow("Bits", "\(k.bits)"), MetaRow("MD5", k.md5, style: .mono),
         ]
         if !k.comment.isEmpty { rows.append(MetaRow("Comment", k.comment)) }
         rows.append(MetaRow("ssh-keygen -l", "\(k.bits) \(k.sha256) \(k.comment) (\(Self.pretty(k.type)))", style: .mono))
@@ -110,7 +110,9 @@ public struct SSHFingerprintTool: DevTool {
         if let key = try? CryptoKeys.load(text) {
             rows.append(MetaRow("PEM (SPKI)", CryptoKeys.pem(key), style: .mono))
         }
-        return ToolOutput(text: art, facets: [OutputFacet("SHA-256", text: k.sha256), OutputFacet("MD5", text: k.md5)], metadata: rows)
+        rows.append(MetaRow("Random art", art, style: .mono))
+        // The fingerprint is what anyone comes for; the rest is to check it against.
+        return ToolOutput(text: k.sha256, facets: [OutputFacet("Random art", text: art), OutputFacet("MD5", text: k.md5)], metadata: rows)
     }
 
     static func pretty(_ t: String) -> String {

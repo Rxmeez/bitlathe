@@ -32,14 +32,14 @@ enum ResultForm: Equatable {
                 if ResultViewRegistry.builder(for: session.tool.id) != nil { return .custom }
                 if session.tool.id == "cron.parse" { return .rows(AnswerRows.rows(for: output, tool: session.tool) ?? [MetaRow("", text, style: .mono)]) }
                 if let rows = AnswerRows.rows(for: output, tool: session.tool) { return .rows(rows) }
-                if text.isEmpty { return output.metadata.isEmpty ? .nothing : .facts(headline: output.headline) }
+                if text.isEmpty { return output.metadata.isEmpty ? .nothing : .facts(headline: session.answer?.headline ?? output.headline) }
                 // A lookup: the text repeats the facts line by line.
                 if output.metadata.count == text.lineCount, output.metadata.allSatisfy({ text.contains($0.label) }) { return .facts(headline: nil) }
                 if hasTextVariant(output, tool: session.tool) { return .facts(headline: nil) }
             }
             let short = !text.isEmpty && !text.contains("\n") && text.count <= 240 && [.plain, .hex].contains(output.language)
                 && !output.annotations.contains { $0.target == .output }
-            if short { return output.metadata.count > 3 && !chosen ? .facts(headline: text) : .hero(text) }
+            if short { return !chosen && (output.metadata.count > 3 || output.metadata.first?.label == "Meaning" || !MetadataStrip.fits(output.metadata)) ? .facts(headline: text) : .hero(text) }
             return output.metadata.isEmpty || chosen || session.tool.id == "fake.data" || MetadataStrip.fits(output.metadata) ? .text : .textAndFacts
         }
     }
@@ -139,7 +139,14 @@ public struct OutputContent: View {
 
     private var editor: some View {
         CodeEditor(text: .constant(payload.text ?? ""), language: session.outputLanguage, isEditable: false,
-                   annotations: session.selectedFacet == nil ? output.annotations.filter { $0.target == .output } : [], config: config)
+                   annotations: session.selectedFacet == nil ? output.annotations.filter { $0.target == .output } : [], config: editorConfig)
+    }
+
+    /// A dump is read in columns, which wrapping would break up.
+    private var editorConfig: EditorConfig {
+        var c = config
+        if session.outputLanguage == .hex { c.wrap = false }
+        return c
     }
 
     @ViewBuilder
@@ -182,6 +189,7 @@ public struct ResultVariants: View {
         let facets = output.facets.filter { $0.title != Diagram.facetTitle }
         guard !facets.isEmpty else { return [] }
         var name = custom ? "Diagram" : "Everything"
+        if case .image = first { name = "Image" }
         if case .rows = ResultForm.of(output, payload: output.payload, session: session) { name = "List" }
         return [(name, "")] + facets.map { ($0.title, $0.title) }
     }
@@ -214,7 +222,7 @@ struct FactLine: View {
                     Text(row.value).foregroundStyle(row.style.color).textSelection(.enabled)
                 }
                 .lineLimit(1)
-                .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.value) } }
+                .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.copyText) } }
                 .accessibilityElement(children: .combine)
             }
         }

@@ -125,27 +125,27 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 
 ## Tools
 
-90 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
+91 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
 
 <details>
 <summary><b>Format & validate</b> (14)</summary>
 
 | `bl` id | Tool | What it does |
 |---|---|---|
-| `css.format` | CSS Formatter | Beautify or minify CSS |
-| `erb.format` | ERB Formatter | Beautify HTML templates with embedded Ruby |
-| `graphql.format` | GraphQL Formatter | Beautify GraphQL queries and schemas |
-| `html.format` | HTML Formatter | Beautify or minify HTML |
-| `js.format` | JavaScript Formatter | Beautify or minify JavaScript |
+| `css.format` | CSS Formatter | Format or minify CSS |
+| `erb.format` | ERB Formatter | Format HTML templates with embedded Ruby |
+| `graphql.format` | GraphQL Formatter | Format GraphQL queries and schemas |
+| `html.format` | HTML Formatter | Format or minify HTML |
+| `js.format` | JavaScript Formatter | Format or minify JavaScript |
 | `json.format` | JSON Formatter | Format, validate, minify and query JSON, JSONC and JSON5 |
-| `less.format` | LESS Formatter | Beautify LESS |
-| `scss.format` | SCSS Formatter | Beautify SCSS |
+| `less.format` | LESS Formatter | Format LESS |
+| `scss.format` | SCSS Formatter | Format SCSS |
 | `sql.format` | SQL Formatter | Format SQL for PostgreSQL, MySQL, BigQuery, Snowflake, SQLite and more |
 | `text.lines` | Line Tools | Sort, dedupe, reverse, shuffle, trim, number, prefix and join lines |
-| `toml.format` | TOML Formatter | Format and validate TOML |
-| `ts.format` | TypeScript Formatter | Beautify TypeScript and TSX |
-| `xml.format` | XML Formatter | Beautify, minify and validate XML |
-| `yaml.format` | YAML Formatter | Format and validate YAML with precise error locations |
+| `toml.format` | TOML Formatter | Tidy and check TOML; comments, quotes and order stay as they are |
+| `ts.format` | TypeScript Formatter | Format TypeScript and TSX |
+| `xml.format` | XML Formatter | Format, minify and check XML |
+| `yaml.format` | YAML Formatter | Tidy and check YAML; comments, quotes and order stay as they are |
 
 </details>
 
@@ -162,14 +162,15 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `convert.json-toml` | JSON ⇄ TOML | Convert between JSON and TOML |
 | `convert.json-xml` | JSON ⇄ XML | Convert between JSON and XML (attributes as @keys, text as #text) |
 | `convert.markdown-html` | Markdown ⇄ HTML | Render GitHub-flavoured Markdown to HTML, or turn HTML back into Markdown |
-| `convert.units` | Developer Units | Time durations, data rates and CSS px/pt/rem/em |
+| `convert.units` | Unit Converter | Time, length, weight, temperature, volume, area and speed, plus data rates and CSS px/pt/rem/em |
+| `math.calc` | Calculator | Sums, percentages, powers and roots, hex and binary operands, bit operations, leap years and ages |
 | `convert.yaml-json` | YAML ⇄ JSON | Convert between YAML and JSON in either direction |
 | `csv.viewer` | CSV Viewer | View CSV/TSV as a sortable, filterable table with column statistics |
 | `curl.to-code` | cURL → Code | Turn a curl command into Swift, Python, JavaScript, Node, Go, Rust, PHP or Ruby |
 | `hex.text` | Hex ⇄ Text | Convert text to hex, UTF-8 bytes, binary, decimal bytes and back |
 | `html.to-jsx` | HTML → JSX | Convert HTML to React JSX (className, htmlFor, style objects, self-closing tags) |
 | `json.to-code` | JSON → Code Types | Generate TypeScript, Swift, Go, Kotlin, Rust, Python, C#, Java or JSON Schema from JSON |
-| `number.base` | Number Base Converter | Binary, octal, decimal, hex, base 32/36 and custom bases, signed and unsigned |
+| `number.base` | Number Base Converter | Binary, octal, decimal, hex, base 32/36, Roman numerals and custom bases, signed and unsigned |
 | `php.array-json` | PHP Array ⇄ JSON | Convert PHP array literals to JSON and back |
 | `php.serialize` | PHP Serialize / Unserialize | Convert between PHP serialize() format and JSON |
 | `svg.to-code` | SVG → SwiftUI / React | Convert SVG paths to a SwiftUI Shape or a React component |
@@ -188,7 +189,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `base64.image` | Base64 Image | Encode an image to Base64 / data URI, or decode Base64 into an image preview |
 | `base64.text` | Base64 String | Encode and decode Base64, including URL-safe and unpadded variants |
 | `base85.text` | Base85 / Ascii85 | Ascii85 (Adobe), Z85 and RFC 1924 Base85 encode / decode |
-| `binary.decode` | MessagePack / CBOR / Protobuf | Decode MessagePack, CBOR or schemaless Protobuf (hex, Base64 or raw bytes) to JSON — and encode JSON back |
+| `binary.decode` | MessagePack / CBOR / Protobuf | Decode MessagePack, CBOR or schemaless Protobuf (hex, Base64 or raw bytes) to JSON, and encode JSON back |
 | `compress.text` | Compress / Decompress | Gzip, Deflate, Zlib, Brotli, LZFSE, LZ4 and LZMA with Base64 or hex wrapping |
 | `html.entities` | HTML Entities | Encode text as HTML entities (named, decimal or hex) and decode entities back |
 | `punycode.idn` | Punycode / IDN | Convert internationalised domain names to xn-- Punycode and back |
@@ -216,18 +217,18 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `hex.viewer` | Hex Viewer | Inspect any file or text as a hex dump with offsets, ASCII column and file-type detection |
 | `html.preview` | HTML Preview | Render HTML in a sandboxed, offline web view (JavaScript off by default) |
 | `http.reference` | HTTP Reference | Look up HTTP status codes, headers and methods |
-| `image.exif` | Image Metadata | EXIF, GPS, TIFF, IPTC and colour profile data from any image — and a stripped copy |
+| `image.exif` | Image Metadata | EXIF, GPS, TIFF, IPTC and colour profile data from any image, and a copy without it |
 | `jwt.debug` | JWT Debugger | Decode, explain, verify and sign JSON Web Tokens (HS, RS, PS, ES and EdDSA) |
 | `k8s.visualize` | Kubernetes Visualizer | See manifests as a graph: Ingress → Service → workloads → ConfigMaps, Secrets, volumes and accounts |
 | `markdown.preview` | Markdown Preview | GitHub-flavoured Markdown preview with syntax highlighting, task lists, tables and Mermaid diagrams |
 | `mime.lookup` | MIME Type Lookup | Find the MIME type for a file extension, the extensions for a MIME type, and the UTI |
-| `regex.test` | RegExp Tester | Live matches, capture groups, replacements and a plain-English explanation — ICU/PCRE-style or JavaScript semantics |
+| `regex.test` | RegExp Tester | See what a regular expression matches as you type, with its groups, replacements and meaning in plain English |
 | `semver.compare` | Semver Comparator | Parse, compare and sort semantic versions, and test them against npm/Cargo-style ranges |
-| `ssh.fingerprint` | SSH Key Fingerprint | MD5 and SHA-256 fingerprints, key type, bits and randomart for OpenSSH public keys |
-| `string.inspect` | String Inspector | Length, bytes, words, lines and per-character code points — flags invisible characters, homoglyphs and mixed line endings |
+| `ssh.fingerprint` | SSH Key Fingerprint | The fingerprint, type and size of an OpenSSH public key |
+| `string.inspect` | String Inspector | Count characters, bytes, words and lines, and find what the eye misses: invisible characters, look-alikes, mixed line endings |
 | `text.diff` | Text Diff | See what changed between two texts, or two JSON documents |
 | `time.unix` | Unix Time Converter | Seconds, milliseconds, microseconds and nanoseconds ⇄ dates in any time zone, with relative time |
-| `url.parse` | URL Parser | Break a URL into scheme, host, port, path, query parameters and fragment — and rebuild it live |
+| `url.parse` | URL Parser | Break a URL into its host, path, query parameters and the rest |
 | `useragent.parse` | User-Agent Parser | Identify browser, engine, OS, device and bots from a User-Agent string |
 
 </details>
@@ -237,19 +238,19 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 
 | `bl` id | Tool | What it does |
 |---|---|---|
-| `aes.gcm` | AES-GCM Encrypt / Decrypt | Authenticated encryption of text with a passphrase (PBKDF2-SHA256) or a raw key, plus ChaCha20-Poly1305 |
+| `aes.gcm` | AES-GCM Encrypt / Decrypt | Encrypt text with a passphrase or a key, and decrypt it again |
 | `barcode` | Barcode | Generate Code 128, Code 39, EAN-13, EAN-8, UPC-A, PDF417 and Aztec barcodes, or read any barcode from an image |
-| `fake.data` | Fake Data Generator | Realistic test records — names, emails, addresses, IBANs, cards, IPs, dates — as JSON, CSV or SQL, reproducible with a seed |
-| `gitignore.build` | .gitignore Builder | Compose a .gitignore from built-in templates for languages, frameworks, editors and operating systems |
+| `fake.data` | Fake Data Generator | Realistic test records as JSON, CSV or SQL, the same every time for the same seed |
+| `gitignore.build` | .gitignore Builder | Make a .gitignore from templates for languages, frameworks, editors and systems |
 | `hash.generate` | Hash Generator | MD5, SHA-1, SHA-2, SHA-3, Keccak, BLAKE2, BLAKE3, CRC32 and HMAC for text or files |
 | `icon.set` | App Icon & Favicon Set | Turn one square image into .icns, .ico, favicons, or an iOS/macOS asset catalogue |
 | `id.generate` | UUID / ULID / ID Generator | Generate and decode UUID v1/v3/v4/v5/v7, ULID, Nano ID and MongoDB ObjectId |
-| `image.placeholder` | Placeholder Image | Generate placeholder images of any size with colours and a label — PNG, JPEG or SVG |
+| `image.placeholder` | Placeholder Image | Generate placeholder images of any size with colours and a label, as PNG, JPEG or SVG |
 | `key.generate` | Key Generator | Generate RSA, EC (P-256/384/521), Ed25519 and symmetric keys as PEM, JWK, OpenSSH or raw bytes |
 | `lorem.ipsum` | Lorem Ipsum | Placeholder text: classic Latin, hipster, tech jargon or corporate, as words, sentences or paragraphs |
-| `oauth.pkce` | OAuth PKCE | Generate a PKCE code verifier and S256 challenge, plus state and nonce values — or verify a pair |
+| `oauth.pkce` | OAuth PKCE | Generate a PKCE code verifier and S256 challenge, with state and nonce, or check a pair you have |
 | `password.hash` | Password Hashing | Hash and verify passwords with bcrypt, scrypt and Argon2id |
-| `qr.code` | QR Code | Generate QR codes with colours, a centre logo and error correction — PNG or SVG — and read QR codes from images |
+| `qr.code` | QR Code | Make QR codes, with colours and a logo if you like, and read them from images |
 | `random.string` | Password & Random String | Cryptographically random strings, passwords, PINs, hex/Base64 tokens and diceware passphrases with a strength meter |
 
 </details>
@@ -260,8 +261,8 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `bl` id | Tool | What it does |
 |---|---|---|
 | `image.convert` | Image Convert & Resize | Convert between PNG, JPEG, HEIC, WebP, TIFF, GIF and BMP, resize, compress and strip metadata |
-| `ocr.text` | OCR — Text from Image | Extract text from screenshots and photos on-device with Vision, with per-line confidence |
-| `svg.optimize` | SVG Optimiser | Shrink SVGs: strip editor metadata, comments and defaults, round numbers and collapse whitespace |
+| `ocr.text` | Text from Image (OCR) | Extract text from screenshots and photos on-device with Vision, with per-line confidence |
+| `svg.optimize` | SVG Optimiser | Make an SVG smaller: drop what the editor left behind and round the numbers |
 
 </details>
 

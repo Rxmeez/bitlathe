@@ -5,7 +5,7 @@ import BitlatheCore
 public struct RegexTool: DevTool {
     public static let id = "regex.test"
     public static let name = "RegExp Tester"
-    public static let summary = "Live matches, capture groups, replacements and a plain-English explanation — ICU/PCRE-style or JavaScript semantics"
+    public static let summary = "See what a regular expression matches as you type, with its groups, replacements and meaning in plain English"
     public static let category = ToolCategory.inspect
     public static let symbol = "asterisk.circle"
     public static let keywords = ["regex", "regexp", "regular expression", "pattern", "match", "capture", "replace", "pcre", "icu", "javascript"]
@@ -44,7 +44,7 @@ public struct RegexTool: DevTool {
     }
 
     public static func test(_ text: String, options: Options) throws -> Result {
-        guard !options.pattern.isEmpty else { throw ToolError("Enter a pattern in the options bar", hint: "Example: (\\w+)@(\\w+)\\.com") }
+        guard !options.pattern.isEmpty else { throw ToolError.needs("Type a pattern to test", hint: "For example (\\w+)@(\\w+)\\.com") }
         let explanation = RegexExplainer.explain(options.pattern)
         if options.engine == "js" { return try testJS(text, options: options, explanation: explanation) }
         var opts: NSRegularExpression.Options = []
@@ -239,7 +239,7 @@ public enum RegexExplainer {
             if !q.isEmpty, i < chars.count {
                 if chars[i] == "?" { q += " (lazy)"; i += 1 } else if chars[i] == "+" { q += " (possessive)"; i += 1 }
             }
-            return q.isEmpty ? "" : " — \(q)"
+            return q.isEmpty ? "" : ", \(q)"
         }
         while i < chars.count {
             let c = chars[i]

@@ -70,8 +70,8 @@ final class ImageConvertTests: XCTestCase {
         let png = encode(makeImage(width: 64, height: 32), type: .png)
         let out = try await TT.tool("image.convert").run(ToolInput(.image(png, .png), fileName: "photo.png"), options: ["format": .string("jpeg")])
         XCTAssertEqual(out.suggestedFileName, "photo.jpg")
-        XCTAssertTrue(TT.meta(out, "Input")?.contains("PNG · 64 × 32") == true)
-        XCTAssertTrue(TT.meta(out, "Output")?.contains("JPEG · 64 × 32") == true)
+        XCTAssertTrue(TT.meta(out, "Source")?.contains("PNG · 64 × 32") == true)
+        XCTAssertTrue(TT.meta(out, "Result")?.contains("JPEG · 64 × 32") == true)
     }
 
     func testJPEGQualityAffectsSize() async throws {
@@ -125,7 +125,7 @@ final class ImageConvertTests: XCTestCase {
         for (opts, w, h) in cases {
             let r = try await convert(src, opts)
             XCTAssertEqual(r.image.width, w, "\(opts)"); XCTAssertEqual(r.image.height, h, "\(opts)")
-            XCTAssertTrue(TT.meta(r.out, "Output")?.contains("\(w) × \(h)") == true, "\(opts)")
+            XCTAssertTrue(TT.meta(r.out, "Result")?.contains("\(w) × \(h)") == true, "\(opts)")
         }
     }
 

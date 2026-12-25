@@ -21,6 +21,7 @@ extension SmartBox {
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
             }
         }
+        if let sum = Command.sum(text, tools: tools) { return (sum, nil) }
         return reading(of: text, tools: tools) ?? (nil, nil)
     }
 

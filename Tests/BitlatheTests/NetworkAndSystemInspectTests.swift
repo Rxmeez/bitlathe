@@ -68,29 +68,29 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         let out = try await TT.run("cidr.calc", "2001:db8:abcd::/48")
         XCTAssertEqual(TT.meta(out, "Network"), "2001:0db8:abcd:0000:0000:0000:0000:0000")
         XCTAssertEqual(TT.meta(out, "Last address"), "2001:0db8:abcd:ffff:ffff:ffff:ffff:ffff")
-        XCTAssertEqual(TT.meta(out, "Addresses"), "2^80")
+        XCTAssertEqual(TT.meta(out, "Total addresses"), "2^80")
         XCTAssertEqual(out.text, "2001:db8:abcd::/48")
         XCTAssertTrue(TT.meta(out, "Type")?.contains("Documentation") == true)
     }
 
     func testIPv6SmallBlocksAndCompression() async throws {
         let s120 = try await TT.run("cidr.calc", "2001:db8::1234/120")
-        XCTAssertEqual(TT.meta(s120, "Addresses"), "256")
+        XCTAssertEqual(TT.meta(s120, "Total addresses"), "256")
         XCTAssertEqual(TT.meta(s120, "Network"), "2001:0db8:0000:0000:0000:0000:0000:1200")
         XCTAssertEqual(TT.meta(s120, "Last address"), "2001:0db8:0000:0000:0000:0000:0000:12ff")
         let one = try await TT.run("cidr.calc", "::1")
         XCTAssertEqual(TT.meta(one, "Expanded"), "0000:0000:0000:0000:0000:0000:0000:0001")
-        XCTAssertEqual(TT.meta(one, "Addresses"), "1")
+        XCTAssertEqual(TT.meta(one, "Total addresses"), "1")
         XCTAssertTrue(TT.meta(one, "Type")?.contains("Loopback") == true)
         let full = try await TT.run("cidr.calc", "fe80:0:0:0:1:2:3:4/10")
         XCTAssertTrue(TT.meta(full, "Type")?.contains("Link-local") == true)
         XCTAssertEqual(TT.meta(full, "Network"), "fe80:0000:0000:0000:0000:0000:0000:0000")
         let all = try await TT.run("cidr.calc", "::/0")
-        XCTAssertEqual(TT.meta(all, "Addresses"), "2^128")
+        XCTAssertEqual(TT.meta(all, "Total addresses"), "2^128")
         let mapped = try await TT.run("cidr.calc", "::ffff:192.0.2.1")
         XCTAssertEqual(TT.meta(mapped, "Expanded"), "0000:0000:0000:0000:0000:ffff:c000:0201")
         let s64 = try await TT.run("cidr.calc", "2001:db8::/64")
-        XCTAssertEqual(TT.meta(s64, "Addresses"), "2^64")
+        XCTAssertEqual(TT.meta(s64, "Total addresses"), "2^64")
     }
 
     func testIPv6Errors() async {

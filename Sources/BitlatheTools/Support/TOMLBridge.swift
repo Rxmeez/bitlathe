@@ -8,10 +8,9 @@ enum TOMLBridge {
             let table = try TOMLTable(string: text)
             return convert(table)
         } catch let e as TOMLParseError {
-            return try { throw ToolError(e.debugDescription.split(separator: "\n").first.map(String.init) ?? "Invalid TOML",
-                                         line: Int(e.source.begin.line), column: Int(e.source.begin.column)) }()
+            throw PlainErrors.toml(e.debugDescription.split(separator: "\n").first.map(String.init) ?? "", line: Int(e.source.begin.line), column: Int(e.source.begin.column))
         } catch {
-            throw ToolError("Invalid TOML: \(error.localizedDescription)")
+            throw ToolError("This is not valid TOML", hint: error.localizedDescription)
         }
     }
 

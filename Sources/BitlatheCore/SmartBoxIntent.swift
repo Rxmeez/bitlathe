@@ -330,7 +330,14 @@ extension SmartBox {
 
             private func count() -> Answer? {
                 guard words, order.isSure || clear || origin == .below(points: false) else { return nil }
-                return Answer(name: "count", actions: [act("string.inspect", [:], "Count", "Counts for \(quoted)")])
+                // The first thing named is the one to count: "how many words in …".
+                let units: [String: (row: String, name: String)] = ["word": ("Words", "Words"), "words": ("Words", "Words"), "wordcount": ("Words", "Words"), "character": ("Characters (", "Characters"), "char": ("Characters (", "Characters"),
+                                                                    "long": ("Characters (", "Characters"), "length": ("Characters (", "Characters"), "letter": ("Letters", "Letters"), "letters": ("Letters", "Letters"),
+                                                                    "line": ("Lines", "Lines"), "lines": ("Lines", "Lines"), "byte": ("UTF-8 bytes", "Bytes"), "bytes": ("UTF-8 bytes", "Bytes")]
+                let unit = sentence.words.lazy.filter { !$0.isData }.compactMap { units[$0.text] }.first
+                var found = act("string.inspect", [:], "Count", unit.map { "\($0.name) in \(quoted)" } ?? "Counts for \(quoted)")
+                found?.answerFact = unit?.row
+                return Answer(name: "count", actions: [found])
             }
 
             private func lines() -> Answer? {
@@ -491,13 +498,20 @@ extension SmartBox {
                 let headline = order.sortKeys ? "\(name) with sorted keys" : mode == "minify" ? "Minified \(name)" : mode == "validate" ? "\(name) check" : "Formatted \(name)"
                 let title = order.sortKeys ? "Sort keys" : "\(mode.capitalized) \(name)"
                 // JSON that needs mending: show the mistake, and offer the repair beside it.
-                let fix = id == "json.format" && detected(id, atLeast: 0.8) == nil && looksLikeBrokenJSON(data) ? act(id, ["inputMode": .string("repair")], "Repair JSON", "Repaired JSON", confidence: mode == "validate" ? 0.9 : 0.98) : nil
+                let fix = id == "json.format" && detected(id, atLeast: 0.8) == nil && looksLikeBrokenJSON(data) ? mended(confidence: mode == "validate" ? 0.9 : 0.98) : nil
                 return Answer(name: "mode:\(mode)", actions: mode == "validate" || fix == nil ? [act(id, options, title, headline), fix] : [fix, act(id, options, title, headline)])
+            }
+
+            /// "What's wrong with this?" is answered by what was mended, and where.
+            private func mended(confidence: Double = 0.97) -> Action? {
+                var found = act("json.format", ["inputMode": .string("repair")], "Repair JSON", "Repaired JSON", confidence: confidence)
+                if data.utf8.count <= 1_000_000, let summary = JSONRepair.repair(data)?.summary { found?.reason = summary }
+                return found
             }
 
             private func repair() -> Answer? {
                 guard order.mentioned.isEmpty || order.mentioned.contains("json"), looksLikeBrokenJSON(data) else { return nil }
-                return Answer(name: "mode:repair", actions: [act("json.format", ["inputMode": .string("repair")], "Repair JSON", "Repaired JSON")])
+                return Answer(name: "mode:repair", actions: [mended()])
             }
 
             private func preview() -> Answer? {

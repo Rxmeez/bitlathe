@@ -43,7 +43,7 @@ public struct HTMLPreviewTool: DevTool {
         let scripts = text.matches(of: /<script/).count
         if scripts > 0 { rows.append(MetaRow("Scripts", "\(scripts) <script> tag\(scripts == 1 ? "" : "s")" + (options.javascript ? "" : " (not executed)"))) }
         let external = text.matches(of: /(src|href)=["']https?:/).count
-        if external > 0 { rows.append(MetaRow("External resources", "\(external) — not loaded (offline)", style: .muted)) }
+        if external > 0 { rows.append(MetaRow("External resources", "\(external), not loaded", style: .muted)) }
         if let t = text.captures("<title>([^<]*)</title>") { rows.append(MetaRow("Title", t[1])) }
         return ToolOutput(text: doc, language: .html, metadata: rows)
     }

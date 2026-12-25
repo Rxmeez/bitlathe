@@ -9,7 +9,7 @@ public enum JSONRepair {
     public struct Result: Sendable, Equatable {
         /// Strict JSON (compact). Format it with the JSON formatter.
         public let json: String
-        /// What was changed, for people: "added 2 missing commas", "closed 1 bracket".
+        /// What was changed, for people: "removed a trailing comma on line 3", "added 2 missing commas on lines 4 and 7".
         public let fixes: [String]
         public var summary: String {
             guard let first = fixes.first else { return "Nothing to repair" }
@@ -24,7 +24,7 @@ public enum JSONRepair {
         let isPiece = text.range(of: #"^\s*"(?:[^"\\\n]|\\.)*"\s*:"#, options: .regularExpression) != nil
         let scalars = Array((isPiece ? "{" + text + "\n}" : text).unicodeScalars)
         var machine = Machine(scalars)
-        if isPiece { machine.note(.braces) }
+        if isPiece { machine.note(.braces); machine.added = 1 }
         guard machine.run() else { return nil }
         // One value per line (JSON Lines, a log): each is read in turn and they are joined into an array, rather
         // than keeping the first and dropping the rest.
@@ -44,6 +44,7 @@ public enum JSONRepair {
             machine.out = ["[" + values.joined(separator: ",") + "]"]
             machine.counts = counts
         }
+        if values.count > 1 { machine.places = [:] }     // each value counted for itself
         guard !machine.counts.isEmpty else { return nil }
         let json = machine.out.joined()
         guard let data = json.data(using: .utf8), (try? JSONSerialization.jsonObject(with: data)) != nil else { return nil }
@@ -53,7 +54,7 @@ public enum JSONRepair {
     // MARK: - Implementation
 
     private enum Fix: String, CaseIterable {
-        case joined, braces, comma, trailingComma, closed, quotes, key, literal, string, colon, missingValue, comment, extra, bare
+        case joined, braces, comma, trailingComma, strayComma, strayBracket, closed, quotes, key, literal, string, colon, missingValue, comment, extra, bare
     }
 
     private enum Expect { case key, colon, value, valueOrEnd, commaOrEnd, keyOrEnd }
@@ -66,6 +67,13 @@ public enum JSONRepair {
         var expect: Expect = .value
         var done = false
         var counts: [Fix: Int] = [:]
+        /// Where the first few of each were, for saying so.
+        var places: [Fix: [Int]] = [:]
+        var lastComma = 0
+        /// Where the piece being read starts, and where the one before it ended.
+        var itemStart = 0, lastEnd = 0
+        /// Characters put in front of the text before reading it.
+        var added = 0
 
         init(_ s: [Unicode.Scalar], from start: Int = 0) { self.s = s; self.i = start }
 
@@ -76,23 +84,43 @@ public enum JSONRepair {
             return j < s.count && (s[j] == "{" || s[j] == "[")
         }
 
-        mutating func note(_ f: Fix) { counts[f, default: 0] += 1 }
+        mutating func note(_ f: Fix, at place: Int? = nil) {
+            counts[f, default: 0] += 1
+            if (places[f]?.count ?? 0) < 4 { places[f, default: []].append(place ?? itemStart) }
+        }
+
+        /// " on line 3", " on lines 3 and 7", " at character 12" where there is only one line.
+        private func position(_ f: Fix) -> String {
+            guard let found = places[f], !found.isEmpty, found.count == counts[f] else { return "" }
+            let last = s.lastIndex { !$0.properties.isWhitespace } ?? 0
+            guard s[..<last].contains("\n") else {
+                let at = found.map { String(min($0, last) + 1 - added) }
+                return at.count == 1 ? " at character \(at[0])" : at.count <= 3 ? " at characters \(at.dropLast().joined(separator: ", ")) and \(at[at.count - 1])" : ""
+            }
+            var lines: [Int] = []
+            for p in found { let n = s[..<min(p, last)].count { $0 == "\n" } + 1; if lines.last != n { lines.append(n) } }
+            if lines.count == 1 { return " on line \(lines[0])" }
+            return lines.count <= 3 ? " on lines \(lines.dropLast().map(String.init).joined(separator: ", ")) and \(lines[lines.count - 1])" : ""
+        }
 
         func describe() -> [String] {
-            func n(_ c: Int, _ one: String, _ many: String) -> String { c == 1 ? one : many.replacingOccurrences(of: "#", with: "\(c)") }
             return Fix.allCases.compactMap { f -> String? in
                 guard let c = counts[f] else { return nil }
+                func n(_ c: Int, _ one: String, _ many: String) -> String { (c == 1 ? one : many.replacingOccurrences(of: "#", with: "\(c)")) + position(f) }
                 switch f {
                 case .joined: return "joined \(c) values into one array"
                 case .braces: return "added the outer braces"
-                case .comma: return n(c, "added 1 missing comma", "added # missing commas")
-                case .trailingComma: return n(c, "removed 1 stray comma", "removed # stray commas")
-                case .closed: return n(c, "closed 1 bracket", "closed # brackets")
+                case .comma: return n(c, "added a missing comma", "added # missing commas")
+                case .trailingComma: return n(c, "removed a trailing comma", "removed # trailing commas")
+                case .strayComma: return n(c, "removed an extra comma", "removed # extra commas")
+                case .strayBracket: return n(c, "removed a bracket that closed nothing", "removed # brackets that closed nothing")
+                // Where a bracket should have been closed is a guess, so the place is not claimed.
+                case .closed: return c == 1 ? "closed a bracket left open" : "closed \(c) brackets left open"
                 case .quotes: return n(c, "changed 1 string to double quotes", "changed # strings to double quotes")
                 case .key: return n(c, "quoted 1 key", "quoted # keys")
                 case .literal: return n(c, "fixed 1 literal (true, false or null)", "fixed # literals (true, false or null)")
                 case .string: return n(c, "mended 1 string", "mended # strings")
-                case .colon: return n(c, "added 1 missing colon", "added # missing colons")
+                case .colon: return n(c, "added a missing colon", "added # missing colons")
                 case .missingValue: return n(c, "put null where 1 value was missing", "put null where # values were missing")
                 case .comment: return n(c, "removed 1 comment", "removed # comments")
                 case .extra: return "ignored text after the end"
@@ -108,6 +136,8 @@ public enum JSONRepair {
                 skipSpace()
                 guard i < s.count else { break }
                 let c = s[i]
+                itemStart = i
+                defer { lastEnd = i }
                 switch c {
                 case "{", "[": open(Character(c)); i += 1
                 case "}", "]": close(Character(c)); i += 1
@@ -129,14 +159,16 @@ public enum JSONRepair {
                 let c = s[i]
                 if c.properties.isWhitespace || c == "\u{FEFF}" { i += 1; continue }
                 if c == "/", i + 1 < s.count, s[i + 1] == "/" {
+                    note(.comment, at: i)
                     while i < s.count, s[i] != "\n" { i += 1 }
-                    note(.comment); continue
+                    continue
                 }
                 if c == "/", i + 1 < s.count, s[i + 1] == "*" {
+                    note(.comment, at: i)
                     i += 2
                     while i + 1 < s.count, !(s[i] == "*" && s[i + 1] == "/") { i += 1 }
                     i = min(i + 2, s.count)
-                    note(.comment); continue
+                    continue
                 }
                 break
             }
@@ -148,7 +180,7 @@ public enum JSONRepair {
         mutating func beforeItem(isString: Bool) {
             switch expect {
             case .commaOrEnd:
-                out.append(","); note(.comma)
+                out.append(","); note(.comma, at: lastEnd)
                 expect = stack.last == "{" ? .key : .value
             case .colon:
                 out.append(":"); note(.colon)
@@ -175,7 +207,7 @@ public enum JSONRepair {
         mutating func close(_ c: Character) {
             guard !stack.isEmpty else { return }
             let wanted: Character = c == "}" ? "{" : "["
-            guard stack.contains(wanted) else { note(.trailingComma); return }   // a closer with nothing to close: drop it
+            guard stack.contains(wanted) else { note(.strayBracket); return }   // a closer with nothing to close: drop it
             settleBeforeClose()
             while let top = stack.last, top != wanted {
                 out.append(top == "{" ? "}" : "]"); stack.removeLast(); note(.closed)
@@ -188,7 +220,7 @@ public enum JSONRepair {
         mutating func settleBeforeClose() {
             switch expect {
             case .key where out.last == ",", .value where out.last == ",":
-                out.removeLast(); note(.trailingComma)
+                out.removeLast(); note(.trailingComma, at: lastComma)
             case .colon:
                 out.append(":"); out.append("null"); note(.missingValue)
             case .value:
@@ -198,6 +230,7 @@ public enum JSONRepair {
         }
 
         mutating func comma() {
+            defer { lastComma = i }
             switch expect {
             case .commaOrEnd:
                 out.append(",")
@@ -209,7 +242,7 @@ public enum JSONRepair {
                 out.append("null"); out.append(","); note(.missingValue)
                 expect = .key
             default:
-                note(.trailingComma)     // a leading or doubled comma
+                note(.strayComma)     // a leading or doubled comma
             }
         }
 

@@ -17,9 +17,12 @@ struct DiagramResultView: View {
         nil
         #endif
     }()
-    @State private var zoom: CGFloat = 1
+    /// The zoom the person chose. Until then the diagram follows the size of the window.
+    @State private var chosenZoom: CGFloat?
+    /// The person asked for all of it, however small.
+    @State private var showsWhole = false
     @State private var pinchBase: CGFloat?
-    @State private var fittedFor: String?
+    @State private var viewport = CGSize.zero
     @Environment(\.colorScheme) private var scheme
 
     private var diagram: Diagram? {
@@ -30,8 +33,9 @@ struct DiagramResultView: View {
         if let diagram, !diagram.nodes.isEmpty {
             let geometry = DiagramGeometry(diagram)
             let key = diagram.nodes.map(\.id).joined(separator: "|")
+            let zoom = chosenZoom ?? Self.fitting(geometry, in: viewport, whole: showsWhole)
             VStack(spacing: 0) {
-                toolbar(diagram, geometry)
+                toolbar(diagram, geometry, zoom: zoom)
                 HStack(spacing: 0) {
                     GeometryReader { viewport in
                         ScrollView([.horizontal, .vertical]) {
@@ -48,14 +52,11 @@ struct DiagramResultView: View {
                             .onChanged { value in
                                 let base = pinchBase ?? zoom
                                 pinchBase = base
-                                zoom = Self.clamp(base * value.magnification)
+                                chosenZoom = Self.clamp(base * value.magnification)
                             }
                             .onEnded { _ in pinchBase = nil })
-                        .onAppear { fit(geometry, in: viewport.size, key: key) }
-                        .onChange(of: key) { fit(geometry, in: viewport.size, key: key) }
-                        // The button: all of it, however small.
-                        .onChange(of: fittedFor) { if fittedFor == nil { fit(geometry, in: viewport.size, key: key, whole: true) } }
                     }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
                     if let id = selection, let node = diagram.nodes.first(where: { $0.id == id }) {
                         Divider()
                         DiagramInspector(diagram: diagram, node: node) { next in
@@ -71,7 +72,11 @@ struct DiagramResultView: View {
                     MetadataStrip(rows: Array(output.metadata.filter { $0.value.count <= 60 }.prefix(6)))
                 }
             }
-            .onChange(of: key) { if let s = selection, !diagram.nodes.contains(where: { $0.id == s }) { selection = nil } }
+            .onChange(of: key) {
+                chosenZoom = nil
+                showsWhole = false
+                if let s = selection, !diagram.nodes.contains(where: { $0.id == s }) { selection = nil }
+            }
         } else {
             Text("Nothing to draw").foregroundStyle(Palette.subtle).frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -79,19 +84,18 @@ struct DiagramResultView: View {
 
     static func clamp(_ z: CGFloat) -> CGFloat { min(max(z, 0.3), 2.5) }
 
-    /// Fits a new diagram to the window, but never so small that the cards cannot be read (or past 100 %): a wide
-    /// diagram scrolls instead. A diagram whose nodes did not change keeps the zoom the person chose.
-    private func fit(_ geometry: DiagramGeometry, in viewport: CGSize, key: String, whole: Bool = false) {
-        guard fittedFor != key, viewport.width > 0 else { return }
-        fittedFor = key
+    /// Fits the diagram to the window, but never so small that the cards cannot be read (or past 100 %): a wide
+    /// diagram scrolls instead.
+    private static func fitting(_ geometry: DiagramGeometry, in viewport: CGSize, whole: Bool = false) -> CGFloat {
+        guard viewport.width > 0, viewport.height > 0 else { return 1 }
         let scale = min(viewport.width / geometry.size.width, viewport.height / geometry.size.height)
-        zoom = Self.clamp(min(1, whole ? scale : max(scale, Self.readable)))
+        return clamp(min(1, whole ? scale : max(scale, readable)))
     }
 
     /// Below this the cards' small print stops being legible.
-    static let readable: CGFloat = 0.8
+    static let readable: CGFloat = 0.72
 
-    /// The tool screen for the visualisers: the usual two cards, with most of the width for the drawing.
+    /// The tool screen for the visualisers: the usual two cards, with most of the room for the drawing.
     struct Screen: View {
         @Bindable var session: ToolSession
         @State private var editor = EditorController()
@@ -99,7 +103,7 @@ struct DiagramResultView: View {
             VStack(spacing: 0) {
                 OptionBar(session: session)
                 SourceResultLayout(session: session, stacked: session.orientation == .vertical,
-                                   showsResult: session.output != nil || session.settledError != nil, initialRatio: 0.32) {
+                                   showsResult: session.output != nil || session.settledError != nil, initialRatio: session.orientation == .vertical ? 0.2 : 0.32) {
                     SourceCard(session: session, controller: editor)
                 } result: {
                     ResultCard(session: session, onJump: { editor.reveal($0) })
@@ -108,17 +112,19 @@ struct DiagramResultView: View {
         }
     }
 
-    private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry) -> some View {
+    private func zoomTo(_ z: CGFloat) { chosenZoom = Self.clamp(z) }
+
+    private func toolbar(_ diagram: Diagram, _ geometry: DiagramGeometry, zoom: CGFloat) -> some View {
         HStack(spacing: Space.sm) {
             Text(selection == nil ? "Click a card for its details" : "").font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
             Spacer(minLength: Space.sm)
-            Button { zoom = Self.clamp(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
+            Button { zoomTo(zoom / 1.25) } label: { Image(systemName: "minus.magnifyingglass") }
                 .help("Zoom out").accessibilityLabel("Zoom out")
-            Button("\(Int((zoom * 100).rounded()))%") { zoom = 1 }
+            Button("\(Int((zoom * 100).rounded()))%") { zoomTo(1) }
                 .font(.caption.monospacedDigit()).frame(minWidth: 40).help("Actual size")
-            Button { zoom = Self.clamp(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
+            Button { zoomTo(zoom * 1.25) } label: { Image(systemName: "plus.magnifyingglass") }
                 .help("Zoom in").accessibilityLabel("Zoom in")
-            Button { fittedFor = nil } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
+            Button { chosenZoom = nil; showsWhole = true } label: { Image(systemName: "arrow.up.left.and.down.right.magnifyingglass") }
                 .help("Fit to window").accessibilityLabel("Fit to window")
             Divider().frame(height: 14)
             Button { copyImage(diagram, geometry) } label: { Label("Copy image", systemImage: "photo") }
@@ -148,8 +154,8 @@ struct DiagramResultView: View {
 // MARK: - Geometry
 
 enum DiagramMetrics {
-    static let cardWidth: CGFloat = 220
-    static let columnGap: CGFloat = 100
+    static let cardWidth: CGFloat = 200
+    static let columnGap: CGFloat = 76
     static let rowGap: CGFloat = 18
     static let margin: CGFloat = 28
     static let padding: CGFloat = 10
@@ -315,7 +321,7 @@ struct DiagramCard: View {
                 Image(systemName: node.symbol).font(.caption2.weight(.semibold)).foregroundStyle(tone)
                 Text((node.badge ?? "").uppercased()).font(.caption2.weight(.semibold)).tracking(0.4).foregroundStyle(tone).lineLimit(1)
                 Spacer(minLength: 0)
-                if node.external { Image(systemName: "questionmark.circle").font(.caption2).foregroundStyle(Palette.subtle).help("Not defined in this input") }
+                if node.external { Image(systemName: "questionmark.circle").font(.caption2).foregroundStyle(Palette.subtle).help("Not defined in this text") }
             }
             .frame(height: 14)
             Text(node.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).frame(height: 18)
@@ -350,7 +356,7 @@ struct DiagramCard: View {
         .shadow(color: .black.opacity(selected ? 0.18 : 0.06), radius: selected ? 8 : 3, y: selected ? 3 : 1)
         .contentShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .onHover { hovering = $0 }
-        .help(node.subtitle.map { "\(node.title) — \($0)" } ?? node.title)
+        .help(node.subtitle.map { "\(node.title), \($0)" } ?? node.title)
         .accessibilityElement(children: .combine)
         .accessibilityLabel([node.badge, node.title, node.subtitle].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Shows details and connections")

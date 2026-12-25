@@ -13,14 +13,14 @@ final class SSHFingerprintTests: XCTestCase {
     func testFingerprintsMatchSSHKeygen() async throws {
         for c in cases {
             let out = try await TT.run("ssh.fingerprint", TT.fixture(c.file))
-            XCTAssertEqual(TT.meta(out, "SHA-256"), c.sha, c.file)
+            XCTAssertEqual(out.text, c.sha, c.file)
             let md5 = TT.meta(out, "MD5") ?? ""
             XCTAssertTrue(md5 == c.md5 || "MD5:" + md5 == c.md5, "\(c.file): \(md5)")
             XCTAssertEqual(TT.meta(out, "Bits"), c.bits, c.file)
             XCTAssertTrue(TT.meta(out, "Type")?.hasPrefix(c.type) == true, c.file)
             // Randomart must be byte-identical to `ssh-keygen -lv`.
             let art = TT.fixture(c.file.replacingOccurrences(of: ".pub", with: ".art")).trimmingCharacters(in: .newlines)
-            XCTAssertEqual(out.text, art, "randomart \(c.file)")
+            XCTAssertEqual(TT.meta(out, "Random art"), art, "randomart \(c.file)")
             XCTAssertTrue(TT.meta(out, "Comment")?.hasPrefix("test-") == true)
         }
     }

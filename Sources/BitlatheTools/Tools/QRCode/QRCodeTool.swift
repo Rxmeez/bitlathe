@@ -7,7 +7,7 @@ import BitlatheCore
 public struct QRCodeTool: DevTool {
     public static let id = "qr.code"
     public static let name = "QR Code"
-    public static let summary = "Generate QR codes with colours, a centre logo and error correction — PNG or SVG — and read QR codes from images"
+    public static let summary = "Make QR codes, with colours and a logo if you like, and read them from images"
     public static let category = ToolCategory.generate
     public static let symbol = "qrcode"
     public static let keywords = ["qr", "qr code", "barcode", "scan", "read", "generate", "svg", "wifi", "vcard", "url"]
@@ -43,7 +43,7 @@ public struct QRCodeTool: DevTool {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = correction
-        guard let img = filter.outputImage, let cg = ImageRender.render(ciImage: img) else { throw ToolError("Could not generate the QR code", hint: "Input may be too long (max ~2950 bytes at level L)") }
+        guard let img = filter.outputImage, let cg = ImageRender.render(ciImage: img) else { throw ToolError("Could not generate the QR code", hint: "The text may be too long: a code holds about 2,950 bytes at error correction L") }
         let w = cg.width, h = cg.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { throw ToolError("Render failure") }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
@@ -112,7 +112,7 @@ public struct QRCodeTool: DevTool {
         let bgRaw = options.background.trimmed().lowercased()
         let bg: RGBA? = bgRaw == "transparent" || bgRaw == "none" || bgRaw.isEmpty ? nil : ColorParser.parse(options.background)?.0
         var rows = [MetaRow("Modules", "\(m.count) × \(m.count) (version \((m.count - 17) / 4))"), MetaRow("Error correction", options.correction), MetaRow("Payload", "\(text.utf8.count) bytes")]
-        if let bg, fg.contrast(with: bg) < 3 { rows.append(MetaRow("Warning", "Low contrast between foreground and background — scanners may fail", style: .warning)) }
+        if let bg, fg.contrast(with: bg) < 3 { rows.append(MetaRow("Warning", "The two colours are too alike for some scanners", style: .warning)) }
         if options.format == "svg" {
             let svg = Self.svg(m, foreground: fg.hex, background: bg?.hex, quiet: options.quietZone, rounded: options.rounded, size: options.size)
             return ToolOutput(.image(Data(svg.utf8), .svg), facets: [OutputFacet("SVG source", text: svg, language: .xml)], metadata: rows, suggestedFileName: "qrcode.svg")

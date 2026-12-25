@@ -26,7 +26,7 @@ public extension String {
         return utf16.count
     }
 
-    var lineCount: Int { isEmpty ? 0 : reduce(into: 1) { if $1 == "\n" { $0 += 1 } } }
+    var lineCount: Int { isEmpty ? 0 : reduce(into: 1) { if $1 == "\n" || $1 == "\r\n" { $0 += 1 } } }
 
     var nsRange: NSRange { NSRange(location: 0, length: utf16.count) }
 

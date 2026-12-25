@@ -105,6 +105,13 @@ public struct HTTPReferenceTool: DevTool {
         ("11434", "Ollama", "ollama"), ("25565", "Minecraft", "minecraft"), ("27017", "MongoDB", "mongodb mongo"),
     ].map { Entry(kind: "port", name: $0.0, title: $0.1, detail: $0.1, spec: $0.2) }
 
+    /// "502", "502 Bad Gateway", "bad gateway", "ETag", "PATCH".
+    static func exact(_ query: String, scope: String) -> Entry? {
+        let q = query.trimmed().lowercased()
+        let pool = (scope == "all" || scope == "status" ? statuses : []) + (scope == "all" || scope == "headers" ? headers : []) + (scope == "all" || scope == "methods" ? methods : [])
+        return pool.first { $0.name.lowercased() == q || $0.kind == "status" && ($0.title.lowercased() == q || "\($0.name) \($0.title)".lowercased() == q) }
+    }
+
     public static func search(_ query: String, scope: String = "all") -> [Entry] {
         if scope == "ports" {
             let q = query.lowercased()
@@ -117,9 +124,11 @@ public struct HTTPReferenceTool: DevTool {
         let q = query.trimmed().lowercased()
         if q.isEmpty { return pool }
         if let n = Int(q) {
-            if let exact = pool.first(where: { $0.kind == "status" && $0.name == String(n) }) { return [exact] + pool.filter { $0.kind == "status" && $0.name.hasPrefix(String(n / 100)) && $0.name != String(n) } }
+            if let exact = pool.first(where: { $0.kind == "status" && $0.name == String(n) }) { return [exact] }
             return pool.filter { $0.name.hasPrefix(q) }
         }
+        // "4xx" is the whole family.
+        if q.count == 3, q.hasSuffix("xx"), q.first?.isNumber == true { return pool.filter { $0.kind == "status" && $0.name.hasPrefix(q.prefix(1)) } }
         let exact = pool.filter { $0.name.lowercased() == q || $0.title.lowercased() == q }
         if !exact.isEmpty { return exact }
         let scored = pool.compactMap { e -> (Entry, Int)? in
@@ -134,20 +143,31 @@ public struct HTTPReferenceTool: DevTool {
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
+        // One code, header or method was named: say what it is, and nothing about its neighbours.
+        if let e = Self.exact(text, scope: options.scope) { return Self.answer(e) }
         let results = Self.search(text, scope: options.scope)
-        if results.isEmpty { throw ToolError("Nothing matches \"\(text)\"", hint: "Try a status code (404), a header name (ETag) or a word (cache)") }
+        if results.isEmpty { throw ToolError("Nothing here is called \"\(text)\"", hint: "Try a status code (404), a header name (ETag) or a word (cache)") }
+        if results.count == 1, let e = results.first { return Self.answer(e) }
         let rows = results.prefix(60).map { e -> MetaRow in
             switch e.kind {
-            case "status":
-                let code = Int(e.name) ?? 0
-                let style: MetaRow.Style = code >= 500 ? .danger : (code >= 400 ? .warning : (code >= 200 && code < 300 ? .success : .plain))
-                return MetaRow("\(e.name) \(e.title)", "\(e.detail)  [\(e.spec)]", style: style)
+            case "status": return MetaRow("\(e.name) \(e.title)", "\(e.detail)  [\(e.spec)]")
             case "header": return MetaRow(e.name, "\(e.detail)  e.g. \(e.spec)")
             default: return MetaRow(e.name, e.detail)
             }
         }
-        let listing = results.prefix(60).map { e in e.kind == "status" ? "\(e.name) \(e.title) — \(e.detail)" : "\(e.name) — \(e.detail)" }.joined(separator: "\n")
+        let listing = results.prefix(60).map { e in e.kind == "status" ? "\(e.name) \(e.title): \(e.detail)" : "\(e.name): \(e.detail)" }.joined(separator: "\n")
         return ToolOutput(text: listing, metadata: rows)
+    }
+
+    /// One thing was asked for and found, so it is the answer, with what there is to know about it.
+    static func answer(_ e: Entry) -> ToolOutput {
+        switch e.kind {
+        case "status":
+            let families = ["1": "Informational (1xx)", "2": "Success (2xx)", "3": "Redirect (3xx)", "4": "Client error (4xx)", "5": "Server error (5xx)"]
+            return ToolOutput(text: "\(e.name) \(e.title)", metadata: [MetaRow("Meaning", e.detail), MetaRow("Kind", families[String(e.name.prefix(1))] ?? "Status code"), MetaRow("Defined in", e.spec)])
+        case "header": return ToolOutput(text: e.name, metadata: [MetaRow("Meaning", e.detail), MetaRow("Example", e.spec, style: .mono)])
+        default: return ToolOutput(text: e.name, metadata: [MetaRow("Meaning", e.detail)])
+        }
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

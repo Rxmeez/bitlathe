@@ -268,7 +268,7 @@ public enum X509 {
         if notBefore > now { warnings.append("Certificate is not valid yet") }
         if sigAlg.contains("SHA-1") || sigAlg.contains("MD5") { warnings.append("Weak signature algorithm: \(sigAlg)") }
         if pkName.hasPrefix("RSA"), pkBits < 2048 { warnings.append("Weak RSA key: \(pkBits) bits") }
-        if version == 3, ext.sans.isEmpty, !ext.isCA { warnings.append("No Subject Alternative Names — modern browsers ignore the CN") }
+        if version == 3, ext.sans.isEmpty, !ext.isCA { warnings.append("There are no Subject Alternative Names, and browsers no longer read the common name") }
         if subject == issuer { warnings.append("Self-signed certificate") }
         if notAfter.timeIntervalSince(notBefore) > 398 * 86400, !ext.isCA { warnings.append("Validity longer than 398 days; public CAs no longer issue these") }
         let spkiData = spki.encoded
@@ -283,7 +283,7 @@ public enum X509 {
             MetaRow("Subject", subject.isEmpty ? "(empty)" : subject),
             MetaRow("Issuer", issuer),
             MetaRow("Valid from", df.string(from: notBefore) + " UTC"),
-            MetaRow("Valid until", df.string(from: notAfter) + " UTC" + (notAfter < now ? " — EXPIRED" : " (\(days) days left)"), style: notAfter < now ? .danger : (days < 30 ? .warning : .success)),
+            MetaRow("Valid until", df.string(from: notAfter) + " UTC" + (notAfter < now ? " (expired)" : " (\(days) days left)"), style: notAfter < now ? .danger : (days < 30 ? .warning : .success)),
             MetaRow("Serial", serialData.hexString.chunked(2).joined(separator: ":").uppercased(), style: .mono),
             MetaRow("Version", "v\(version)"),
             MetaRow("Signature algorithm", sigAlg),

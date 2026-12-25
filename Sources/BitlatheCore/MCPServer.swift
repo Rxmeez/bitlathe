@@ -246,13 +246,13 @@ public struct MCPServer: Sendable {
         default: break
         }
         if !output.metadata.isEmpty {
-            blocks.append(["type": "text", "text": output.metadata.map { "\($0.label): \($0.value)" }.joined(separator: "\n")])
+            blocks.append(["type": "text", "text": output.metadata.map { "\($0.label): \($0.copyText)" }.joined(separator: "\n")])
         }
         if !output.warnings.isEmpty { blocks.append(["type": "text", "text": "Warnings:\n" + output.warnings.joined(separator: "\n")]) }
         if blocks.isEmpty { blocks.append(["type": "text", "text": "(no output)"]) }
         var result: [String: Any] = ["content": blocks, "isError": false]
         if !output.metadata.isEmpty || output.isValid != nil {
-            var structured: [String: Any] = ["details": Dictionary(output.metadata.map { ($0.label, $0.value) }, uniquingKeysWith: { a, _ in a })]
+            var structured: [String: Any] = ["details": Dictionary(output.metadata.map { ($0.label, $0.copyText) }, uniquingKeysWith: { a, _ in a })]
             if let v = output.isValid { structured["valid"] = v }
             result["structuredContent"] = structured
         }

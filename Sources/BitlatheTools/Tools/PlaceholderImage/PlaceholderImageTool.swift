@@ -5,7 +5,7 @@ import BitlatheCore
 public struct PlaceholderImageTool: DevTool {
     public static let id = "image.placeholder"
     public static let name = "Placeholder Image"
-    public static let summary = "Generate placeholder images of any size with colours and a label — PNG, JPEG or SVG"
+    public static let summary = "Generate placeholder images of any size with colours and a label, as PNG, JPEG or SVG"
     public static let category = ToolCategory.generate
     public static let symbol = "photo.artframe"
     public static let keywords = ["placeholder", "image", "dummy", "mock", "thumbnail", "png", "svg", "generate", "size"]
@@ -14,7 +14,7 @@ public struct PlaceholderImageTool: DevTool {
     public static let optionFields: [OptionField] = [
         .text("background", "Background", placeholder: "#E5E7EB or random", default: "#E5E7EB"),
         .text("foreground", "Text colour", placeholder: "#6B7280", default: "#6B7280"),
-        .text("label", "Label", placeholder: "defaults to WIDTH×HEIGHT"),
+        .text("label", "Label", placeholder: "The size"),
         .segmented("format", "Format", [.init("png", "PNG"), .init("jpeg", "JPEG"), .init("svg", "SVG")], default: "png"),
         .toggle("gradient", "Gradient", help: "Subtle diagonal gradient from the background colour"),
         .toggle("grid", "Grid"),

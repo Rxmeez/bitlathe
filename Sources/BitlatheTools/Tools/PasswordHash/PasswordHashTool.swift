@@ -72,7 +72,7 @@ public struct PasswordHashTool: DevTool {
         }
         let dur = clock.now - start
         rows.insert(MetaRow("Algorithm", options.algorithm), at: 0)
-        rows.append(MetaRow("Time", DurationFormatter.ms(dur) + (dur < .milliseconds(50) ? " — consider a higher cost for production" : "")))
+        rows.append(MetaRow("Time", DurationFormatter.ms(dur) + (dur < .milliseconds(50) ? ", which is quick to guess at: use a higher cost for real passwords" : "")))
         rows.append(MetaRow("Length", "\(hash.count) chars"))
         return ToolOutput(text: hash, metadata: rows)
     }

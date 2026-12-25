@@ -11,7 +11,7 @@ public struct FileChecksumTool: DevTool {
     public static let keywords = ["checksum", "sha256", "md5", "sha1", "sha512", "crc32", "verify", "integrity", "file", "hash", "download"]
     public static let io = ToolIO(input: .file, output: .text, acceptsFiles: true)
     public static let optionFields: [OptionField] = [
-        .text("expected", "Expected", placeholder: "paste a hash to compare", help: "Any of the algorithms; matched case-insensitively"),
+        .text("expected", "Compare with", placeholder: "Paste a hash", help: "Any of the algorithms; matched case-insensitively"),
         .toggle("uppercase", "Uppercase"),
     ]
     public struct Options: ToolOptions {

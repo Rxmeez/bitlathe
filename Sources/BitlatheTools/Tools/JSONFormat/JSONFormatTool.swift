@@ -59,7 +59,7 @@ public struct JSONFormatTool: DevTool {
         } catch let e as ToolError {
             if options.inputMode == "repair", let repaired = JSONRepair.repair(text), let mended = try? JSONParser.parse(repaired.json) {
                 value = mended
-                warnings.append("Repaired: " + repaired.fixes.joined(separator: ", ") + ". Check the result against the original.")
+                warnings.append(ToolOutput.repairPrefix + repaired.fixes.joined(separator: ", ") + ". Check the result against the original.")
                 metadata.append(MetaRow("Repairs", "\(repaired.fixes.count)", style: .warning))
                 repair = repaired
             } else {

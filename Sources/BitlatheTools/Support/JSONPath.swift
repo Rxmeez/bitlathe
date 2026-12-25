@@ -107,7 +107,7 @@ public enum JSONPath {
                 let start = i
                 while i < chars.count, chars[i] != ".", chars[i] != "[" { i += 1 }
                 let name = String(chars[start..<i])
-                if name.isEmpty { throw ToolError("Empty path segment at position \(i)") }
+                if name.isEmpty { throw ToolError("A name goes after the dot") }
                 segs.append(.key(name))
             } else if c == "[" {
                 var depth = 1
@@ -121,7 +121,7 @@ public enum JSONPath {
                     else if cj == "]" { depth -= 1; if depth == 0 { break } }
                     j += 1
                 }
-                guard j < chars.count else { throw ToolError("Unterminated '[' in path") }
+                guard j < chars.count else { throw ToolError("The [ is not closed yet") }
                 let inner = String(chars[(i + 1)..<j]).trimmingCharacters(in: .whitespaces)
                 segs.append(try parseBracket(inner))
                 i = j + 1

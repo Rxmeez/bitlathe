@@ -282,6 +282,12 @@ public struct ToolOutput: Sendable, Equatable {
     }
 
     public static let empty = ToolOutput(.none)
+    /// How the warning starts that lists what had to be mended to read the input.
+    public static let repairPrefix = "Repaired: "
+    /// What was mended, as a sentence of its own.
+    public var repairs: String? {
+        warnings.first { $0.hasPrefix(Self.repairPrefix) }.map { JSONRepair.capitalised(String($0.dropFirst(Self.repairPrefix.count))) }
+    }
     public var text: String { payload.text ?? "" }
 }
 

@@ -75,13 +75,16 @@ public struct CodeEditor: NSViewRepresentable {
     public var onDrop: (([URL]) -> Void)?
     /// scratchpad: optional handle for multi-selection access and grouped in-place edits.
     public var controller: EditorController?
+    /// The text can be clicked into and has a caret, but is not changed here: whoever gave it is told what was to be
+    /// replaced with what, and makes the change where the text belongs.
+    public var onEdit: ((NSRange, String) -> Void)?
     /// Told how tall the text is whenever that changes, for editors that grow with what is in them.
     public var onHeight: ((CGFloat) -> Void)?
 
     public init(text: Binding<String>, language: CodeLanguage = .plain, isEditable: Bool = true, placeholder: String = "",
                 error: ToolError? = nil, annotations: [Annotation] = [], config: EditorConfig, selection: Binding<NSRange>? = nil,
                 onPaste: ((String) -> Void)? = nil, onDrop: (([URL]) -> Void)? = nil, controller: EditorController? = nil,
-                onHeight: ((CGFloat) -> Void)? = nil) {
+                onEdit: ((NSRange, String) -> Void)? = nil, onHeight: ((CGFloat) -> Void)? = nil) {
         _text = text
         self.language = language
         self.isEditable = isEditable
@@ -93,6 +96,7 @@ public struct CodeEditor: NSViewRepresentable {
         self.onPaste = onPaste
         self.onDrop = onDrop
         self.controller = controller
+        self.onEdit = onEdit
         self.onHeight = onHeight
     }
 
@@ -261,7 +265,7 @@ public struct CodeEditor: NSViewRepresentable {
                 highlightNow()
                 measure()
                 // Read from the top, even with the caret waiting at the end.
-                if p.isEditable { staysAtTopUntil = Date(timeIntervalSinceNow: 0.8); toTop() }
+                if p.controller?.takeUpAgain() != true, p.isEditable { staysAtTopUntil = Date(timeIntervalSinceNow: 0.8); toTop() }
                 lastLanguage = p.language
                 sentSelection = caret
                 if let selection = p.selection { DispatchQueue.main.async { selection.wrappedValue = caret } }
@@ -390,9 +394,18 @@ public struct CodeEditor: NSViewRepresentable {
 
         func highlightNow() {
             guard let tv = textView, let storage = tv.textStorage else { return }
+            let top = tv.enclosingScrollView?.contentView.bounds.origin.y ?? 0
             storage.beginEditing()
             Highlighter.highlight(storage, language: parent.language, colors: colors)
             storage.endEditing()
+            // New colours make the text lay itself out again. Until it has, the view is short, and a long text that is
+            // scrolled down would jump.
+            guard top > 0, storage.length < 200_000, let lm = tv.layoutManager, let container = tv.textContainer, let scroll = tv.enclosingScrollView else { return }
+            lm.ensureLayout(for: container)
+            let clip = scroll.contentView
+            guard abs(clip.bounds.origin.y - top) > 0.5 else { return }
+            clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
+            scroll.reflectScrolledClipView(clip)
         }
 
         private func scheduleHighlight() {
@@ -451,6 +464,12 @@ public struct CodeEditor: NSViewRepresentable {
         }
 
         // MARK: Delegate
+
+        public func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
+            guard let onEdit = parent.onEdit, !isUpdating, let replacementString else { return true }
+            onEdit(range, replacementString)
+            return false
+        }
 
         public func textDidChange(_ notification: Notification) {
             guard !isUpdating, let tv = textView else { return }

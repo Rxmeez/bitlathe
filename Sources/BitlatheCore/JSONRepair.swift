@@ -510,6 +510,9 @@ public enum JSONRepair {
             var trail: Trail?
             /// The comma just read.
             var comma = 0
+            /// The last bracket was taken out because more came after it. Then a later one has to close the document:
+            /// putting it back at the end would be moving what follows a finished document into it.
+            var needsEnd = false
 
             func adding(_ edit: Edit, _ price: Double) -> State {
                 var s = self
@@ -556,7 +559,7 @@ public enum JSONRepair {
             let sorted = states.enumerated().sorted { ($0.element.cost, $0.offset) < ($1.element.cost, $1.offset) }.map(\.element)
             var kept: [State] = []
             for s in sorted where s.cost <= sorted[0].cost + slack && kept.count < widest {
-                if !kept.contains(where: { $0.expect == s.expect && $0.frame?.shape == s.frame?.shape }) { kept.append(s) }
+                if !kept.contains(where: { $0.expect == s.expect && $0.needsEnd == s.needsEnd && $0.frame?.shape == s.frame?.shape }) { kept.append(s) }
             }
             return kept
         }
@@ -601,7 +604,7 @@ public enum JSONRepair {
                 let isAskew = token.isFirst && token.indent != openerIndent(frame)
                 if (token.text == "}") == frame.isObject {
                     // The last bracket, with more to come: one too many.
-                    if frame.parent == nil, i + 1 < tokens.count { found.append(unwanted) }
+                    if frame.parent == nil, i + 1 < tokens.count { var t = unwanted; t.needsEnd = true; found.append(t) }
                     s.cost += isAskew ? 0.4 : 0
                     s.pop()
                     found.append(s)
@@ -664,7 +667,9 @@ public enum JSONRepair {
                     // Without a colon it is a key only if a value follows, or the text stops here.
                     let next = i + 1 < tokens.count ? tokens[i + 1].kind : nil
                     let isCutOff = next == nil && token.text == (token.keyText ?? token.text) && s.comma >= 0
-                    guard isKey || isCutOff || next == .scalar || next == .open else { return }
+                    // A bare word there is more likely not part of the document at all.
+                    let lacksColon = token.keyText == nil && (next == .scalar || next == .open)
+                    guard isKey || isCutOff || lacksColon else { return }
                     s.expect = .colon
                     found.append(s)
                 case .commaOrEnd:
@@ -720,6 +725,7 @@ public enum JSONRepair {
         private func finish(_ state: State) -> State? {
             var s = state
             guard s.expect != .done else { return s }
+            guard !s.needsEnd else { return nil }
             switch s.expect {
             case .key, .item: s = s.adding(.drop(s.comma, .trailingComma), 0.5)
             case .value, .colon: guard s.frame != nil else { return nil }; s = s.adding(.null(before: tokens.count), 3)

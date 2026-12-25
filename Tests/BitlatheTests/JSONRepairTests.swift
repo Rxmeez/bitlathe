@@ -48,7 +48,7 @@ final class JSONRepairTests: XCTestCase {
         XCTAssertEqual(fix("{\"name\": \"Ada,\n \"age\": 3, \"c\": \"d\"}"), #"{"name":"Ada","age":3,"c":"d"}"#)
         XCTAssertEqual(fix(#"{"path": "C:\Program Files\x", "b": 1}"#), #"{"path":"C:\\Program Files\\x","b":1}"#)
         // Text after the end is neither dropped nor guessed at.
-        for text in [#"{"b":1,"a":[1,2]}7"#, #"{"a":1} and more"#, #"{"a":1}].name"#, #"{"a": 1, 2, 3}"#, #"{"a": "b" "c"}"#, #"{"a": 1,000}"#] { XCTAssertNil(fix(text), text) }
+        for text in [#"{"b":1,"a":[1,2]}7"#, #"{"a":1} and more"#, #"{"a":1}].name"#, #"[1,2] 7"#, #"{"a":1}.users["#, #"{"a": 1, 2, 3}"#, #"{"a": "b" "c"}"#, #"{"a": 1,000}"#] { XCTAssertNil(fix(text), text) }
     }
 
     func testMarksPointAtTheChangeInBothTexts() throws {

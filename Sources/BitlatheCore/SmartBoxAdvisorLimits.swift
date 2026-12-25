@@ -34,10 +34,13 @@ extension SmartBox.Advisor {
     /// Words for the form of a result, or for which part of the data counts. They are never said by the way.
     private static let formal: Set<String> = Set([
         "uppercase", "lowercase", "capital", "capitals", "quoted", "quote", "quotes", "comma", "commas", "semicolon", "semicolons", "tab", "tabs", "pipe", "pipes", "bracket", "brackets", "heading", "headings", "header",
-        "headers", "column", "columns", "first", "last", "second", "third", "alphabetically", "alphabetical", "sorted", "reversed", "unique", "repeated", "smallest", "largest", "biggest", "highest", "lowest", "longest",
+        "headers", "first", "last", "second", "third", "alphabetically", "alphabetical", "sorted", "reversed", "unique", "repeated", "smallest", "largest", "biggest", "highest", "lowest", "longest",
         "shortest", "padded", "wrap", "wrapped", "indented", "optional", "comments", "rename", "drop", "sum", "total", "average", "often", "yesterday", "tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday",
-        "saturday", "sunday", "week", "month", "year", "rows", "separated", "ascending", "descending", "odd", "even", "digits",
+        "saturday", "sunday", "month", "year", "separated", "ascending", "descending", "odd", "even",
     ].map(stem))
+
+    /// Praise, not a setting: "with a decent cost".
+    private static let loose: Set<String> = ["decent", "good", "nice", "proper", "legible", "readable", "neat", "safe", "safely", "strong", "secure", "real", "normal", "usual", "standard", "simple", "human", "humans", "phone", "phones", "everything", "once"]
 
     /// The part of a request an action does nothing about, in the person's words. Nil when all of it is used, or when what is
     /// left only says what it is for ("for the cafe", "so I can test").
@@ -48,30 +51,45 @@ extension SmartBox.Advisor {
         let input = Set(tokens((action.inputOverride ?? "") + " " + (action.secondaryInput ?? "")))
         let settings = action.options.filter { key, value in action.tool.optionFields.first { $0.key == key }?.defaultValue != value }.values.map(\.stringValue).joined(separator: " ")
         var used = Set(tokens(settings).map(stem))
+        if action.options["length"] != nil { used.formUnion(["character", "char", "letter", "digit", "long"].map(stem)) }
         for field in action.tool.optionFields where action.options[field.key] != nil { used.formUnion(tokens(field.label + " " + field.key).map(stem)) }
 
         // The request in parts, each opened by a joint or a comma.
         struct Part { var opening = "", words: [(text: String, range: Range<String.Index>)] = [] }
         var parts = [Part()]
         var before: Character = " "
-        for m in request.matches(of: /[\p{L}\d][\p{L}\d'’._-]*|[<>=≥≤]+|[,;:]/) {
+        // The data is no part of the wish: a web address has words, colons and numbers of its own.
+        var masked = request
+        for piece in ([action.inputOverride, action.secondaryInput].compactMap { $0 } + Finder.pieces(in: request).map(\.text)).sorted(by: { $0.count > $1.count }) where piece.count > 1 && !piece.contains("\n") && piece.contains(where: { !$0.isNumber && $0 != "." }) {
+            masked = masked.replacingOccurrences(of: piece, with: String(repeating: "\u{2022}", count: piece.count))
+        }
+        guard masked.count == request.count else { return nil }
+        for m in masked.matches(of: /[\p{L}\d][\p{L}\d'’._-]*|[<>=≥≤]+|[,;:]/) {
             let text = String(m.output).lowercased()
+            let range = request.index(request.startIndex, offsetBy: masked.distance(from: masked.startIndex, to: m.range.lowerBound))..<request.index(request.startIndex, offsetBy: masked.distance(from: masked.startIndex, to: m.range.upperBound))
             if text.first.map({ ",;:".contains($0) }) == true { before = ","; continue }
             let isJoint = joints.contains(text)
             if isJoint || before == "," && !(parts.last?.words.isEmpty ?? true) { parts.append(Part(opening: isJoint ? text : ",")) }
             before = " "
-            parts[parts.count - 1].words.append((text, m.range))
+            parts[parts.count - 1].words.append((text, range))
         }
 
-        func isLeft(_ word: String) -> Bool { left.contains(word) || tokens(word).contains(where: left.contains) }
+        func isLeft(_ word: String) -> Bool { !joints.contains(word) && !loose.contains(word) && !used.contains(stem(word)) && !isMeant(word, by: action) && (left.contains(word) || tokens(word).contains(where: left.contains)) }
         func isAsked(_ part: Part, _ index: Int) -> Bool {
             let words = part.words.map(\.text)
             if words.contains(where: { "<>=≥≤".contains($0.first ?? " ") }) { return index > 0 && !words.allSatisfy(input.contains) }
             // What only the data says is data, and what an option was set by is done.
             let form = words.filter { w in tokens(w).map(stem).contains { formal.contains($0) && !used.contains($0) } && !input.contains(w) && !isMeant(w, by: action) }
-            if index > 0, !form.isEmpty { return true }
+            // "as a database column", "to capitals": what it should become, which is what the tool is for.
+            if index > 0, !form.isEmpty, !["as", "to"].contains(part.opening) || !Set(form).isDisjoint(with: ["uppercase", "lowercase", "capitals"]) { return true }
+            // "who can read a file with 640" is a question, not a choice of rows.
+            if ["who", "which", "that", "whose"].contains(part.opening), !parts[..<index].contains(where: { !$0.words.isEmpty }) { return false }
             // "so I can test", "because my boss": reasons, not wishes.
-            if ["so", "because"].contains(part.opening) || !Set(words).isDisjoint(with: ["i", "i'm", "i'd", "we", "my", "our", "you", "it's", "is", "are", "was"]) { return false }
+            if ["so", "because"].contains(part.opening) || !Set(words).isDisjoint(with: ["i", "i'm", "i'd", "we", "my", "our", "you", "it's", "is", "are", "was", "says", "said", "needs", "wants", "has", "have"]) { return false }
+            // "our old system only reads xml" says why, "only the first" says what.
+            if part.opening == "only", words.count > 1, ["opens", "reads", "eats", "accepts", "takes", "understands", "speaks", "wants", "likes", "supports", "knows"].contains(words[1]) { return false }
+            // "keys only": it stands after what it is about.
+            if part.opening == "only", words.count == 1, index > 0 { return parts[index - 1].words.count <= 2 }
             let rest = words.filter { !input.contains($0) }
             let numbers = rest.contains { isLeft($0) && $0.first?.isNumber == true }
             if numbers { return true }
@@ -86,7 +104,7 @@ extension SmartBox.Advisor {
         if asked.isEmpty { asked = parts.indices.filter { i in i == 0 && parts[i].words.contains { w in ["uppercase", "lowercase", "sorted", "unique", "quoted"].contains(w.text) && isLeft(w.text) } } }
         guard let from = asked.first, let to = asked.last else { return nil }
         // Up to the last of them: what stands between belongs to the same sentence.
-        guard let start = parts[from].words.first?.range.lowerBound, var end = parts[to].words.last?.range.upperBound else { return nil }
+        guard let start = parts[parts[from].words.count == 1 && parts[from].opening == "only" ? from - 1 : from].words.first?.range.lowerBound, var end = parts[to].words.last?.range.upperBound else { return nil }
         // "where age > 30 as json": the format is what was done.
         if to + 1 < parts.count, ["of", "for", "at", "to", "than", "between"].contains(parts[to + 1].opening), let more = parts[to + 1].words.last?.range.upperBound { end = more }
         var said = String(request[start..<end]).trimmingCharacters(in: CharacterSet(charactersIn: " .,;:!?"))
@@ -121,7 +139,7 @@ extension SmartBox.Advisor {
 
     private static let polite = "^(?:please |pls |hey |ok |can you |could you |would you |will you |i need you to |i want you to )*"
     private static let languages = "english|german|french|spanish|italian|portuguese|dutch|norwegian|swedish|danish|finnish|polish|czech|russian|ukrainian|turkish|arabic|hebrew|hindi|urdu|chinese|mandarin|japanese|korean|greek|welsh|irish|latin"
-    private static let outside = "branch|pr|prs|pull request|server|servers|production|prod|staging|repo|repository|container|containers|docker|process|port|pod|pods|service|computer|laptop|mac|machine|app|site|website|pipeline|build|database|tests|release|cluster|changes|commit|package"
+    private static let outside = "branch|pr|prs|pull request|server|servers|production|prod|staging|repo|repository|container|containers|docker|process|port|pod|pods|service|computer|laptop|mac|machine|app|site|website|pipeline|build|database|tests|release|cluster|changes|commit|package|wifi|bluetooth|lights?"
 
     nonisolated(unsafe) private static let reasons: [Reason] = [
         reason("\\btranslate\\b.*\\b(?:to|into|in) (?:\(languages))\\b|\(polite)(?:say|write) .* in (?:\(languages))\\b|^how do (?:you|i) say\\b", "Bitlathe can’t translate languages", "It changes how text is written, not what it says."),
@@ -129,8 +147,8 @@ extension SmartBox.Advisor {
         reason("\\b(?:summari[sz]e|paraphrase|proofread)\\b|\(polite)(?:write|draft|compose)\\b.*\\b(?:tests?|essay|email|letter|poem|haiku|story|song|post|article|docs|documentation|report|speech|code|script|function|readme|joke)\\b", "Bitlathe can’t write or summarise", "It converts, checks and tidies the text you give it."),
         reason("\(polite)(?:(?:send|forward|email|mail|message|dm|slack|tweet) (?:this|it|that|these|them|him|her|my|the|everyone|a message|an email)|post (?:this|it|that|these) (?:to|on|in))\\b", "Bitlathe can’t send anything", "Copy the result and paste it where it should go."),
         reason("\(polite)(?:book|buy|order|reserve|call|phone) (?:me|a|an|two|some|the)\\b|\(polite)(?:remind me|set (?:a|an|my) (?:timer|alarm|reminder)|play (?:some|a|the|my)|schedule (?:a|the|my) (?:meeting|call|appointment))\\b|\\b(?:to|in|on) my calendar\\b", "No tool here does that", "Bitlathe works on the text in the box, and nothing outside it."),
-        reason("\(polite)(?:deploy|merge|roll ?back|restart|reboot|shut ?down|kill|stop|start|install|uninstall|launch|push|publish|release|commit|delete|run|revert|scale)\\b(?=.*\\b(?:my|this|the|whatever|our|to|on|production)\\b).*\\b(?:\(outside))\\b", "Bitlathe can’t deploy or run things", "It works on the text in the box, and nothing outside it."),
-        reason("\\b(?:who|when) (?:last |has )?(?:changed|wrote|broke|deployed|committed|touched|edited)\\b|\\b(?:why|which|what|where|find|how many|fix|debug)\\b.*\\b(?:my|our|the|a) (?:[\\w-]+ ){0,3}(?:repo|repository|codebase|app|service|server|servers|cluster|pod|pods|container|containers|build|pipeline|website|site|branch|login page|machine|disk|deployment)\\b|\\b(?:on|in|from) my (?:clipboard|disk|mac|computer|repo|desktop|inbox)\\b|\\bon my clipboard\\b",
+        reason("\(polite)(?:deploy|merge|roll ?back|restart|reboot|shut ?down|kill|stop|start|install|uninstall|launch|push|publish|release|commit|delete|run|revert|scale|turn o(?:n|ff))\\b(?=.*\\b(?:my|this|the|whatever|our|to|on|production)\\b).*\\b(?:\(outside))\\b", "Bitlathe can’t deploy or run things", "It works on the text in the box, and nothing outside it."),
+        reason("\\b(?:who|when) (?:last |has )?(?:changed|wrote|broke|deployed|committed|touched|edited)\\b|\\b(?:find|fix) the bug\\b|\\b(?:why|which|what|where|find|how many|fix|debug)\\b.*\\b(?:my|our) (?:[\\w-]+ ){0,3}(?:repo|repository|codebase|app|service|server|servers|cluster|pod|pods|container|containers|build|pipeline|website|site|branch|login page|machine|disk|deployment)\\b|\\b(?:on|in|from) my (?:clipboard|disk|mac|computer|repo|desktop|inbox)\\b|\\bon my clipboard\\b",
                "Bitlathe can’t see your code, files or servers", "Paste the part you mean, such as a log or an error."),
         reason("\\b(?:is|are) (?!(?:this|it|that|the)\\b)[\\w.-]+(?: [\\w.-]+)? (?:down|offline|online|up)\\b(?: right now| now| rn| today| for)?|\\b(?:outage|weather|forecast|headlines|stock price|share price|traffic)\\b|\\blatest (?:stable )?(?:version|release) of\\b|\\bwho (?:owns|registered|won)\\b|\\bhow much (?:is|are|does|do)\\b.*\\b(?:ticket|cost|flight|house|car|subscription|licen[cs]e)\\b|\\b(?:is|does|how fast is) (?:my|this|the|our) (?:web ?site|site|web ?page|page)\\b.*\\b(?:load|fast|slow|up|down)\\b",
                "Bitlathe works offline", "It can’t look things up or check websites."),

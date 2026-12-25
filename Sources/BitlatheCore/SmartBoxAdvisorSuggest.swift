@@ -17,7 +17,9 @@ extension SmartBox.Advisor {
         var found: [(action: SmartBox.Action, strength: Double)] = []
         // "ignoring the vowels" speaks of what to leave out, and not of ignore files.
         let condition = condition(in: query.request)
-        let wish = condition.map { query.request.replacingOccurrences(of: $0, with: " ") } ?? query.request
+        let whole = condition.map { query.request.replacingOccurrences(of: $0, with: " ") } ?? query.request
+        // Nor do the words of the data: "Customer Billing Address" asks for no made-up customers.
+        let bare = Finder.withoutPieces(whole), wish = tokens(bare).isEmpty ? whole : bare
         let body = reading(of: query.text, tools: tools)?.body ?? ""
         for id in query.shortlist {
             // "replace foo with bar" has said all the tool needs.
@@ -143,8 +145,8 @@ extension SmartBox.Advisor {
            condition.range(of: "(?i)^(?:but|except|excluding|apart from|other than|without touching|leav)", options: .regularExpression) != nil, !meets(answer, condition) {
             analysis.actions[0].unmet = condition
         }
-        if analysis.kind == .data, let answer = analysis.actions.first, !["log.view", "code.view"].contains(answer.tool.id), let request = reading(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)?.request {
-            analysis.actions[0] = owningUp(answer, request, body: "")
+        if analysis.kind == .data, let answer = analysis.actions.first, !["log.view", "code.view"].contains(answer.tool.id), let read = reading(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools), answer.inputOverride != nil || !read.body.isEmpty {
+            analysis.actions[0] = owningUp(answer, read.request, body: read.body)
         }
         if analysis.kind == .words, !analysis.isSensitive, let refusal = knownRefusal(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools) { return refused(analysis, refusal, tools: tools) }
         // "ascii code for tilde" is not a search for the tools with "code" in their names.
@@ -168,7 +170,8 @@ extension SmartBox.Advisor {
         // The data keeps its answer. When the request says nothing of that tool, or speaks more plainly of another, the answer
         // owns up to not being about it.
         let other = found.first.map { strength(of: $0.tool.id, in: query.request) } ?? 0
-        if analysis.kind == .data, let answer = result.actions.first, found.first?.tool.id != answer.tool.id,
+        // Encoded text is there to be decoded, however that is said ("which sign is &copy;").
+        if analysis.kind == .data, let answer = result.actions.first, found.first?.tool.id != answer.tool.id, answer.unmet == nil, answer.tool.category != .encode || !found.isEmpty,
            query.unfit.contains(answer.tool.id) || wordsNaming(answer.tool.id, in: query.request).isEmpty || other >= strength(of: answer.tool.id, in: query.request) + 1 { result.actions[0].unmet = query.request }
         guard !found.isEmpty else { return result }
         if analysis.kind == .data {

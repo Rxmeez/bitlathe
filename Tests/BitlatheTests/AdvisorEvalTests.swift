@@ -124,6 +124,10 @@ final class AdvisorEvalTests: XCTestCase {
         for t in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map({ $0.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t") }) {
             guard let rules = SmartBox.analyse(t, tools: tools) else { continue }
             let s = await SmartBox.Advisor.withSuggestions(rules, for: t, tools: tools)
+            if ProcessInfo.processInfo.environment["BL_ADVISOR_TRACE"] == "1" {
+                let query = SmartBox.Advisor.query(for: t, analysis: rules, tools: tools)
+                print("EVAL   heard: \(SmartBox.Advisor.reading(of: t, tools: tools)?.request ?? "nothing"); shortlist: \((query?.shortlist ?? []).map { id in "\(id) \(SmartBox.Advisor.strength(of: id, in: t)) \(query?.named[id]?.mapValues(\.stringValue) ?? [:])" }.joined(separator: ", "))")
+            }
             let rows = s.actions.prefix(3).map { $0.key + ($0.unmet.map { " {NOT DONE: \($0)}" } ?? "") + ($0.reason == "Works on any text" ? "*" : "") }.joined(separator: " | ")
             print("EVAL \(s.kind) \(t.prefix(80).replacingOccurrences(of: "\n", with: "⏎")) => \(s.refusal.map { "[\($0.title)] " } ?? "")\(rows)")
         }
@@ -137,14 +141,15 @@ final class AdvisorEvalTests: XCTestCase {
         let helper = SmartBox.Advisor.Helper(executable: URL(fileURLWithPath: path))
         if useModel { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
         var lines: [String] = [], waits: [Double] = []
+        var kinds: [String: (Int, Int)] = [:]
         var n = 0, first = 0, among = 0, missed = 0, wrong = 0, others = 0, othersQuiet = 0
 
         for c in try Self.corpus(corpusPath) where c.set == set {
             let name = c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)
             guard let rules = SmartBox.analyse(c.text, tools: tools) else { continue }
             let screen = await SmartBox.Advisor.withSuggestions(rules, for: c.text, tools: tools)
-            var actions = screen.actions, answer: SmartBox.Action? = rules.kind == .words ? nil : screen.actions.first
-            if useModel, rules.kind != .command, let query = SmartBox.Advisor.query(for: c.text, analysis: rules, tools: tools) {
+            var actions = screen.actions, answer: SmartBox.Action? = rules.kind == .words ? nil : screen.actions.first, refusal = screen.refusal
+            if refusal == nil, useModel, rules.kind != .command, let query = SmartBox.Advisor.query(for: c.text, analysis: rules, tools: tools) {
                 try await Task.sleep(for: .milliseconds(350))
                 let sent = ContinuousClock.now
                 let pick = await SmartBox.Advisor.pick(for: query, in: c.text, analysis: rules, tools: tools) { query in
@@ -156,17 +161,30 @@ final class AdvisorEvalTests: XCTestCase {
                     if rules.kind == .data { actions = SmartBox.Advisor.beside(actions, with: pick.action, isFresh: true) }
                     else if pick.isAnswer { answer = pick.action }
                     else { actions = SmartBox.Advisor.choices(actions, with: pick.action, request: query.request) }
-                }
+                } else if let refused = Optional(SmartBox.Advisor.withNoTool(screen, for: c.text, tools: tools)), refused.refusal != nil { refusal = refused.refusal; actions = refused.actions }
             }
             func isRight(_ a: SmartBox.Action) -> Bool {
                 guard c.tools.contains(a.tool.id) || a.then.map({ c.tools.contains($0.tool.id) }) == true else { return false }
                 // What works on any text would work on the words of the request here, not on its data.
                 if rules.kind == .words, a.inputOverride == nil, !a.opensTool, a.tool.io.input != .none { return false }
                 // A tool that ran on the request as well as on the data has not answered it.
-                if let data = c.data, data != "suggest", !a.opensTool, a.tool.io.input != .none, (a.inputOverride ?? c.text).trimmingCharacters(in: .whitespacesAndNewlines) != data { return false }
+                if let data = c.data, data != "suggest", data != "unmet", !a.opensTool, a.tool.io.input != .none, (a.inputOverride ?? c.text).trimmingCharacters(in: .whitespacesAndNewlines) != data { return false }
                 return c.options.allSatisfy { key, values in values.contains((a.options[key] ?? a.tool.optionFields.first { $0.key == key }?.defaultValue)?.stringValue ?? "") }
             }
             let shown = actions.prefix(3).map { $0.key + ($0.unmet.map { " (not done: \($0))" } ?? "") }.joined(separator: ", ")
+            // Three kinds with a rule of their own; every line is printed, because only reading the outputs settles it.
+            if c.data == "cannot" || c.tools == ["quiet"] || c.data == "unmet" {
+                let told = refusal.map { "[\($0.title)] " } ?? "", lead = answer.map { "answer \($0.key)\($0.unmet.map { " (not done: \($0))" } ?? "") on “\(($0.inputOverride ?? "").prefix(30))”" } ?? shown
+                let isGood = switch c.data ?? "" {
+                case "cannot": refusal != nil && answer == nil
+                case "unmet": answer.map { $0.unmet != nil && isRight($0) } ?? actions.prefix(3).contains { isRight($0) && $0.unmet != nil }
+                default: refusal == nil && answer == nil && actions.first.map { $0.reason.hasPrefix("Works on") || c.text.count < 3 } ?? true
+                }
+                kinds[c.data ?? "quiet", default: (0, 0)].0 += 1
+                if isGood { kinds[c.data ?? "quiet"]!.1 += 1 }
+                lines.append("\(isGood ? "ok   " : "CHECK") \(c.data ?? "quiet") \(name): \(told)\(lead)")
+                continue
+            }
             if c.tools == ["none"] {
                 others += 1
                 if let answer { lines.append("WRONG ANSWER \(name): \(answer.key)") } else { othersQuiet += 1 }
@@ -184,6 +202,7 @@ final class AdvisorEvalTests: XCTestCase {
             if let answer, answer.unmet == nil { wrong += 1; lines.append("WRONG ANSWER \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(30))”; \(shown)") } else { missed += 1; lines.append("UNANSWERED   \(name): \(shown)") }
         }
         if useModel { await helper.stop() }
+        for (kind, count) in kinds.sorted(by: { $0.key < $1.key }) { lines.append("== \(kind): \(count.1) of \(count.0)") }
         lines.append("== whole \(set)\(useModel ? "" : ", without the model"): of \(n) requests, right first \(first) (\(percent(first, n))), right among the first three \(among) (\(percent(among, n))), unanswered \(missed) (\(percent(missed, n))), confidently wrong \(wrong) (\(percent(wrong, n))); of \(others) no tool can do, \(othersQuiet) not answered")
         print("EVAL " + lines.joined(separator: "\nEVAL "))
         if !waits.isEmpty { print("EVAL the model was asked \(waits.count) times: median \(ms(waits, 0.5)) ms, 90% \(ms(waits, 0.9)) ms, worst \(ms(waits, 1)) ms") }

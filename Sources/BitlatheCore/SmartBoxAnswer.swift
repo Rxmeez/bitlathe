@@ -15,8 +15,8 @@ extension SmartBox {
         /// The others, for whoever asks for them.
         public private(set) var more: [MetaRow] = []
 
-        init(headline: String?, copyText: String, rows: [MetaRow]) {
-            self.headline = headline; self.copyText = copyText; self.rows = rows
+        init(headline: String?, copyText: String, rows: [MetaRow], more: [MetaRow] = []) {
+            self.headline = headline; self.copyText = copyText; self.rows = rows; self.more = more
         }
 
         /// Keeps the named rows, in that order. Folding away one or two would hide more than it helps.
@@ -106,6 +106,8 @@ extension SmartBox {
 
     /// Nil when the tool's text is the answer. `wants` is the fact the request named.
     public static func answer(_ output: ToolOutput, tool: AnyTool, input: String, wants: String? = nil) -> Answer? {
+        // "255 in binary and hex": those two, and the others behind "More".
+        if let wants, let answer = several(wants, in: output) { return answer }
         let answer = whole(output, tool: tool, input: input, wants: wants)
         // The colours of a palette were all asked for.
         guard wants != "Palette", var answer = answer?.keeping(keyRows(tool, output, wants: wants)) else { return answer }

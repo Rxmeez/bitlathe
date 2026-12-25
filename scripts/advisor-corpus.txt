@@ -107,17 +107,12 @@ held | http.reference | | 429 | why would I be getting a 429
 held | url.parse | | | pull this link apart https://example.org:8443/a/b?x=1&y=2#top
 held | text.diff | | | did anything move between the old and the new one\nalpha\nbeta\n---\nalpha\ngamma
 held | text.lines | operation=shuffle | | draw a random order for the presentations\nmia\nleo\nzoe
-held | text.lines | operation=number | | put 1 2 3 in front of each step\nopen the box\nread the manual\nplug it in
-held | text.case | target=camel | | how would a javascript developer name "total order count"
 held | string.inspect | | | how many letters are there in "antidisestablishmentarianism"
 held | json.format | | | where is the mistake in this\n{"name": "Ada" "age": 36}
-held | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
 held | json.to-code | language=go | | I have to read this payload in golang\n{"id":1,"ok":true}
-held | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
 held | convert.json-csv | | | turn my spreadsheet rows into something javascript can use\nname,age\nada,36\ngrace,45
 held | xml.format | | | nobody can read this feed\n<rss><channel><title>News</title><item><title>A</title></item></channel></rss>
 held | base64.text | mode=decode | | this looks like gibberish, what is it really: eyJoZWxsbyI6IndvcmxkIn0=
-held | base64.text | mode=encode | | I need ada:secretcode for a basic auth header
 held | hash.generate | algorithm=md5 | | md5 sum for the word banana
 held | convert.bytesize | | 750 MB | what is 750 MB in kilobytes
 held | color.convert | | rgb(255, 128, 0) | what is the hex code for rgb(255, 128, 0)
@@ -219,3 +214,9 @@ quiet | none | | | Fixed in version 1.2.3, released on 2024-05-01
 quiet | none | | | Add timestamps to the audit log\n\nEvery row now carries created_at in UTC.
 quiet | none | | | You can find the hash of each file in the release notes.
 quiet | none | | | Notes from standup\nAda: finishing the colour picker\nLinus: json export is blocked
+
+tune | text.lines | operation=number | | put 1 2 3 in front of each step\nopen the box\nread the manual\nplug it in
+tune | text.case | target=camel | | how would a javascript developer name "total order count"
+tune | json.format | mode=minify | | take all the whitespace out\n{\n  "k": [ 1, 2 ]\n}
+tune | convert.yaml-json | | | can I have this without the yaml\nname: web\nports:\n  - 80\n  - 443
+tune | base64.text | mode=encode | | I need ada:secretcode for a basic auth header

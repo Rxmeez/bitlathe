@@ -83,11 +83,23 @@ extension SmartBox.Advisor {
     /// Ordinary words, apart from the data in it. Code, logs and markup are not.
     static func isPlain(_ line: String) -> Bool {
         let words = line.split(separator: " ")
-        guard words.count >= 2, words.count <= 24, line.count <= 220, line.contains(where: \.isLetter), Detect.shape(line) == nil else { return false }
+        guard words.count >= 2, words.count <= 24, line.count <= 220, line.contains(where: \.isLetter) else { return false }
+        // One line of a log starts with a time too, but does not go on with "for" or "in".
+        guard Detect.shape(line) == nil || line.range(of: "^\\d{4}-\\d{2}-\\d{2}T\\S+ (for|in|to|as) ", options: .regularExpression) != nil else { return false }
         let rest = Finder.withoutPieces(line).split(separator: " ").map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".,:;?!'\"()“”‘’`")) }.filter { !$0.isEmpty }
         // "sha-256" and "utf8" are words here.
         let plain = rest.filter { w in w.first?.isLetter == true && w.count <= 24 && w.allSatisfy { $0.isLetter || $0 == "'" || $0 == "’" || $0 == "-" || $0.isNumber } }.count
         return plain >= 1 && plain * 3 >= rest.count * 2
+    }
+
+    /// A sentence of ordinary words and nothing else. "AB-1023-XZ / lot 77 / rev C" is not one.
+    static func isProse(_ line: String) -> Bool {
+        let words = line.split(whereSeparator: \.isWhitespace)
+        let plain = words.filter { w in
+            let t = w.trimmingCharacters(in: CharacterSet(charactersIn: ".,:;?!'\"()“”‘’"))
+            return !t.isEmpty && t.allSatisfy { $0.isLetter || $0 == "'" || $0 == "’" || $0 == "-" }
+        }.count
+        return words.count >= 5 && plain * 5 >= words.count * 4
     }
 
     /// Written for somebody else, or to oneself: a commit message, a to-do, a message to a colleague.
@@ -134,7 +146,7 @@ extension SmartBox.Advisor {
             let named = !vocabularyHits(line).isEmpty
             let opensWithData = pieces.first.map { line.hasPrefix($0.text) } ?? false
             if named, ["a", "an", "some", "new", "another"].contains(first) || number(first) != nil { signs.append(.thing) }
-            else if named, words.contains(where: { ["for", "of", "from", "in", "as", "to", "with"].contains($0) }), isToolWord(first) { signs.append(.thing) }
+            else if named, !orders.contains(first), words.contains(where: { ["for", "of", "from", "in", "as", "to", "with"].contains($0) }), isToolWord(first) { signs.append(.thing) }
             else if opensWithData, words.contains(where: { ["for", "in", "on", "as", "to"].contains($0) }) { signs.append(.thing) }
         }
         if signs.isEmpty, !ended, !pieces.isEmpty, Set(words).isDisjoint(with: done) {

@@ -65,7 +65,7 @@ extension SmartBox {
             }
         }
         if mode == "decode" || mode == "decompress" || mode == "unescape", let name = decoded[tool.id] { return name }
-        if mode == nil || mode == "encode" || mode == "escape", let name = encoded[tool.id] { return name }
+        if mode == nil || mode == "encode" || mode == "escape" || mode == "compress", let name = encoded[tool.id] { return name }
         return headlines[tool.id] ?? (tool.io.input == .none ? tool.name : nil)
     }
 
@@ -77,7 +77,8 @@ extension SmartBox {
     ]
     private static let encoded = [
         "base64.text": "Encoded as Base64", "url.encode": "Encoded for a URL", "html.entities": "Encoded for HTML", "hex.text": "As hex bytes",
-        "text.backslash": "With escapes", "punycode.idn": "Domain as Punycode", "unicode.escape": "As Unicode escapes",
+        "text.backslash": "With escapes", "base32.text": "Encoded as Base32", "base58.text": "Encoded as Base58", "base85.text": "Encoded as Ascii85", "compress.text": "Compressed text",
+        "quoted.printable": "Encoded for email", "punycode.idn": "Domain as Punycode", "unicode.escape": "As Unicode escapes",
     ]
     private static let headlines = [
         "jwt.debug": "Decoded token", "time.unix": "Date and time", "cron.parse": "Schedule", "color.convert": "Colour", "url.parse": "Parts of the URL",

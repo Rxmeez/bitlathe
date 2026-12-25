@@ -45,8 +45,9 @@ final class AdvisorEvalTests: XCTestCase {
                 }
                 asked += 1
                 let start = ContinuousClock.now
+                let analysis = everything ? .notUnderstood : real ?? .notUnderstood
                 let query = set == "what" ? SmartBox.Advisor.identifyQuery(for: c.text, analysis: .notUnderstood, tools: tools)
-                                          : SmartBox.Advisor.query(for: c.text, analysis: everything ? .notUnderstood : real ?? .notUnderstood, tools: tools)
+                                          : SmartBox.Advisor.query(for: c.text, analysis: analysis, tools: tools)
                 building.append(seconds(start))
                 guard let query else {
                     if c.tools == ["none"] { toolRight += 1; allRight += 1 } else { wanted += 1; lines.append("\(set) NOT ASKED  \(name)") }
@@ -65,22 +66,25 @@ final class AdvisorEvalTests: XCTestCase {
                 // People pause between questions; back to back, each would also wait for the next session to warm up.
                 if let pause = env["BL_ADVISOR_PAUSE"].flatMap(Int.init) { try await Task.sleep(for: .milliseconds(pause)) }
                 let sent = ContinuousClock.now
-                let outcome = await helper.ask(query, timeout: 20)
-                times.append(seconds(sent))
-                if env["BL_ADVISOR_TRACE"] == "1", !quiet { print("EVAL   \(Int(times.last! * 1000)) ms \(query.prompt.count) \(name) → \(outcome)"); fflush(stdout) }
-                guard case .reply(let reply) = outcome else { lines.append("\(set) NO REPLY   \(name): \(outcome)"); continue }
                 if set == "what" {
+                    guard case .reply(let reply) = await helper.ask(query, timeout: 20) else { lines.append("what NO REPLY   \(name)"); continue }
+                    times.append(seconds(sent))
                     let guess = SmartBox.Advisor.identification(fromReply: reply, query: query)
                     if guess != nil { toolRight += 1; allRight += 1 }
                     lines.append("what: \(guess ?? "nil, from \(reply)")   ← \(name.prefix(60))")
                     continue
                 }
-                // As in the app: a pick is tried first, and one that does not work is never seen.
-                var action = SmartBox.Advisor.action(fromReply: reply, query: query, tools: tools)
-                if let pick = action, await !SmartBox.Advisor.works(pick) {
-                    lines.append("\(set) DROPPED    \(name): \(pick.tool.id) on “\((pick.inputOverride ?? "").prefix(40))” did not work")
-                    action = nil
+                // As in the app: a pick is tried first, and one that does not work is never seen. The time is the whole
+                // of it, with any second question.
+                var replies: [String] = []
+                let action = await SmartBox.Advisor.pick(for: query, in: c.text, analysis: analysis, tools: tools) { query in
+                    guard case .reply(let reply) = await helper.ask(query, timeout: 20) else { replies.append("no reply"); return nil }
+                    replies.append(reply)
+                    return reply
                 }
+                times.append(seconds(sent))
+                let reply = replies.joined(separator: ", then ")
+                if env["BL_ADVISOR_TRACE"] == "1", !quiet { print("EVAL   \(Int(times.last! * 1000)) ms \(query.prompt.count) \(name) → \(reply)"); fflush(stdout) }
                 let id = action?.tool.id ?? "none"
                 guard c.tools.contains(id) else { lines.append("\(set) WRONG TOOL \(name): \(reply), wanted \(c.tools.joined(separator: "/"))"); continue }
                 toolRight += 1

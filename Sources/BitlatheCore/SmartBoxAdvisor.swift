@@ -36,6 +36,8 @@ extension SmartBox {
             /// asked in the same session once that tool is chosen. Asking everything at once takes nearly twice as long,
             /// because the model then reads the options of eleven tools it does not pick.
             public let followUps: String
+            /// Tools that were found to be no use for this text.
+            let leftOut: Set<String>
             /// What each tool would work on, found in the text without the model's help. Never sent.
             let found: [String: Material]
             /// The tools that read the data beside the request, when it is certain what that data is.
@@ -67,7 +69,8 @@ extension SmartBox {
 
         /// A query when the text is a request in words that nothing else understood. Nil for recognised data,
         /// commands, instructions the rules handle, long prose, and anything that looks like a secret.
-        public static func query(for text: String, analysis: Analysis, tools: [AnyTool]) -> Query? {
+        /// `leftOut` are tools already known to be no use for this text.
+        public static func query(for text: String, analysis: Analysis, tools: [AnyTool], leftOut: Set<String> = []) -> Query? {
             guard analysis.kind != .command else { return nil }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard trimmed.utf8.count <= 1_000_000, let read = reading(of: trimmed, tools: tools) else { return nil }
@@ -85,7 +88,8 @@ extension SmartBox {
 
             let usable = candidates(in: tools)
             let material = Finder(request: line, body: body, tools: usable)
-            let shortlist = Self.shortlist(for: request, material: material, in: usable)
+            let unfit = leftOut.union(spokenAgainst(in: request, over: material.bodyDetections.first))
+            let shortlist = Self.shortlist(for: request, material: material, in: usable.filter { !unfit.contains($0.id) })
             guard !shortlist.isEmpty else { return nil }
 
             var found: [String: Material] = [:], named: [String: OptionValues] = [:], followUps: [String: Any] = [:]
@@ -105,7 +109,52 @@ extension SmartBox {
             else if let name = material.named { prompt += "\n(It contains \(name).)" }
             else if !material.hasData { prompt += "\n(The request came without any data.)" }
             return Query(kind: .request, text: trimmed, request: request, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
-                         schema: json(schema), followUps: json(followUps), found: found, dataTools: (material.bodyDetections.first?.score.confidence ?? 0) >= 0.9 ? Set(material.fits.keys) : nil, named: named)
+                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: (material.bodyDetections.first?.score.confidence ?? 0) >= 0.9 ? Set(material.fits.keys) : nil, named: named)
+        }
+
+        /// The same query without the tools whose answer would be thrown away: they fail on this data, give it back
+        /// unchanged, or are refused for this request. What cannot be shown is better not offered, and a shorter list is
+        /// read faster. Nil when no tool is left.
+        public static func narrowed(_ query: Query, for text: String, analysis: Analysis, tools: [AnyTool]) async -> Query? {
+            guard query.kind == .request else { return query }
+            var useless = Set<String>()
+            let questions = object(query.followUps) ?? [:]
+            for id in query.shortlist where questions[id] == nil {
+                guard let action = action(fromReply: "{\"tool\":\"\(id)\"}", query: query, tools: tools) else { useless.insert(id); continue }
+                // Formatters are slow to start, and slow hashes are slow on purpose. Those are tried once they are chosen.
+                guard action.tool.category != .format, id != "password.hash", let input = action.inputOverride, !input.isEmpty, input.utf8.count <= 4096 else { continue }
+                if await !works(action) { useless.insert(id) }
+            }
+            return useless.isEmpty ? query : Self.query(for: text, analysis: analysis, tools: tools, leftOut: useless.union(query.leftOut))
+        }
+
+        /// The model's pick for a request, tried and working; nil when it has none. `ask` puts a query to the model.
+        /// A pick that turns out to fail is taken off the list and the question is put once more. After that it is silence.
+        public static func pick(for query: Query, in text: String, analysis: Analysis, tools: [AnyTool], ask: (Query) async -> String?) async -> Action? {
+            var next = await narrowed(query, for: text, analysis: analysis, tools: tools)
+            for _ in 0..<2 {
+                guard let query = next, !Task.isCancelled, let reply = await ask(query), let action = action(fromReply: reply, query: query, tools: tools) else { return nil }
+                if await works(action) { return action }
+                next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
+            }
+            return nil
+        }
+
+        /// Formats that a request can name, and the tool that only tidies each.
+        private static let tidiers = ["json": "json.format", "yaml": "yaml.format", "yml": "yaml.format", "xml": "xml.format", "toml": "toml.format", "html": "html.format"]
+
+        /// Tools the request itself speaks against. Tidying JSON is no answer to "this in yaml", nor tidying YAML to
+        /// "it will not take yaml"; and a document is not a list of lines unless somebody says so.
+        private static func spokenAgainst(in request: String, over data: DetectionResult?) -> Set<String> {
+            guard let data, data.score.confidence >= 0.8, let own = tidiers.values.first(where: { $0 == data.tool.id }) else { return [] }
+            let words = Set(plainWords(request))
+            var out = Set<String>()
+            let others = Set(tidiers.filter { $0.value != own }.keys).union(["csv", "excel", "spreadsheet", "plist"])
+            if !words.isDisjoint(with: others) { out.insert(own) }
+            let names = tidiers.filter { $0.value == own }.keys.joined(separator: "|")
+            if request.lowercased().range(of: "(without|not|n't|no|hates?|instead of|rather than|than|away from|out of|from) (\\w+ ){0,2}(\(names))\\b", options: .regularExpression) != nil { out.insert(own) }
+            if words.isDisjoint(with: ["line", "lines", "sort", "order", "list", "duplicate", "duplicates", "number", "join", "split", "reverse"]) { out.insert("text.lines") }
+            return out
         }
 
         static let requestInstructions = """
@@ -256,12 +305,12 @@ extension SmartBox {
             guard analysis.kind == .words, !analysis.isSensitive else { return nil }
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             // The rules can name the kind of some texts ("Stack trace"). That is known, and a guess would only blur it.
-            guard Detect.shape(trimmed) == nil, !isPlain(trimmed), !readsAsText(trimmed, tools: tools) else { return nil }
+            guard Detect.shape(trimmed) == nil, !isProse(trimmed), !readsAsText(trimmed, tools: tools) else { return nil }
             guard trimmed.count >= 6, trimmed.contains(where: \.isWhitespace), trimmed.utf8.count <= 1_000_000, withoutTokens(trimmed) == trimmed, !looksSecret(trimmed) else { return nil }
             let sample = trimmed.count > sampleLength ? String(trimmed.prefix(sampleLength)) + "…" : trimmed
             let schema: [String: Any] = ["type": "object", "name": "Identification", "properties": [["name": "label", "schema": ["type": "string"]]]]
             return Query(kind: .identify, text: trimmed, request: "", instructions: identifyInstructions, prompt: "Text:\n" + sample, shortlist: [],
-                         schema: json(schema), followUps: "{}", found: [:], dataTools: nil, named: [:])
+                         schema: json(schema), followUps: "{}", leftOut: [], found: [:], dataTools: nil, named: [:])
         }
 
         static let identifyInstructions = """

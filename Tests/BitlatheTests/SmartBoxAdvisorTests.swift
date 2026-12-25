@@ -179,7 +179,7 @@ final class SmartBoxAdvisorTests: XCTestCase {
 
     func testAnswersAreNamedAsTheRulesNameThem() throws {
         // The same thing asked for in words the rules know, and as the model's pick.
-        for (asked, tool, options) in [("5 passwords 24 characters", "random.string", ["kind": .string("password"), "length": .int(24), "count": .int(5)]), ("password", "random.string", ["kind": .string("password")]),
+        for (asked, tool, options) in [("5 passwords 24 characters", "random.string", ["kind": .string("password"), "length": .int(24), "count": .int(5)]), ("password", "random.string", ["kind": .string("password"), "count": .int(1)]),
                                        ("2 uuid v7", "id.generate", ["mode": .string("generate"), "kind": .string("uuid7"), "count": .int(2)]), ("3 paragraphs of lorem ipsum", "lorem.ipsum", ["count": .int(3)])] as [(String, String, OptionValues)] {
             let rules = try XCTUnwrap(analyse(asked).actions.first, asked)
             XCTAssertEqual(rules.tool.id, tool)

@@ -285,7 +285,7 @@ public enum SmartBox {
         // changed into binary because a number once was.
         let offered = Set(actions.map(\.key))
         let counts = (learned[key] ?? [:]).filter { offered.contains($0.key) }
-        let isSearch = actions.first?.opensTool == true
+        let isSearch = shape == nil && list == nil && actions.first?.opensTool == true
         return Analysis(kind: .words, formatKey: key, formatName: isSearch ? "Tool search" : shape?.name ?? (list == nil ? "Text" : "List"),
                         confidence: 0.4, actions: headlined(eachOnce(rank(actions, learned: counts, tools: byID, limit: limit * 2)).prefix(limit).map { $0 }),
                         isSensitive: looksSecret(trimmed), facts: facts(trimmed, shape: shape, isList: list != nil))

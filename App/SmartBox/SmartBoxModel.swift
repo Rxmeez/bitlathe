@@ -271,7 +271,7 @@ final class SmartBoxModel {
                     guard !Task.isCancelled else { return }
                     withAnimation(Motion.animation(Motion.normal)) { self?.holdsChoices = false }
                 }
-                let pick = await Self.pick(for: request, tools: tools, timeout: 6)
+                let pick = await Self.pick(for: request, in: snapshot, about: result, tools: tools, timeout: 6)
                 slow.cancel()
                 guard !Task.isCancelled, let self, self.text == snapshot else { return }
                 withAnimation(Motion.animation(Motion.normal)) {
@@ -286,9 +286,12 @@ final class SmartBoxModel {
     }
 
     /// The model's pick for a request, if it has one and the tool really does something with it.
-    private static func pick(for query: SmartBox.Advisor.Query, tools: [AnyTool], timeout: TimeInterval) async -> SmartBox.Action? {
-        guard let reply = await ModelAdvisor.ask(query, timeout: timeout), let pick = SmartBox.Advisor.action(fromReply: reply, query: query, tools: tools) else { return nil }
-        return await SmartBox.Advisor.works(pick) ? pick : nil
+    private static func pick(for query: SmartBox.Advisor.Query, in snapshot: String, about result: SmartBox.Analysis, tools: [AnyTool], timeout: TimeInterval) async -> SmartBox.Action? {
+        let deadline = Date().addingTimeInterval(timeout)
+        return await SmartBox.Advisor.pick(for: query, in: snapshot, analysis: result, tools: tools) { query in
+            let left = deadline.timeIntervalSinceNow
+            return left > 0.2 ? await ModelAdvisor.ask(query, timeout: left) : nil
+        }
     }
 
     /// Data with a request beside it that the rules passed over (they saw the JSON, not "my cluster wants yaml").
@@ -303,7 +306,7 @@ final class SmartBoxModel {
         stopAsking()
         let snapshot = text
         adviseTask = Task { [weak self] in
-            let pick = await Self.pick(for: query, tools: ToolRegistry.shared.tools, timeout: 2.5)
+            let pick = await Self.pick(for: query, in: snapshot, about: result, tools: ToolRegistry.shared.tools, timeout: 2.5)
             guard !Task.isCancelled, let self, self.text == snapshot, !self.userChose else { return }
             withAnimation(Motion.animation(Motion.normal)) {
                 if pick.map({ self.show($0, about: result) }) != true { self.runCurrent(keepSession: false) }

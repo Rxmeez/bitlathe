@@ -35,7 +35,7 @@ The home page and the tool screens were redesigned around the answer.
 
 ### Good to know
 
-- **Check repaired JSON.** When pasted JSON is badly broken, the repair can still drop or add something. Compare it with what you pasted before you use it.
+- **Look over repaired JSON.** Every change the repair makes is listed and marked. A missing bracket in one-line JSON is added at the end, which is a guess.
 - Working days ("3 business days after"), "last friday of march" and "quarter past 3" are not understood yet.
 
 ## [0.1.1] - 2026-11-14

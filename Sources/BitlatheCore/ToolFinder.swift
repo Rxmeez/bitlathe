@@ -35,9 +35,13 @@ public enum ToolFinder {
         // One letter names nothing, and what a long text speaks of is no search.
         guard q.count >= 2, q.utf8.count <= 200 else { return Array(hits.prefix(limit)) }
         let meant = plainly(q, in: tools, unfinished: true)
-        // A guess is only made where the words as they stand lead nowhere, or nowhere but into the middle of other words.
-        // It has to make sense of all of them: one word in a sentence nobody understands is no lead.
-        if !hits.contains(where: { $0.score >= Fuzzy.wordStart }), meant.first?.coverage ?? 0 < 1 {
+        // A guess is only made where no word starts as it was typed. Initials do not count: "encde" is ENCode/DEcode, and also
+        // a slip for "encode". It has to make sense of every word: one in a sentence nobody understands is no lead.
+        let isTyped = hits.contains { hit in
+            let words = " " + hit.tool.searchText.split { !$0.isLetter && !$0.isNumber }.joined(separator: " ")
+            return words.contains(" " + q.lowercased()) || hit.tool.name.lowercased().hasPrefix(q.lowercased())
+        }
+        if !isTyped, meant.first?.coverage ?? 0 < 1 {
             let guesses = corrected(q, in: tools).flatMap { guess in
                 ordered(byName(guess, in: tools, boost: boost)) + plainly(guess, in: tools).filter { $0.coverage == 1 }
             }
@@ -196,8 +200,8 @@ public enum ToolFinder {
     private static func makeTerms(_ tool: AnyTool) -> Terms {
         let entry = SmartBox.Advisor.vocabulary[tool.id]
         let text = ([tool.name, entry?.words ?? tool.summary, entry?.about ?? ""] + tool.keywords).joined(separator: " ")
-        let words = SmartBox.Advisor.tokens(text).filter { $0.count >= 2 && !isQuiet(SmartBox.Advisor.stem($0)) }
-        return Terms(words: Set(words), stems: Set(words.map(SmartBox.Advisor.stem)), phrases: entry?.phrases ?? [])
+        let words = SmartBox.Advisor.tokens(text).filter { $0.count >= 2 }
+        return Terms(words: Set(words), stems: Set(words.map(SmartBox.Advisor.stem)).filter { !isQuiet($0) }, phrases: entry?.phrases ?? [])
     }
 
     /// "texts" and "files" say no more than "text" and "file" do: every tool takes them.

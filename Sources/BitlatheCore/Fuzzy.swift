@@ -2,9 +2,6 @@ import Foundation
 
 /// Small, fast fuzzy matcher used by the sidebar and the palette.
 public enum Fuzzy {
-    /// The least a match gets that starts a word. Less than that is letters in the middle of one.
-    public static let wordStart = 600.0
-
     /// Returns a score (higher is better) or nil when the query does not match.
     public static func score(query: String, in primary: String, secondary: String? = nil) -> Int? {
         let q = Array(query.lowercased())
@@ -18,7 +15,7 @@ public enum Fuzzy {
             // Whole-word or substring containment in id, keywords and summary — never scattered letters.
             let lower = secondary.lowercased()
             let words = lower.split { !$0.isLetter && !$0.isNumber }
-            if words.contains(where: { $0.hasPrefix(ql) }) { return Int(wordStart) }
+            if words.contains(where: { $0.hasPrefix(ql) }) { return 600 }
             if ql.count >= 3, lower.contains(ql) { return 400 }
         }
         return nil

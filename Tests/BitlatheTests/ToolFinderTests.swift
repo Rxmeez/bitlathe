@@ -83,10 +83,10 @@ final class ToolFinderTests: XCTestCase {
                 }
             }
         }
-        print("slips tried \(tried), missed \(missed.count): \(missed.prefix(40))")
+        print("slips tried \(tried), missed \(missed.count): \(missed.prefix(20))")
         XCTAssertGreaterThan(tried, 1000)
         // The rest are real words themselves, or as near to a word of another tool.
-        XCTAssertLessThan(Double(missed.count) / Double(tried), 0.02)
+        XCTAssertLessThan(Double(missed.count) / Double(tried), 0.01)
     }
 
     /// What was typed right is never pushed down by a guess, for any beginning of any word of any tool.

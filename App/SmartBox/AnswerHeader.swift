@@ -77,6 +77,8 @@ struct AnswerHeader: View {
     @ViewBuilder
     private func status(error: ToolError?) -> some View {
         HStack(spacing: Space.md) {
+            // A misspelt request was answered as if it had been spelled right: say as what.
+            if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("The request had a spelling mistake. This is how it was read.") }
             if error == nil {
                 if shown.action.options["inputMode"]?.stringValue == "repair", !shown.action.key.hasSuffix("&lines") {
                     Label(shown.action.reason, systemImage: "wrench.adjustable").foregroundStyle(Palette.warning).help("Check the result against the original")
@@ -149,7 +151,7 @@ private struct NotRight: View {
     let action: SmartBox.Action
     var body: some View {
         HStack(spacing: Space.xs) {
-            Text(action.reason == SmartBox.Advisor.reason ? "Suggested by the model on this Mac."
+            Text(action.reason == SmartBox.Advisor.reason ? "A guess by the model on this Mac."
                  : action.tool.kind == .script ? "A guess, by your own script." : "Probably \(AnswerText.noun(action.tool)).")
                 .foregroundStyle(.secondary)
             Button("Not right?") { model.reconsider() }.buttonStyle(.link).help("See what else this could be")
@@ -262,7 +264,7 @@ struct AnswerFooter: View {
             }
             Spacer(minLength: 0)
             if let session = shown.result, QueryBar.applies(to: session.tool), session.error == nil {
-                FooterButton(title: "Filter", keys: "⌘/") { sendFilterKey() }.help("Narrow the result, for example $.user.id")
+                FooterButton(title: "Filter", keys: "⌘/") { sendFilterKey() }.help(session.tool.id == "json.format" ? "Narrow the result, for example $.user.id" : "Show only what contains a text")
             }
             FooterButton(title: "Clear", keys: "esc") { model.clear() }.help("Start again")
         }

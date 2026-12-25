@@ -77,6 +77,8 @@ extension SmartBox {
         var colon = false
         /// Ends a question that began the sentence, with more after it: "is this token expired? eyJ…".
         var asks = false
+        /// A common misspelling that the lists put right, as typed and as read. Not set for abbreviations.
+        var mended: (typed: String, read: String)?
     }
 
     struct Sentence: Sendable {
@@ -278,10 +280,11 @@ extension SmartBox {
 
         private static let opening = Lexicon<Bool>([
             // True: speaking to someone. False: only noise.
-            ("hey|hi|hello bitlathe|there", true), ("hey|ok|okay|yo", false), ("please|pls|plz|kindly", true), ("quickly|just|so", false),
+            ("hey|hi|hello bitlathe|there", true), ("hey|ok|okay|yo|um|uh|erm|hmm|so|well|mate|dude|bro|buddy|guys|folks|friend", false), ("hey|hi|yo mate|dude|bro|buddy|guys|folks|friend|again", true), ("please|pls|plz|kindly", true), ("quickly|just|so", false),
             ("can|could|would|will you|u|ya please? help? me? to?", true), ("can|could|may i|we please? have|get", true), ("can|could|may i|we", true),
             ("i|we would like you? to?", true), ("i|we would like to have", true), ("i would love", true), ("i|we need|want you? to", true), ("i|we need|want", true), ("i am looking for", true),
             ("i am trying to", true), ("i have to", true), ("help me to?", true), ("let me|us have|see|get", true), ("let us", true),
+            ("have? you? got any", true), ("i|we have got to", true), ("do|does anyone|anybody|somebody have|know?", true), ("i|we could|can do with|use?", true), ("i|we could use", true), ("would love|like", true), ("need|want", true), ("i|we am? after", true), ("i|we am in need of", true), ("i|we was|were wondering|hoping if? you? could?", true), ("any chance of|you? could|can?", true), ("do me a favour|favor and?", true), ("quick one|question", false), ("is there a way|any way to", true), ("throw|chuck|hit|fetch|find|grab me", true), ("knock|whip|spit up|out me?", true), ("got any", true),
             ("do you have", true), ("is it possible to", true), ("how do|can|would i|you|we", true), ("how to", true), ("would you mind", true),
         ])
         private static let closing = Lexicon<Bool>([
@@ -321,7 +324,7 @@ extension SmartBox {
 
         /// Two words that are one name, and numbers said in words.
         private static let compounds = Lexicon<String>([
-            ("base 64", "base64"), ("base 32", "base32"), ("base 58", "base58"), ("base 85", "base85"), ("sha 1", "sha1"), ("sha 256", "sha256"), ("sha 384", "sha384"),
+            ("base 64", "base64"), ("base 32", "base32"), ("base 58", "base58"), ("base 85", "base85"), ("sha", "sha256"), ("sha 1", "sha1"), ("sha 256", "sha256"), ("sha 384", "sha384"),
             ("sha 512", "sha512"), ("sha2 256", "sha256"), ("sha2 512", "sha512"), ("sha 2", "sha256"), ("sha3 256", "sha3-256"), ("sha3 512", "sha3-512"), ("sha 3", "sha3"), ("md 5", "md5"), ("crc 32", "crc32"), ("rot 13", "rot13"),
             ("pass phrase", "passphrase"), ("pass word", "password"), ("pass code", "pin"), ("nano id", "nanoid"), ("object id", "objectid"), ("mongo object? objectid|id", "objectid"),
             ("lorem ipsum", "lorem"), ("place holder", "placeholder"), ("q r", "qr"), ("bar code", "barcode"), ("url safe", "urlsafe"), ("query string", "querystring"),
@@ -329,9 +332,9 @@ extension SmartBox {
             ("time stamp", "timestamp"), ("time zone", "timezone"), ("type script", "typescript"), ("java script", "javascript"), ("mark down", "markdown"), ("git ignore", "gitignore"),
             ("user agent", "useragent"), ("property list", "plist"), ("json schema", "jsonschema"), ("c sharp", "csharp"), ("title case", "titlecase"), ("upper case", "uppercase"),
             ("lower case", "lowercase"), ("camel case", "camelcase"), ("snake case", "snakecase"), ("kebab case", "kebabcase"), ("dash case", "kebabcase"), ("pascal case", "pascalcase"),
-            ("constant case", "constantcase"), ("screaming snake snakecase?", "constantcase"), ("screaming snakecase", "constantcase"), ("sentence case", "sentencecase"), ("dot case", "dotcase"),
+            ("constant case", "constantcase"), ("screaming snake snakecase?", "constantcase"), ("screaming snakecase", "constantcase"), ("screaming snake case", "constantcase"), ("sentence case", "sentencecase"), ("dot case", "dotcase"),
             ("path case", "pathcase"), ("swap case", "swapcase"), ("header case", "headercase"), ("train case", "headercase"), ("graph ql", "graphql"), ("web token", "webtoken"),
-            ("json webtoken", "jwt"), ("data uri|url", "datauri"), ("all caps", "uppercase"), ("new line", "newline"), ("line break", "newline"), ("ed 25519", "ed25519"),
+            ("json webtoken", "jwt"), ("data uri|url", "datauri"), ("all caps", "uppercase"), ("python|ruby|rust|php variable name?", "snakecase"), ("javascript|js|java|swift|typescript|ts|go|kotlin variable|property name?", "camelcase"), ("css class name", "kebabcase"), ("class|component name", "pascalcase"), ("new line", "newline"), ("line break", "newline"), ("ed 25519", "ed25519"),
         ])
         private static let numbers = Lexicon<Int>([
             ("one", 1), ("two", 2), ("three", 3), ("four", 4), ("five", 5), ("six", 6), ("seven", 7), ("eight", 8), ("nine", 9), ("ten", 10), ("eleven", 11), ("twelve", 12),
@@ -341,9 +344,9 @@ extension SmartBox {
         ])
         private static let spelling: [String: String] = [
             "pasword": "password", "passwrod": "password", "pssword": "password", "passord": "password", "passwd": "password", "pwd": "password", "passcode": "pin", "paswword": "password",
-            "guuid": "uuid", "uudi": "uuid", "uiid": "uuid", "uuids": "uuid", "guids": "uuid", "guid": "uuid", "uuidv4": "uuid4", "uuidv7": "uuid7", "uuidv1": "uuid1",
+            "guuid": "uuid", "uudi": "uuid", "uiid": "uuid", "uuids": "uuid", "guids": "uuid", "guid": "uuid", "md5sum": "md5", "sha1sum": "sha1", "sha256sum": "sha256", "sha512sum": "sha512", "uuidv4": "uuid4", "v4s": "v4", "v7s": "v7", "uuidv7": "uuid7", "uuidv1": "uuid1",
             "jason": "json", "jsno": "json", "josn": "json", "jsn": "json", "yml": "yaml", "ymal": "yaml", "yamel": "yaml", "xlm": "xml", "cvs": "csv", "md": "markdown", "querystrings": "querystring",
-            "fromat": "format", "formt": "format", "foramt": "format", "covnert": "convert", "conver": "convert", "convet": "convert", "covert": "convert", "converty": "convert",
+            "fromat": "format", "escpae": "escape", "esacpe": "escape", "ecsape": "escape", "formt": "format", "foramt": "format", "covnert": "convert", "conver": "convert", "convet": "convert", "covert": "convert", "converty": "convert",
             "deocde": "decode", "decod": "decode", "dcode": "decode", "endcode": "encode", "enocde": "encode", "encod": "encode", "lorum": "lorem", "loerm": "lorem", "ipsom": "ipsum",
             "hexadecimal": "hex", "hexidecimal": "hex", "hexa": "hex", "color": "colour", "colors": "colour", "colours": "colour", "timestmap": "timestamp", "timestap": "timestamp",
             "timstamp": "timestamp", "qrcode": "qr", "qrcodes": "qr", "b64": "base64", "bas64": "base64", "bse64": "base64", "base46": "base64", "base-64": "base64", "sha-256": "sha256", "sha-1": "sha1",
@@ -358,6 +361,10 @@ extension SmartBox {
             "placeholer": "placeholder", "rot-13": "rot13", "e-mail": "email", "e-mails": "email", "placehodler": "placeholder", "epoc": "epoch", "cronjob": "cron", "crontab": "cron", "cronjobs": "cron", "adress": "address", "adresses": "address", "addresses": "address",
             "dupes": "duplicate", "duplicated": "duplicate", "companies": "company", "countries": "country", "cities": "city", "currencies": "currency", "utc": "utc", "&": "and", "+": "and", "→": "to", "->": "to", "=>": "to",
         ]
+        static let misspelt: Set<String> = Set("""
+            pasword passwrod pssword passord paswword guuid uudi uiid jason jsno josn jsn ymal yamel xlm cvs fromat formt foramt covnert conver convet covert converty deocde decod dcode endcode enocde encod lorum loerm ipsom hexidecimal \
+            timestmap timestap timstamp bas64 bse64 base46 sha265 sah256 barcod genrate generat genarate valdiate validte minfy prettyfy prettifiy beutify upercase placeholer placehodler epoc adress adresses
+            """.split(whereSeparator: \.isWhitespace).map(String.init))
         /// Nouns whose plural means the same to every rule. ("lines", "words" and "keys" have their own meanings.)
         private static let singular: Set<String> = [
             "ulid", "nanoid", "objectid", "password", "passphrase", "pin", "token", "secret", "paragraph", "sentence", "email", "user", "person", "customer", "name", "phone", "address", "iban", "uuid",
@@ -368,7 +375,7 @@ extension SmartBox {
         private mutating func normalise() {
             for i in words.indices where !words[i].isData {
                 let t = words[i].text
-                if let known = Self.spelling[t] { words[i].text = known } else if t.count > 2, t.hasSuffix("s"), Self.singular.contains(String(t.dropLast())) { words[i].text = String(t.dropLast()) }
+                if let known = Self.spelling[t] { words[i].text = known; if Self.misspelt.contains(t) { words[i].mended = (t, known) } } else if t.count > 2, t.hasSuffix("s"), Self.singular.contains(String(t.dropLast())) { words[i].text = String(t.dropLast()) }
                 else if t == "dashes" || t == "hashes" { words[i].text = String(t.dropLast(2)) }
                 else if t == "people" { words[i].text = "person" }
             }
@@ -376,7 +383,7 @@ extension SmartBox {
             var i = 0
             func merged(_ n: Int, text: String?, number: Int?) -> Word {
                 let a = words[i], b = words[i + n - 1]
-                return Word(text: text ?? "\(number ?? 0)", range: a.range.lowerBound..<b.range.upperBound, core: a.core.lowerBound..<b.core.upperBound, number: number, colon: b.colon, asks: b.asks)
+                return Word(text: text ?? "\(number ?? 0)", range: a.range.lowerBound..<b.range.upperBound, core: a.core.lowerBound..<b.core.upperBound, number: number, colon: b.colon, asks: b.asks, mended: words[i..<(i + n)].compactMap(\.mended).first)
             }
             while i < words.count {
                 if let m = Self.compounds.match(words, at: i) {

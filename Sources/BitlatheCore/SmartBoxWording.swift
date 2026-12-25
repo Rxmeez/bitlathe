@@ -70,7 +70,7 @@ extension SmartBox {
             }
         }
         if mode == "decode" || mode == "decompress" || mode == "unescape", let name = decoded[tool.id] { return name }
-        if mode == nil || mode == "encode" || mode == "escape", let name = encoded[tool.id] { return name }
+        if mode == nil || mode == "encode" || mode == "escape" || mode == "compress", let name = encoded[tool.id] { return name }
         return headlines[tool.id] ?? (tool.io.input == .none ? tool.name : nil)
     }
 
@@ -88,12 +88,13 @@ extension SmartBox {
     private static let decoded = [
         "base64.text": "Decoded Base64", "base32.text": "Decoded Base32", "base58.text": "Decoded Base58", "base85.text": "Decoded Ascii85",
         "url.encode": "Decoded URL text", "html.entities": "Decoded HTML entities", "hex.text": "Decoded bytes", "unicode.escape": "Decoded Unicode",
-        "text.backslash": "Without escapes", "quoted.printable": "Decoded e-mail text", "punycode.idn": "Decoded domain", "compress.text": "Decompressed text",
+        "text.backslash": "Without escapes", "quoted.printable": "Decoded email text", "punycode.idn": "Decoded domain", "compress.text": "Decompressed text",
         "jwt.debug": "Decoded token", "id.generate": "Identifier details",
     ]
     private static let encoded = [
         "base64.text": "Encoded as Base64", "url.encode": "Encoded for a URL", "html.entities": "Encoded for HTML", "hex.text": "As hex bytes",
-        "text.backslash": "With escapes", "punycode.idn": "Domain as Punycode", "unicode.escape": "As Unicode escapes",
+        "text.backslash": "With escapes", "base32.text": "Encoded as Base32", "base58.text": "Encoded as Base58", "base85.text": "Encoded as Ascii85", "compress.text": "Compressed text",
+        "quoted.printable": "Encoded for email", "punycode.idn": "Domain as Punycode", "unicode.escape": "As Unicode escapes",
     ]
     private static let headlines = [
         "jwt.debug": "Decoded token", "time.unix": "Date and time", "cron.parse": "Schedule", "color.convert": "Colour", "url.parse": "Parts of the URL",
@@ -128,6 +129,20 @@ extension SmartBox {
     }
 
     // MARK: Text nobody recognised
+
+    /// What the screen says over its choices. What can be named is named; "not sure" is kept for what really is unknown.
+    public static func introduction(to text: String, _ analysis: Analysis) -> (title: String, detail: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines), choices = "Here is what you can do with it."
+        func n(_ c: Int, _ one: String) -> String { "\(c.formatted(.number.locale(Locale(identifier: "en_GB")))) \(one)\(c == 1 ? "" : "s")" }
+        let sample = trimmed.prefix(1_000_000)
+        let words = sample.split(whereSeparator: \.isWhitespace).count, lines = sample.split(separator: "\n").filter { $0.contains { !$0.isWhitespace } }.count
+        if let name = analysis.facts.first, !["Plain text", "A list"].contains(name) { return (lines > 1 ? "\(name), \(n(lines, "line"))" : name, choices) }
+        if analysis.formatKey == "lines" { return ("List, \(n(lines, "line"))", choices) }
+        if analysis.actions.first?.opensTool == true { return ("Looking for a tool?", "These come closest.") }
+        if Advisor.reading(of: trimmed, tools: analysis.actions.map(\.tool)) != nil { return ("Not sure what you mean", "Say it another way, or pick one of these.") }
+        if words >= 5 || lines > 1 { return ("Text, \(n(words, "word"))", choices) }
+        return ("Not sure what this is", "It matches no format Bitlathe knows. These work on any text.")
+    }
 
     /// Short true statements about the text for the "not sure" screen: what it looks like, then its size.
     static func facts(_ s: String, shape: Detect.Shape?, isList: Bool) -> [String] {
@@ -167,7 +182,7 @@ extension SmartBox {
 
         // Needs a second text, so it only opens the tool, and never leads.
         let compare = byID["text.diff"].map {
-            Action(key: "open:text.diff", tool: $0, options: [:], then: nil, inputOverride: nil, opensTool: true, title: "Compare with another", detail: nil,
+            Action(key: "open:text.diff", tool: $0, options: [:], then: nil, inputOverride: s, opensTool: true, title: "Compare with another", detail: nil,
                    reason: "Shows what changed between two versions", confidence: 0, learned: 0)
         }
 
@@ -175,27 +190,28 @@ extension SmartBox {
         switch shape {
         case .number where s.contains(where: { ",. ".contains($0) }): wanted = [characters, base64, hash]
         case .number: wanted = [make("number.base", "Show in hex and binary", [:], "The same number in every base"), make("time.unix", "Read as a date", [:], "As seconds since 1970"), base64, hash, characters]
-        case .money, .percentage, .phone, .macAddress: wanted = [characters, base64, hash, url, qr]
+        case .phone: wanted = [qr, url, characters, base64]
+        case .money, .percentage, .macAddress: wanted = [characters, base64, hash, url, qr]
         case .email, .domain: wanted = [qr, hash, url, base64, characters]
         case .emailList, .urlList: wanted = s.contains("\n") ? [sort, dedupe, countLines, join, base64] : [split, count, base64, url, hash]
         case .path: wanted = [url, s.contains("\\") ? escape : nil, cases, base64, hash, characters]
-        case .digest, .keyFingerprint: wanted = [characters, compare, base64, url, qr]
+        case .digest, .keyFingerprint: wanted = [compare, characters, cases]
         case .gitRemote: wanted = [characters, url, base64, qr, cases]
         case .secret: wanted = [characters, hash, base64, url]
         case .emoji: wanted = [look, make("unicode.escape", "Show code points", ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")]), url, make("html.entities", "Encode for HTML"), base64]
-        case .command: wanted = [escape, countLines, base64, url, qr]
+        case .command: wanted = [escape, countLines, base64, url]
         case .code: wanted = [compare, escape, countLines, base64]
-        case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash, url]
+        case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash]
         case .stackTrace: wanted = [compare, escape, countLines, base64]
         case .log: wanted = s.contains("\n") ? [compare, dedupe, countLines] : [escape, base64, countLines]
         case nil:
             if isList { wanted = [countLines, sort, join, cases, dedupe, base64, hash] }
             else if !s.contains(where: \.isLetter) { wanted = [characters, base64, url, hash, qr] }
             else if !s.contains(where: \.isWhitespace) { wanted = [cases, base64, hash, url, characters, qr] }
-            else { wanted = [count, cases, hash, url, base64, qr] }
+            else { wanted = s.count > 300 || s.contains("\n") ? [count, compare, cases, escape, hash, base64] : [count, cases, hash, url, base64, qr] }
         }
         return wanted.compactMap { $0 }.enumerated().map { i, a in
-            Action(key: a.key, tool: a.tool, options: a.options, then: nil, inputOverride: nil, opensTool: a.opensTool, title: a.title, detail: nil,
+            Action(key: a.key, tool: a.tool, options: a.options, then: nil, inputOverride: a.inputOverride, opensTool: a.opensTool, title: a.title, detail: nil,
                    reason: a.reason, confidence: 0.4 - Double(i) * 0.01, learned: 0)
         }
     }

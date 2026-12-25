@@ -287,7 +287,7 @@ public extension Detect {
         // All digits, or one digit over and over, is a number or somebody leaning on a key.
         guard hex.contains(where: \.isLetter), hex.contains(where: \.isNumber), Set(hex).count > 4 else { return nil }
         switch hex.count {
-        case 32: return .digest("MD5 hash")
+        case 32: return .digest("MD5 or similar digest")
         case 40: return .digest("SHA-1 hash or Git commit")
         case 56: return .digest("SHA-224 hash")
         case 64: return .digest("SHA-256 hash")
@@ -310,8 +310,8 @@ public extension Detect {
             case .money: "Amount of money"
             case .percentage: "Percentage"
             case .phone: "Phone number"
-            case .email: "E-mail address"
-            case .emailList: "E-mail addresses"
+            case .email: "Email address"
+            case .emailList: "Email addresses"
             case .urlList: "Web addresses"
             case .path: "File path"
             case .macAddress: "MAC address"
@@ -324,7 +324,7 @@ public extension Detect {
             case .stackTrace: "Stack trace"
             case .log: "Log output"
             case .headers: "HTTP headers"
-            case .emailMessage: "E-mail message"
+            case .emailMessage: "Email message"
             case .ini: "INI settings"
             case .code(let n), .digest(let n): n
             }

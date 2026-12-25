@@ -28,6 +28,8 @@ extension SmartBox {
             var cuts: [(at: Int, order: Order)] = []
             var i = 0
             let words = s.words
+            // "The order of things", "in order: …": a noun, not something to do.
+            if words.count > 1, words[1].text == "order", ["the", "in"].contains(words[0].text) { return nil }
             while i < words.count, !words[i].isData, let n = order.read(words, at: i) {
                 i += n
                 // "can you make hello world title case"
@@ -145,6 +147,7 @@ extension SmartBox {
         private struct Answer { var name: String; var actions: [Action?]; var exact = true }
 
         private static func make(_ order: Order, data raw: Substring, from origin: Origin, _ s: Sentence, _ tools: [String: AnyTool]) -> Intent? {
+            guard !order.isTorn(on: raw) else { return nil }
             // A long line of words is a text, not an instruction with its data. One long word may be Base64.
             if origin == .inline, s.truncated, s.words.count > 12 { return nil }
             if origin == .inline {
@@ -368,7 +371,7 @@ extension SmartBox {
                 let said: [String: (String, String)] = ["sort": ("Sort lines", "Sorted lines"), "dedupe": ("Remove duplicate lines", "Without duplicate lines"), "reverse": ("Reverse lines", "Lines in reverse"), "shuffle": ("Shuffle lines", "Shuffled lines"), "trim": ("Trim lines", "Trimmed lines"),
                                                         "removeEmpty": ("Remove empty lines", "Without empty lines"), "number": ("Number lines", "Numbered lines"), "join": ("Join lines", "Joined lines")]
                 let (title, headline) = said[line] ?? ("Lines", "Lines")
-                let how = [OptionValue.string("alphaDesc"): ", Z to A", .string("numeric"): ", by number", .string("length"): ", by length"][options["sortMode"] ?? .bool(false)] ?? ""
+                let how = [OptionValue.string("alphaDesc"): ", Z to A", .string("numeric"): ", by number", .string("length"): ", by length", .string("numericDesc"): ", largest first", .string("lengthDesc"): ", longest first"][options["sortMode"] ?? .bool(false)] ?? ""
                 let other = line == "sort" ? act("text.lines", ["operation": .string("dedupe")], input: text, "Remove duplicate lines", "Without duplicate lines", confidence: 0.9) : nil
                 return Answer(name: "lines", actions: [act("text.lines", options, input: text, title, headline + how), other])
             }
@@ -549,6 +552,7 @@ extension SmartBox {
                     guard detected("env.inspect") != nil || clear && data.contains("=") else { return nil }
                     return done("env.inspect", ["output": .string(out)], ["json": "JSON", "docker": "Docker flags", "compose": "Compose", "shell": "shell exports", "k8s": "a Kubernetes secret"][out] ?? out)
                 }
+                if target == "mdtable" || target == "markdown" && !bracketed, detected("convert.json-csv") != nil { return done("convert.json-csv", ["direction": .string("csv2json"), "rows": .string("markdown")], "a Markdown table") }
                 if target == "mdtable" { return bracketed ? done("script.json-to-markdown-table", [:], "a Markdown table") : nil }
                 if let name = Self.types[target] {
                     guard bracketed, detected("json.format") != nil || clear else { return nil }
@@ -558,6 +562,7 @@ extension SmartBox {
                     // "url encoded" text as JSON is a query string; YAML that is already YAML needs formatting, not converting.
                     let from = source.flatMap { Self.targets[$0]?.suffix ?? ($0 == "url" ? "query" : nil) }
                     let suffix = "2" + t.suffix
+                    if let a = byWayOfJSON(to: t.suffix, name: t.name, from: from) { return Answer(name: "convert:\(target)", actions: [a]) }
                     var pick: (AnyTool, String)?
                     if let from {
                         if from == t.suffix { return target == "json" || target == "yaml" ? tidy("format") : nil }
@@ -583,6 +588,18 @@ extension SmartBox {
                 }
                 if ["gzip", "brotli", "deflate", "zlib"].contains(target) { return compress() }
                 return nil
+            }
+
+            /// "this toml as yaml": no tool goes there directly, and two do by way of JSON.
+            private func byWayOfJSON(to suffix: String, name: String, from: String?) -> Action? {
+                guard suffix != "json", from != suffix, detected("json.format", atLeast: 0.7) == nil, let (first, direction) = Intent.converter(for: data, to: "json", tools: tools), direction.hasSuffix("2json") else { return nil }
+                let read = String(direction.dropLast(5))
+                guard ["yaml", "toml", "xml", "csv", "plist"].contains(read), read != suffix, from == nil || from == read, recognised(as: read),
+                      !tools.values.contains(where: { Intent.choices(of: $0, "direction").contains(read + "2" + suffix) }),
+                      let second = tools.values.filter({ Intent.choices(of: $0, "direction").contains("json2" + suffix) }).min(by: { $0.id < $1.id }) else { return nil }
+                let options: OptionValues = ["direction": .string(direction)], then: OptionValues = ["direction": .string("json2" + suffix)]
+                return Action(key: SmartBox.key(first.id, options) + ">" + second.id, tool: first, options: options, then: Step(tool: second, options: then), inputOverride: data, opensTool: false,
+                              title: "To \(name)", detail: nil, reason: "By way of JSON", confidence: 0.97, learned: 0, headline: "Converted to \(name)")
             }
 
             /// Whether the data looks like the format a converter reads.
@@ -657,7 +674,7 @@ extension SmartBox {
             return Intent(name: "compare", data: pair.0, actions: [a])
         }
         static let comparing = Lexicon<Bool>([
-            ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed", true), ("what changed between|in", true), ("what is different between|in", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
+            ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed", true), ("what changed between|in", true), ("what is different between|in|here?", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
         ])
 
         /// Splits a text into the two things it holds: at a line that only divides, or where the first of two JSON documents
@@ -820,10 +837,39 @@ extension SmartBox {
         var isSure = false
         /// The algorithm came after "with" and no one said to hash.
         var algorithmApart = false
+        private var verbs: [String] = []
         private var role: Role?
         private var last: Last = .start
         private enum Last: Sendable { case start, article, this, format, noun, other }
         private var meanings = 0
+
+        /// The different things it says to do.
+        var jobs: Set<String> {
+            var out = Set(verbs)
+            if let line { out.insert("line:" + line) }
+            if let style { out.insert("style:" + style) }
+            if algorithm != nil { out.insert("hash:" + (algorithm ?? "")); out.remove("hash") }
+            if let target { out.insert("to:" + target) }
+            if sortKeys { out.insert("keys") }
+            return out
+        }
+        /// More than one tool run can do. Doing only one of them, without a word about the other, is the worst answer.
+        func isTorn(on data: some StringProtocol) -> Bool { !Self.goTogether(jobs, isBlock: data.first { !$0.isWhitespace }.map { "{[".contains($0) } ?? false) }
+
+        static func goTogether(_ jobs: Set<String>, isBlock: Bool) -> Bool {
+            guard jobs.count > 1 else { return true }
+            var kinds = Set(jobs.map { $0.hasPrefix("to:") ? "to" : $0 })
+            // Layout, a check and a repair are one run of a formatter.
+            if !kinds.isDisjoint(with: ["format", "minify", "keys", "repair"]) { kinds.remove("validate") }
+            if kinds.contains("repair") || kinds.contains("keys") || kinds.contains("minify") { kinds.remove("format") }
+            if kinds.count <= 1 { return true }
+            if kinds == ["keys", "minify"] { return true }
+            // "decode this and give me yaml": what is inside is one step, YAML another.
+            if kinds.contains("decode"), !jobs.isDisjoint(with: ["to:yaml", "to:xml", "to:csv", "to:toml", "to:plist"]) { return false }
+            // "decode to text", "escape for json", "format as json"
+            if kinds.count == 2, kinds.contains("to"), !kinds.contains(where: { $0.hasPrefix("line:") || $0 == "keys" || $0 == "minify" || $0 == "count" }) { return true }
+            return kinds == ["to", "minify"] && jobs.contains("to:json") && isBlock
+        }
 
         var onlyNames: Bool { verb == nil && target == nil && source == nil && style == nil && algorithm == nil && line == nil && !question }
         var isEmpty: Bool { meanings == 0 }
@@ -896,6 +942,8 @@ extension SmartBox {
             case .filler: if meanings > 0, !closing, !["me", "and", "then", "be", "look", "please"].contains(w[i].text) { return nil }
             case .question: guard meanings == 0 || closing else { return nil }; question = true; meanings += 1; last = .other
             case .ending: guard question || verb == .explain else { return nil }; last = .other; role = nil
+            // "by length descending", "largest number first"
+            case .set("sortMode", .string("alphaDesc")) where options["sortMode"] == .string("length") || options["sortMode"] == .string("numeric"): options["sortMode"] = options["sortMode"] == .string("length") ? .string("lengthDesc") : .string("numericDesc"); role = nil; last = .other
             case .set(let k, let v): options[k] = v; role = nil; last = .other
             case .sortKeys: sortKeys = true; meanings += 1; isSure = true; role = nil; last = .other
             case .hmac: hmac = true; meanings += 1; isSure = true; role = nil; last = .other
@@ -911,6 +959,7 @@ extension SmartBox {
         }
         private mutating func setVerb(_ v: Verb) {
             meanings += 1
+            if v != .convert, v != .explain, v != .preview { verbs.append(String(describing: v)) }
             // "base64 encode", "convert … minified": the more exact word wins over "convert" and "what is".
             if verb == nil || verb == .convert || verb == .explain || verb == .preview || v != .convert && v != .explain && v != .preview { verb = v }
         }
@@ -971,9 +1020,9 @@ extension SmartBox {
             ("sort|order", .line("sort", sure: false)), ("sort|order the? lines", .line("sort", sure: true)), ("alphabetize", .line("sort", sure: true)), ("sorted", .line("sort", sure: false)),
             ("dedupe|dedup|uniq|deduplicate|de-duplicate", .line("dedupe", sure: true)), ("unique", .line("dedupe", sure: false)), ("unique lines|items|entries", .line("dedupe", sure: true)), ("remove|delete|drop|strip|filter|eliminate out? the? any? all? duplicate line|lines|row|entries|items|values|words? from|in?", .line("dedupe", sure: true)), ("get rid of the? any? all? duplicate lines|row|entries|items? from|in?", .line("dedupe", sure: true)),
             ("reverse", .line("reverse", sure: false)), ("reverse the? lines|order", .line("reverse", sure: true)), ("reverse the order of", .line("reverse", sure: true)), ("flip|invert the? order|lines of?", .line("reverse", sure: true)), ("flip|invert these|this lines|list", .line("reverse", sure: true)), ("shuffle|randomize", .line("shuffle", sure: false)), ("shuffle|randomize the? lines|order", .line("shuffle", sure: true)), ("trim", .line("trim", sure: false)), ("trim the? lines|whitespace|spaces from|in?", .line("trim", sure: true)),
-            ("strip|remove the? trailing|leading|extra whitespace|spaces from|in?", .line("trim", sure: true)), ("remove|delete|strip|drop the? any? all? empty|blank lines from|in?", .line("removeEmpty", sure: true)), ("number the|these? lines", .line("number", sure: true)), ("add line number|numbers to?", .line("number", sure: true)),
+            ("strip|remove the? trailing|leading|extra whitespace|spaces from|in?", .line("trim", sure: true)), ("remove|delete|strip|drop the? any? all? empty|blank lines from|in?", .line("removeEmpty", sure: true)), ("number the|these|each|every|all? lines|line", .line("number", sure: true)), ("add line number|numbers to?", .line("number", sure: true)),
             ("join|combine|merge", .line("join", sure: false)), ("join|combine|merge the|these? lines", .line("join", sure: true)), ("comma separated|separated-list", .line("join", sure: true)), ("comma-separated", .line("join", sure: true)), ("split", .line("split", sure: false)),
-            ("with|by|on|at|using? a? comma|commas", .delimiter(",")), ("with|by|on|at|using a? space|spaces", .delimiter(" ")), ("with|by|on|at|using? a? semicolon|semicolons", .delimiter(";")), ("with|by|on|at|using? a? pipe|pipes", .delimiter("|")), ("with|by|on|at|using? a? tab|tabs", .delimiter("\t")),
+            ("with|by|on|at|using? a|the? comma|commas", .delimiter(",")), ("with|by|on|at|using a? space|spaces", .delimiter(" ")), ("with|by|on|at|using? a|the? semicolon|semicolons", .delimiter(";")), ("with|by|on|at|using? a|the? pipe|pipes", .delimiter("|")), ("with|by|on|at|using? a|the? tab|tabs", .delimiter("\t")),
             ("alphabetically|ascending", .set("sortMode", .string("alpha"))), ("a to z", .set("sortMode", .string("alpha"))), ("in|into alphabetical|alphabetic order", .line("sort", sure: true)), ("in ascending order", .set("sortMode", .string("alpha"))), ("descending", .set("sortMode", .string("alphaDesc"))), ("in? reverse|descending alphabetical? order", .set("sortMode", .string("alphaDesc"))), ("z to a", .set("sortMode", .string("alphaDesc"))),
             ("numerically", .set("sortMode", .string("numeric"))), ("by number|value|size", .set("sortMode", .string("numeric"))), ("in numerical|numeric order", .set("sortMode", .string("numeric"))), ("by length", .set("sortMode", .string("length"))), ("naturally", .set("sortMode", .string("natural"))), ("ignoring|ignore case", .set("caseInsensitive", .bool(true))), ("case sensitive", .set("caseInsensitive", .bool(false))),
             ("sort|order|alphabetize the? keys of|in|for?", .sortKeys), ("sort by key|keys", .sortKeys), ("with? sorted keys", .sortKeys), ("with|using tab", .set("indent", .string("tab"))),

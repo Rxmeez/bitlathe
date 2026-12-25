@@ -95,15 +95,27 @@ actor Sessions {
             return try await session.respond(to: question.prompt, options: options).content
         }
         // The prompt already describes the tools, so the schema is only enforced, not repeated to the model.
-        let first = try await session.respond(to: question.prompt, schema: Shape.schema(shape), includeSchemaInPrompt: false, options: options).content.jsonString
+        let first = try await reply(to: question.prompt, shape, from: session, options)
         guard let picked = try? JSONSerialization.jsonObject(with: Data(first.utf8)) as? [String: Any], let tool = picked["tool"] as? String,
               let more = question.then[tool], let prompt = more["prompt"] as? String, let next = more["schema"] as? [String: Any] else { return first }
         try Task.checkCancellation()
         // The tool is chosen; if the details fail it is still a useful answer.
-        guard let second = try? await session.respond(to: prompt, schema: Shape.schema(next), includeSchemaInPrompt: false, options: options).content.jsonString,
+        guard let second = try? await reply(to: prompt, next, from: session, options),
               let details = try? JSONSerialization.jsonObject(with: Data(second.utf8)) as? [String: Any],
               let merged = try? JSONSerialization.data(withJSONObject: details.merging(picked) { _, first in first }) else { return first }
         return String(decoding: merged, as: UTF8.self)
+    }
+
+    /// Every word of the reply costs time. When it is one choice, the model writes only that, and not the JSON around it.
+    private func reply(to prompt: String, _ shape: [String: Any], from session: LanguageModelSession, _ options: GenerationOptions) async throws -> String {
+        if shape["type"] as? String == "object", let properties = shape["properties"] as? [[String: Any]], properties.count == 1, properties[0]["optional"] as? Bool != true,
+           let key = properties[0]["name"] as? String, let choice = properties[0]["schema"] as? [String: Any], choice["type"] as? String == "enum" {
+            let said = try await session.respond(to: prompt, schema: Shape.schema(choice), includeSchemaInPrompt: false, options: options).content.jsonString
+            guard let value = try? JSONSerialization.jsonObject(with: Data(said.utf8), options: .fragmentsAllowed) as? String,
+                  let object = try? JSONSerialization.data(withJSONObject: [key: value]) else { return "{}" }
+            return String(decoding: object, as: UTF8.self)
+        }
+        return try await session.respond(to: prompt, schema: Shape.schema(shape), includeSchemaInPrompt: false, options: options).content.jsonString
     }
 }
 

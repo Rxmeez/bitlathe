@@ -29,6 +29,9 @@ enum AnswerText {
     static func chip(_ action: SmartBox.Action) -> String {
         if action.tool.category == .format, action.tool.id != "text.lines", action.then == nil, action.options["mode"] == nil, action.options["inputMode"]?.stringValue != "repair",
            action.title == action.tool.name { return "Format" }
+        if action.options["rows"]?.stringValue == "markdown" { return "As a Markdown table" }
+        // Asked for as two steps, or by way of JSON: the engine has named it. A step the app added is named below.
+        if action.then != nil, action.headline != nil, !action.title.contains("→") { return action.title }
         if action.then == nil, action.title == action.tool.name, let short = ["log.view": "All lines", "code.view": "Code", "csv.viewer": "Table", "markdown.preview": "Preview", "gha.visualize": "Diagram", "k8s.visualize": "Diagram"][action.tool.id] { return short }
         // The tool goes both ways, and works out which from the text.
         if action.then == nil, action.tool.id == "convert.markdown-html", action.options["direction"] == nil { return action.reason.contains("HTML") ? "As Markdown" : "As HTML" }

@@ -62,4 +62,11 @@ Format: date · decision · why · consequences.
   Quality is measured, not assumed: `scripts/eval-advisor.sh` runs `scripts/advisor-corpus.txt` through the real code and model, with a held-out part.
   First run on 29 phrases written last and not tuned for: the model named the right tool for 21 of the 25 it was asked about (84 %), against 97 % on the
   phrases used while working. Expect the lower number in use, which is why a pick is always marked as a suggestion.
+  Second run on 25 December, on 51 new phrases: the right tool for 36 of 44 (82 %).
+- **2026-12-25 · The model suggests, and seldom answers.** A judge found that "the model answers when it should ask": a wrong answer given calmly costs more
+  trust than none. Its pick is now run out of sight, and becomes the answer only when every word and number of the request is used by the tool, its
+  options or its data, and the result is of the kind asked for (`SmartBoxAdvisorCheck.swift`). Any other working pick leads the choices. Beside recognised data it
+  is only ever added to the things to do, and text that asks for nothing never reaches it.
+  Third run, on 45 phrases and 26 quiet texts written after that change and run once: the right tool for 36 of 40 (90 %); 8 shown as the answer, all right; 27 as the
+  first suggestion, 24 of them right; all quiet texts left alone; median 0.8 s, 90 % within 1.7 s, worst 6.1 s, on a busy Mac.
   Consequences: a new tool needs an entry in `SmartBoxAdvisorWords.swift` (a test says so); a change to instructions or words needs a run of the eval.

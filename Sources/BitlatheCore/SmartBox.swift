@@ -34,6 +34,8 @@ public enum SmartBox {
         public var secondaryInput: String? = nil
         /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".
         public var answerFact: String? = nil
+        /// What a slip of the keys was taken for, to show beside the answer: "Read as “uuids”".
+        public var correction: String? = nil
 
         /// The answer is the same document, tidied: show it once, in place of the source, not underneath it.
         public var formatsInPlace: Bool { (tool.category == .format || tool.isViewer) && then == nil && inputOverride == nil && !opensTool }
@@ -256,7 +258,8 @@ public enum SmartBox {
         let shape = Detect.shape(trimmed)
         let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []
-        if shape == nil, isShortPhrase(trimmed) {
+        // A sentence that happens to mention a format is not looking for its tool.
+        if shape == nil, isShortPhrase(trimmed), !Advisor.isNote(trimmed), trimmed.split(separator: " ").count <= 4 || Advisor.asks(trimmed) {
             for (i, tool) in searchTools(trimmed, in: tools.filter { $0.kind != .pipeline }, limit: 4).filter({ trimmed.count > 2 || startsAName(trimmed, of: $0) }).enumerated() {
                 let runnable = tool.io.input == .none
                 actions.append(Action(key: "open:" + tool.id, tool: tool, options: [:], then: nil, inputOverride: runnable ? "" : nil,
@@ -289,10 +292,20 @@ public enum SmartBox {
         }
         actions += textActions(for: trimmed, shape: shape, isList: list != nil, tools: byID).filter { !ignoring.contains($0.tool.id) }
         let key = list == nil ? "words" : "lines"
-        let isSearch = actions.first?.opensTool == true
+        // What was chosen for other text counts for what is on offer here, but does not add to it: a phone number is not
+        // changed into binary because a number once was.
+        let offered = Set(actions.map(\.key))
+        let counts = (learned[key] ?? [:]).filter { offered.contains($0.key) }
+        let isSearch = shape == nil && list == nil && actions.first?.opensTool == true
         return Analysis(kind: .words, formatKey: key, formatName: isSearch ? "Tool search" : shape?.name ?? (list == nil ? "Text" : "List"),
-                        confidence: 0.4, actions: headlined(rank(actions, learned: learned[key] ?? [:], tools: byID, limit: limit)),
+                        confidence: 0.4, actions: headlined(eachOnce(rank(actions, learned: counts, tools: byID, limit: limit * 2)).prefix(limit).map { $0 }),
                         isSensitive: looksSecret(trimmed), facts: facts(trimmed, shape: shape, isList: list != nil))
+    }
+
+    /// One choice for each thing that can be done. Two for one tool only where they do different things to a list.
+    private static func eachOnce(_ actions: [Action]) -> [Action] {
+        var seen = Set<String>()
+        return actions.filter { a in a.tool.id == "text.lines" || seen.insert(a.tool.id).inserted }
     }
 
     /// "qr" and "js" name tools. "OK" only shares letters with some.
@@ -301,6 +314,21 @@ public enum SmartBox {
     }
 
     /// Fills in the title of each answer that does not have one.
+    /// What to offer after "Not right?": everything but the tool that was not right, the next best first, and what works on
+    /// any text where little else is left.
+    public static func otherChoices(for text: String, in analysis: Analysis, rejecting rejected: Action, tools: [AnyTool], limit: Int = 6) -> [Action] {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let byID = Dictionary(tools.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        // Another mode of the same formatter is another answer; another row about the same tool is not.
+        func isSame(_ a: Action) -> Bool { a.key == rejected.key || a.tool.id == rejected.tool.id && (analysis.kind == .words || a.title == a.tool.name) }
+        var choices = analysis.actions.filter { !isSame($0) }
+        if choices.count < 3 {
+            let have = Set(choices.map(\.tool.id)).union([rejected.tool.id])
+            choices += headlined(textActions(for: trimmed, shape: Detect.shape(trimmed), isList: listFacts(trimmed) != nil, tools: byID)).filter { !have.contains($0.tool.id) }
+        }
+        return Array(choices.prefix(limit))
+    }
+
     private static func headlined(_ actions: [Action]) -> [Action] {
         actions.map { a in
             var a = a
@@ -445,6 +473,8 @@ public enum SmartBox {
         guard lines.count >= 3, lines.count <= 50_000, lines.allSatisfy({ $0.count <= 200 }) else { return nil }
         // Prose wrapped over lines is not a list: most list items are a few words.
         let wordy = lines.filter { $0.split(separator: " ").count > 6 }.count
+        // Nor is a letter: a sentence or two between short lines ("Hi Sam," "Best," "Ann").
+        guard !lines.contains(where: { $0.split(separator: " ").count > 6 && ".!?".contains($0.last ?? " ") }) else { return nil }
         guard wordy * 4 <= lines.count else { return nil }
         let repeated = lines.count - Set(lines).count
         let sorted = zip(lines, lines.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }

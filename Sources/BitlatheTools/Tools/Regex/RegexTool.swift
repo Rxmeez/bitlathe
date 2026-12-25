@@ -176,6 +176,7 @@ public struct RegexTool: DevTool {
             lines.append("Match \(m.index + 1) @ \(l):\(c)  \(JSONSerializer.quoted(m.text))")
             for g in m.groups { lines.append("   \(g.name.map { "<\($0)>" } ?? "$\(g.index)")  \(g.text.map(JSONSerializer.quoted) ?? "none")") }
         }
+        if !options.pattern.isEmpty { rows.append(MetaRow("Pattern", options.pattern)) }
         if !result.explanation.isEmpty { rows.append(MetaRow("Explanation", result.explanation.joined(separator: "\n"))) }
         var facets: [OutputFacet] = []
         if let r = result.replaced { facets.append(OutputFacet("Replaced", text: r)) }

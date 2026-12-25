@@ -173,12 +173,15 @@ final class CodeLanguageTests: XCTestCase {
         XCTAssertTrue(wrong.isEmpty, wrong.joined(separator: ", "))
         XCTAssertLessThan(unnamed.count, files.count / 20, unnamed.joined(separator: ", "))
     }
+}
 
-    // MARK: As tools
+/// The same things on their tools' own screens.
+final class ReadingScreensTests: XCTestCase {
+    private let log = "2026-01-05T07:11:01.004Z INFO  [api] listening\n2026-01-05T07:11:02.123Z ERROR [api] timeout\n2026-01-05T07:11:03.410Z WARN  [db] slow query"
 
     @MainActor
     private func settled(_ id: String, _ text: String, _ options: OptionValues = [:]) async throws -> ToolSession {
-        let s = ToolSession(tool: try XCTUnwrap(tools.first { $0.id == id }))
+        let s = ToolSession(tool: TT.tool(id))
         for (key, value) in options { s.setOption(key, value) }
         s.inputText = text
         for _ in 0..<300 where s.output == nil { try await Task.sleep(for: .milliseconds(10)) }

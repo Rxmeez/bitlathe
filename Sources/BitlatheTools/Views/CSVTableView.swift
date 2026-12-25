@@ -222,7 +222,9 @@ struct CSVTableView: View {
     }
 
     var body: some View {
-        ToolPage(session: session, style: style) { toolbar } result: { _, _ in table }
+        ToolPage(session: session, style: style) { toolbar } result: { frame, _ in
+            table.frame(maxWidth: frame.isWide ? .infinity : frame.column + Space.xl * 2)
+        }
             .onAppear { reload(immediate: true) }
             .onChange(of: source) { _, _ in reload(immediate: false) }
     }
@@ -231,7 +233,8 @@ struct CSVTableView: View {
         var s = ToolPageStyle()
         s.copyTitle = "Copy CSV"
         s.copy = { Clipboard.copy(model.text(for: model.visibleRows, as: .csv), toast: nil) }
-        s.isWide = true
+        // The figures for a column stand beside the table and need the room.
+        s.isWide = showStats || PageColumn.wantsWindow(session, source: session.inputText)
         return s
     }
 

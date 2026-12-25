@@ -154,7 +154,7 @@ private struct Context {
         case "convert.units": return pair("Measurement", "Every unit")
         case "csv.viewer": return pair("CSV", "Table")
         case "log.view": return pair("Log text", ["errors": "Errors", "warnings": "Warnings"][value("level")] ?? "Log")
-        case "code.view": return pair("Code", output?.metadata.first.map { $0.value == "Not recognised" ? "Code" : Detect.codeName(language: $0.value) } ?? "Code")
+        case "code.view": return pair("Code", output?.metadata.first.map { $0.value == "Not recognised" ? "Coloured code" : Detect.codeName(language: $0.value) } ?? "Coloured code")
         case "base64.image": return output?.payload.kindName.hasPrefix("image") == true ? pair("Base64", "Image") : pair("Image", ["datauri": "Data URI", "raw": "Base64", "img": "HTML image", "css": "CSS"][value("output")] ?? "Base64")
         case "time.unix": return pair("Time", "Every format")
         case "cron.parse": return pair("Cron expression", "Next runs")

@@ -61,6 +61,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
         }
         .onChange(of: session.runCount, initial: true) { settleWidth() }
         .onChange(of: session.selectedFacet) { settleWidth() }
+        .onChange(of: style.isWide) { settleWidth() }
         .onChange(of: session.sourceIsOpen) { _, open in moveKeyboard(open: open) }
         .focusesEditor(session.sourceIsOpen || !isInPlace ? editor : reader, when: style.takesKeyboard && session.layout != .generator && session.tool.io.input == .text)
     }

@@ -44,6 +44,8 @@ enum WebFormatting {
         default:
             var opts: [String: Any] = ["tabWidth": indent, "printWidth": printWidth, "singleQuote": singleQuote, "semi": semi]
             if indent == 0 { opts["useTabs"] = true; opts["tabWidth"] = 4 }
+            // Pages are often templates: ERB, PHP, Blade, Twig, Handlebars.
+            if parser == "html" { return try await TemplateTags.format(text, options: opts) }
             return try await Prettier.format(text, parser: parser, options: opts)
         }
     }
@@ -264,29 +266,7 @@ public struct ERBFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        let text = input.text
-        guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        // Protect <% ... %> tags as comments that Prettier keeps, then restore them.
-        var tags: [String] = []
-        let ns = text as NSString
-        let re = try NSRegularExpression(pattern: "<%[\\s\\S]*?%>")
-        var protected = ""
-        var cursor = 0
-        for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            protected += ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))
-            let tag = ns.substring(with: m.range)
-            tags.append(tag)
-            let isBlock = tag.range(of: "<%-?\\s*(if|unless|else|elsif|end|do|each|while|case|when)\\b|\\bdo\\s*(\\|[^|]*\\|)?\\s*-?%>", options: .regularExpression) != nil
-            protected += isBlock ? "<!--ERB\(tags.count - 1)-->" : "<erb-\(tags.count - 1)></erb-\(tags.count - 1)>"
-            cursor = NSMaxRange(m.range)
-        }
-        protected += ns.substring(from: cursor)
-        var out = try await Prettier.format(protected, parser: "html", options: ["tabWidth": Int(options.indent) ?? 2, "printWidth": options.printWidth])
-        for (i, tag) in tags.enumerated() {
-            out = out.replacingOccurrences(of: "<!--ERB\(i)-->", with: tag)
-            out = out.replacingOccurrences(of: "<erb-\(i)></erb-\(i)>", with: tag)
-        }
-        return ToolOutput(text: out, language: .html)
+        try await WebFormatting.format(input.text, parser: "html", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .html)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         s.contains("<%") && s.contains("%>") && s.contains("<") ? DetectionScore(0.85, "ERB template") : nil

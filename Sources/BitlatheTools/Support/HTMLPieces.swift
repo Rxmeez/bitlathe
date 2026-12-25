@@ -23,7 +23,7 @@ struct HTMLPiece {
     static func isLetter(_ b: UInt8) -> Bool { (0x41...0x5A).contains(b) || (0x61...0x7A).contains(b) }
 
     static func has(_ s: [UInt8], _ i: Int, _ word: StaticString) -> Bool {
-        guard i + word.utf8CodeUnitCount <= s.count else { return false }
+        guard i >= 0, i + word.utf8CodeUnitCount <= s.count else { return false }
         return word.withUTF8Buffer { w in w.indices.allSatisfy { s[i + $0] == w[$0] } }
     }
 

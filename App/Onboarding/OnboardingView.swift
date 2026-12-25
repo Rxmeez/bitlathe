@@ -62,8 +62,7 @@ struct OnboardingView: View {
                 Spacer()
                 Button(page == pageCount - 1 ? "Get started" : "Continue") { advance() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(MainButtonStyle())
             }
             .padding(Space.xl)
         }

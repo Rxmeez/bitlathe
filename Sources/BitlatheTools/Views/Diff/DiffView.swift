@@ -122,8 +122,8 @@ private struct DiffEmptySide: View {
                 VStack(spacing: Space.xs) {
                     Text(isTargeted ? "Drop it here" : otherIsFull ? "Now paste the other version" : side == .original ? "Paste the original" : "Then the changed version")
                         .font(.title3.weight(.medium))
-                        .foregroundStyle(isNext || isTargeted ? .primary : .secondary)
-                    Text(isNext ? "Or drop a file here, or start typing" : "You can drop a file here too").font(.callout).foregroundStyle(.secondary)
+                        .foregroundStyle(isNext || isTargeted ? Color.primary : Palette.subtle)
+                    Text(isNext ? "Or drop a file here, or start typing" : "You can drop a file here too").font(.callout).foregroundStyle(Palette.subtle)
                 }
                 .multilineTextAlignment(.center)
                 .allowsHitTesting(false)
@@ -255,8 +255,8 @@ private struct DiffIdentical: View {
             Image(systemName: "checkmark.circle").font(.system(size: Space.xxxl, weight: .light)).foregroundStyle(Palette.success).accessibilityHidden(true)
             VStack(spacing: Space.xs) {
                 Text(DiffWording.identicalTitle(report)).font(.title2.weight(.semibold))
-                Text(DiffWording.identical(report)).font(.body).foregroundStyle(.secondary)
-                if let note = report.footnote { Text(note).font(.callout).foregroundStyle(.secondary) }
+                Text(DiffWording.identical(report)).font(.body).foregroundStyle(Palette.subtle)
+                if let note = report.footnote { Text(note).font(.callout).foregroundStyle(Palette.subtle) }
             }
             Button("Show the text") { state.showsIdenticalText = true }.controlSize(.regular).padding(.top, Space.sm)
         }
@@ -307,7 +307,7 @@ private struct DiffPathList: View {
                 }
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
                     if let b = c.before { Text(b).foregroundStyle(Palette.danger).strikethrough(c.after != nil) }
-                    if c.before != nil, c.after != nil { Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary).accessibilityLabel("became") }
+                    if c.before != nil, c.after != nil { Image(systemName: "arrow.right").font(.caption).foregroundStyle(Palette.subtle).accessibilityLabel("became") }
                     if let a = c.after { Text(a).foregroundStyle(Palette.success) }
                 }
                 .font(Typography.mono).lineLimit(3)

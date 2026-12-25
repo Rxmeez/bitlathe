@@ -61,7 +61,7 @@ struct PipelineEditorView: View {
             Spacer(minLength: Space.md)
             if editor.running { ProgressView().controlSize(.small) }
             Button { Task { await model.pipelines.save(editor) } } label: { Label("Save", systemImage: "checkmark.circle") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(MainButtonStyle())
                 .disabled(!editor.isDirty)
                 .help(editor.isDirty ? "Save and register this pipeline as a tool" : "No unsaved changes")
             Menu {

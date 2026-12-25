@@ -152,11 +152,11 @@ struct RegexView: View {
         @Binding var tab: Tab
         @Environment(\.compactHeader) private var compact
         var body: some View {
-            let picker = Picker("Show", selection: $tab) {
-                ForEach(Tab.allCases) { Text($0.rawValue).tag($0) }
+            if compact {
+                ChoiceMenu("Show", Tab.allCases.map { OptionChoice($0.rawValue) }, selection: Binding(get: { tab.rawValue }, set: { tab = Tab(rawValue: $0) ?? tab }))
+            } else {
+                ChoiceSegments("Show", Tab.allCases.map { .init($0, $0.rawValue) }, selection: $tab)
             }
-            .labelsHidden().fixedSize()
-            if compact { picker.pickerStyle(.menu) } else { picker.pickerStyle(.segmented) }
         }
     }
 
@@ -209,9 +209,9 @@ struct RegexView: View {
                             Divider().gridCellColumns(4 + groupCount)
                             ForEach(r.matches.prefix(500)) { m in
                                 GridRow {
-                                    Text("\(m.index + 1)").foregroundStyle(.secondary)
+                                    Text("\(m.index + 1)").foregroundStyle(Palette.subtle)
                                     cell(m.text, color: .yellow)
-                                    Text("\(m.range.lowerBound)–\(m.range.upperBound)").foregroundStyle(.secondary)
+                                    Text("\(m.range.lowerBound)–\(m.range.upperBound)").foregroundStyle(Palette.subtle)
                                     ForEach(0..<groupCount, id: \.self) { i in
                                         if i < m.groups.count, let t = m.groups[i].text { cell(t, color: .green) }
                                         else { Text("none").foregroundStyle(Palette.subtle) }
@@ -256,9 +256,7 @@ struct RegexView: View {
         VStack(alignment: .leading, spacing: Space.md) {
             HStack(spacing: Space.sm) {
                 Text("Replace with").font(.callout).foregroundStyle(Palette.subtle)
-                TextField("Replacement", text: replacement, prompt: Text(verbatim: "$1 or ${name}"))
-                    .textFieldStyle(.roundedBorder)
-                    .font(Typography.mono)
+                QuietField("Replacement", text: replacement, example: "$1 or ${name}")
             }
             if let replaced = result?.replaced {
                 CodeEditor(text: .constant(replaced), isEditable: false, config: .page(isWide: false, language: .plain)).padding(.leading, -5)

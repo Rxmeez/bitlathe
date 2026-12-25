@@ -14,7 +14,7 @@ struct UnsureView: View {
             SourceSlot(model: model, available: available)
             HStack(alignment: .firstTextBaseline, spacing: Space.md) {
                 Text(title).font(Typography.title).lineLimit(1).contentTransition(.opacity).accessibilityAddTraits(.isHeader)
-                Text(detail).font(.callout).foregroundStyle(.secondary).lineLimit(1).contentTransition(.opacity)
+                Text(detail).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1).contentTransition(.opacity)
                     .help(model.modelLabel == nil ? "" : "A guess by the model on this Mac")
                 Spacer(minLength: 0)
             }
@@ -126,11 +126,11 @@ private struct ChoiceRow: View {
         Button(action: choose) {
             HStack(spacing: Space.md) {
                 Image(systemName: action.tool.symbol)
-                    .foregroundStyle(isHighlighted ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isHighlighted ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Palette.subtle))
                     .frame(width: SmartMetrics.iconButton)
                 VStack(alignment: .leading, spacing: Space.xxs) {
                     Text(action.reason == SmartBox.Advisor.reason ? action.headline ?? action.title : action.title == action.tool.name ? AnswerText.chip(action) : action.title).fontWeight(.medium).lineLimit(1)
-                    Text(ChoiceText.explanation(action)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                    Text(ChoiceText.explanation(action)).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
                 }
                 Spacer(minLength: Space.md)
                 if action.opensTool { Text("Opens the tool").font(.callout).foregroundStyle(Palette.subtle) }
@@ -157,7 +157,7 @@ private struct Hint: View {
     var body: some View {
         HStack(spacing: Space.xs + Space.xxs) {
             Keycap(keys)
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Palette.subtle)
         }
         .font(.callout)
         .accessibilityElement(children: .combine)

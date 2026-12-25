@@ -161,8 +161,7 @@ public struct ResultVariants: View {
             let chosen = Binding(get: { session.selectedFacet ?? "" }, set: { session.selectedFacet = $0.isEmpty ? nil : $0 })
             Group {
                 if titles.count == 2, !compact {
-                    Picker("Show", selection: chosen) { ForEach(titles, id: \.tag) { Text($0.title).tag($0.tag) } }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Show")
+                    ChoiceSegments("Show", titles.map { OptionChoice($0.tag, $0.title) }, selection: chosen)
                 } else {
                     // In a narrow header the choice shortens rather than the title beside it.
                     ChoiceMenu("Show", titles.map { OptionChoice($0.tag, $0.title) }, selection: chosen).frame(maxWidth: compact ? Layout.optionControl : nil)

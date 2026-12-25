@@ -213,10 +213,10 @@ private struct OpenToolInvitation: View {
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(action.tool.summary).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.md) {
                 Button("Open \(action.tool.name)", action: open)
-                    .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
+                    .buttonStyle(MainButtonStyle())
                 Keycap("↩")
             }
         }

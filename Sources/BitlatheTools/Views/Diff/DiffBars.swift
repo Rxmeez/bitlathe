@@ -46,7 +46,7 @@ struct DiffBar: View {
     @ViewBuilder private var editing: some View {
         sentence(state.report.map { DiffWording.summary($0) } ?? "")
         Spacer(minLength: Space.sm)
-        Button { state.finishEditing() } label: { Text("Done") + Text("  esc").foregroundStyle(.secondary) }
+        Button { state.finishEditing() } label: { Text("Done") + Text("  esc").foregroundStyle(Palette.subtle) }
             .help("Back to the comparison (Esc)")
             .accessibilityLabel("Done editing")
     }
@@ -333,7 +333,7 @@ struct DiffMistakes: View {
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.warning).accessibilityHidden(true)
             Text(DiffWording.mistakes(report)).fontWeight(.medium).fixedSize()
             if report.mistakes.count == 1, let m = report.mistakes.first {
-                Text(detail(m.error)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                Text(detail(m.error)).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail)
                     .help(m.error.hint ?? m.error.message)
             }
             Spacer(minLength: Space.md)

@@ -309,12 +309,12 @@ struct DiagramCard: View {
             .frame(height: 14)
             Text(node.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).frame(height: 18)
             if let s = node.subtitle, !s.isEmpty {
-                Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).frame(height: 15)
+                Text(s).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail).frame(height: 15)
             }
             if !node.lines.isEmpty {
                 Divider().padding(.vertical, 3)
                 ForEach(Array(node.lines.prefix(DiagramMetrics.maxLines).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(Typography.captionMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Text(line).font(Typography.captionMono).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail)
                         .frame(height: DiagramMetrics.lineHeight, alignment: .leading)
                 }
                 if node.lines.count > DiagramMetrics.maxLines {
@@ -365,7 +365,7 @@ struct DiagramInspector: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let b = node.badge { Text(b.uppercased()).font(.caption2.weight(.semibold)).tracking(0.4).foregroundStyle(node.tone.color) }
                         Text(node.title).font(.headline).textSelection(.enabled)
-                        if let s = node.subtitle, !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                        if let s = node.subtitle, !s.isEmpty { Text(s).font(.caption).foregroundStyle(Palette.subtle).textSelection(.enabled) }
                     }
                     Spacer(minLength: 0)
                     Button { select(nil) } label: { Image(systemName: "xmark.circle.fill") }
@@ -375,7 +375,7 @@ struct DiagramInspector: View {
                     VStack(alignment: .leading, spacing: Space.sm) {
                         ForEach(Array(node.details.enumerated()), id: \.offset) { _, d in
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(d.label).font(.caption).foregroundStyle(.secondary)
+                                Text(d.label).font(.caption).foregroundStyle(Palette.subtle)
                                 Text(d.value).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -403,7 +403,7 @@ struct DiagramInspector: View {
                     Image(systemName: other.symbol).font(.caption).foregroundStyle(other.tone.color)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(other.title).font(.callout).lineLimit(1)
-                        Text([other.badge, label].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Text([other.badge, label].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(Palette.subtle).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }

@@ -284,11 +284,10 @@ struct QuickPanelView: View {
             Button(action: copy) {
                 HStack(spacing: Space.sm) {
                     Label("Copy", systemImage: "doc.on.doc")
-                    Text("↩").opacity(0.8).accessibilityHidden(true)
+                    MainButtonKeys("↩")
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
+            .buttonStyle(MainButtonStyle())
             .disabled((model.computed?.copyText ?? "").isEmpty)
             .help("Copy the answer (Return)")
         }

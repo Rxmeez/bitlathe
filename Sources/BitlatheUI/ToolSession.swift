@@ -149,6 +149,9 @@ public final class ToolSession: Identifiable {
     /// Whether all of the source is in view, to read or change, rather than folded to a line.
     public var sourceIsOpen: Bool { isReadInPlace || (choseOpen ?? (!isWhole || sourceIsWrong)) }
 
+    /// The options that stand in the row under the title. The inspector shows the others.
+    var optionsInRow: Set<String> = []
+
     /// A log or code is shown as it is, so what is read and what is edited are one text. Not while only a part of it
     /// shows, or it is moved to the left edge.
     var isReadInPlace: Bool {

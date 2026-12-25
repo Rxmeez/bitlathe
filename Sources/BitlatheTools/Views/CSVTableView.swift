@@ -329,7 +329,7 @@ struct CSVStatsPanel: View {
             HStack {
                 Text("Columns").font(.headline)
                 Spacer()
-                Text("\(stats.count) columns").font(.caption).foregroundStyle(.secondary)
+                Text("\(stats.count) columns").font(.caption).foregroundStyle(Palette.subtle)
             }
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.sm)
@@ -371,7 +371,7 @@ private struct StatCard: View {
                     .padding(.horizontal, Space.sm)
                     .padding(.vertical, Space.xxs)
                     .background(tint.opacity(0.15), in: Capsule())
-                    .foregroundStyle(tint == .gray ? Color.secondary : tint)
+                    .foregroundStyle(tint == .gray ? Palette.subtle : tint)
             }
             VStack(alignment: .leading, spacing: Space.xs) {
                 ProgressView(value: Double(stats.nonEmpty), total: Double(max(rowCount, 1)))
@@ -379,9 +379,9 @@ private struct StatCard: View {
                     .tint(tint)
                     .controlSize(.mini)
                 HStack {
-                    Text("\(stats.nonEmpty.formatted()) filled").foregroundStyle(.secondary)
+                    Text("\(stats.nonEmpty.formatted()) filled").foregroundStyle(Palette.subtle)
                     Spacer()
-                    Text("\(stats.unique.formatted()) unique").foregroundStyle(.secondary)
+                    Text("\(stats.unique.formatted()) unique").foregroundStyle(Palette.subtle)
                 }
                 .font(.caption.monospacedDigit())
             }

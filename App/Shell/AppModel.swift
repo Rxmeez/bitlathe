@@ -38,6 +38,19 @@ final class AppModel {
     var showInspector = Settings.shared.inspectorVisible && !StorePaths.isHarnessLaunch {
         didSet { if !StorePaths.isHarnessLaunch { settings.inspectorVisible = showInspector } }
     }
+    /// The sidebar and the inspector together leave a small window too little to work in. The inspector gives way: it
+    /// stays wanted, and is back as soon as there is room.
+    var hasRoomForInspector = true
+    var inspectorIsShown: Bool { showInspector && hasRoomForInspector }
+    /// Counts up when the sidebar has to make room, because the inspector was asked for.
+    private(set) var sidebarGivesWay = 0
+
+    func toggleInspector() {
+        if inspectorIsShown { showInspector = false; return }
+        showInspector = true
+        if !hasRoomForInspector { sidebarGivesWay += 1 }
+    }
+
     var showPalette = false
     /// What is on the clipboard, when it is something Bitlathe knows: the home page offers it.
     private(set) var clipboardOffer: ClipboardOffer?

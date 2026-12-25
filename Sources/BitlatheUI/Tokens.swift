@@ -30,6 +30,9 @@ public enum Layout {
     public static let inspectorMin: CGFloat = 260
     public static let inspectorIdeal: CGFloat = 300
     public static let inspectorMax: CGFloat = 380
+    /// What a tool needs for its title, Copy and a few words of its options. With less than this beside it, the inspector
+    /// is put away until there is room.
+    public static let workMin: CGFloat = 480
     public static let minWindow = CGSize(width: 900, height: 600)
     /// A header over a comparison.
     public static let cardHeader: CGFloat = 44

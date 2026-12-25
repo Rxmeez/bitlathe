@@ -65,8 +65,8 @@ struct ContentView: View {
         ToolbarItem(placement: .automatic) { Spacer() }
         ToolbarItem(placement: .automatic) {
             if model.inspectable {
-                Button { model.showInspector.toggle() } label: { Label("Details", systemImage: "sidebar.trailing") }
-                    .help(model.showInspector ? "Hide options and history (⌥⌘I)" : "Show options and history (⌥⌘I)")
+                Button { model.toggleInspector() } label: { Label("Details", systemImage: "sidebar.trailing") }
+                    .help(model.inspectorIsShown ? "Hide options and history (⌥⌘I)" : "Show options and history (⌥⌘I)")
             }
         }
         ToolbarItem(placement: .automatic) { SearchButton { model.togglePalette() } }
@@ -90,6 +90,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.editorBackground)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Layout.inspectorIdeal + Layout.workMin } action: { model.hasRoomForInspector = $0 }
+        .onChange(of: model.sidebarGivesWay) { withAnimation(Motion.animation(Motion.normal)) { columnVisibility = .detailOnly } }
         .animation(Motion.animation(Motion.fast), value: model.selectedToolID)
     }
 
@@ -104,12 +106,12 @@ struct ContentView: View {
             PipelineEditorView(editor: editor)
         } else if let session = model.currentSession {
             ToolScreen(session: session)
-                .environment(\.optionsInInspector, model.showInspector && model.inspectorTab == 0)
+                .environment(\.optionsInInspector, model.inspectorIsShown && model.inspectorTab == 0)
                 .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
                 .modifier(EmptyMeansHome(session: session))
                 // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out
                 // between home and a tool, and drag the arriving screen sideways.
-                .inspector(isPresented: $model.showInspector) {
+                .inspector(isPresented: Binding { model.inspectorIsShown } set: { if model.hasRoomForInspector { model.showInspector = $0 } }) {
                     InspectorView(session: session, tab: $model.inspectorTab)
                         .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
                 }

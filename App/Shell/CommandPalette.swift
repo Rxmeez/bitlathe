@@ -383,7 +383,7 @@ struct CommandPalette: View {
             action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect") { model.openClipboardInBox() }
         }
         if model.inspectable {
-            action("inspector", model.showInspector ? "Hide options and history" : "Show options and history", "sidebar.trailing", "⌥⌘I", "inspector toggle") { model.showInspector.toggle() }
+            action("inspector", model.inspectorIsShown ? "Hide options and history" : "Show options and history", "sidebar.trailing", "⌥⌘I", "inspector toggle") { model.toggleInspector() }
         }
         action("settings", "Settings…", "gearshape", "⌘,", "preferences") { open() }
         return list

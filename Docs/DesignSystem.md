@@ -141,6 +141,9 @@ controls line up on the right, `Layout.optionControl` wide. All three are
 ## Layout
 Three columns: sidebar (220–300 pt) → tool → inspector (260–360 pt, optional).
 Minimum window 900 × 600; every tool works there with nothing cut off.
+When both side columns would leave the tool less than `Layout.workMin`, the
+inspector is put away until there is room; asked for by name, it comes and the
+sidebar goes.
 
 ## Accessibility
 Every control has a label and hint. Keyboard focus order follows the visual

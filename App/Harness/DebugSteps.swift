@@ -60,7 +60,7 @@ enum DebugSteps {
         case "palette": app.togglePalette()
         case "back": app.goBack()
         case "forward": app.goForward()
-        case "inspector": app.showInspector.toggle()
+        case "inspector": app.toggleInspector()
         case "sidebar": NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
         case "refocus": app.detectClipboardIfNeeded()
         case "size":

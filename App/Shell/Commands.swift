@@ -70,7 +70,7 @@ struct BitlatheCommands: Commands {
                 .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session?.layout != .convert || atHome)
         }
         CommandGroup(after: .sidebar) {
-            Button(model.showInspector ? "Hide Options and History" : "Show Options and History") { model.showInspector.toggle() }
+            Button(model.inspectorIsShown ? "Hide Options and History" : "Show Options and History") { model.toggleInspector() }
                 .keyboardShortcut("i", modifiers: [.command, .option]).disabled(!model.inspectable)
             Divider()
             Button("Zoom In") { Settings.shared.zoomIn() }.keyboardShortcut("+")

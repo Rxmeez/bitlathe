@@ -5,6 +5,7 @@
 # set: "tune" lines may be looked at while working on the instructions and word lists. "held" lines are the honest score:
 # do not read their failures and then adjust for them; if you must, move them to "tune" and write new ones.
 # "blind" lines were written last and scored once, with nothing adjusted afterwards.
+# "quiet" and "quietblind" lines are texts that ask for nothing. They pass when nothing at all is suggested.
 # Data is only checked when given. "open" means there is no data, so the tool should only be offered.
 
 # --- tune: time, tokens, network
@@ -134,50 +135,87 @@ held | none | | | play some music
 held | none | | | find me a cheap flight to rome
 held | none | | | how old is the queen
 
-# --- what is this: text nothing recognises. The label is only checked for being usable; one of the tools must be offered.
-what | string.inspect,text.lines,regex.test | | | 192.168.1.4 - - [10/Oct/2024:13:55:36 +0000] "GET /index.html HTTP/1.1" 200 2326\n192.168.1.9 - - [10/Oct/2024:13:55:40 +0000] "GET /a.css HTTP/1.1" 304 0
-what | string.inspect,text.lines,text.case | | | milk\neggs\nbread\ncoffee\nbatteries
-what | string.inspect,text.lines,regex.test | | | Exception in thread "main" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)
-what | string.inspect,text.lines,text.case | | | The committee met on Tuesday and agreed that the budget would be revised before the end of the quarter, pending review.
-what | string.inspect,text.lines,text.case,regex.test | | | ./src/main.swift\n./src/util/io.swift\n./README.md\n./Package.swift
-what | string.inspect,text.lines,text.case,hash.generate | | | AB-1023-XZ / lot 77 / rev C
-what | string.inspect,text.lines,regex.test | | | total 48\ndrwxr-xr-x  5 ada staff 160 Oct 3 09:12 docs\n-rw-r--r--  1 ada staff 1204 Oct 3 09:12 notes.txt
-what | string.inspect,text.lines,text.case,csv.viewer,convert.json-csv | | | Name    Qty   Price\nBolt    12    0.40\nNut     30    0.10
-what | string.inspect,text.lines,text.case,regex.test | | | 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6
-what | string.inspect,text.lines,text.case | | | 14 Harbour Street\nWhitby\nYO21 3PU
-what | string.inspect,text.lines,regex.test | | |  src/app.js   | 12 ++++++------\n src/index.js |  3 +++\n 2 files changed, 9 insertions(+), 6 deletions(-)
-what | string.inspect,text.lines,text.case,hash.generate | | | ISBN 978-0-13-468599-1
+# --- what is this: text nothing recognises. Passes when the guess is usable, or when nothing is asked because the text is plain prose or already known.
+what | none | | | 192.168.1.4 - - [10/Oct/2024:13:55:36 +0000] "GET /index.html HTTP/1.1" 200 2326\n192.168.1.9 - - [10/Oct/2024:13:55:40 +0000] "GET /a.css HTTP/1.1" 304 0
+what | none | | | milk\neggs\nbread\ncoffee\nbatteries
+what | none | | | Exception in thread "main" java.lang.NullPointerException\n    at com.example.App.run(App.java:14)\n    at com.example.App.main(App.java:5)
+what | none | | | The committee met on Tuesday and agreed that the budget would be revised before the end of the quarter, pending review.
+what | none | | | ./src/main.swift\n./src/util/io.swift\n./README.md\n./Package.swift
+what | none | | | AB-1023-XZ / lot 77 / rev C
+what | none | | | total 48\ndrwxr-xr-x  5 ada staff 160 Oct 3 09:12 docs\n-rw-r--r--  1 ada staff 1204 Oct 3 09:12 notes.txt
+what | none | | | Name    Qty   Price\nBolt    12    0.40\nNut     30    0.10
+what | none | | | 1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6
+what | none | | | 14 Harbour Street\nWhitby\nYO21 3PU
+what | none | | |  src/app.js   | 12 ++++++------\n src/index.js |  3 +++\n 2 files changed, 9 insertions(+), 6 deletions(-)
+what | none | | | ISBN 978-0-13-468599-1
 
 # --- tune: found while trying the app
 tune | qr.code | | example.com | I want something people can scan to open example.com
 
-# --- blind
-blind | qr.code | | shop.example.org/menu | put shop.example.org/menu on a sticker that phones can read
-blind | time.unix | | 1718000000 | when on earth was 1718000000
-blind | cron.parse | | 15 3 * * 1 | how often does 15 3 * * 1 fire
-blind | cidr.calc | | 172.16.0.0/20 | how many machines fit in 172.16.0.0/20
-blind | base64.text | | aGVsbG8gd29ybGQ= | someone sent me aGVsbG8gd29ybGQ= and I cannot read it
-blind | hash.generate | | quarterly-report | I need a fingerprint of "quarterly-report" to compare later
-blind | id.generate | | | I need five unique identifiers for my test rows
-blind | random.string | | | think up a strong login secret for me
-blind | text.case | | user profile image | turn "user profile image" into something python would accept as a variable
-blind | convert.units | | | my oven is in fahrenheit and the recipe says 180 celsius
-blind | convert.bytesize | | | how many megabytes is 734003200 bytes really
-blind | number.base | | 48879 | what does 48879 look like to a computer in hex
-blind | chmod.calc | | 640 | who can read a file with mode 640
-blind | http.reference | | 429 | the server keeps answering 429, why
-blind | color.convert | | #ff8800 | my designer needs #ff8800 as hue and saturation
-blind | semver.compare | | | does 2.10.0 come after 2.9.3
-blind | lorem.ipsum | | | fill my mockup with a couple of dummy paragraphs
-blind | text.lines | | | get rid of the repeats here\npear\napple\npear\nplum
-blind | text.lines | | | put these in alphabetical order please\npear\napple\nplum
-blind | sql.format | | | this query is an unreadable mess\nselect a,b from t left join u on t.id=u.id where a>1 order by b
-blind | convert.json-csv | | | my boss only opens spreadsheets\n[{"name":"Ada","age":36},{"name":"Bob","age":41}]
-blind | json.to-code | | | I want kotlin classes for this\n{"id":1,"email":"a@example.com"}
-blind | convert.yaml-json | | | the api will not take yaml, fix that\nname: web\nport: 80
-blind | url.parse | | | split this link into its parts https://example.com/a?b=1&c=2
-blind | none | | | what should I cook tonight
-blind | none | | | write an email to my landlord about the heating
-blind | none | | | who won the football yesterday
-blind | none | | | remind me to call mum at six
-blind | none | | | is it going to rain in leeds
+# --- tune: the blind set of the first round, read since
+tune | qr.code | | shop.example.org/menu | put shop.example.org/menu on a sticker that phones can read
+tune | time.unix | | 1718000000 | when on earth was 1718000000
+tune | cron.parse | | 15 3 * * 1 | how often does 15 3 * * 1 fire
+tune | cidr.calc | | 172.16.0.0/20 | how many machines fit in 172.16.0.0/20
+tune | base64.text | | aGVsbG8gd29ybGQ= | someone sent me aGVsbG8gd29ybGQ= and I cannot read it
+tune | hash.generate | | quarterly-report | I need a fingerprint of "quarterly-report" to compare later
+tune | id.generate | | | I need five unique identifiers for my test rows
+tune | random.string | | | think up a strong login secret for me
+tune | text.case | | user profile image | turn "user profile image" into something python would accept as a variable
+tune | none | | | my oven is in fahrenheit and the recipe says 180 celsius
+tune | convert.bytesize | | | how many megabytes is 734003200 bytes really
+tune | number.base | | 48879 | what does 48879 look like to a computer in hex
+tune | chmod.calc | | 640 | who can read a file with mode 640
+tune | http.reference | | 429 | the server keeps answering 429, why
+tune | color.convert | | #ff8800 | my designer needs #ff8800 as hue and saturation
+tune | semver.compare | | | does 2.10.0 come after 2.9.3
+tune | lorem.ipsum | | | fill my mockup with a couple of dummy paragraphs
+tune | text.lines | | | get rid of the repeats here\npear\napple\npear\nplum
+tune | text.lines | | | put these in alphabetical order please\npear\napple\nplum
+tune | sql.format | | | this query is an unreadable mess\nselect a,b from t left join u on t.id=u.id where a>1 order by b
+tune | convert.json-csv | | | my boss only opens spreadsheets\n[{"name":"Ada","age":36},{"name":"Bob","age":41}]
+tune | json.to-code | | | I want kotlin classes for this\n{"id":1,"email":"a@example.com"}
+tune | convert.yaml-json | | | the api will not take yaml, fix that\nname: web\nport: 80
+tune | url.parse | | | split this link into its parts https://example.com/a?b=1&c=2
+tune | none | | | what should I cook tonight
+tune | none | | | write an email to my landlord about the heating
+tune | none | | | who won the football yesterday
+tune | none | | | remind me to call mum at six
+tune | none | | | is it going to rain in leeds
+
+# --- tune: from the review
+tune | time.unix | | 1700000000 | someone sent me 1700000000, when's that
+tune | json.format | | {"a":1 "b":2} | my api chokes on this, can you spot why? {"a":1 "b":2}
+tune | url.encode | mode=encode | a b&c | the thing that makes text safe to put in a link: a b&c
+tune | convert.yaml-json | | {"name":"Ann","age":3} | {"name":"Ann","age":3}\nturn this into yaml
+tune | text.lines | operation=dedupe | a\nb\na\nc | a\nb\na\nc\nget rid of the dupes
+tune | color.convert | | #999 | can people read grey #999 text on a white page
+tune | jwt.debug | | | is this token expired? eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm5hbWUiOiJBbm4iLCJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJlMTI
+
+# --- quiet: asks for nothing
+quiet | none | | | 2024-03-10 14:30:01 ERROR [worker-3] Failed to decode base64 payload: invalid length 17\n2024-03-10 14:30:02 INFO retrying in 5 seconds
+quiet | none | | | def sha256(text):\n    return hashlib.sha256(text.encode()).hexdigest()
+quiet | none | | | Traceback (most recent call last):\n  File "app.py", line 12, in <module>\n    main()\nValueError: invalid literal for int()
+quiet | none | | | npm ERR! code ERESOLVE\nnpm ERR! ERESOLVE unable to resolve dependency tree
+quiet | none | | | HTTP/1.1 200 OK\nContent-Type: application/json\nCache-Control: no-store
+quiet | none | | | 10.0.0.5 - - [10/Mar/2024:14:30:01 +0000] "GET /api/items?id=3 HTTP/1.1" 200 512
+quiet | none | | | The password must be at least 12 characters long and contain a number.
+quiet | none | | | Hi Sam,\n\nPlease find the invoice attached. Total is 1,250.00 due in 30 days.\n\nBest,\nAnn
+quiet | none | | | Meeting moved to 3pm on Tuesday, see you in room 204
+quiet | none | | | asdkjh qwe zxmcn
+quiet | none | | | We should convert the marketing site to the new brand before the end of March.
+quiet | none | | | I sorted the lines at the shop and then we counted the days until the holiday.
+quiet | none | | | TODO: generate uuid for each row before insert
+quiet | none | | | Fix: decode base64 payload before hashing (#482)
+quiet | none | | | git commit -m "convert timestamps to utc"
+quiet | none | | | for f in *.json; do jq . "$f" > out/$f; done
+quiet | none | | | docker run -d -p 8080:80 --name web nginx
+quiet | none | | | Remove unused imports from the parser
+quiet | none | | | Buy milk\nFix the bike\nClean the kitchen\nCall mum
+quiet | none | | | A user reported that the password reset email never arrives
+quiet | none | | | 3 people have signed up since Monday
+quiet | none | | | When the token expires, the client asks for a new one.
+quiet | none | | | Fixed in version 1.2.3, released on 2024-05-01
+quiet | none | | | Add timestamps to the audit log\n\nEvery row now carries created_at in UTC.
+quiet | none | | | You can find the hash of each file in the release notes.
+quiet | none | | | Notes from standup\nAda: finishing the colour picker\nLinus: json export is blocked

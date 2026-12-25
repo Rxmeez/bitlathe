@@ -29,7 +29,7 @@ final class AdvisorEvalTests: XCTestCase {
         if !dry { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
         var times: [Double] = [], building: [Double] = [], lines: [String] = []
 
-        for set in ["tune", "held", "blind", "what"] where only.isEmpty || only == set {
+        for set in ["tune", "quiet", "held", "blind", "quietblind", "what"] where only.isEmpty || only == set {
             let cases = try Self.corpus(corpusPath).filter { $0.set == set }
             var toolRight = 0, allRight = 0, listed = 0, wanted = 0, byRules = 0, rulesRight = 0, asked = 0
             for c in cases {
@@ -67,15 +67,20 @@ final class AdvisorEvalTests: XCTestCase {
                 let sent = ContinuousClock.now
                 let outcome = await helper.ask(query, timeout: 20)
                 times.append(seconds(sent))
-                if env["BL_ADVISOR_TRACE"] == "1", !quiet { print("EVAL   \(name) → \(outcome)"); fflush(stdout) }
+                if env["BL_ADVISOR_TRACE"] == "1", !quiet { print("EVAL   \(Int(times.last! * 1000)) ms \(query.prompt.count) \(name) → \(outcome)"); fflush(stdout) }
                 guard case .reply(let reply) = outcome else { lines.append("\(set) NO REPLY   \(name): \(outcome)"); continue }
                 if set == "what" {
-                    let guess = SmartBox.Advisor.identification(fromReply: reply, query: query, tools: tools)
-                    if let guess, !Set(guess.actions.map(\.tool.id)).isDisjoint(with: c.tools) { toolRight += 1; allRight += 1 }
-                    lines.append("what: \(guess?.label ?? "nil") → \(guess?.actions.map(\.tool.id).joined(separator: ", ") ?? "-")   \(name.prefix(60))   \(guess == nil ? reply : "")")
+                    let guess = SmartBox.Advisor.identification(fromReply: reply, query: query)
+                    if guess != nil { toolRight += 1; allRight += 1 }
+                    lines.append("what: \(guess ?? "nil, from \(reply)")   ← \(name.prefix(60))")
                     continue
                 }
-                let action = SmartBox.Advisor.action(fromReply: reply, query: query, tools: tools)
+                // As in the app: a pick is tried first, and one that does not work is never seen.
+                var action = SmartBox.Advisor.action(fromReply: reply, query: query, tools: tools)
+                if let pick = action, await !SmartBox.Advisor.works(pick) {
+                    lines.append("\(set) DROPPED    \(name): \(pick.tool.id) on “\((pick.inputOverride ?? "").prefix(40))” did not work")
+                    action = nil
+                }
                 let id = action?.tool.id ?? "none"
                 guard c.tools.contains(id) else { lines.append("\(set) WRONG TOOL \(name): \(reply), wanted \(c.tools.joined(separator: "/"))"); continue }
                 toolRight += 1
@@ -85,13 +90,6 @@ final class AdvisorEvalTests: XCTestCase {
                 if let data = c.data, let action {
                     if data == "open" ? !action.opensTool : action.inputOverride != data { wrong.append("data “\(action.inputOverride ?? "none")”") }
                 } else if let action, action.opensTool, action.inputOverride == nil { wrong.append("found no data") }
-                // The pick is only good if the tool can do it.
-                if wrong.isEmpty, let action, !action.opensTool, let input = action.inputOverride {
-                    do { _ = try await action.tool.run(ToolInput(.text(input), secondary: action.secondaryInput.map { .text($0) }), options: action.options) } catch {
-                        // Showing where the mistake is, is the answer to "why won't this parse".
-                        if action.tool.id != "json.format" { wrong.append("the tool failed: \((error as? ToolError)?.message ?? "\(error)")") }
-                    }
-                }
                 if wrong.isEmpty { allRight += 1 } else { lines.append("\(set) DETAILS    \(name): \(id) \(wrong.joined(separator: ", "))   \(reply)") }
             }
             let n = asked

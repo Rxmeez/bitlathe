@@ -19,8 +19,6 @@ extension SmartBox.Advisor {
         var asks: Set<String> = []
         /// Works on ordinary words, so any words of the request may be its data. A formatter does not.
         var takesWords = false
-        /// The title over the answer. `{…}` is the label of the chosen value of that option.
-        var headline: String?
     }
 
     /// Words with no meaning of their own in a request.
@@ -35,121 +33,186 @@ extension SmartBox.Advisor {
 
     static let vocabulary: [String: Entry] = [
         // Format
-        "json.format": Entry(about: "tidy or check JSON, or minify it onto one line; shows where broken JSON goes wrong", words: "json pretty beautify format indent tidy clean minify smaller shrink compact squash validate valid invalid check parse error broken wrong fix syntax lint readable read api response payload object jsonpath query messy ugly", phrases: ["one line", "single line", "easier to read", "won't parse"], means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"], headline: "{mode} JSON"),
-        "html.format": Entry(about: "tidy HTML, or minify it to make it smaller", words: "html markup tag page web beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"], headline: "{mode} HTML"),
-        "css.format": Entry(about: "tidy CSS, or minify it to make it smaller", words: "css stylesheet style beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"], headline: "{mode} CSS"),
-        "js.format": Entry(about: "tidy JavaScript, or minify it to make it smaller", words: "javascript js script code function uglify terser beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"], headline: "{mode} JavaScript"),
-        "ts.format": Entry(about: "tidy TypeScript", words: "typescript ts tsx code beautify pretty format indent tidy readable messy", headline: "Formatted TypeScript"),
-        "xml.format": Entry(about: "tidy or check XML, or minify it to make it smaller", words: "xml soap feed rss tag beautify pretty format indent tidy minify shrink smaller validate check readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"], headline: "{mode} XML"),
-        "scss.format": Entry(about: "tidy SCSS", words: "scss sass stylesheet beautify format tidy", headline: "Formatted SCSS"),
-        "less.format": Entry(about: "tidy LESS stylesheets", words: "less stylesheet beautify format tidy", headline: "Formatted LESS"),
-        "erb.format": Entry(about: "tidy ERB templates", words: "erb rails ruby template beautify format tidy", headline: "Formatted ERB"),
-        "sql.format": Entry(about: "tidy an SQL query", words: "sql query select join database statement postgres mysql sqlite bigquery snowflake beautify pretty format indent tidy readable messy uppercase keyword", means: ["dialect=postgresql": "postgres", "dialect=tsql": "mssql"], headline: "Formatted SQL"),
-        "graphql.format": Entry(about: "tidy a GraphQL query or schema", words: "graphql gql query schema mutation beautify format tidy", headline: "Formatted GraphQL"),
-        "yaml.format": Entry(about: "tidy or check YAML", words: "yaml yml config compose manifest beautify format indent tidy lint validate valid check error broken wrong", means: ["mode=validate": "valid validate lint"], headline: "{mode} YAML"),
-        "toml.format": Entry(about: "tidy or check TOML", words: "toml cargo pyproject config beautify format tidy validate check", means: ["mode=validate": "valid validate lint"], headline: "{mode} TOML"),
-        "text.lines": Entry(about: "sort, deduplicate, reverse, shuffle, number, trim, join or split lines and lists", words: "line list sort order alphabetical alphabetically ascending descending unique duplicate dedupe repeat repeated twice same double reverse backwards flip shuffle random randomise mix trim blank empty number numbered bullet prefix suffix quote join merge comma separate split row item name", phrases: ["a to z", "z to a", "only once", "one per line"], means: ["operation=dedupe": "duplicate dedupe unique once twice repeated repeat", "operation=sort": "sort alphabetical alphabetically alphabetic", "operation=reverse": "reverse backwards upside", "operation=shuffle": "shuffle random randomise randomize randomly", "operation=join": "join comma"], asks: ["operation"], headline: "{operation}"),
+        "json.format": Entry(about: "tidy or check JSON, or minify it onto one line; shows where broken JSON goes wrong", words: "json pretty beautify format indent tidy clean minify smaller shrink compact squash validate valid invalid check parse error broken wrong fix syntax lint readable read api response payload object jsonpath query messy ugly", phrases: ["one line", "single line", "easier to read", "won't parse"], means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
+        "html.format": Entry(about: "tidy HTML, or minify it to make it smaller", words: "html markup tag page web beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
+        "css.format": Entry(about: "tidy CSS, or minify it to make it smaller", words: "css stylesheet style beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
+        "js.format": Entry(about: "tidy JavaScript, or minify it to make it smaller", words: "javascript js script code function uglify terser beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
+        "ts.format": Entry(about: "tidy TypeScript", words: "typescript ts tsx code beautify pretty format indent tidy readable messy"),
+        "xml.format": Entry(about: "tidy or check XML, or minify it to make it smaller", words: "xml soap feed rss tag beautify pretty format indent tidy minify shrink smaller validate check readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
+        "scss.format": Entry(about: "tidy SCSS", words: "scss sass stylesheet beautify format tidy"),
+        "less.format": Entry(about: "tidy LESS stylesheets", words: "less stylesheet beautify format tidy"),
+        "erb.format": Entry(about: "tidy ERB templates", words: "erb rails ruby template beautify format tidy"),
+        "sql.format": Entry(about: "tidy an SQL query", words: "sql query select join database statement postgres mysql sqlite bigquery snowflake beautify pretty format indent tidy readable messy uppercase keyword", means: ["dialect=postgresql": "postgres", "dialect=tsql": "mssql"]),
+        "graphql.format": Entry(about: "tidy a GraphQL query or schema", words: "graphql gql query schema mutation beautify format tidy"),
+        "yaml.format": Entry(about: "tidy or check YAML", words: "yaml yml config compose manifest beautify format indent tidy lint validate valid check error broken wrong", means: ["mode=validate": "valid validate lint"]),
+        "toml.format": Entry(about: "tidy or check TOML", words: "toml cargo pyproject config beautify format tidy validate check", means: ["mode=validate": "valid validate lint"]),
+        "text.lines": Entry(about: "sort, deduplicate, reverse, shuffle, number, trim, join or split lines and lists", words: "dupe dupes repeats order line list sort order alphabetical alphabetically ascending descending unique duplicate dedupe repeat repeated twice same double reverse backwards flip shuffle random randomise mix trim blank empty number numbered bullet prefix suffix quote join merge comma separate split row item name", phrases: ["a to z", "z to a", "only once", "one per line"], means: ["operation=dedupe": "duplicate dedupe unique once twice repeated repeat", "operation=sort": "sort alphabetical alphabetically alphabetic", "operation=reverse": "reverse backwards upside", "operation=shuffle": "shuffle random randomise randomize randomly", "operation=join": "join comma"], asks: ["operation"]),
         // Convert
-        "convert.yaml-json": Entry(about: "YAML to JSON or JSON to YAML", words: "yaml yml json convert translate rewrite config kubernetes compose", headline: "Converted between YAML and JSON"),
-        "convert.json-csv": Entry(about: "JSON to CSV, or CSV and spreadsheet rows to JSON", words: "json csv tsv excel spreadsheet sheet numbers table row column convert export import", headline: "Converted between JSON and CSV"),
-        "convert.json-toml": Entry(about: "JSON to TOML or TOML to JSON", words: "json toml convert cargo pyproject config", headline: "Converted between JSON and TOML"),
-        "convert.json-xml": Entry(about: "JSON to XML or XML to JSON", words: "json xml convert soap feed", headline: "Converted between JSON and XML"),
-        "convert.json-plist": Entry(about: "JSON to a property list or back", words: "json plist property list xcode info apple convert", headline: "Converted between JSON and property list"),
-        "convert.json-query": Entry(about: "URL query string to JSON or back", words: "query param parameter form urlencoded url json convert", phrases: ["query string"], headline: "Converted between query string and JSON"),
-        "json.to-code": Entry(about: "types, models or structs from JSON, or its JSON Schema", words: "type interface struct class model codable dataclass pydantic serde schema typescript swift go golang kotlin rust python csharp java code json generate definition declare", phrases: ["json schema"], means: ["language=go": "golang", "language=csharp": "dotnet", "language=typescript": "ts"], headline: "{language} types"),
-        "php.array-json": Entry(about: "PHP array to JSON or back", words: "php array laravel json convert", headline: "Converted between PHP array and JSON"),
-        "php.serialize": Entry(about: "read or write PHP serialize() data", words: "php serialize serialise unserialize session wordpress option", headline: "Converted PHP serialised data"),
-        "html.to-jsx": Entry(about: "HTML to a React component (JSX)", words: "html jsx react component classname convert", headline: "Converted HTML to JSX"),
-        "svg.to-css": Entry(about: "SVG as a CSS background or data URI", words: "svg css background icon image inline embed uri stylesheet", headline: "SVG as CSS"),
-        "svg.to-code": Entry(about: "SVG to a SwiftUI shape or a React component", words: "svg swiftui shape path react component icon vector convert", means: ["target=react": "jsx"], headline: "SVG as code"),
-        "curl.to-code": Entry(about: "a curl command as code in Python, JavaScript, Go, Swift and more", words: "curl request http api call command python javascript fetch axios node go rust php ruby swift code snippet script program", means: ["target=fetch": "javascript js browser", "target=axios": "node", "target=go": "golang"], headline: "Request as code"),
-        "code.to-curl": Entry(about: "a curl command from fetch(), axios or raw HTTP", words: "curl command terminal request http fetch axios shell run replay", headline: "Request as cURL"),
-        "text.case": Entry(about: "change capitals or naming style: UPPER, lower, Title, camelCase, snake_case, kebab-case, slug", words: "case camel camelcase pascal snake kebab constant title sentence upper uppercase lower lowercase capital capitals capitalise capitalize caps shout shouting slug hyphen hyphenated underscore dash variable name identifier rename heading url", phrases: ["all caps", "file name", "variable name", "function name", "url friendly", "web address"], means: ["target=upper": "uppercase caps shout shouting", "target=lower": "lowercase", "target=slug": "slug permalink", "target=snake": "underscore underscores", "target=kebab": "hyphenated dashes"], asks: ["target"], takesWords: true, headline: "Changed case"),
-        "number.base": Entry(about: "a number written in hex, binary, octal or decimal, shown in the others", words: "binary hex hexadecimal octal decimal base radix number bit bits integer two's complement convert", headline: "Number in every base"),
-        "hex.text": Entry(about: "text to hex or binary bytes, or hex bytes back to text", words: "hex hexadecimal byte bytes ascii utf8 binary letter character spell decode encode dump ones zeros", phrases: ["ones and zeros"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain", "format=binary": "binary ones zeros"], takesWords: true, headline: "Converted between hex and text"),
-        "convert.bytesize": Entry(about: "file and memory sizes in bytes, KB, MB, GB, GiB", words: "byte kilobyte megabyte gigabyte terabyte kb mb gb tb kib mib gib size storage disk memory ram big large many", headline: "Size in every unit"),
-        "convert.units": Entry(about: "a length of time in seconds, hours or days; data rates; CSS px, rem, em, pt", words: "unit duration millisecond ms second minute hour day week long mbps rate bandwidth px pixel pt point rem em css many", takesWords: true, headline: "Converted units"),
-        "csv.viewer": Entry(about: "show CSV as a table you can read, with column statistics", words: "csv tsv table column row spreadsheet excel view grid average total stat statistics readable", headline: "CSV as a table"),
-        "convert.markdown-html": Entry(about: "Markdown to HTML code or HTML to Markdown", words: "markdown md html convert readme wiki github", headline: "Converted between Markdown and HTML"),
+        "convert.yaml-json": Entry(about: "YAML to JSON or JSON to YAML", words: "yaml yml json convert translate rewrite config kubernetes compose"),
+        "convert.json-csv": Entry(about: "JSON to CSV, or CSV and spreadsheet rows to JSON", words: "spreadsheets json csv tsv excel spreadsheet sheet numbers table row column convert export import"),
+        "convert.json-toml": Entry(about: "JSON to TOML or TOML to JSON", words: "json toml convert cargo pyproject config"),
+        "convert.json-xml": Entry(about: "JSON to XML or XML to JSON", words: "json xml convert soap feed"),
+        "convert.json-plist": Entry(about: "JSON to a property list or back", words: "json plist property list xcode info apple convert"),
+        "convert.json-query": Entry(about: "URL query string to JSON or back", words: "query param parameter form urlencoded url json convert", phrases: ["query string"]),
+        "json.to-code": Entry(about: "types, models or structs from JSON, or its JSON Schema", words: "type interface struct class model codable dataclass pydantic serde schema typescript swift go golang kotlin rust python csharp java code json generate definition declare", phrases: ["json schema"], means: ["language=go": "golang", "language=csharp": "dotnet", "language=typescript": "ts"]),
+        "php.array-json": Entry(about: "PHP array to JSON or back", words: "php array laravel json convert"),
+        "php.serialize": Entry(about: "read or write PHP serialize() data", words: "php serialize serialise unserialize session wordpress option"),
+        "html.to-jsx": Entry(about: "HTML to a React component (JSX)", words: "html jsx react component classname convert"),
+        "svg.to-css": Entry(about: "SVG as a CSS background or data URI", words: "svg css background icon image inline embed uri stylesheet"),
+        "svg.to-code": Entry(about: "SVG to a SwiftUI shape or a React component", words: "svg swiftui shape path react component icon vector convert", means: ["target=react": "jsx"]),
+        "curl.to-code": Entry(about: "a curl command as code in Python, JavaScript, Go, Swift and more", words: "curl request http api call command python javascript fetch axios node go rust php ruby swift code snippet script program", means: ["target=fetch": "javascript js browser", "target=axios": "node", "target=go": "golang"]),
+        "code.to-curl": Entry(about: "a curl command from fetch(), axios or raw HTTP", words: "curl command terminal request http fetch axios shell run replay"),
+        "text.case": Entry(about: "rename or restyle words: a variable, function or file name in camelCase, snake_case, kebab-case; UPPER, lower, Title, slug", words: "python constant case camel camelcase pascal snake kebab constant title sentence upper uppercase lower lowercase capital capitals capitalise capitalize caps shout shouting slug hyphen hyphenated underscore dash variable name identifier rename heading url", phrases: ["all caps", "file name", "variable name", "function name", "url friendly", "web address"], means: ["target=upper": "uppercase caps shout shouting", "target=lower": "lowercase", "target=slug": "slug permalink", "target=snake": "underscore underscores python ruby", "target=camel": "javascript java swift kotlin", "target=kebab": "hyphenated dashes"], asks: ["target"], takesWords: true),
+        "number.base": Entry(about: "a number written in hex, binary, octal or decimal, shown in the others", words: "binary hex hexadecimal octal decimal base radix number bit bits integer two's complement convert"),
+        "hex.text": Entry(about: "text to hex or binary bytes, or hex bytes back to text", words: "hex hexadecimal byte bytes ascii utf8 binary letter character spell decode encode dump ones zeros", phrases: ["ones and zeros"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain", "format=binary": "binary ones zeros"], takesWords: true),
+        "convert.bytesize": Entry(about: "file and memory sizes in bytes, KB, MB, GB, GiB", words: "byte kilobyte megabyte gigabyte terabyte kb mb gb tb kib mib gib size storage disk memory ram big large many"),
+        "convert.units": Entry(about: "a length of time in seconds, hours or days; data rates; CSS px, rem, em, pt (not temperature, weight or distance)", words: "unit duration millisecond ms second minute hour day week long mbps rate bandwidth px pixel pt point rem em css many", takesWords: true),
+        "csv.viewer": Entry(about: "show CSV as a table you can read, with column statistics", words: "csv tsv table column row spreadsheet excel view grid average total stat statistics readable"),
+        "convert.markdown-html": Entry(about: "Markdown to HTML code or HTML to Markdown", words: "markdown md html convert readme wiki github"),
         // Encode
-        "base64.text": Entry(about: "encode or decode Base64", words: "base64 b64 encode decode gibberish garbage scrambled encoded unreadable equals mean says header basic auth hidden", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "{mode} Base64"),
-        "url.encode": Entry(about: "percent-encode text for a URL, or decode %20 and the like", words: "url link percent encode decode escape query param parameter address space safe %20 20", phrases: ["safe for a url", "in a url", "in a link", "web address", "percent signs"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "{mode} URL"),
-        "html.entities": Entry(about: "escape text for HTML (&amp; &lt;) or turn entities back", words: "html entity entities escape unescape amp lt gt nbsp quot ampersand encode decode special angle bracket page", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain rid remove"], takesWords: true, headline: "{mode} HTML entities"),
-        "text.backslash": Entry(about: "add or remove backslash escapes such as \\n and \\\"", words: "backslash slash escape unescape newline literal quote", means: ["mode=unescape": "unescape undo original remove rid"], takesWords: true, headline: "{mode} text"),
-        "base32.text": Entry(about: "encode or decode Base32", words: "base32 totp crockford encode decode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "{mode} Base32"),
-        "base58.text": Entry(about: "encode or decode Base58 (Bitcoin, IPFS)", words: "base58 bitcoin ipfs solana wallet encode decode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "{mode} Base58"),
-        "base85.text": Entry(about: "encode or decode Ascii85 / Base85", words: "base85 ascii85 z85 encode decode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "{mode} Base85"),
-        "compress.text": Entry(about: "gzip, deflate or brotli: compressed bytes, not readable text; or decompress them", words: "gzip gunzip zip unzip deflate inflate zlib brotli compress decompress compressed shrink smaller squeeze", means: ["mode=decompress": "decompress uncompress unzip gunzip inflate expand unpack"], takesWords: true, headline: "{mode} text"),
-        "unicode.escape": Entry(about: "text to \\u escapes and code points, or escapes back to text", words: "unicode escape unescape codepoint emoji accent accented character symbol u00e9 u decode encode", phrases: ["code point", "code points"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "Unicode escapes"),
-        "punycode.idn": Entry(about: "international domain names to xn-- and back", words: "punycode idn domain international xn umlaut accent hostname", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "Domain name in Punycode"),
-        "quoted.printable": Entry(about: "decode or encode quoted-printable email text (=20 =C3)", words: "quoted printable email mime mail equals subject header decode encode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true, headline: "Quoted-printable text"),
-        "binary.decode": Entry(about: "decode MessagePack, CBOR or Protobuf bytes to JSON", words: "messagepack msgpack cbor protobuf proto binary wire decode bytes", headline: "Decoded to JSON"),
-        "string.escape": Entry(about: "make text safe to put in source code, JSON, SQL, shell or a regex", words: "escape unescape string literal quote quotes code source json sql shell bash regex python javascript swift go java paste safe safely", means: ["mode=unescape": "unescape undo original remove rid"], takesWords: true, headline: "Escaped text"),
+        "base64.text": Entry(about: "encode or decode Base64", words: "base64 b64 encode decode gibberish garbage scrambled encoded unreadable equals mean says header basic auth hidden", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "url.encode": Entry(about: "percent-encode text for a URL, or decode %20 and the like", words: "url link percent encode decode escape query param parameter address space safe %20 20", phrases: ["safe for a url", "in a url", "in a link", "web address", "percent signs"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "html.entities": Entry(about: "escape text for HTML (&amp; &lt;) or turn entities back", words: "html entity entities escape unescape amp lt gt nbsp quot ampersand encode decode special angle bracket page", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain rid remove"], takesWords: true),
+        "text.backslash": Entry(about: "add or remove backslash escapes such as \\n and \\\"", words: "backslash slash escape unescape newline literal quote", means: ["mode=unescape": "unescape undo original remove rid"], takesWords: true),
+        "base32.text": Entry(about: "encode or decode Base32", words: "base32 totp crockford encode decode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "base58.text": Entry(about: "encode or decode Base58 (Bitcoin, IPFS)", words: "base58 bitcoin ipfs solana wallet encode decode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "base85.text": Entry(about: "encode or decode Ascii85 / Base85", words: "base85 ascii85 z85 encode decode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "compress.text": Entry(about: "gzip, deflate or brotli: compressed bytes, not readable text; or decompress them", words: "gzip gunzip zip unzip deflate inflate zlib brotli compress decompress compressed shrink smaller squeeze", means: ["mode=decompress": "decompress uncompress unzip gunzip inflate expand unpack"], takesWords: true),
+        "unicode.escape": Entry(about: "text to \\u escapes and code points, or escapes back to text", words: "unicode escape unescape codepoint emoji accent accented character symbol u00e9 u decode encode", phrases: ["code point", "code points"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "punycode.idn": Entry(about: "international domain names to xn-- and back", words: "punycode idn domain international xn umlaut accent hostname", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "quoted.printable": Entry(about: "decode or encode quoted-printable email text (=20 =C3)", words: "quoted printable email mime mail equals subject header decode encode", means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain"], takesWords: true),
+        "binary.decode": Entry(about: "decode MessagePack, CBOR or Protobuf bytes to JSON", words: "messagepack msgpack cbor protobuf proto binary wire decode bytes"),
+        "string.escape": Entry(about: "put backslashes before quotes so that text can sit inside source code, JSON, SQL, shell or a regex", words: "escape unescape string literal quote quotes code source json sql shell bash regex python javascript swift go java paste safe safely", means: ["mode=unescape": "unescape undo original remove rid"], takesWords: true),
         // Inspect
-        "time.unix": Entry(about: "a moment (timestamp or date) in any format or time zone, and how long ago it was", words: "unix epoch timestamp date time datetime when day clock ago since until hour utc gmt iso zone timezone local now current convert expire clock human readable created", phrases: ["time zone", "how long ago", "right now", "what day"], headline: "Date and time"),
-        "cron.parse": Entry(about: "what a cron schedule means and when it runs next", words: "cron crontab schedule job run fire next often recurring every midnight star asterisk quartz eventbridge when", headline: "Cron schedule explained"),
-        "gha.visualize": Entry(about: "a GitHub Actions workflow drawn as a graph", words: "github action workflow ci pipeline job graph diagram draw picture visualise visualize depend order", headline: "Workflow as a graph"),
-        "k8s.visualize": Entry(about: "Kubernetes manifests drawn as a graph", words: "kubernetes k8s manifest deployment service ingress pod helm cluster graph diagram draw picture visualise visualize", headline: "Manifests as a graph"),
-        "url.parse": Entry(about: "the parts of a URL: host, path and query parameters", words: "url link address host domain port path query param parameter utm break apart split piece part component inside tracking", headline: "URL in parts"),
-        "useragent.parse": Entry(about: "which browser, system and device a user agent string is", words: "user agent browser device phone os bot crawler visitor mozilla", headline: "Browser and device"),
-        "http.reference": Entry(about: "what an HTTP status code or header means", words: "http status code header error response 404 500 502 503 301 302 418 429 401 403 server mean means meaning cache cors etag redirect", phrases: ["status code"], takesWords: true, headline: "HTTP reference"),
-        "mime.lookup": Entry(about: "the MIME type of a file extension, or the extension of a MIME type", words: "mime content type media extension upload format", phrases: ["content type", "mime type", "file extension"], takesWords: true, headline: "MIME type"),
-        "chmod.calc": Entry(about: "what file permissions such as 755 or rwxr-xr-x mean", words: "chmod permission permissions mode rwx octal owner group execute executable writable umask unix 755 644 777 600 access", headline: "File permissions"),
-        "cidr.calc": Entry(about: "an IP network's range, size and mask, or whether an address is inside it", words: "ip address subnet cidr network range netmask mask block host broadcast inside belong within contain part ipv4 ipv6 vpc many firewall", headline: "Network range"),
-        "semver.compare": Entry(about: "which version number is newer, version order and ranges such as ^1.2.0", words: "version release semver newer newest older oldest latest higher lower upgrade update ahead npm cargo package range caret tilde satisfy compatible compare bump", headline: "Versions compared"),
-        "env.inspect": Entry(about: "check a .env file or turn it into JSON, Docker or Kubernetes settings", words: "env dotenv environment variable setting docker compose kubernetes export config", means: ["output=k8s": "kubernetes secret", "output=k8sconfig": "configmap"], headline: "Environment file as {output}"),
-        "jwt.debug": Entry(about: "what is inside a JSON Web Token: claims, who it is for, when it expires", words: "jwt token json web bearer claim claims session login auth oauth expire expiry expired valid signature sign issuer issued user scope inside payload decode", phrases: ["access token", "id token"], headline: "Token contents"),
-        "cert.x509": Entry(about: "what is in a TLS certificate: names, issuer, expiry", words: "certificate cert ssl tls https x509 pem csr expire expiry expired issuer san domain chain valid", headline: "Certificate details"),
-        "ssh.fingerprint": Entry(about: "check the fingerprint of an existing SSH public key", words: "ssh fingerprint public key authorized known host ed25519 rsa", headline: "SSH key fingerprint"),
-        "regex.test": Entry(about: "try a regular expression on text, or explain it", words: "regex regexp regular expression pattern match matches capture group replace test find", asks: ["pattern"], headline: "Matches"),
-        "text.diff": Entry(about: "compare two texts and see what changed", words: "diff difference different differ compare change changed between two both same identical equal side versus vs before after old new original edited merge spot", phrases: ["what changed", "side by side", "the same"], means: ["granularity=word": "words", "granularity=char": "character characters letter"], headline: "Differences"),
-        "string.inspect": Entry(about: "count characters, words and lines; find invisible or odd characters", words: "count length long character characters letter word words line lines byte size limit tweet hidden invisible weird odd strange zero width whitespace unicode inspect many", phrases: ["how long", "how many", "word count", "character count"], means: ["view=issues": "hidden invisible weird odd strange", "view=chars": "codepoint codepoints"], takesWords: true, headline: "Counted"),
-        "color.convert": Entry(about: "a colour as HEX, RGB, HSL, OKLCH; contrast and shades", words: "color colour hex rgb hsl hsv oklch cmyk shade tint palette contrast swatch lighter darker accessible wcag tailwind", headline: "Colour in every format"),
-        "html.preview": Entry(about: "see HTML rendered as a page", words: "html preview render see page browser email view looks", headline: "Preview"),
-        "markdown.preview": Entry(about: "see Markdown rendered", words: "markdown md readme preview render see view looks mermaid", headline: "Preview"),
+        "time.unix": Entry(about: "when a timestamp or date is or was, in any time zone, and how long ago", words: "moment unix epoch timestamp date time datetime when day clock ago since until hour utc gmt iso zone timezone local now current convert expire clock human readable created", phrases: ["time zone", "how long ago", "right now", "what day"]),
+        "cron.parse": Entry(about: "what a cron schedule means and when it runs next", words: "twice daily weekly nightly hourly cron crontab schedule job run fire next often recurring every midnight star asterisk quartz eventbridge when"),
+        "gha.visualize": Entry(about: "a GitHub Actions workflow drawn as a graph", words: "github action workflow ci pipeline job graph diagram draw picture visualise visualize depend order"),
+        "k8s.visualize": Entry(about: "Kubernetes manifests drawn as a graph", words: "kubernetes k8s manifest deployment service ingress pod helm cluster graph diagram draw picture visualise visualize"),
+        "url.parse": Entry(about: "the parts of a URL: host, path and query parameters", words: "url link address host domain port path query param parameter utm break apart split piece part component inside tracking"),
+        "useragent.parse": Entry(about: "which browser, system and device a user agent string is", words: "user agent browser device phone os bot crawler visitor mozilla"),
+        "http.reference": Entry(about: "what an HTTP status code or header means", words: "http status code header error response 404 500 502 503 301 302 418 429 401 403 server mean means meaning cache cors etag redirect", phrases: ["status code"], takesWords: true),
+        "mime.lookup": Entry(about: "the MIME type of a file extension, or the extension of a MIME type", words: "mime content type media extension upload format", phrases: ["content type", "mime type", "file extension"], takesWords: true),
+        "chmod.calc": Entry(about: "what file permissions such as 755 or rwxr-xr-x mean", words: "chmod permission permissions mode rwx octal owner group execute executable writable umask unix 755 644 777 600 access"),
+        "cidr.calc": Entry(about: "an IP network's range, size and mask, or whether an address is inside it", words: "ip address subnet cidr network range netmask mask block host broadcast inside belong within contain part ipv4 ipv6 vpc many firewall"),
+        "semver.compare": Entry(about: "which version number is newer, version order and ranges such as ^1.2.0", words: "version release semver newer newest older oldest latest higher lower upgrade update ahead npm cargo package range caret tilde satisfy compatible compare bump"),
+        "env.inspect": Entry(about: "check a .env file or turn it into JSON, Docker or Kubernetes settings", words: "env dotenv environment variable setting docker compose kubernetes export config", means: ["output=k8s": "kubernetes secret", "output=k8sconfig": "configmap"]),
+        "jwt.debug": Entry(about: "what is inside a JSON Web Token: claims, who it is for, when it expires", words: "jwt token json web bearer claim claims session login auth oauth expire expiry expired valid signature sign issuer issued user scope inside payload decode", phrases: ["access token", "id token"]),
+        "cert.x509": Entry(about: "what is in a TLS certificate: names, issuer, expiry", words: "certificate cert ssl tls https x509 pem csr expire expiry expired issuer san domain chain valid"),
+        "ssh.fingerprint": Entry(about: "details of an SSH public key", words: "ssh fingerprint public key authorized known host ed25519 rsa"),
+        "regex.test": Entry(about: "try a regular expression on text, or explain it", words: "regex regexp regular expression pattern match matches capture group replace test find", asks: ["pattern"]),
+        "text.diff": Entry(about: "compare two texts and see what changed", words: "diff difference different differ compare change changed between two both same identical equal side versus vs before after old new original edited merge spot", phrases: ["what changed", "side by side", "the same"], means: ["granularity=word": "words", "granularity=char": "character characters letter"]),
+        "string.inspect": Entry(about: "count characters, words and lines of a text; find invisible or odd characters", words: "count length long character characters letter word words line lines byte size limit tweet hidden invisible weird odd strange zero width whitespace unicode inspect many", phrases: ["how long", "how many", "word count", "character count"], means: ["view=issues": "hidden invisible weird odd strange", "view=chars": "codepoint codepoints"], takesWords: true),
+        "color.convert": Entry(about: "a colour as HEX, RGB, HSL, OKLCH; contrast and shades", words: "hue saturation lightness paint color colour hex rgb hsl hsv oklch cmyk shade tint palette contrast swatch lighter darker accessible wcag tailwind"),
+        "html.preview": Entry(about: "see HTML rendered as a page", words: "html preview render see page browser email view looks"),
+        "markdown.preview": Entry(about: "see Markdown rendered", words: "markdown md readme preview render see view looks mermaid"),
         // Generate
-        "id.generate": Entry(about: "make unique ids (UUID, ULID, Nano ID, ObjectId), or decode one", words: "uuid guid ulid nanoid objectid id ids identifier unique primary key database row generate new random", phrases: ["unique id", "primary key"], means: ["kind=uuid7": "time sort sorted sortable ordered order chronological", "kind=objectid": "mongo mongodb", "kind=ulid": "ulids", "mode=decode": "decode inspect"], headline: "{kind}"),
-        "hash.generate": Entry(about: "hash or checksum of text: MD5, SHA-256, BLAKE3, CRC32", words: "hash md5 sha sha1 sha256 sha512 sha3 blake2 blake3 crc32 hmac digest checksum fingerprint sum", takesWords: true, headline: "Hash"),
-        "password.hash": Entry(about: "hash a password for storage with bcrypt, scrypt or Argon2", words: "bcrypt scrypt argon2 argon2id password store storing storage database hash salt verify", takesWords: true, headline: "Password hash"),
-        "random.string": Entry(about: "make a new random password, passphrase, PIN, API key, token or secret", words: "random password passphrase pin secret token api key generate new strong secure login wifi account credential code digit unguessable guess", phrases: ["api key", "session secret", "signing secret"], means: ["kind=passphrase": "remember memorable memorise memorize passphrase", "kind=pin": "pin", "kind=alnum": "key token credential", "kind=base64url": "urlsafe"], asks: ["kind"], headline: "Random {kind}"),
-        "lorem.ipsum": Entry(about: "make placeholder paragraphs, sentences or words (lorem ipsum)", words: "lorem ipsum placeholder dummy filler fill latin paragraph sentence word mockup layout copy", means: ["unit=sentences": "sentence sentences", "unit=words": "word words"], headline: "Placeholder text"),
-        "qr.code": Entry(about: "a QR code people can scan, for a link or text", words: "qr code scan scannable phone camera poster link wifi barcode square", takesWords: true, headline: "QR code"),
-        "barcode": Entry(about: "a product or shipping barcode (EAN, UPC, Code 128)", words: "barcode ean upc code128 product label shop scan isbn", means: ["symbology=ean13": "ean isbn", "symbology=upca": "upc"], takesWords: true, headline: "Barcode"),
-        "fake.data": Entry(about: "make up test records: people, names, emails, addresses", words: "fake mock sample test example dummy user users customer people person record row name email address phone seed fixture made invent pretend", headline: "Sample data"),
-        "oauth.pkce": Entry(about: "make a PKCE code verifier and challenge for OAuth", words: "pkce oauth verifier challenge s256 login authorization", headline: "PKCE pair"),
-        "key.generate": Entry(about: "make a new key: SSH key, RSA, EC or Ed25519 key pair, symmetric key", words: "key keypair pair rsa ec ed25519 p256 ssh private public pem jwk signing generate new", phrases: ["ssh key", "key pair", "private key"], means: ["format=ssh": "ssh", "kind=rsa4096": "rsa"], headline: "New key"),
-        "aes.gcm": Entry(about: "encrypt or decrypt text with a passphrase (AES)", words: "encrypt decrypt aes cipher passphrase secret lock unlock protect password message private", means: ["mode=decrypt": "decrypt unlock decipher"], takesWords: true, headline: "{mode} text"),
-        "image.placeholder": Entry(about: "a blank placeholder picture of a given size", words: "placeholder image picture blank dummy box size width height banner thumbnail grey", headline: "Placeholder image"),
-        "gitignore.build": Entry(about: "a .gitignore file for a language or framework", words: "gitignore git ignore commit repo repository node python swift", takesWords: true, headline: ".gitignore"),
-        "svg.optimize": Entry(about: "make an SVG file smaller", words: "svg optimise optimize shrink smaller minify clean icon vector compress figma export", headline: "Smaller SVG"),
+        "id.generate": Entry(about: "make unique identifiers: UUID, ULID, Nano ID, ObjectId, a primary key; or decode one", words: "uuid guid ulid nanoid objectid id ids identifier unique primary key database row generate new random", phrases: ["unique id", "primary key"], means: ["kind=uuid7": "time sort sorted sortable ordered order chronological", "kind=objectid": "mongo mongodb", "kind=ulid": "ulids", "mode=decode": "decode inspect"]),
+        "hash.generate": Entry(about: "hash, checksum or fingerprint of some text: MD5, SHA-256, BLAKE3, CRC32", words: "hash md5 sha sha1 sha256 sha512 sha3 blake2 blake3 crc32 hmac digest checksum fingerprint sum", takesWords: true),
+        "password.hash": Entry(about: "hash a password for storage with bcrypt, scrypt or Argon2", words: "bcrypt scrypt argon2 argon2id password store storing storage database hash salt verify", takesWords: true),
+        "random.string": Entry(about: "make a new random password, passphrase, PIN, API key or token", words: "random password passphrase pin secret token api key generate new strong secure login wifi account credential code digit unguessable guess", phrases: ["api key", "session secret", "signing secret"], means: ["kind=passphrase": "remember memorable memorise memorize passphrase", "kind=pin": "pin", "kind=alnum": "key token credential", "kind=base64url": "urlsafe"], asks: ["kind"]),
+        "lorem.ipsum": Entry(about: "make placeholder paragraphs, sentences or words (lorem ipsum)", words: "lorem ipsum placeholder dummy filler fill latin paragraph sentence word mockup layout copy", means: ["unit=sentences": "sentence sentences", "unit=words": "word words"]),
+        "qr.code": Entry(about: "a QR code: phones scan it to open a link or read a text", words: "sticker print qr code scan scannable phone camera poster link wifi barcode square", takesWords: true),
+        "barcode": Entry(about: "a barcode for a product number (EAN, UPC, Code 128), for shop tills", words: "barcode ean upc code128 product label shop scan isbn", means: ["symbology=ean13": "ean isbn", "symbology=upca": "upc"], takesWords: true),
+        "fake.data": Entry(about: "make up people to test with: names, emails, addresses, phone numbers", words: "fake mock sample test example dummy user users customer people person record row name email address phone seed fixture made invent pretend"),
+        "oauth.pkce": Entry(about: "make a PKCE code verifier and challenge for OAuth", words: "pkce oauth verifier challenge s256 login authorization"),
+        "key.generate": Entry(about: "make a new key: SSH key, RSA, EC or Ed25519 key pair, symmetric key", words: "key keypair pair rsa ec ed25519 p256 ssh private public pem jwk signing generate new", phrases: ["ssh key", "key pair", "private key"], means: ["format=ssh": "ssh", "kind=rsa4096": "rsa"]),
+        "aes.gcm": Entry(about: "encrypt or decrypt text with a passphrase (AES)", words: "encrypt decrypt aes cipher passphrase secret lock unlock protect password message private", means: ["mode=decrypt": "decrypt unlock decipher"], takesWords: true),
+        "image.placeholder": Entry(about: "a blank placeholder picture of a given size", words: "placeholder image picture blank dummy box size width height banner thumbnail grey"),
+        "gitignore.build": Entry(about: "a .gitignore file for a language or framework", words: "gitignore git ignore commit repo repository node python swift", takesWords: true),
+        "svg.optimize": Entry(about: "make an SVG file smaller", words: "svg optimise optimize shrink smaller minify clean icon vector compress figma export"),
     ]
 
-    /// The title over the answer; nil leaves it to the screen.
-    static func headline(_ tool: AnyTool, _ options: OptionValues, input: String? = nil) -> String? {
+    // MARK: - Titles
+
+    /// What the answer is called, in the words the rules use for the same thing: "5 passwords, 24 characters", "SHA-256 of
+    /// “hello”". `title` is the short form for the row of alternatives; nil is the tool's own name.
+    static func titles(_ tool: AnyTool, _ options: OptionValues, input: String, second: String? = nil) -> (title: String?, headline: String?) {
+        func option(_ key: String) -> String { (options[key] ?? tool.optionFields.first { $0.key == key }?.defaultValue)?.stringValue ?? "" }
+        func label(_ key: String) -> String {
+            switch tool.optionFields.first(where: { $0.key == key })?.kind {
+            case .segmented(let c)?, .picker(let c)?: c.first { $0.value == option(key) }?.label ?? option(key)
+            default: option(key)
+            }
+        }
+        func many(_ n: Int, _ one: String, _ more: String? = nil) -> String { n == 1 ? one : "\(n) \(more ?? one + "s")" }
+        let n = Int(option("count")) ?? 1, data = input.trimmingCharacters(in: .whitespacesAndNewlines), quoted = SmartBox.quote(data)
+        let isShort = data.count <= 40 && !data.contains("\n")
+
+        switch tool.id {
+        case "id.generate" where option("mode") != "decode":
+            let kind = option("kind"), isUUID = kind.hasPrefix("uuid")
+            let name = isUUID ? "UUID" : ["ulid": "ULID", "nanoid": "Nano ID", "objectid": "ObjectId"][kind] ?? "Identifier"
+            return (isUUID ? "UUID v\(kind.dropFirst(4))" : name, many(n, name) + (isUUID ? ", version \(kind.dropFirst(4))" : ""))
+        case "random.string":
+            switch option("kind") {
+            case "passphrase": return ("Passphrase", many(n, "Passphrase", "passphrases") + ", \(option("words")) words")
+            case "pin": return ("PIN", many(n, "PIN") + ", \(options["length"] == nil ? "6" : option("length")) digits")
+            case "password": return ("Password", many(n, "Password", "passwords") + ", \(option("length")) characters")
+            case "alnum": return ("Random string", many(n, "Random string", "random strings") + ", \(option("length")) characters")
+            case let kind:
+                let name = kind == "hex" ? "Random hex" : "Random Base64"
+                return (name, (n == 1 ? name : "\(n) × \(name)") + ", \(option("bytes")) bytes")
+            }
+        case "fake.data": return ("Fake data", many(n, "Fake record", "fake records"))
+        case "lorem.ipsum":
+            let unit = option("unit")
+            return ("Lorem ipsum", "Placeholder text, \(n) \(n == 1 ? String(unit.dropLast()) : unit)")
+        case "key.generate": return ("New key", option("format") == "ssh" ? "SSH key pair, \(label("kind"))" : "New key, \(label("kind"))")
+        case "oauth.pkce": return ("PKCE pair", "PKCE verifier and challenge")
+        case "gitignore.build": return (".gitignore", data.split(separator: " ").count <= 2 ? ".gitignore for \(data)" : ".gitignore")
+        case "image.placeholder": return ("Placeholder image", isShort ? "Placeholder image, \(data.replacingOccurrences(of: "x", with: " × "))" : nil)
+        case "hash.generate":
+            return option("algorithm") == "all" ? ("All hashes", "Hashes of \(quoted)") : (label("algorithm"), "\(label("algorithm")) of \(quoted)")
+        case "password.hash": return (label("algorithm"), "\(label("algorithm")) hash of \(quoted)")
+        case "string.inspect": return ("Count", isShort ? "Counts for \(quoted)" : "Text details")
+        case "text.case":
+            if option("target") == "all" { return ("Change case", "\(quoted) in every case") }
+            let style = ["upper": "Uppercase", "lower": "Lowercase", "slug": "URL slug", "title": "Title Case", "sentence": "Sentence case"][option("target")]
+            return (label("target"), style ?? label("target"))
+        case "text.lines":
+            let done = ["sort": "Sorted lines", "dedupe": "Without duplicate lines", "reverse": "Lines in reverse order", "shuffle": "Shuffled lines", "number": "Numbered lines", "trim": "Trimmed lines",
+                        "join": "On one line", "split": "One per line"][option("operation")]
+            return (label("operation"), done ?? "\(label("operation")) lines")
+        case "string.escape": return (nil, option("mode") == "unescape" ? "Unescaped from \(label("language"))" : "Escaped for \(label("language"))")
+        case "qr.code": return ("QR code", "QR code for \(quoted)")
+        case "barcode": return ("Barcode", "Barcode for \(quoted)")
+        case "time.unix":
+            let place = options["timeZone"].flatMap { $0.stringValue.split(separator: "/").last }.map { $0.replacingOccurrences(of: "_", with: " ") }
+            if data == "now" { return (place.map { "Time in \($0)" } ?? "Current time", place.map { "Time in \($0)" } ?? "Current time") }
+            return (place.map { "Time in \($0)" } ?? "Date & time", isShort ? place.map { "\(data) in \($0)" } ?? "\(data) as a date" : "Date and time")
+        case "color.convert" where isShort: return ("Colour", "Colour \(data)")
+        case "cron.parse" where isShort: return ("Cron schedule", "What \(data) means")
+        case "chmod.calc" where isShort: return ("Permissions", "Permissions \(data)")
+        case "http.reference" where isShort: return data.allSatisfy(\.isNumber) ? ("HTTP status", "HTTP status \(data)") : ("HTTP header", "The \(data) header")
+        case "mime.lookup" where isShort: return ("MIME type", data.contains("/") ? "Files of type \(data)" : "MIME type of \(data)")
+        case "cidr.calc" where isShort:
+            let sides = data.components(separatedBy: " in ")
+            return ("Subnet", sides.count == 2 ? "Is \(sides[0]) in \(sides[1])?" : data.contains("/") ? "Subnet \(data)" : "Address \(data)")
+        case "semver.compare":
+            let versions = data.split(separator: "\n")
+            return ("Versions", versions.count == 1 ? "Version \(data)" : versions.count == 2 ? "\(versions[0]) and \(versions[1]) compared" : "\(versions.count) versions, in order")
+        case "convert.bytesize" where isShort: return ("Size", "\(data) in other units")
+        case "convert.units" where isShort: return ("Units", "\(data) in other units")
+        case "number.base" where isShort: return ("Number bases", "\(data) in every base")
+        case "json.to-code": return ("Types", "\(label("language")) types")
+        case "curl.to-code": return ("Code", "Request in \(label("target"))")
+        case "text.diff": return ("Compare", "Changes")
+        case "regex.test": return ("Matches", "Matches")
+        default: break
+        }
         // "YAML ⇄ JSON" works both ways: say which way it went.
         let sides = tool.name.components(separatedBy: " ⇄ ")
-        if let input, sides.count == 2, let other = sides.first(where: { $0 != "JSON" }), sides.contains("JSON") {
-            return "Converted to " + (Detect.looksLikeJSON(input.trimmingCharacters(in: .whitespacesAndNewlines)) ? other : "JSON")
+        if sides.count == 2, sides.contains("JSON"), let other = sides.first(where: { $0 != "JSON" }) {
+            let target = Detect.looksLikeJSON(data) ? other : "JSON"
+            return ("To \(target)", "Converted to \(target)")
         }
-        guard var line = vocabulary[tool.id]?.headline else { return nil }
-        while let open = line.firstIndex(of: "{"), let close = line[open...].firstIndex(of: "}") {
-            let name = String(line[line.index(after: open)..<close])
-            guard let field = tool.optionFields.first(where: { $0.key == name }) else { return nil }
-            let value = (options[name] ?? field.defaultValue).stringValue
-            var label = value
-            switch field.kind {
-            case .segmented(let c), .picker(let c): label = c.first { $0.value == value }?.label ?? value
-            default: break
-            }
-            // "Format" is what the switch says; the title says what happened.
-            let done = ["Format": "Formatted", "Beautify": "Formatted", "Minify": "Minified", "Validate": "Checked", "Encode": "Encoded", "Decode": "Decoded",
-                        "Escape": "Escaped", "Unescape": "Unescaped", "Compress": "Compressed", "Decompress": "Decompressed", "Encrypt": "Encrypted", "Decrypt": "Decrypted"]
-            line.replaceSubrange(open...close, with: done[label] ?? (open == line.startIndex ? label : (label.dropFirst().contains(where: \.isUppercase) ? label : label.lowercased())))
+        if tool.category == .encode, let mode = options["mode"]?.stringValue, ["decode", "encode"].contains(mode) {
+            return (nil, SmartBox.headline(plainAction(tool, options)) ?? (mode == "decode" ? "Decoded \(tool.name)" : "Encoded as \(tool.name)"))
         }
-        if tool.id == "time.unix", let zone = options["timeZone"]?.stringValue, let city = zone.split(separator: "/").last {
-            return "Date and time in \(city.replacingOccurrences(of: "_", with: " "))"
-        }
-        return line
+        return (nil, SmartBox.headline(plainAction(tool, options)))
+    }
+    private static func plainAction(_ tool: AnyTool, _ options: OptionValues) -> SmartBox.Action {
+        SmartBox.action(tool, options: options, reason: "", confidence: 0)
     }
 
     /// Time zones by the names people use.
@@ -214,44 +277,48 @@ extension SmartBox.Advisor {
         struct Look: Sendable, Equatable {
             let pattern: String
             let tools: [String]
+            /// What the model is told it is; nil when the looks say too little.
+            var name: String?
         }
 
         /// Most telling first: once a piece of the request is taken, later patterns do not look at it again.
         static let looks: [Look] = [
             Look(pattern: "\\beyJ[\\w-]+\\.[\\w-]+\\.[\\w-]*", tools: ["jwt.debug"]),
             Look(pattern: "\\bcurl\\s.+$", tools: ["curl.to-code"]),
-            Look(pattern: "\\{.*\\}|\\[.*[\\]}]", tools: ["json.format", "json.to-code", "convert.yaml-json", "convert.json-csv", "convert.json-xml", "convert.json-toml"]),
-            Look(pattern: "<svg.*</svg>", tools: ["svg.optimize", "svg.to-css", "svg.to-code"]),
-            Look(pattern: "<[A-Za-z!/].*>", tools: ["html.format", "xml.format", "html.to-jsx", "html.entities", "html.preview", "convert.markdown-html"]),
-            Look(pattern: "\\b[a-z][a-z0-9+.-]*://[^\\s\"'“”]+", tools: ["url.parse", "url.encode", "qr.code"]),
+            Look(pattern: "\\{.*\\}|\\[.*[\\]}]", tools: ["json.format", "json.to-code", "convert.yaml-json", "convert.json-csv", "convert.json-xml", "convert.json-toml"], name: "JSON"),
+            Look(pattern: "<svg.*</svg>", tools: ["svg.optimize", "svg.to-css", "svg.to-code"], name: "an SVG picture"),
+            Look(pattern: "<[A-Za-z!/].*>", tools: ["html.format", "xml.format", "html.to-jsx", "html.entities", "html.preview", "convert.markdown-html"], name: "HTML or XML"),
+            Look(pattern: "\\b[a-z][a-z0-9+.-]*://[^\\s\"'“”]+", tools: ["url.parse", "url.encode", "qr.code"], name: "a web address"),
             // A web address without its scheme ("example.com/menu"), but not the end of an email address or a file name.
-            Look(pattern: "(?<![\\w@./-])(?:[a-z0-9-]+\\.)+(?:com|org|net|edu|gov|io|dev|app|ai|co|me|info|eu|uk|de|fr|nl|ca|au)(?![\\w@.-]\\w)(?:/[^\\s\"'“”]*)?", tools: ["qr.code"]),
-            Look(pattern: "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b", tools: ["id.generate"]),
-            Look(pattern: "(?<![\\w*])(?:[\\d*?/,-]+\\s+){4}[\\d*?/,A-Z-]+(?![\\w.])", tools: ["cron.parse"]),
-            Look(pattern: "\\b\\d{1,3}(?:\\.\\d{1,3}){3}/\\d{1,2}\\b|\\b[0-9a-fA-F:]*::[0-9a-fA-F:]*/\\d{1,3}", tools: ["cidr.calc"]),
-            Look(pattern: "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b", tools: ["cidr.calc"]),
-            Look(pattern: "\\bv?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]*[0-9A-Za-z])?\\b", tools: ["semver.compare"]),
-            Look(pattern: "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b|\\b(?:rgb|rgba|hsl|hsla|hsb|oklch|lab|cmyk)\\([^)]*\\)", tools: ["color.convert"]),
-            Look(pattern: "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?", tools: ["time.unix"]),
-            Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:bytes|[kKmMgGtTpP]i?[bB])\\b", tools: ["convert.bytesize"]),
-            Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?|weeks?|px|pt|rem|em|[kKmMgG]bps)\\b", tools: ["convert.units"]),
-            Look(pattern: "\\b\\d{9,19}\\b", tools: ["time.unix", "number.base"]),
-            Look(pattern: "\\b\\d{2,4}\\s?[x×]\\s?\\d{2,4}\\b", tools: ["image.placeholder"]),
-            Look(pattern: "\\b0[xX][0-9a-fA-F]+\\b|\\b0b[01]+\\b|\\b0o[0-7]+\\b|\\b[01]{4,7}\\b", tools: ["number.base"]),
-            Look(pattern: "\\b[01]{8,}\\b", tools: ["number.base", "hex.text"]),
-            Look(pattern: "\\b(?:[0-9a-fA-F]{2}[ :]){2,}[0-9a-fA-F]{2}\\b", tools: ["hex.text"]),
-            Look(pattern: "[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]", tools: ["chmod.calc"]),
-            Look(pattern: "\\b(?:application|audio|font|image|model|text|video|multipart)/[\\w.+-]+", tools: ["mime.lookup"]),
+            Look(pattern: "(?<![\\w@./-])(?:[a-z0-9-]+\\.)+(?:com|org|net|edu|gov|io|dev|app|ai|co|me|info|eu|uk|de|fr|nl|ca|au)(?![\\w@.-]\\w)(?:/[^\\s\"'“”]*)?", tools: ["qr.code"], name: "a web address"),
+            Look(pattern: "\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b", tools: ["id.generate"], name: "a UUID"),
+            Look(pattern: "(?<![\\w*])(?:[\\d*?/,-]+\\s+){4}[\\d*?/,A-Z-]+(?![\\w.])", tools: ["cron.parse"], name: "a cron schedule"),
+            Look(pattern: "\\b\\d{1,3}(?:\\.\\d{1,3}){3}/\\d{1,2}\\b|\\b[0-9a-fA-F:]*::[0-9a-fA-F:]*/\\d{1,3}", tools: ["cidr.calc"], name: "an IP network"),
+            Look(pattern: "\\b\\d{1,3}(?:\\.\\d{1,3}){3}\\b", tools: ["cidr.calc"], name: "an IP address"),
+            Look(pattern: "\\bv?\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]*[0-9A-Za-z])?\\b", tools: ["semver.compare"], name: "a version number"),
+            Look(pattern: "#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\\b|\\b(?:rgb|rgba|hsl|hsla|hsb|oklch|lab|cmyk)\\([^)]*\\)", tools: ["color.convert"], name: "a colour"),
+            Look(pattern: "\\b\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\.\\d+)?)?(?:Z|[+-]\\d{2}:?\\d{2})?)?", tools: ["time.unix"], name: "a date"),
+            Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:bytes|[kKmMgGtTpP]i?[bB])\\b", tools: ["convert.bytesize"], name: "a size in bytes"),
+            Look(pattern: "\\b\\d+(?:\\.\\d+)?\\s?(?:ms|milliseconds?|s|secs?|seconds?|mins?|minutes?|hours?|hrs?|days?|weeks?|px|pt|rem|em|[kKmMgG]bps)\\b", tools: ["convert.units"], name: "a length of time or a CSS size"),
+            Look(pattern: "\\b\\d{9,19}\\b", tools: ["time.unix", "number.base"], name: "a timestamp or a long number"),
+            Look(pattern: "\\b\\d{2,4}\\s?[x×]\\s?\\d{2,4}\\b", tools: ["image.placeholder"], name: "a picture size"),
+            Look(pattern: "\\b0[xX][0-9a-fA-F]+\\b|\\b0b[01]+\\b|\\b0o[0-7]+\\b|\\b[01]{4,7}\\b", tools: ["number.base"], name: "a hex or binary number"),
+            Look(pattern: "\\b[01]{8,}\\b", tools: ["number.base", "hex.text"], name: "a binary number"),
+            Look(pattern: "\\b(?:[0-9a-fA-F]{2}[ :]){2,}[0-9a-fA-F]{2}\\b", tools: ["hex.text"], name: "hex bytes"),
+            Look(pattern: "[r-][w-][xsS-][r-][w-][xsS-][r-][w-][xtT-]", tools: ["chmod.calc"], name: "file permissions"),
+            Look(pattern: "\\b(?:application|audio|font|image|model|text|video|multipart)/[\\w.+-]+", tools: ["mime.lookup"], name: "a MIME type"),
             Look(pattern: "(?<![\\w])\\.[a-z][a-z0-9]{1,6}\\b", tools: ["mime.lookup"]),
-            Look(pattern: "\\S*(?:%[0-9A-Fa-f]{2})\\S*", tools: ["url.encode"]),
-            Look(pattern: "\\S*&(?:[a-z]+|#\\d+);\\S*", tools: ["html.entities"]),
+            Look(pattern: "\\S*(?:%[0-9A-Fa-f]{2})\\S*", tools: ["url.encode"], name: "percent-encoded text"),
+            Look(pattern: "\\S*&(?:[a-z]+|#\\d+);\\S*", tools: ["html.entities"], name: "HTML entities"),
             Look(pattern: "\\S*\\\\u[0-9A-Fa-f]{4}\\S*", tools: ["unicode.escape", "text.backslash"]),
-            Look(pattern: "\\b[^\\s.]*xn--[^\\s]+", tools: ["punycode.idn"]),
-            Look(pattern: "\\b(?=[A-Za-z0-9+/_-]*[0-9A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+/_-]{10,}={0,2}(?![\\w=])|\\b[A-Za-z0-9+/]{6,}={1,2}(?!\\w)", tools: ["base64.text"]),
-            Look(pattern: "\\b[a-z]+(?:[A-Z][a-z0-9]+)+\\b|\\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\\b", tools: ["text.case"]),
+            Look(pattern: "\\b[^\\s.]*xn--[^\\s]+", tools: ["punycode.idn"], name: "an encoded domain name"),
+            Look(pattern: "\\b(?=[A-Za-z0-9+/_-]*[0-9A-Z])(?=[A-Za-z0-9+/_-]*[a-z])[A-Za-z0-9+/_-]{10,}={0,2}(?![\\w=])|\\b[A-Za-z0-9+/]{6,}={1,2}(?!\\w)", tools: ["base64.text"], name: "text that may be Base64"),
+            Look(pattern: "\\b[a-z]+(?:[A-Z][a-z0-9]+)+\\b|\\b[A-Za-z0-9]+(?:_[A-Za-z0-9]+)+\\b", tools: ["text.case"], name: "a name as used in code"),
             Look(pattern: "\\b[0-7]{3,4}\\b", tools: ["chmod.calc", "http.reference", "number.base"]),
             Look(pattern: "\\b\\d+\\b", tools: ["number.base", "http.reference"]),
         ]
+        /// How many of the looks are whole documents (a token, a command, JSON, markup).
+        private static let documentLooks = 5
         private static let regexes: [(Look, NSRegularExpression)] = looks.compactMap { look in (try? NSRegularExpression(pattern: look.pattern)).map { (look, $0) } }
         private static let quoted = try? NSRegularExpression(pattern: "\"([^\"]+)\"|“([^”]+)”|`([^`]+)`|(?<!\\w)'([^']+)'(?!\\w)|‘([^’]+)’")
         private static let quote = Look(pattern: "quoted", tools: [])
@@ -285,17 +352,33 @@ extension SmartBox.Advisor {
             pieces(in: s).reduce(s) { $0.replacingOccurrences(of: $1.text, with: "") }
         }
 
+        /// What the data in the request is, for the model: "a web address and a colour".
+        var named: String? {
+            var seen = Set<String>()
+            let names = pieces.compactMap(\.kind.name).filter { seen.insert($0).inserted }
+            return names.isEmpty ? nil : names.joined(separator: " and ")
+        }
+
         /// Whether there is any data at all, as far as looks can tell.
         var hasData: Bool { !body.isEmpty || !pieces.isEmpty || afterColon != nil }
+
+        /// Whether `tool` reads the kind of data there is, rather than any text at all.
+        func reads(_ tool: AnyTool) -> Bool { suits(tool) && (Advisor.vocabulary[tool.id]?.takesWords != true || fits[tool.id] != nil) }
 
         /// Whether `tool` could work on the data there is. Only says no when the data is recognisably something else.
         func suits(_ tool: AnyTool) -> Bool {
             if fits[tool.id] != nil { return true }
+            switch tool.id {
+            // Shop tills do not read links, and one document has nothing to be compared with.
+            case "barcode" where pieces.contains { $0.kind.tools.contains("qr.code") }: return false
+            case "text.diff" where !body.isEmpty: return halves != nil || !Advisor.vocabularyHits(request, for: ["text.diff"]).isEmpty
+            default: break
+            }
             let anyText = Advisor.vocabulary[tool.id]?.takesWords == true || ["text.lines", "text.diff", "regex.test"].contains(tool.id) || tool.kind == .script
             if body.isEmpty {
-                // "86400 seconds" is no use to a tool that reads addresses or timestamps; quoted words are none to a formatter.
-                let typed = pieces.contains { $0.kind != Self.quote }, quoted = pieces.contains { $0.kind == Self.quote }
-                return anyText || tool.io.input == .none || !(typed && Self.strict.contains(tool.id)) && !(quoted && tool.io.inputLanguage != .plain)
+                // The data is there, and does not look like what this tool reads: "86400 seconds" is no address, and quoted
+                // words are neither JSON nor an SSH key. A bare number may be anything, also only "five of them".
+                return anyText || tool.io.input == .none || !pieces.contains { $0.kind == Self.quote || $0.kind.pattern != "\\b\\d+\\b" }
             }
             if tool.io.input == .none { return false }        // it makes something from nothing: the data would be ignored
             if anyText { return true }
@@ -307,11 +390,10 @@ extension SmartBox.Advisor {
             }
             return SmartBox.listFacts(body) == nil
         }
-        private static let strict: Set<String> = Set(looks.flatMap(\.tools)).subtracting(["url.encode", "html.entities", "text.case", "base64.text", "qr.code"])
 
         static func == (a: Finder, b: Finder) -> Bool { a.request == b.request && a.body == b.body }
 
-        private static func pieces(in s: String) -> [(kind: Look, text: String)] {
+        static func pieces(in s: String) -> [(kind: Look, text: String)] {
             var found: [(range: NSRange, kind: Look, text: String)] = []
             let whole = NSRange(s.startIndex..., in: s)
             func add(_ range: NSRange, _ look: Look) {
@@ -319,10 +401,12 @@ extension SmartBox.Advisor {
                 let text = look == quote ? String(s[r]) : s[r].trimmingCharacters(in: CharacterSet(charactersIn: ",;:?!"))
                 if !text.isEmpty { found.append((range, look, text)) }
             }
+            // Whole documents first: the quotes in `{"a": 1}` mark nothing.
+            for (look, regex) in regexes.prefix(documentLooks) { for m in regex.matches(in: s, range: whole) { add(m.range, look) } }
             for m in quoted?.matches(in: s, range: whole) ?? [] {
                 if let group = (1..<m.numberOfRanges).map({ m.range(at: $0) }).first(where: { $0.location != NSNotFound }) { add(group, quote) }
             }
-            for (look, regex) in regexes { for m in regex.matches(in: s, range: whole) { add(m.range, look) } }
+            for (look, regex) in regexes.dropFirst(documentLooks) { for m in regex.matches(in: s, range: whole) { add(m.range, look) } }
             return found.sorted { $0.range.location < $1.range.location }.map { ($0.kind, $0.text) }
         }
 

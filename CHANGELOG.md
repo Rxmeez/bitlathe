@@ -5,6 +5,24 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+The home page and the tool screens were redesigned around the answer.
+
+### Added
+- **Plain English.** `give me 2 uuids`, `what time is it in tokyo`, `255 in hex`, `cron for weekdays at 9am`, `hash hello with sha256`. Rules read the request, with no model.
+- **Not sure.** For text it does not recognise, the box says so and offers choices, and runs nothing until you pick one or the on-device model suggests a tool. A likely answer is marked as a guess, with "Not right?" beside it.
+- **Data inside other text.** JSON in a code block, in quotes, after a label or in a log line is found and used. Two JSON documents in one paste can be compared.
+- **Ways to finish a request.** Type `give me 2` and the box lists what it could become ("give me 2 uuids", "give me 2 passwords"). `⇥` takes the first, `↓` and `↩` any other; every one listed works. Tools join the list by name.
+- **Back and forward** (`⌘[`, `⌘]`), **Home** (`⇧⌘H`) and **Open Clipboard in the Box** (`⇧⌘D`) in a new Go menu. `⌘K` takes requests as well as names of tools.
+
+### Changed
+- **One answer on screen.** What you typed or pasted is above it, small; `⌘E` opens it. Formatted JSON takes the place of the pasted text.
+- **Tool screens** put the source on a quiet card and the result on a raised one, each named for what it is. Formatters show one document. A tool you empty goes back to the home page.
+- **Text Diff is one surface.** The two panes you paste into become the comparison, and Edit turns them back into text. JSON is compared by structure, and `⌘↩` copies a patch.
+- **Lists look the same everywhere.** Values, facts, errors and warnings are drawn alike on the home page and in tools. Each row has its own Copy, which turns into a tick; text in a row can be selected.
+- **Half-typed JSON and XML** are called unfinished, with what is still to close, and not wrong. Red is for what is pasted, and for real mistakes once you stop typing.
+- **`⌘Z` after a clear or a replace** brings back the very answer that was there, random values included.
+- The on-device model's pick is marked as a suggestion.
+
 ## [0.1.1] - 2026-11-14
 
 Two new visualisers: paste a GitHub Actions workflow or Kubernetes manifests and see them as a diagram.

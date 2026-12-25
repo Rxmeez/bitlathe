@@ -7,16 +7,14 @@ enum SmartMetrics {
     static let maxActionsWithShortcuts = 6
     /// Answers you read rather than scroll (values, facts, choices) sit in a centred column, so a big window does not
     /// strand the title at one edge and Copy at the other.
-    static let columnWidth: CGFloat = 860
+    static let columnWidth = Layout.readable
     static let fieldHeight: CGFloat = 48
     static let headerHeight: CGFloat = 56
     static let footerHeight: CGFloat = 40
     static let choiceHeight: CGFloat = 52
     static let steppedBack = 0.45
     static let completionHeight: CGFloat = 40
-    static let factLabelWidth: CGFloat = 190
-    static let iconButton: CGFloat = 28
-    static let swatch: CGFloat = 56
+    static let iconButton = Layout.iconButton
     /// An edited source grows with its text up to this share of the window; the answer keeps the rest.
     static let maxSourceShare: CGFloat = 0.4
     static let requestFontSize: CGFloat = 17

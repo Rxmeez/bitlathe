@@ -44,7 +44,7 @@ struct AnswerHeader: View {
         if error != nil { return shown.action.formatsInPlace ? "\(AnswerText.noun(shown.action.tool)) with a mistake" : "This did not work" }
         if shown.error != nil, shown.action.formatsInPlace, !isOriginal { return AnswerText.noun(shown.action.tool) }
         if isOriginal { return "Original \(AnswerText.noun(shown.action.tool))" }
-        return AnswerText.title(shown.action, isValid: shown.result?.output?.isValid)
+        return AnswerText.title(shown.action)
     }
 
     private func copyTitle(isOriginal: Bool) -> String {

@@ -340,7 +340,7 @@ final class DiffState {
     func copy(_ s: DiffSide) { Clipboard.copy(text(s), toast: "Copied \(s.title.lowercased())") }
     func copyPatch() {
         guard let p = session.copyPayload else { return ToastCenter.shared.show("Nothing differs, so there is no patch", symbol: "equal.circle") }
-        Clipboard.copy(p, toast: report?.footnote == nil ? "Copied as a patch" : "Copied as a patch, line endings included")
+        Clipboard.copy(p, toast: report?.footnote == report?.unseen ? "Copied as a patch" : "Copied as a patch, line endings included")
     }
 
     // MARK: Keys that work whatever has the focus

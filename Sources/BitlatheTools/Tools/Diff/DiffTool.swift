@@ -77,14 +77,22 @@ public struct DiffTool: DevTool {
         let rules = DiffEngine.LineRules(ignoreWhitespace: options.ignoreWhitespace, ignoreCase: options.ignoreCase)
         func norm(_ s: String) -> String {
             var t = s
+            if options.ignoreWhitespace, !t.isEmpty, t.allSatisfy(\.isWhitespace) { return t.contains(where: \.isNewline) ? "\n" : " " }
             if options.ignoreWhitespace { t = t.replacingOccurrences(of: "[ \\t]+", with: " ", options: .regularExpression).replacingOccurrences(of: " *\n *", with: "\n", options: .regularExpression) }
             if options.ignoreCase { t = t.lowercased() }
             return t
         }
         switch options.granularity {
         case "word", "char":
-            let ta = options.granularity == "word" ? DiffEngine.words(a) : DiffEngine.characters(a)
-            let tb = options.granularity == "word" ? DiffEngine.words(b) : DiffEngine.characters(b)
+            func tokens(_ s: String) -> [String] {
+                let all = options.granularity == "word" ? DiffEngine.words(s) : DiffEngine.characters(s)
+                guard options.ignoreWhitespace else { return all }
+                // Two spaces are the same as one, so a run of them is one piece.
+                return all.reduce(into: []) { out, t in
+                    if t.allSatisfy(\.isWhitespace), out.last?.allSatisfy(\.isWhitespace) == true { out[out.count - 1] += t } else { out.append(t) }
+                }
+            }
+            let ta = tokens(a), tb = tokens(b)
             let edits = DiffEngine.diff(ta.map(norm), tb.map(norm))
             var out = ""
             var annotationsA: [Annotation] = []
@@ -105,7 +113,7 @@ public struct DiffTool: DevTool {
                 }
             }
             let rows = [MetaRow("Inserted", "\(added) \(options.granularity == "word" ? "words" : "characters")", style: .success), MetaRow("Deleted", "\(removed)", style: .danger)]
-            return ToolOutput(text: added + removed == 0 ? "No differences" : out, language: .plain, metadata: rows, annotations: annotationsA, isValid: added + removed == 0 ? true : nil)
+            return ToolOutput(text: added + removed == 0 ? "No differences" : out, language: .plain, metadata: rows, annotations: annotationsA, warnings: unseen(a, b, options), isValid: added + removed == 0 ? true : nil)
         default:
             let unified = DiffEngine.unified(a, b, nameA: input.fileName ?? "Input A", nameB: "Input B", context: options.context, ignoreWhitespace: options.ignoreWhitespace, ignoreCase: options.ignoreCase)
             let la = DiffEngine.lines(a), lb = DiffEngine.lines(b)
@@ -119,7 +127,7 @@ public struct DiffTool: DevTool {
                     annotations.append(Annotation(.input, range: start..<(start + la[i].utf16.count), style: .removed))
                 }
             }
-            return ToolOutput(text: unified.isEmpty ? "No differences" : unified, language: .diff, metadata: rows, annotations: annotations, isValid: unified.isEmpty ? true : nil)
+            return ToolOutput(text: unified.isEmpty ? "No differences" : unified, language: .diff, metadata: rows, annotations: annotations, warnings: unseen(a, b, options), isValid: unified.isEmpty ? true : nil)
         }
     }
 
@@ -140,7 +148,15 @@ public struct DiffTool: DevTool {
         if isSameJSON { text = "" }       // 1.0 and 1
         // The screen has its own words for "identical", and then there is nothing to copy.
         if options.surface { return ToolOutput(text: text, language: .diff) }
-        return ToolOutput(text: text.isEmpty ? "No differences" : text, language: .diff, isValid: text.isEmpty ? true : nil)
+        return ToolOutput(text: text.isEmpty ? "No differences" : text, language: .diff, warnings: unseen(ta, tb, options), isValid: text.isEmpty ? true : nil)
+    }
+
+    /// Differences a reader would look for in vain.
+    private func unseen(_ a: String, _ b: String, _ options: Options) -> [String] {
+        let la = DiffEngine.rawLines(a), lb = DiffEngine.rawLines(b), rules = DiffEngine.LineRules(ignoreWhitespace: options.ignoreWhitespace)
+        let ta = la.map { rules.key($0.text) }, tb = lb.map { rules.key($0.text) }
+        return [UnseenDifferences.note(UnseenDifferences.pairs(DiffEngine.diff(ta, tb), ta, tb), names: ("the first", "the second")),
+                options.ignoreWhitespace ? nil : DiffComputer.footnote(la, lb, names: ("The first", "the second"))].compactMap { $0 }
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

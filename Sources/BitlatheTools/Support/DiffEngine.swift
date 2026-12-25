@@ -14,17 +14,38 @@ public enum DiffEngine {
     /// Largest edit distance explored in a single middle-snake search before that region is reported as wholly changed.
     static let maxSearchDepth = 6_000
 
+    /// A text that is only equal to the same bytes. To Swift "é" and "e" with an accent after it are one and the same, but a file, a
+    /// checksum and `patch` tell them apart.
+    struct Exact: Hashable, Sendable {
+        let text: String
+        init(_ text: String) { self.text = text }
+        static func == (a: Exact, b: Exact) -> Bool {
+            guard a.text.utf8.count == b.text.utf8.count else { return false }
+            return a.text.utf8.withContiguousStorageIfAvailable { x in b.text.utf8.withContiguousStorageIfAvailable { memcmp(x.baseAddress, $0.baseAddress, x.count) == 0 } }.flatMap { $0 } ?? a.text.utf8.elementsEqual(b.text.utf8)
+        }
+        func hash(into h: inout Hasher) {
+            var text = text
+            text.withUTF8 { h.combine(bytes: UnsafeRawBufferPointer($0)) }
+        }
+    }
+
     public static func diff<T: Equatable & Sendable & Hashable>(_ a: [T], _ b: [T]) -> [Edit<T>] {
+        if let x = a as? [String], let y = b as? [String] { return edits(x.map(Exact.init), y.map(Exact.init), a, b) }
+        return edits(a, b, a, b)
+    }
+
+    /// Compares by `x` and `y`, and speaks of `a` and `b`, which stand in the same places.
+    private static func edits<K: Hashable, T: Equatable & Sendable & Hashable>(_ x: [K], _ y: [K], _ a: [T], _ b: [T]) -> [Edit<T>] {
         // Intern tokens as dense integers so the inner loop compares Ints, not Strings.
-        var ids: [T: Int] = [:]
+        var ids: [K: Int] = [:]
         ids.reserveCapacity(a.count + b.count)
-        func intern(_ t: T) -> Int {
+        func intern(_ t: K) -> Int {
             if let i = ids[t] { return i }
             let i = ids.count
             ids[t] = i
             return i
         }
-        let ia = a.map(intern), ib = b.map(intern)
+        let ia = x.map(intern), ib = y.map(intern)
         var solver = MyersSolver(a: ia, b: ib)
         solver.solve(0, ia.count, 0, ib.count)
         var edits: [Edit<T>] = []
@@ -268,8 +289,8 @@ public enum DiffEngine {
     private static func slide(_ edits: inout [Edit<String>], _ s: Int, _ e: Int) -> Int {
         let limit = 200
         var up = 0, down = 0
-        while up < limit, s - 1 - up >= 0, edits[s - 1 - up].op == .equal, edits[s - 1 - up].token == edits[e - 1 - up].token { up += 1 }
-        while down < limit, e + down < edits.count, edits[e + down].op == .equal, edits[e + down].token == edits[s + down].token { down += 1 }
+        while up < limit, s - 1 - up >= 0, edits[s - 1 - up].op == .equal, Exact(edits[s - 1 - up].token) == Exact(edits[e - 1 - up].token) { up += 1 }
+        while down < limit, e + down < edits.count, edits[e + down].op == .equal, Exact(edits[e + down].token) == Exact(edits[s + down].token) { down += 1 }
         guard up + down > 0 else { return e }
         func isBlank(_ i: Int) -> Bool { edits[i].token.allSatisfy(\.isWhitespace) }
         func cost(_ d: Int) -> Int {
@@ -420,14 +441,14 @@ public enum DiffEngine {
         switch (a, b) {
         case (.object(let oa), .object(let ob)):
             // Dictionaries, not scans: an object can have thousands of keys.
-            let inB = Dictionary(ob.map { ($0.key, $0.value) }, uniquingKeysWith: { first, _ in first })
-            let inA = Set(oa.map(\.key))
+            let inB = Dictionary(ob.map { (Exact($0.key), $0.value) }, uniquingKeysWith: { first, _ in first })
+            let inA = Set(oa.map { Exact($0.key) })
             for (k, va) in oa {
-                if let vb = inB[k] { jsonDiff(va, vb, old: "\(old).\(k)", new: "\(new).\(k)", ignoreOrder: ignoreOrder, into: &out) }
+                if let vb = inB[Exact(k)] { jsonDiff(va, vb, old: "\(old).\(k)", new: "\(new).\(k)", ignoreOrder: ignoreOrder, into: &out) }
                 else { out.append(JSONChange(path: "\(old).\(k)", kind: .removed, before: text(va), after: nil)) }
             }
-            for (k, vb) in ob where !inA.contains(k) { out.append(JSONChange(path: "\(new).\(k)", kind: .added, before: nil, after: text(vb))) }
-            if !ignoreOrder, oa.map(\.key).filter({ inB[$0] != nil }) != ob.map(\.key).filter({ inA.contains($0) }) {
+            for (k, vb) in ob where !inA.contains(Exact(k)) { out.append(JSONChange(path: "\(new).\(k)", kind: .added, before: nil, after: text(vb))) }
+            if !ignoreOrder, oa.map({ Exact($0.key) }).filter({ inB[$0] != nil }) != ob.map({ Exact($0.key) }).filter({ inA.contains($0) }) {
                 out.append(JSONChange(path: new, kind: .moved, before: "keys reordered", after: nil, oldPath: moved))
             }
         case (.array(let aa), .array(let ab)):
@@ -445,9 +466,9 @@ public enum DiffEngine {
             let keysA = aa.map { text($0.sortedKeys()) }, keysB = ab.map { text($0.sortedKeys()) }
             var went: [Int] = [], came: [Int] = []
             if ignoreOrder {
-                var places: [String: [Int]] = [:]
-                for (j, k) in keysB.enumerated().reversed() { places[k, default: []].append(j) }
-                for (i, k) in keysA.enumerated() where places[k]?.popLast() == nil { went.append(i) }
+                var places: [Exact: [Int]] = [:]
+                for (j, k) in keysB.enumerated().reversed() { places[Exact(k), default: []].append(j) }
+                for (i, k) in keysA.enumerated() where places[Exact(k)]?.popLast() == nil { went.append(i) }
                 came = places.values.flatMap { $0 }.sorted()
             } else {
                 for e in diff(keysA, keysB) {
@@ -516,29 +537,29 @@ public enum DiffEngine {
     static func align(_ b: JSONValue, to a: JSONValue, ignoreOrder: Bool = false) -> JSONValue {
         switch (a, b) {
         case (.object(let oa), .object(let ob)):
-            let shared = Set(oa.map(\.key)).intersection(ob.map(\.key))
-            var inB: [String: [JSONValue]] = [:]
-            var extras: [String?: [(key: String, value: JSONValue)]] = [:]
-            var anchor: String?
+            let shared = Set(oa.map { Exact($0.key) }).intersection(ob.map { Exact($0.key) })
+            var inB: [Exact: [JSONValue]] = [:]
+            var extras: [Exact?: [(key: String, value: JSONValue)]] = [:]
+            var anchor: Exact?
             for (k, v) in ob {
-                if shared.contains(k) { inB[k, default: []].append(v); anchor = k } else { extras[anchor, default: []].append((key: k, value: v)) }
+                if shared.contains(Exact(k)) { inB[Exact(k), default: []].append(v); anchor = Exact(k) } else { extras[anchor, default: []].append((key: k, value: v)) }
             }
             var out = extras[nil] ?? []
-            var done = Set<String>()
-            for (k, va) in oa where shared.contains(k) && done.insert(k).inserted {
+            var done = Set<Exact>()
+            for (k, va) in oa where shared.contains(Exact(k)) && done.insert(Exact(k)).inserted {
                 // A repeated key keeps every one of its values, so nothing in the text goes missing.
-                for v in inB[k] ?? [] { out.append((key: k, value: align(v, to: va, ignoreOrder: ignoreOrder))) }
-                out += extras[k] ?? []
+                for v in inB[Exact(k)] ?? [] { out.append((key: k, value: align(v, to: va, ignoreOrder: ignoreOrder))) }
+                out += extras[Exact(k)] ?? []
             }
             return .object(out)
         case (.array(let aa), .array(let ab)):
             let keysA = aa.map { JSONSerializer.string($0.sortedKeys(), options: .minified) }
             let keysB = ab.map { JSONSerializer.string($0.sortedKeys(), options: .minified) }
-            var places: [String: [Int]] = [:]
-            for (i, k) in keysA.enumerated().reversed() { places[k, default: []].append(i) }
+            var places: [Exact: [Int]] = [:]
+            for (i, k) in keysA.enumerated().reversed() { places[Exact(k), default: []].append(i) }
             guard ignoreOrder else {
                 return .array(ab.enumerated().map { i, v in
-                    if let same = places[keysB[i]]?.last { return align(v, to: aa[same]) }
+                    if let same = places[Exact(keysB[i])]?.last { return align(v, to: aa[same]) }
                     return aa.isEmpty ? v : align(v, to: aa[Swift.min(i, aa.count - 1)])
                 })
             }
@@ -546,7 +567,7 @@ public enum DiffEngine {
             var placed = [JSONValue?](repeating: nil, count: aa.count)
             var rest: [JSONValue] = []
             for (i, v) in ab.enumerated() {
-                if let at = places[keysB[i]]?.popLast() { placed[at] = align(v, to: aa[at], ignoreOrder: true) } else { rest.append(v) }
+                if let at = places[Exact(keysB[i])]?.popLast() { placed[at] = align(v, to: aa[at], ignoreOrder: true) } else { rest.append(v) }
             }
             var out: [JSONValue] = []
             for (i, p) in placed.enumerated() {
@@ -561,6 +582,7 @@ public enum DiffEngine {
     /// `==` compares numbers as doubles, which cannot tell large ids apart (9007199254740993 and 9007199254740992).
     private static func isSame(_ a: JSONValue, _ b: JSONValue) -> Bool {
         if case .number(let x) = a, case .number(let y) = b { return x == y || plain(x) == plain(y) }
+        if case .string(let x) = a, case .string(let y) = b { return Exact(x) == Exact(y) }
         return a == b
     }
 

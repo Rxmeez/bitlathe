@@ -43,6 +43,14 @@ struct DiffSettings: Hashable, Sendable {
     var ignoreOrder = false
     /// What the texts are called, when they came from files: the ending says which language it is.
     var names: [String] = []
+
+    var isSameText: Bool { DiffEngine.Exact(a) == DiffEngine.Exact(b) }
+
+    /// By the exact characters: replacing "é" with "e" and an accent is a new comparison.
+    static func == (x: DiffSettings, y: DiffSettings) -> Bool {
+        x.granularity == y.granularity && x.ignoreWhitespace == y.ignoreWhitespace && x.ignoreCase == y.ignoreCase && x.ignoreOrder == y.ignoreOrder && x.names == y.names
+            && DiffEngine.Exact(x.a) == DiffEngine.Exact(y.a) && DiffEngine.Exact(x.b) == DiffEngine.Exact(y.b)
+    }
 }
 
 /// Everything the screen shows about two texts.
@@ -65,8 +73,10 @@ struct DiffReport: Sendable {
     var isLooseJSON = false
     /// The texts differ, but would not with this rule switched on ("ignoreWhitespace" or "ignoreCase").
     var onlyDiffersBy: String?
-    /// Differences that are not lines: line endings, a newline at the very end.
+    /// Differences that are not lines, or that nobody can see: line endings, a newline at the very end, and `unseen`.
     var footnote: String?
+    /// Changed lines that look the same: what is different in them.
+    var unseen: String?
     /// Token colours, for JSON and common code.
     var syntax: DiffSyntax?
 
@@ -92,25 +102,32 @@ enum DiffComputer {
         r.model = model(ta, tb, rules: rules, highlight: r.basis == .json ? "word" : s.granularity)
         if r.basis == .text { r.footnote = footnote(la, lb) }
         if !r.model.isIdentical {
+            let seen = DiffEngine.LineRules(ignoreWhitespace: s.ignoreWhitespace)
+            r.unseen = UnseenDifferences.note(r.model.parts.flatMap { part -> [(String, String)] in
+                guard case .change(_, let pairs) = part else { return [] }
+                return pairs.compactMap { p in p.left.flatMap { l in p.right.map { (seen.key(l.text), seen.key($0.text)) } } }
+            })
+            let notes = [r.unseen, r.footnote].compactMap { $0 }
+            r.footnote = notes.isEmpty ? nil : notes.joined(separator: ". ")
             for key in ["ignoreWhitespace", "ignoreCase"] {
                 var looser = rules
                 if key == "ignoreWhitespace" { looser.ignoreWhitespace = true } else { looser.ignoreCase = true }
-                if looser != rules, r.basis == .text || key == "ignoreCase", ta.count == tb.count, zip(ta, tb).allSatisfy({ looser.key($0) == looser.key($1) }) { r.onlyDiffersBy = key; break }
+                if looser != rules, r.basis == .text || key == "ignoreCase", ta.count == tb.count, zip(ta, tb).allSatisfy({ DiffEngine.Exact(looser.key($0)) == DiffEngine.Exact(looser.key($1)) }) { r.onlyDiffersBy = key; break }
             }
         }
         r.syntax = DiffSyntax(r)
         return r
     }
 
-    private static func footnote(_ a: [DiffEngine.RawLine], _ b: [DiffEngine.RawLine]) -> String? {
+    static func footnote(_ a: [DiffEngine.RawLine], _ b: [DiffEngine.RawLine], names: (String, String) = ("Original", "Changed")) -> String? {
         var notes: [String] = []
         if let ea = DiffEngine.lineEnding(a), let eb = DiffEngine.lineEnding(b), ea != eb {
-            notes.append("Original has \(ea == "LF" ? "Unix (LF)" : "Windows (CRLF)") line endings, Changed has \(eb == "LF" ? "Unix (LF)" : "Windows (CRLF)")")
+            notes.append("\(names.0) has \(ea == "LF" ? "Unix (LF)" : "Windows (CRLF)") line endings, \(names.1) has \(eb == "LF" ? "Unix (LF)" : "Windows (CRLF)")")
         }
         if let x = a.last, let y = b.last, x.hasNewline != y.hasNewline {
-            notes.append("Only \(x.hasNewline ? "Original" : "Changed") ends with a new line")
+            notes.append("Only \((x.hasNewline ? names.0 : names.1).replacingOccurrences(of: "The ", with: "the ")) ends with a new line")
         }
-        if notes.isEmpty, a.count == b.count, zip(a, b).contains(where: { $0.text == $1.text && $0.ending != $1.ending }) {
+        if notes.isEmpty, a.count == b.count, zip(a, b).contains(where: { $0.text == $1.text && !$0.ending.utf8.elementsEqual($1.ending.utf8) }) {
             notes.append("Some lines end differently (LF and CRLF)")
         }
         return notes.isEmpty ? nil : notes.joined(separator: ". ")
@@ -327,7 +344,7 @@ enum DiffWording {
     }
 
     static func identicalTitle(_ r: DiffReport) -> String {
-        guard let note = r.footnote, r.settings.a != r.settings.b else { return "Identical" }
+        guard let note = r.footnote, !r.settings.isSameText else { return "Identical" }
         return note.hasPrefix("Only ") ? "Only the new line at the end differs" : "Only the line endings differ"
     }
 
@@ -338,7 +355,7 @@ enum DiffWording {
 
     /// Under which rules two texts count as identical.
     static func identical(_ r: DiffReport) -> String {
-        if r.settings.a == r.settings.b { return "Every character matches" }
+        if r.settings.isSameText { return "Every character matches" }
         var ignored: [String] = []
         if r.basis == .json { ignored += ["key order", "spacing"] }
         if r.basis == .json, r.settings.ignoreOrder { ignored.append("array order") }

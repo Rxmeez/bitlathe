@@ -60,7 +60,7 @@ public struct DiffPreview: View {
     private func summary(_ r: DiffReport) -> String {
         if r.model.isIdentical { return "\(DiffWording.identicalTitle(r)). \(r.footnote ?? DiffWording.identical(r))" }
         if !r.mistakes.isEmpty { return "\(DiffWording.summary(r)). \(DiffWording.mistakes(r)), so compared as text" }
-        return DiffWording.summary(r) + (r.basis == .json ? ", compared as JSON" : "")
+        return DiffWording.summary(r) + (r.basis == .json ? ", compared as JSON" : "") + (r.unseen.map { ". \($0)" } ?? "")
     }
 
     private func copyPatch(_ r: DiffReport) {

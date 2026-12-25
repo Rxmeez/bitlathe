@@ -303,7 +303,7 @@ public enum X509 {
         Issued by \(issuerParts.first { $0.0 == "CN" }?.1 ?? issuer)
         Valid \(df.string(from: notBefore)) → \(df.string(from: notAfter)) UTC
         \(pkName) · \(sigAlg)
-        SANs: \(ext.sans.isEmpty ? "—" : ext.sans.joined(separator: ", "))
+        SANs: \(ext.sans.isEmpty ? "none" : ext.sans.joined(separator: ", "))
         SHA-256: \(fingerprints[0].1)
         """
         let json: JSONValue = .object([
@@ -359,7 +359,7 @@ public enum X509 {
         for (n, v) in attrs { rows.append(MetaRow(n, v)) }
         for (n, d, c) in extList where n != "Subject Alternative Name" { rows.append(MetaRow(n + (c ? " (critical)" : ""), d, style: .mono)) }
         rows.append(MetaRow("SHA-256", Data(SHA256.hash(data: der)).hexString.chunked(2).joined(separator: ":").uppercased(), style: .mono))
-        let summary = "CSR for \(subject)\n\(pkName) · \(sigAlg)\nSANs: \(sans.isEmpty ? "—" : sans.joined(separator: ", "))"
+        let summary = "CSR for \(subject)\n\(pkName) · \(sigAlg)\nSANs: \(sans.isEmpty ? "none" : sans.joined(separator: ", "))"
         let json: JSONValue = .object([
             (key: "type", value: .string("CertificateRequest")),
             (key: "subject", value: .object(subjectParts.map { (key: $0.0, value: .string($0.1)) })),

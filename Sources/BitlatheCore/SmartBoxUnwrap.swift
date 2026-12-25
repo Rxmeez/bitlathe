@@ -190,6 +190,8 @@ extension SmartBox {
         // "json {…}": the first word names a tool, which `namedTool` answers.
         if documents.count == 1, !prefix.isEmpty, prefix.allSatisfy({ $0.isLetter || $0.isNumber }), !fillerWords.contains(prefix.lowercased()), names(prefix.lowercased(), aToolIn: tools) { return nil }
         let isLog = Detect.looksLikeLog(s)
+        // Here and there in a log: the log is what was pasted, and lifting the JSON out would drop the other lines.
+        if isLog, s.contains("\n"), documents.count * 2 < s.split(separator: "\n").count { return nil }
         let covered = documents.reduce(0) { $0 + $1.count }
         // A page of text that quotes a scrap of JSON is still a page of text.
         guard isLog || covered * 4 >= bytes.count || bytes.count - covered <= 160 else { return nil }

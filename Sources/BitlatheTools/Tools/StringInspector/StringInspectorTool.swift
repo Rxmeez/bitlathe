@@ -84,7 +84,7 @@ public struct StringInspectorTool: DevTool {
         let rows: [MetaRow] = [
             MetaRow("Characters (graphemes)", "\(graphemes)"), MetaRow("Code points", "\(scalars.count)"), MetaRow("UTF-8 bytes", "\(outputText.utf8.count)"), MetaRow("UTF-16 units", "\(outputText.utf16.count)"),
             MetaRow("Letters", "\(outputText.count(where: \.isLetter))"), MetaRow("Words", "\(words)"), MetaRow("Lines", "\(lines)"), MetaRow("Line endings", lineEndings.isEmpty ? "none" : lineEndings.sorted().joined(separator: " + "), style: lineEndings.count > 1 ? .warning : .plain),
-            MetaRow("Non-ASCII", "\(nonASCII)"), MetaRow("Emoji", "\(emojiCount)"), MetaRow("Combining marks", "\(combining)"), MetaRow("Scripts", scripts.isEmpty ? "—" : scripts.sorted().joined(separator: ", ")),
+            MetaRow("Non-ASCII", "\(nonASCII)"), MetaRow("Emoji", "\(emojiCount)"), MetaRow("Combining marks", "\(combining)"), MetaRow("Scripts", scripts.isEmpty ? "None" : scripts.sorted().joined(separator: ", ")),
             MetaRow("Issues", issues.isEmpty ? "None" : "\(issues.count)", style: issues.isEmpty ? .success : .warning),
             MetaRow("ASCII only", nonASCII == 0 ? "Yes" : "No"), MetaRow("Palindrome", Self.isPalindrome(outputText) ? "Yes" : "No"),
         ]

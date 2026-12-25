@@ -4,7 +4,7 @@ import BitlatheTools
 
 // bl — the Bitlathe command line. Reuses the exact same engines as the app.
 
-let version = "0.1.0"
+let version = "0.2.0" // set by scripts/ship.sh
 
 enum CLIError: Error { case usage(String), tool(String) }
 
@@ -46,7 +46,7 @@ func printUsage() {
 }
 
 func toolHelp(_ tool: AnyTool) {
-    print("\(tool.id) — \(tool.name)\n\(tool.summary)\n")
+    print("\(tool.id): \(tool.name)\n\(tool.summary)\n")
     print("Category: \(tool.category.title)   Input: \(tool.io.input.rawValue)   Output: \(tool.io.output.rawValue)")
     if !tool.optionFields.isEmpty {
         print("\nOPTIONS")

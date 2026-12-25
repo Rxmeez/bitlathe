@@ -79,7 +79,8 @@ public struct HexViewerTool: DevTool {
             offset += width
             if offset % (width * 512) == 0 { try Task.checkpoint() }
         }
-        if limit < data.count { out += "… \(ByteFormatter.string(data.count - limit)) more (raise the limit in options)\n" }
+        if limit >= data.count { out.removeLast() }
+        if limit < data.count { out += "… \(ByteFormatter.string(data.count - limit)) more (raise the limit under More options)" }
         var counts = [Int](repeating: 0, count: 256)
         for b in slice { counts[Int(b)] += 1 }
         let entropy = counts.reduce(0.0) { acc, c in
@@ -87,9 +88,9 @@ public struct HexViewerTool: DevTool {
             let p = Double(c) / Double(limit)
             return acc - p * log2(p)
         }
-        let printable = counts[32..<127].reduce(0, +) + counts[9] + counts[10] + counts[13]
-        var rows = [MetaRow("Size", "\(ByteFormatter.string(data.count)) (\(data.count) bytes)"), MetaRow("Entropy", String(format: "%.2f bits/byte%@", entropy, entropy > 7.5 ? " (compressed or encrypted)" : (entropy < 4.5 ? " (text-like)" : ""))),
-                    MetaRow("Printable", String(format: "%.0f%%", Double(printable) / Double(max(limit, 1)) * 100)), MetaRow("Null bytes", "\(counts[0])")]
+        var rows = [MetaRow("Size", data.count < 1024 ? "\(data.count) bytes" : "\(ByteFormatter.string(data.count)) (\(data.count) bytes)")]
+        // Nearly every byte as likely as any other: nothing to read in here.
+        if limit >= 256, entropy > 7.5 { rows.append(MetaRow("Contents", "Compressed or encrypted")) }
         if let t = Self.fileType(data) { rows.insert(MetaRow("Detected type", t), at: 0) }
         if let name = input.fileName { rows.insert(MetaRow("File", name), at: 0) }
         return ToolOutput(text: out, language: .hex, metadata: rows)

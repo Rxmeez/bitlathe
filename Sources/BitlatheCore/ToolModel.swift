@@ -36,7 +36,7 @@ public enum ToolCategory: String, CaseIterable, Codable, Sendable, Identifiable 
 
 public enum CodeLanguage: String, Codable, Sendable, CaseIterable {
     case plain, json, yaml, xml, html, css, javascript, typescript, sql, swift, markdown, toml, graphql
-    case shell, python, go, rust, kotlin, java, csharp, php, ruby, csv, diff, hex, dotenv, regex, properties
+    case shell, python, go, rust, kotlin, java, csharp, php, ruby, c, csv, diff, hex, dotenv, regex, properties, log
 
     public var displayName: String {
         switch self {
@@ -68,6 +68,8 @@ public enum CodeLanguage: String, Codable, Sendable, CaseIterable {
         case .dotenv: ".env"
         case .regex: "Regex"
         case .properties: "Properties"
+        case .c: "C"
+        case .log: "Log"
         }
     }
 }

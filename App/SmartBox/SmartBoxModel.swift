@@ -155,7 +155,11 @@ final class SmartBoxModel {
     var resultSession: ToolSession? { chainSession ?? session }
     var resultText: String { resultSession.map { AnswerShape.copyText($0, wants: current?.answerFact) } ?? "" }
     /// Only a part of the document shows.
-    var isFiltering: Bool { shown?.result?.option("query").stringValue.isEmpty == false }
+    var isFiltering: Bool {
+        guard let result = shown?.result else { return false }
+        // The errors of a log are not the log: typed into, they would take its place.
+        return !result.option("query").stringValue.isEmpty || result.tool.id == "log.view" && result.option("level").stringValue != "all"
+    }
     /// The text in the box fills the body as it is, in place of the document made from it.
     var showsText: Bool { showsInPlace && (isEditingSource && !(isEditedInPlace && isFiltering) || mistake != nil) }
     /// What shows is what someone is writing, and that is what Copy copies.
@@ -899,6 +903,7 @@ final class SmartBoxModel {
 
     var inputLanguage: CodeLanguage {
         guard let a = analysis, a.kind == .data, let tool = a.actions.first?.tool else { return .plain }
+        if tool.isViewer, let language = session?.output?.language { return language }
         return tool.io.inputLanguage
     }
 }

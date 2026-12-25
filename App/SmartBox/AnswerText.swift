@@ -32,7 +32,9 @@ enum AnswerText {
         if action.options["rows"]?.stringValue == "markdown" { return "As a Markdown table" }
         // Asked for as two steps, or by way of JSON: the engine has named it. A step the app added is named below.
         if action.then != nil, action.headline != nil, !action.title.contains("→") { return action.title }
-        if action.then == nil, let short = ["csv.viewer": "Table", "markdown.preview": "Preview", "gha.visualize": "Diagram", "k8s.visualize": "Diagram"][action.tool.id] { return short }
+        if action.then == nil, action.title == action.tool.name, let short = ["log.view": "All lines", "code.view": "Code", "csv.viewer": "Table", "markdown.preview": "Preview", "gha.visualize": "Diagram", "k8s.visualize": "Diagram"][action.tool.id] { return short }
+        // The tool goes both ways, and works out which from the text.
+        if action.then == nil, action.tool.id == "convert.markdown-html", action.options["direction"] == nil { return action.reason.contains("HTML") ? "As Markdown" : "As HTML" }
         if action.tool.category == .convert, let target = direction(action.options)?.to { return "As \(target)" }
         if action.then == nil, action.tool.category == .encode, let mode = action.options["mode"]?.stringValue, mode == "decode" || mode == "encode", action.title == action.tool.name {
             return action.tool.id == "url.encode" ? "URL-\(mode)" : "\(mode.capitalized) \(noun(action.tool))"
@@ -40,6 +42,15 @@ enum AnswerText {
         if action.opensTool { return action.title }
         if let step = action.then { return "\(noun(action.tool)), then \(noun(step.tool))" }
         return action.detail.map { "\(action.title), \(lowerFirst($0))" } ?? action.title
+    }
+
+    /// Labels for a row of them. Where two tools could both "Format" it, each after the first says as what.
+    static func chips(_ actions: [SmartBox.Action]) -> [String] {
+        var seen: Set<String> = []
+        return actions.map { action in
+            let title = chip(action)
+            return seen.insert(title).inserted ? title : "\(title) as \(noun(action.tool))"
+        }
     }
 
     /// Directions are named "yaml2json" throughout the converters.

@@ -130,7 +130,8 @@ private struct DocumentView: View {
             }
         }
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
-            .padding(.leading, isWide ? 0 : -5)
+            .padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
+            .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         if hasFacts {
             // A text and what there is to know about it (a decoded JWT), side by side when there is room.
             GeometryReader { geo in
@@ -167,6 +168,8 @@ private struct DocumentView: View {
             c.lineNumbers = false
             c.horizontalInset = isWide ? Space.xl - 5 : 0
         }
+        // Lines picked out of a log have other numbers there than here.
+        if session.outputLanguage == .log, session.outputText != session.inputText { c.lineNumbers = false; c.horizontalInset = isWide ? Space.xl - 5 : 0 }
         return c
     }
 }

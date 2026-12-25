@@ -50,7 +50,7 @@ public struct MIMELookupTool: DevTool {
             if matches.isEmpty { matches = Self.table.filter { $0.0.lowercased().contains(q) } }
             if let ut = UTType(mimeType: q) {
                 rows.append(MetaRow("UTI", ut.identifier, style: .mono))
-                rows.append(MetaRow("Description", ut.localizedDescription ?? "—"))
+                rows.append(MetaRow("Description", ut.localizedDescription ?? "None"))
                 let exts = ut.tags[.filenameExtension] ?? []
                 if !exts.isEmpty { rows.append(MetaRow("Extensions (system)", exts.map { "." + $0 }.joined(separator: ", "))) }
             }
@@ -58,7 +58,7 @@ public struct MIMELookupTool: DevTool {
             matches = Self.table.filter { $0.1.contains(q) }
             if let ut = UTType(filenameExtension: q) {
                 rows.append(MetaRow("UTI", ut.identifier, style: .mono))
-                rows.append(MetaRow("Description", ut.localizedDescription ?? "—"))
+                rows.append(MetaRow("Description", ut.localizedDescription ?? "None"))
                 if let m = ut.preferredMIMEType { rows.append(MetaRow("MIME (system)", m, style: .mono)) }
                 rows.append(MetaRow("Conforms to", ut.supertypes.prefix(6).map(\.identifier).joined(separator: ", "), style: .mono))
             }

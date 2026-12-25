@@ -65,6 +65,8 @@ struct DataWords {
         "hash.generate": .init(noun: "Hash", verb: "Show it"),
         "regex.test": .init(noun: "Pattern", verb: "Test it"),
         "csv.viewer": .init(noun: "CSV", verb: "Show the table"),
+        "log.view": .init(noun: "Log", verb: "Read it"),
+        "code.view": .init(noun: "Code", verb: "Read it"),
         "convert.json-csv": .init(noun: "CSV", verb: "Convert it"),
         "convert.yaml-json": .init(noun: "YAML", verb: "Convert it"),
         "cidr.calc": .init(noun: "Network range", verb: "Work it out"),

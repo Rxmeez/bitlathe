@@ -83,3 +83,8 @@ public struct AnyTool: Identifiable, Sendable, Hashable {
     public static func == (lhs: AnyTool, rhs: AnyTool) -> Bool { lhs.id == rhs.id }
     public func hash(into hasher: inout Hasher) { hasher.combine(id) }
 }
+
+public extension AnyTool {
+    /// Shows a text as it is, to be read: the text is its own answer.
+    var isViewer: Bool { ["log.view", "code.view"].contains(id) }
+}

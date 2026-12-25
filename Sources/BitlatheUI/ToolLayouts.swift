@@ -206,7 +206,7 @@ public struct DocumentScreen<Alternate: View>: View {
             OptionBar(session: session)
             SurfaceCard(original ? .source : .result) {
                 VStack(spacing: 0) {
-                    CardHeader(original ? session.labels.source : session.labels.result, detail: detail, surface: original ? .source : .result) { controls }
+                    CardHeader(title(original: original), detail: detail, surface: original ? .source : .result) { controls }
                     if let output = session.output, !original, !output.warnings.isEmpty {
                         WarningNote(output.warnings).padding(.horizontal, Space.md).padding(.bottom, Space.sm)
                     }
@@ -254,29 +254,47 @@ public struct DocumentScreen<Alternate: View>: View {
     }
 
     private var detail: String? {
-        shown == .original ? SourceFacts.summary(session) : session.output.flatMap { MetadataSummary.text($0.metadata) }
+        // The title is the language, and there is nothing to add.
+        if session.tool.id == "code.view" { return nil }
+        return shown == .original ? SourceFacts.summary(session) : session.output.flatMap { MetadataSummary.text($0.metadata) }
     }
 
     @ViewBuilder
     private var controls: some View {
         if !session.inputText.isEmpty {
-            ResultStatus(session: session)
+            // A check has its verdict in the title already.
+            if session.option("mode").stringValue != "validate" { ResultStatus(session: session) }
             Picker("Show", selection: Binding(get: { shown }, set: { show($0); formatsNext = false })) {
                 Text(formattedTitle).tag(Face.formatted)
                 if let alternateTitle { Text(alternateTitle).tag(Face.alternate) }
-                Text("Original").tag(Face.original)
+                Text(session.tool.isViewer ? "Edit" : "Original").tag(Face.original)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             .disabled(session.output == nil || sourceIsWrong)
             .help("Show the result, or the text you gave to edit it")
             .accessibilityLabel("Show")
-            CopyAnswerButton(session: session, title: shown == .original ? "Copy \(formattedTitle.lowercased())" : "Copy")
+            CopyAnswerButton(session: session, title: shown == .original && !session.tool.isViewer ? "Copy \(formattedTitle.lowercased())" : "Copy")
         }
+    }
+
+    /// Asked whether it is valid, the title says so, or that it is not.
+    private func title(original: Bool) -> String {
+        guard original else { return session.labels.result }
+        let verdict = sourceIsWrong && !session.inputText.isEmpty ? SmartBox.verdict(session.tool, options: session.options, output: nil, failed: true) : nil
+        return verdict?.title ?? session.labels.source
     }
 
     private var formattedTitle: String {
         if session.tool.id == "text.lines" { return "Result" }
+        if session.tool.isViewer { return "Read" }
         return ["minify": "Minified", "validate": "Checked"][session.option("mode").stringValue] ?? "Formatted"
+    }
+
+    /// Lines picked out of a log have other numbers there than here.
+    private var resultConfig: EditorConfig {
+        var c = EditorConfig.current.on(.result)
+        if session.outputLanguage == .log, session.outputText != session.inputText { c.lineNumbers = false }
+        return c
     }
 
     private func focus(_ target: EditorController) {
@@ -300,7 +318,7 @@ public struct DocumentScreen<Alternate: View>: View {
         if shown == .alternate { alternate } else if let output = session.output {
             // Pasting over the formatted text replaces the document, as it would in any editor.
             CodeEditor(text: .constant(session.outputText), language: session.outputLanguage, isEditable: false,
-                       annotations: output.annotations.filter { $0.target == .output }, config: EditorConfig.current.on(.result),
+                       annotations: output.annotations.filter { $0.target == .output }, config: resultConfig,
                        onPaste: { session.inputText = $0 }, onDrop: { session.load(urls: $0) }, controller: reader)
                 .opacity(session.settledError == nil ? 1 : 0.35)
         }

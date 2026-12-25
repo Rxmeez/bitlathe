@@ -23,6 +23,8 @@ import BitlatheUI
 ///     web:              print what the preview's page holds, and whether other windows cover it: a covered page is not
 ///                       drawn, so its picture is blank though the page is there
 ///     refocus           look at the clipboard as if the app had just come forward
+///     mark:<name>       print the time, for scripts/frames.sh to cut its recording at; takes no time itself
+///     +<step>           any step with no pause after it, for keys that follow each other at once
 @MainActor
 enum DebugSteps {
     static func start(_ app: AppModel) {
@@ -34,10 +36,12 @@ enum DebugSteps {
         Task {
             try? await Task.sleep(for: .milliseconds(1200))
             for line in script.split(separator: "\n").map(String.init) {
-                let parts = line.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
+                let isQuick = line.hasPrefix("+") || line.hasPrefix("mark:")
+                let parts = line.drop { $0 == "+" }.split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
                 let value = parts.count > 1 ? parts[1].replacingOccurrences(of: "\\n", with: "\n") : ""
                 HarnessFocus.update()
                 await run(parts[0].trimmingCharacters(in: .whitespaces), value, app)
+                if isQuick { continue }
                 try? await Task.sleep(for: .milliseconds(250))
                 HarnessFocus.update()
             }
@@ -88,6 +92,7 @@ enum DebugSteps {
             }
         case "seed": if value == "none" { try? await DataStore.shared.clearHistory(toolID: nil, includePinned: true); await app.smartBox.refreshRecent() } else { await seedRecents(app) }
         case "web": await web()
+        case "mark": say("mark \(value) \(Int(Date().timeIntervalSince1970 * 1000))")
         case "wait": try? await Task.sleep(for: .milliseconds(Int(value) ?? 500))
         case "log": log(to: value, app)
         default: NSLog("DebugSteps: unknown step \(step)")

@@ -17,6 +17,9 @@ public struct PaneLabels: Equatable, Sendable {
         self.reversal = reversal
     }
 
+    /// What an empty source asks for.
+    public var invitation: String { "Paste or type \(source == "Source" ? "something to start" : source)" }
+
     @MainActor
     public init(_ session: ToolSession) {
         self.init(tool: session.tool, options: session.options, input: session.inputText, output: session.output)

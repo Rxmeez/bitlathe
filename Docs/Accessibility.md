@@ -12,7 +12,7 @@ Method: code review of the shared UI plus a Release build (no warnings). The liv
 | Status badges convey state in text + icon (`StatusBadge`) | Already OK |
 | Diff added/removed not colour-only: unified has +/- glyph; side-by-side cells now labelled "Added/Removed, line N, text"; chips carry +/- and words | Done |
 | Regex flag chips expose selected trait; match/group highlights are tinted only (tooltips, no text) | Partial |
-| CodeEditor label ("Input editor"/"Output editor", language), placeholder as help | Done |
+| CodeEditor label ("Source"/"Result", language), placeholder as help | Done |
 | Editor errors announced (NSAccessibility announcementRequested, high priority) once per new error | Done |
 | Toasts announced to VoiceOver | Done |
 | Shortcut conflicts: Save (Cmd-Shift-S) in file preview clashed with Swap; Cmd-Opt-V on in-view Paste buttons duplicated menu Smart Paste; both removed | Done |

@@ -4,7 +4,7 @@ import BitlatheCore
 public struct YAMLFormatTool: DevTool {
     public static let id = "yaml.format"
     public static let name = "YAML Formatter"
-    public static let summary = "Format and validate YAML with precise error locations"
+    public static let summary = "Tidy and check YAML; comments, quotes and order stay as they are"
     public static let category = ToolCategory.format
     public static let symbol = "list.bullet.indent"
     public static let keywords = ["yaml", "yml", "format", "validate", "lint"]
@@ -13,8 +13,8 @@ public struct YAMLFormatTool: DevTool {
     public static let optionFields: [OptionField] = [
         .mode([.init("format", "Format"), .init("validate", "Validate")], default: "format"),
         .picker("indent", "Indent", [.init("2", "2 spaces"), .init("4", "4 spaces")], default: "2", visibleWhen: ("mode", ["format"])),
-        .toggle("sortKeys", "Sort keys", visibleWhen: ("mode", ["format"])),
-        .stepper("width", "Line width", min: 0, max: 200, step: 10, default: 80, help: "0 = never fold", advanced: true),
+        .toggle("sortKeys", "Sort keys", help: "Sorting rewrites the text, so comments are not kept", visibleWhen: ("mode", ["format"])),
+        .stepper("width", "Line width", min: 0, max: 200, step: 10, default: 80, help: "Where sorted YAML folds long text; 0 never does", visibleWhen: ("sortKeys", ["true"]), advanced: true),
     ]
     public struct Options: ToolOptions {
         public var mode = "format"
@@ -32,9 +32,19 @@ public struct YAMLFormatTool: DevTool {
         var meta = [MetaRow("Documents", "\(docs.count)")]
         if let first = docs.first { meta.append(MetaRow("Root", first.typeName)) }
         if options.mode == "validate" { return ToolOutput(text: text, language: .yaml, metadata: meta, isValid: true) }
-        let out = try docs.map { try YAMLBridge.serialize($0, indent: Int(options.indent) ?? 2, width: options.width, sortKeys: options.sortKeys) }
-            .joined(separator: "\n---\n")
-        return ToolOutput(text: docs.count > 1 ? "---\n" + out : out, language: .yaml, metadata: meta, isValid: true)
+        let indent = Int(options.indent) ?? 2
+        if options.sortKeys {
+            let out = try docs.map { try YAMLBridge.serialize($0, indent: indent, width: options.width, sortKeys: true) }.joined(separator: "\n---\n")
+            var lost: [String] = []
+            if YAMLLayout.hasComments(text) { lost.append("comments") }
+            if text.range(of: "(?m)(^|[ \\t])&[A-Za-z0-9_-]+([ \\t]|$)", options: .regularExpression) != nil { lost.append("anchors") }
+            return ToolOutput(text: docs.count > 1 ? "---\n" + out : out, language: .yaml, metadata: meta,
+                              warnings: lost.isEmpty ? [] : ["Sorting rewrote this file, and its \(lost.joined(separator: " and ")) did not survive"], isValid: true)
+        }
+        try Task.checkpoint()
+        // Only the layout moves. The result has to hold the same characters and read as the same data, or the text stays.
+        let out = TextLayout.checked(YAMLLayout.format(text, indent: indent), against: text) { (try? YAMLBridge.parse($0)) == docs }
+        return ToolOutput(text: out ?? text, language: .yaml, metadata: meta, warnings: out == nil ? [TextLayout.untouched] : [], isValid: true)
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

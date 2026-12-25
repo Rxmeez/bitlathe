@@ -9,7 +9,13 @@ public final class ToolSession: Identifiable {
     public let id = UUID()
     public private(set) var tool: AnyTool
 
-    public var inputText = "" { didSet { if inputText != oldValue { inputPayloadOverride = nil; if !isBatching { scheduleRun() } } } }
+    public var inputText = "" { didSet {
+        guard inputText != oldValue else { return }
+        inputPayloadOverride = nil
+        guard !isBatching else { return }
+        followText(from: oldValue)
+        scheduleRun()
+    } }
     public var secondaryText = "" { didSet { if secondaryText != oldValue { scheduleRun() } } }
     /// Non-text input (image, binary, file). Set by drops/opens; cleared when text is edited.
     public var inputPayloadOverride: ToolPayload? { didSet { if inputPayloadOverride != oldValue { scheduleRun(immediate: true) } } }
@@ -42,6 +48,14 @@ public final class ToolSession: Identifiable {
 
     /// True while several inputs change as one step, so the tool runs once with all of them rather than once with half.
     private var isBatching = false
+
+    /// Set while the tool goes the other way because of the text it was given: what was recognised, and the options as
+    /// they were.
+    public private(set) var turned: (reason: String, before: OptionValues)?
+    /// The person has said which way to go, so the text no longer does. Until the tool is empty again.
+    private var choseDirection = false
+    /// Off when a session is made for a text, along with the options it needs.
+    private let followsText: Bool
     private var runTask: Task<Void, Never>?
     /// Bumped by every run and every cancel so a stale "slow run" timer can never show the indicator again.
     private var runGeneration = 0
@@ -54,6 +68,7 @@ public final class ToolSession: Identifiable {
     public init(tool: AnyTool, input: String = "", options: OptionValues = [:]) {
         self.tool = tool
         self.options = tool.optionFields.defaults.merging(options) { _, new in new }
+        self.followsText = input.isEmpty && options.isEmpty
         self.orientation = Settings.shared.storedSplitOrientation(for: tool.id) ?? (Self.stacks(tool) ? .vertical : .horizontal)
         if !input.isEmpty {
             self.inputText = input
@@ -66,7 +81,7 @@ public final class ToolSession: Identifiable {
     /// Whether the source goes above the result until the person says otherwise: it is a line, or the result is wide.
     private static func stacks(_ tool: AnyTool) -> Bool {
         if case .field = ToolLayout.of(tool, options: ["mode": .string("decode")]) { return true }
-        return prefersCompactInput(tool) || tool.id == "regex.test"
+        return prefersCompactInput(tool) || ["regex.test", "hex.viewer", "gha.visualize", "k8s.visualize"].contains(tool.id)
     }
 
     /// Tools whose inputs are a single short line (a timestamp, a colour, a CIDR block) get a short input strip
@@ -190,6 +205,30 @@ public final class ToolSession: Identifiable {
         isBatching = false
     }
 
+    /// Turns a two-way tool round for text that is already encoded, and back again for the next text.
+    private func followText(from old: String) {
+        guard followsText else { return }
+        if inputText.isEmpty { choseDirection = false }
+        guard inputText.isEmpty || TextDirection.isWhole(inputText, after: old), !choseDirection else { return }
+        let before = turned?.before ?? options
+        let other = TextDirection.other(for: inputText, tool: tool, options: before)
+        guard other != nil || turned != nil else { return }
+        isBatching = true
+        options = before.merging(other?.options ?? [:]) { _, new in new }
+        isBatching = false
+        selectedFacet = nil
+        withAnimation(Motion.animation()) { turned = other.map { ($0.reason, before) } }
+    }
+
+    /// The person knows better: back to how it was, for this text and the ones after it.
+    public func turnBack() {
+        guard let before = turned?.before else { return }
+        choseDirection = true
+        selectedFacet = nil
+        withAnimation(Motion.animation()) { turned = nil }
+        options = before
+    }
+
     private func setError(_ new: ToolError?) {
         settleTask?.cancel()
         error = new
@@ -239,6 +278,8 @@ public final class ToolSession: Identifiable {
 
     public func useSample(_ s: ToolSample) {
         isBatching = true
+        if let before = turned?.before { options = before }
+        turned = nil
         for (k, v) in s.options { options[k] = v }
         inputNotice = nil
         inputFileName = nil
@@ -262,6 +303,7 @@ public final class ToolSession: Identifiable {
     /// value shown large at the top. Nil while there is an error: the last good result belongs to other text.
     public var copyPayload: ToolPayload? {
         guard error == nil, let output, let payload = currentOutputPayload else { return nil }
+        if let whole = output.whole, payload == output.payload { return whole }
         if !payload.isEmpty { return payload }
         // A screen of the tool's own does not show that value, so there an empty result is nothing to copy.
         guard ToolViewRegistry.builder(for: tool.id) == nil else { return nil }
@@ -270,7 +312,7 @@ public final class ToolSession: Identifiable {
 
     public func copyOutput() {
         guard let p = copyPayload else { return }
-        Clipboard.copy(p)
+        Clipboard.copy(p, toast: output?.whole == p ? "Copied, secrets included" : "Copied")
     }
 
     public func replaceClipboardWithOutput() {
@@ -281,10 +323,11 @@ public final class ToolSession: Identifiable {
     /// Puts the result back in as the source. A tool that works both ways turns round at the same time, so the text
     /// you started with comes back out.
     public func swapInputOutput() {
-        guard error == nil, let p = currentOutputPayload, !p.isEmpty else { return }
+        guard error == nil, currentOutputPayload?.isEmpty == false, let p = copyPayload else { return }
         let reversal = labels.reversal ?? [:]
         if case .text(let t) = p {
             isBatching = true
+            turned = nil
             for (key, value) in reversal { options[key] = value }
             selectedFacet = nil
             inputNotice = nil
@@ -405,6 +448,7 @@ public final class ToolSession: Identifiable {
             inputText = ""
             isBatching = false
         }
+        if key == "mode" { choseDirection = !inputText.isEmpty; turned = nil }
         options[key] = value
     }
     public func option(_ key: String) -> OptionValue { options[key] ?? tool.optionFields.first { $0.key == key }?.defaultValue ?? .string("") }

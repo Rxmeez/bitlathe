@@ -315,7 +315,7 @@ struct DiagramCard: View {
                 Image(systemName: node.symbol).font(.caption2.weight(.semibold)).foregroundStyle(tone)
                 Text((node.badge ?? "").uppercased()).font(.caption2.weight(.semibold)).tracking(0.4).foregroundStyle(tone).lineLimit(1)
                 Spacer(minLength: 0)
-                if node.external { Image(systemName: "questionmark.circle").font(.caption2).foregroundStyle(Palette.subtle).help("Not defined in this input") }
+                if node.external { Image(systemName: "questionmark.circle").font(.caption2).foregroundStyle(Palette.subtle).help("Not defined in this text") }
             }
             .frame(height: 14)
             Text(node.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).frame(height: 18)

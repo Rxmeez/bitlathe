@@ -193,7 +193,7 @@ public struct CodeEditor: NSViewRepresentable {
             tv.isEditable = p.isEditable
             tv.placeholder = p.placeholder
             let lang = p.language == .plain ? "" : ", \(p.language.displayName)"
-            tv.setAccessibilityLabel((p.isEditable ? "Input editor" : "Output editor") + lang)
+            tv.setAccessibilityLabel((p.isEditable ? "Source" : "Result") + lang)
             tv.setAccessibilityHelp(p.placeholder.isEmpty ? nil : p.placeholder)
             announceErrorIfNeeded(p.error, in: tv)
             tv.highlightCurrentLine = p.config.highlightCurrentLine && p.isEditable

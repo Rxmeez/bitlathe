@@ -104,9 +104,9 @@ final class JSONFormatTests: XCTestCase {
 final class YAMLTOMLXMLFormatTests: XCTestCase {
     func testYAMLFormat() async throws {
         let out = try await T.text(YAMLFormatTool.self, "a:   1\nb:\n    - x\n    - {c: d}\n")
-        XCTAssertEqual(out, "a: 1\nb:\n- x\n- c: d")
+        XCTAssertEqual(out, "a: 1\nb:\n  - x\n  - {c: d}\n")
         let multi = try await T.text(YAMLFormatTool.self, "a: 1\n---\nz: 2")
-        XCTAssertEqual(multi, "---\na: 1\n---\nz: 2")
+        XCTAssertEqual(multi, "a: 1\n---\nz: 2")
         let sorted = try await T.text(YAMLFormatTool.self, "b: 1\na: 2", ["sortKeys": .bool(true)])
         XCTAssertEqual(sorted, "a: 2\nb: 1")
         let idem = try await T.text(YAMLFormatTool.self, out)
@@ -167,7 +167,7 @@ final class YAMLTOMLXMLFormatTests: XCTestCase {
     func testXMLErrors() async throws {
         let e = await T.error(XMLFormatTool.self, "<a><b></a>")
         XCTAssertEqual(e?.line, 1)
-        XCTAssertTrue(e?.message.contains("mismatch") == true, e?.message ?? "")
+        XCTAssertTrue(e?.message.contains("<b> is not closed") == true, e?.message ?? "")
         let e2 = await T.error(XMLFormatTool.self, "<a>\n<b>\n</c>\n</a>")
         // libxml names the unclosed element's line (2) in its message; the closing tag is on line 3.
         XCTAssertTrue([2, 3].contains(e2?.line ?? 0), "line \(e2?.line.map(String.init) ?? "nil")")

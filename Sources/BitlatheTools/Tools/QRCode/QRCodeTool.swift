@@ -7,7 +7,7 @@ import BitlatheCore
 public struct QRCodeTool: DevTool {
     public static let id = "qr.code"
     public static let name = "QR Code"
-    public static let summary = "Generate QR codes with colours, a centre logo and error correction — PNG or SVG — and read QR codes from images"
+    public static let summary = "Make QR codes, with colours and a logo if you like, and read them from images"
     public static let category = ToolCategory.generate
     public static let symbol = "qrcode"
     public static let keywords = ["qr", "qr code", "barcode", "scan", "read", "generate", "svg", "wifi", "vcard", "url"]
@@ -43,7 +43,7 @@ public struct QRCodeTool: DevTool {
         let filter = CIFilter.qrCodeGenerator()
         filter.message = Data(text.utf8)
         filter.correctionLevel = correction
-        guard let img = filter.outputImage, let cg = ImageRender.render(ciImage: img) else { throw ToolError("Could not generate the QR code", hint: "Input may be too long (max ~2950 bytes at level L)") }
+        guard let img = filter.outputImage, let cg = ImageRender.render(ciImage: img) else { throw ToolError("Could not generate the QR code", hint: "The text may be too long: a code holds about 2,950 bytes at error correction L") }
         let w = cg.width, h = cg.height
         guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { throw ToolError("Render failure") }
         ctx.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))

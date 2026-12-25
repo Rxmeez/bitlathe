@@ -39,7 +39,7 @@ enum ResultForm: Equatable {
             }
             let short = !text.isEmpty && !text.contains("\n") && text.count <= 240 && [.plain, .hex].contains(output.language)
                 && !output.annotations.contains { $0.target == .output }
-            if short { return output.metadata.count > 3 && !chosen ? .facts(headline: text) : .hero(text) }
+            if short { return !chosen && (output.metadata.count > 3 || !MetadataStrip.fits(output.metadata)) ? .facts(headline: text) : .hero(text) }
             return output.metadata.isEmpty || chosen || session.tool.id == "fake.data" || MetadataStrip.fits(output.metadata) ? .text : .textAndFacts
         }
     }
@@ -139,7 +139,14 @@ public struct OutputContent: View {
 
     private var editor: some View {
         CodeEditor(text: .constant(payload.text ?? ""), language: session.outputLanguage, isEditable: false,
-                   annotations: session.selectedFacet == nil ? output.annotations.filter { $0.target == .output } : [], config: config)
+                   annotations: session.selectedFacet == nil ? output.annotations.filter { $0.target == .output } : [], config: editorConfig)
+    }
+
+    /// A dump is read in columns, which wrapping would break up.
+    private var editorConfig: EditorConfig {
+        var c = config
+        if session.outputLanguage == .hex { c.wrap = false }
+        return c
     }
 
     @ViewBuilder
@@ -214,7 +221,7 @@ struct FactLine: View {
                     Text(row.value).foregroundStyle(row.style.color).textSelection(.enabled)
                 }
                 .lineLimit(1)
-                .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.value) } }
+                .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.copyText) } }
                 .accessibilityElement(children: .combine)
             }
         }

@@ -177,7 +177,7 @@ final class AppModel {
     func open(toolID: String, input: String? = nil, secondary: String? = nil, options: OptionValues = [:]) {
         guard let tool = registry.tool(toolID) else { return }
         let s = session(for: tool)
-        for (k, v) in options { s.options[k] = v }
+        for (k, v) in options { s.setOption(k, v) }
         if let input { s.inputText = input }
         if let secondary { s.secondaryText = secondary }
         if isHome, input != nil { openedFromBox.insert(toolID) } else { openedFromBox.remove(toolID) }

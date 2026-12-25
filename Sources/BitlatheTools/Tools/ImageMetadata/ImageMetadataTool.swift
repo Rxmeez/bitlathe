@@ -5,13 +5,13 @@ import BitlatheCore
 public struct ImageMetadataTool: DevTool {
     public static let id = "image.exif"
     public static let name = "Image Metadata"
-    public static let summary = "EXIF, GPS, TIFF, IPTC and colour profile data from any image — and a stripped copy"
+    public static let summary = "EXIF, GPS, TIFF, IPTC and colour profile data from any image, and a copy without it"
     public static let category = ToolCategory.inspect
     public static let symbol = "camera.metering.matrix"
     public static let keywords = ["exif", "metadata", "image", "photo", "gps", "camera", "iptc", "strip", "privacy", "dimensions", "dpi"]
     public static let io = ToolIO(input: .image, output: .text, acceptsFiles: true, outputLanguage: .json)
     public static let optionFields: [OptionField] = [
-        .segmented("output", "Output", [.init("json", "Metadata JSON"), .init("strip", "Stripped image")], default: "json"),
+        .segmented("output", "Show", [.init("json", "Metadata JSON"), .init("strip", "Stripped image")], default: "json"),
     ]
     public struct Options: ToolOptions {
         public var output = "json"

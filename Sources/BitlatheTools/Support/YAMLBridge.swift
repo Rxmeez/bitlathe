@@ -51,20 +51,27 @@ enum YAMLBridge {
         }
     }
 
+    /// Text that YAML readers, old ones included, take for something other than text: yes and no, times and ports such
+    /// as 80:80 (a number in base 60), dates.
+    private static func readsAsSomethingElse(_ s: String) -> Bool {
+        ["null", "true", "false", "yes", "no", "on", "off", "y", "n", "~"].contains(s.lowercased())
+            || s.range(of: "^[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\\.[0-9_]*)?$|^\\d{4}-\\d{1,2}-\\d{1,2}([Tt ].*)?$|^[-+]?0[0-7_]+$|^[-+]?0o?[0-7]+$", options: .regularExpression) != nil
+    }
+
     static func node(from v: JSONValue) -> Yams.Node {
         switch v {
         case .null: return Yams.Node.scalar(.init("null", Tag(.null)))
         case .bool(let b): return Yams.Node.scalar(.init(b ? "true" : "false", Tag(.bool)))
         case .number(let s): return Yams.Node.scalar(.init(s, s.contains(".") || s.contains("e") || s.contains("E") || s.contains("Inf") || s.contains("NaN") ? Tag(.float) : Tag(.int)))
         case .string(let s):
-            let needsQuotes = s.isEmpty || ["null", "true", "false", "yes", "no", "on", "off", "~", "Null", "True", "False"].contains(s)
+            let needsQuotes = s.isEmpty || readsAsSomethingElse(s)
                 || Double(s) != nil || s.hasPrefix("0x") || s.first == " " || s.last == " " || s.contains(": ") || s.hasPrefix("#") || s.hasPrefix("- ")
                 || s.hasPrefix("*") || s.hasPrefix("&") || s.hasPrefix("!") || s.hasPrefix("@") || s.hasPrefix("`") || s.hasPrefix("[") || s.hasPrefix("{")
                 || s.hasPrefix("\"") || s.hasPrefix("'") || s.contains(" #") || s.hasSuffix(":") || s.hasPrefix("%") || s.hasPrefix("|") || s.hasPrefix(">") || s.hasPrefix("?")
             if s.contains("\n") { return Yams.Node.scalar(.init(s, Tag(.str), .literal)) }
             return Yams.Node.scalar(.init(s, Tag(.str), needsQuotes ? .doubleQuoted : .plain))
         case .array(let a): return Yams.Node.sequence(.init(a.map(node)))
-        case .object(let o): return Yams.Node.mapping(.init(o.map { (Yams.Node.scalar(.init($0.key, Tag(.str), $0.key.isEmpty || Double($0.key) != nil || ["true", "false", "null", "yes", "no"].contains($0.key) ? .doubleQuoted : .plain)), node(from: $0.value)) }))
+        case .object(let o): return Yams.Node.mapping(.init(o.map { (Yams.Node.scalar(.init($0.key, Tag(.str), $0.key.isEmpty || Double($0.key) != nil || readsAsSomethingElse($0.key) ? .doubleQuoted : .plain)), node(from: $0.value)) }))
         }
     }
 
@@ -83,20 +90,18 @@ enum YAMLBridge {
 
     static func translate(_ e: YamlError) -> ToolError {
         switch e {
-        case .parser(let context, let problem, let mark, _):
-            return ToolError(clean(problem), line: mark.line, column: mark.column, hint: context?.text)
-        case .scanner(let context, let problem, let mark, _):
-            return ToolError(clean(problem), line: mark.line, column: mark.column, hint: context?.text)
+        case .parser(let context, let problem, let mark, _), .scanner(let context, let problem, let mark, _), .composer(let context, let problem, let mark, _):
+            return PlainErrors.yaml(problem, context: context?.text, line: mark.line, column: mark.column)
         case .reader(let problem, _, let offset, _):
-            return ToolError(clean(problem), hint: "At byte offset \(offset)")
-        case .composer(let context, let problem, let mark, _):
-            return ToolError(clean(problem), line: mark.line, column: mark.column, hint: context?.text)
+            return ToolError(problem.capitalizedFirst(), hint: "At byte \(offset)")
         case .emitter(let problem):
-            return ToolError(clean(problem))
+            return ToolError(problem.capitalizedFirst())
+        case .duplicatedKeysInMapping(let duplicates, _):
+            // The second of them is the one to look at.
+            let second = duplicates.values.compactMap { $0.count > 1 ? $0[1] : $0.first }.min { ($0.mark?.line ?? 0) < ($1.mark?.line ?? 0) }
+            return ToolError("“\(second?.string ?? "A key")” is set twice", line: second?.mark?.line, column: second?.mark?.column, hint: "YAML keeps only one of them")
         default:
-            return ToolError(String(describing: e).split(separator: "\n").first.map(String.init) ?? "Invalid YAML")
+            return ToolError("This is not valid YAML", hint: String(describing: e).split(separator: "\n").first.map(String.init))
         }
     }
-
-    private static func clean(_ s: String) -> String { s.capitalizedFirst() }
 }

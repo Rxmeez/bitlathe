@@ -7,34 +7,50 @@ enum WebFormatting {
                        semi: Bool = true, language: CodeLanguage) async throws -> ToolOutput {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let before = text.utf8.count
-        var out: String
+        let out: String
+        do {
+            out = try await written(text, parser: parser, mode: mode, indent: indent, printWidth: printWidth, singleQuote: singleQuote, semi: semi, language: language)
+        } catch let e as ToolError { throw PlainErrors.web(e, language: language) }
+        let after = out.utf8.count
+        var lost = 0
+        if mode == "minify" {
+            func comments(_ s: String) -> Int {
+                switch language {
+                case .html: s.matches(of: /<!--(?!\[if)/).count
+                case .css: Minify.commentCount(s, line: [])
+                default: Minify.commentCount(s, line: ["//"], quotes: ["\"", "'", "`"])
+                }
+            }
+            lost = max(comments(text) - comments(out), 0)
+        }
+        let meta = [MetaRow("Size", "\(ByteFormatter.string(before)) → \(ByteFormatter.string(after))")]
+        return ToolOutput(text: out, language: language, metadata: mode == "minify" ? meta : [], warnings: Minify.commentsLeftOut(lost))
+    }
+
+    private static func written(_ text: String, parser: String, mode: String, indent: Int, printWidth: Int, singleQuote: Bool, semi: Bool,
+                                language: CodeLanguage) async throws -> String {
         switch mode {
         case "minify":
             switch language {
-            case .css: out = Minify.css(text)
-            case .html: out = Minify.html(text)
+            case .css: return Minify.css(text)
+            case .html: return Minify.html(text)
             case .javascript, .typescript:
-                out = try await JSRuntime.shared.evaluate("""
+                return try await JSRuntime.shared.evaluate("""
                 return Terser.minify(__source, { module: false, compress: true, mangle: __mangle === "1" }).then(function(r){ return r.code; });
                 """, in: JSBundles.terser, arguments: ["__source": text, "__mangle": "1"])
             default:
-                out = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+                return text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
             }
         default:
             var opts: [String: Any] = ["tabWidth": indent, "printWidth": printWidth, "singleQuote": singleQuote, "semi": semi]
             if indent == 0 { opts["useTabs"] = true; opts["tabWidth"] = 4 }
-            out = try await Prettier.format(text, parser: parser, options: opts)
+            return try await Prettier.format(text, parser: parser, options: opts)
         }
-        let after = out.utf8.count
-        let meta = [MetaRow("Size", "\(ByteFormatter.string(before)) → \(ByteFormatter.string(after))"),
-                    MetaRow("Change", String(format: "%+.1f%%", before == 0 ? 0 : (Double(after - before) / Double(before)) * 100))]
-        return ToolOutput(text: out, language: language, metadata: mode == "minify" ? meta : [])
     }
 
     static let indentField = OptionField.picker("indent", "Indent", [.init("2", "2 spaces"), .init("4", "4 spaces"), .init("0", "Tab")], default: "2", visibleWhen: ("mode", ["format"]))
     static let widthField = OptionField.stepper("printWidth", "Width", min: 40, max: 200, step: 10, default: 80, visibleWhen: ("mode", ["format"]), advanced: true)
-    static let modeField = OptionField.mode([.init("format", "Beautify"), .init("minify", "Minify")], default: "format")
-
+    static let modeField = OptionField.mode([.init("format", "Format"), .init("minify", "Minify")], default: "format")
 }
 
 public struct WebFormatOptions: ToolOptions {
@@ -49,7 +65,7 @@ public struct WebFormatOptions: ToolOptions {
 public struct HTMLFormatTool: DevTool {
     public static let id = "html.format"
     public static let name = "HTML Formatter"
-    public static let summary = "Beautify or minify HTML"
+    public static let summary = "Format or minify HTML"
     public static let category = ToolCategory.format
     public static let symbol = "chevron.left.forwardslash.chevron.right"
     public static let keywords = ["html", "beautify", "prettify", "minify", "markup"]
@@ -77,7 +93,7 @@ public struct HTMLFormatTool: DevTool {
 public struct CSSFormatTool: DevTool {
     public static let id = "css.format"
     public static let name = "CSS Formatter"
-    public static let summary = "Beautify or minify CSS"
+    public static let summary = "Format or minify CSS"
     public static let category = ToolCategory.format
     public static let symbol = "paintbrush"
     public static let keywords = ["css", "stylesheet", "beautify", "minify"]
@@ -98,7 +114,7 @@ public struct CSSFormatTool: DevTool {
 public struct SCSSFormatTool: DevTool {
     public static let id = "scss.format"
     public static let name = "SCSS Formatter"
-    public static let summary = "Beautify SCSS"
+    public static let summary = "Format SCSS"
     public static let category = ToolCategory.format
     public static let symbol = "paintbrush.pointed"
     public static let keywords = ["scss", "sass", "stylesheet", "beautify"]
@@ -119,7 +135,7 @@ public struct SCSSFormatTool: DevTool {
 public struct LESSFormatTool: DevTool {
     public static let id = "less.format"
     public static let name = "LESS Formatter"
-    public static let summary = "Beautify LESS"
+    public static let summary = "Format LESS"
     public static let category = ToolCategory.format
     public static let symbol = "paintbrush.pointed.fill"
     public static let keywords = ["less", "stylesheet", "beautify"]
@@ -140,7 +156,7 @@ public struct LESSFormatTool: DevTool {
 public struct JavaScriptFormatTool: DevTool {
     public static let id = "js.format"
     public static let name = "JavaScript Formatter"
-    public static let summary = "Beautify or minify JavaScript"
+    public static let summary = "Format or minify JavaScript"
     public static let category = ToolCategory.format
     public static let symbol = "j.square"
     public static let keywords = ["javascript", "js", "beautify", "minify", "uglify", "terser", "prettier"]
@@ -179,7 +195,7 @@ public struct JavaScriptFormatTool: DevTool {
 public struct TypeScriptFormatTool: DevTool {
     public static let id = "ts.format"
     public static let name = "TypeScript Formatter"
-    public static let summary = "Beautify TypeScript and TSX"
+    public static let summary = "Format TypeScript and TSX"
     public static let category = ToolCategory.format
     public static let symbol = "t.square"
     public static let keywords = ["typescript", "ts", "tsx", "beautify", "prettier"]
@@ -210,7 +226,7 @@ public struct TypeScriptFormatTool: DevTool {
 public struct GraphQLFormatTool: DevTool {
     public static let id = "graphql.format"
     public static let name = "GraphQL Formatter"
-    public static let summary = "Beautify GraphQL queries and schemas"
+    public static let summary = "Format GraphQL queries and schemas"
     public static let category = ToolCategory.format
     public static let symbol = "point.3.filled.connected.trianglepath.dotted"
     public static let keywords = ["graphql", "gql", "query", "schema", "beautify"]
@@ -238,7 +254,7 @@ public struct GraphQLFormatTool: DevTool {
 public struct ERBFormatTool: DevTool {
     public static let id = "erb.format"
     public static let name = "ERB Formatter"
-    public static let summary = "Beautify HTML templates with embedded Ruby"
+    public static let summary = "Format HTML templates with embedded Ruby"
     public static let category = ToolCategory.format
     public static let symbol = "diamond"
     public static let keywords = ["erb", "ruby", "rails", "template", "beautify"]

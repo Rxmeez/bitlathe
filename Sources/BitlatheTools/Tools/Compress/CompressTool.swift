@@ -32,7 +32,7 @@ public struct CompressTool: DevTool {
             let algo = Compressor.Algorithm(rawValue: options.algorithm) ?? .gzip
             let out = try Compressor.compress(data, algorithm: algo, level: options.level)
             let ratio = data.isEmpty ? 0 : Double(out.count) / Double(data.count) * 100
-            let meta = [MetaRow("Algorithm", algo.title), MetaRow("Input", ByteFormatter.string(data.count)), MetaRow("Output", ByteFormatter.string(out.count)),
+            let meta = [MetaRow("Algorithm", algo.title), MetaRow("Source", ByteFormatter.string(data.count)), MetaRow("Result", ByteFormatter.string(out.count)),
                         MetaRow("Ratio", String(format: "%.1f%% of original", ratio))]
             switch options.wrap {
             case "hex": return ToolOutput(text: out.hexString, language: .hex, metadata: meta)

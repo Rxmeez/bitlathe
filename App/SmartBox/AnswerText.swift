@@ -125,6 +125,7 @@ enum AnswerShape: Equatable {
             if let headline { return headline }
             if repeatsInput.contains(session.tool.id) { return facts }
         }
+        if session.selectedFacet == nil, let whole = output.whole?.text { return whole }
         let text = session.outputText
         return text.isEmpty ? facts : text
     }

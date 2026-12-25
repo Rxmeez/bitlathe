@@ -215,7 +215,7 @@ public struct ErrorNote: View {
             let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
             note
                 .background(Surface.result.color, in: shape)
-                .overlay(shape.strokeBorder(Palette.danger.opacity(0.35)))
+                .overlay(shape.strokeBorder(tint.opacity(0.35)))
                 .shadow(color: Palette.shadow, radius: Space.sm, y: Space.xxs)
                 .padding(.horizontal, Space.md)
                 .padding(.bottom, Space.md)
@@ -226,7 +226,7 @@ public struct ErrorNote: View {
     }
 
     private var note: some View {
-        NoteBox(symbol: "exclamationmark.circle.fill", tint: Palette.danger) {
+        NoteBox(symbol: error.isRequest ? "hand.point.up.left.fill" : "exclamationmark.circle.fill", tint: tint) {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(error.message).fontWeight(.medium).lineLimit(floats ? 4 : nil).textSelection(.enabled)
                 if let hint = error.hint { Text(hint).font(.callout).foregroundStyle(Palette.subtle).lineLimit(floats ? 3 : nil) }
@@ -248,8 +248,10 @@ public struct ErrorNote: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Error: \(error.description)")
+        .accessibilityLabel(error.isRequest ? error.description : "Error: \(error.description)")
     }
+
+    private var tint: Color { error.isRequest ? Palette.accent : Palette.danger }
 
     private var place: String? {
         error.line.map { line in "Line \(line)" + (error.column.map { ", column \($0)" } ?? "") }
@@ -352,21 +354,28 @@ public struct SampleChips: View {
     }
     public var body: some View {
         if !samples.isEmpty {
-            HStack(spacing: Space.sm) {
-                Text("Try").font(.callout).foregroundStyle(Palette.subtle)
-                ForEach(samples.prefix(4)) { s in
-                    Button { onSample(s) } label: {
-                        Text(s.title).font(.callout).lineLimit(1)
-                            .padding(.horizontal, Space.md).padding(.vertical, Space.xs + Space.xxs)
-                            .background(Palette.raised, in: Capsule())
-                            .contentShape(Capsule())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Use this example")
-                }
+            // As many as there is room for.
+            ViewThatFits(in: .horizontal) {
+                ForEach(Array(stride(from: min(samples.count, 4), through: 1, by: -1)), id: \.self) { row(showing: $0) }
             }
-            .fixedSize()
         }
+    }
+
+    private func row(showing count: Int) -> some View {
+        HStack(spacing: Space.sm) {
+            Text("Try").font(.callout).foregroundStyle(Palette.subtle)
+            ForEach(samples.prefix(count)) { s in
+                Button { onSample(s) } label: {
+                    Text(s.title).font(.callout).lineLimit(1)
+                        .padding(.horizontal, Space.md).padding(.vertical, Space.xs + Space.xxs)
+                        .background(Palette.raised, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Use this example")
+            }
+        }
+        .fixedSize()
     }
 }
 
@@ -500,7 +509,8 @@ public struct PayloadImageView: View {
 
     public var body: some View {
         if let img = NSImage(data: data), let rep = img.representations.first {
-            let px = CGSize(width: max(rep.pixelsWide, 1), height: max(rep.pixelsHigh, 1))
+            // A drawing has no pixels of its own, only a size.
+            let px = rep.pixelsWide > 0 ? CGSize(width: rep.pixelsWide, height: rep.pixelsHigh) : CGSize(width: max(img.size.width, 1), height: max(img.size.height, 1))
             VStack(spacing: 0) {
                 GeometryReader { geo in
                     let avail = CGSize(width: max(geo.size.width - Space.xl * 2, 1), height: max(geo.size.height - Space.xl * 2, 1))

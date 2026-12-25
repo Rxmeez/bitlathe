@@ -313,4 +313,3 @@ enum WebPreviewViews {
     }
 }
 
-extension String { func appendingToFile(_ p: String) throws { if let h = FileHandle(forWritingAtPath: p) { h.seekToEndOfFile(); h.write(Data(utf8)); h.closeFile() } else { try write(toFile: p, atomically: false, encoding: .utf8) } } }

@@ -207,11 +207,10 @@ public struct DocumentScreen<Alternate: View>: View {
                     if let output = session.output, !original, !output.warnings.isEmpty {
                         WarningNote(output.warnings).padding(.horizontal, Space.md).padding(.bottom, Space.sm)
                     }
+                    // Under the title, where the eye is after a paste, however tall the window.
+                    if let error = session.settledError { ErrorNote(error: error, session: session, onJump: { editor.reveal($0) }) }
                     ZStack(alignment: .top) {
                         if original { source.transition(.opacity) } else { result.transition(.opacity) }
-                    }
-                    .overlay(alignment: .bottom) {
-                        if let error = session.settledError { ErrorNote(error: error, session: session, onJump: { editor.reveal($0) }) }
                     }
                     if !original, QueryBar.applies(to: session.tool) { QueryBar(session: session) }
                 }
@@ -286,7 +285,7 @@ public struct DocumentScreen<Alternate: View>: View {
             CodeEditor(text: $session.inputText, language: session.inputLanguage, isEditable: true, error: session.settledError,
                        config: EditorConfig.current.on(.source), selection: $session.selection, onDrop: { session.load(urls: $0) }, controller: editor)
             if session.inputText.isEmpty {
-                EmptyState(symbol: session.tool.symbol, title: "Paste or type \(session.labels.source)", samples: session.tool.samples,
+                EmptyState(symbol: session.tool.symbol, title: session.labels.invitation, samples: session.tool.samples,
                            onPaste: { session.pasteFromClipboard() }, onSample: { session.useSample($0) })
             }
             if let notice = session.inputNotice { InputNotice(text: notice).padding(Space.sm) }

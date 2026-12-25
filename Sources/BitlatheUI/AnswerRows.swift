@@ -99,7 +99,7 @@ public struct AnswerRows: View {
     }
 
     private func copy(_ row: MetaRow, at index: Int) {
-        copy(row.value)
+        copy(row.copyText)
         copied = index
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
         forgetting?.cancel()

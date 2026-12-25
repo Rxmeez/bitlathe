@@ -20,6 +20,7 @@ public struct ToolScreen: View {
                 case .document: DocumentScreen(session: session)
                 case .field, .convert:
                     OptionBar(session: session)
+                    DirectionNote(session: session)
                     ConversionScreen(session: session)
                 }
             }

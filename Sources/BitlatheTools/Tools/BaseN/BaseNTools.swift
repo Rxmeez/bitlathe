@@ -52,7 +52,7 @@ public struct Base58Tool: DevTool {
     public static let optionFields: [OptionField] = [
         .encodeDecode,
         .toggle("check", "Base58Check (SHA-256d checksum)"),
-        .toggle("inputHex", "Input is hex", visibleWhen: ("mode", ["encode"])),
+        .toggle("inputHex", "Text is hex", visibleWhen: ("mode", ["encode"])),
     ]
     public struct Options: ToolOptions {
         public var mode = "encode"
@@ -64,7 +64,7 @@ public struct Base58Tool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         if options.mode == "encode" {
             var data = options.inputHex ? (Data(hex: input.text.trimmed()) ?? Data()) : input.data
-            guard !data.isEmpty else { throw ToolError(options.inputHex ? "Invalid hex input" : "Nothing to process") }
+            guard !data.isEmpty else { throw ToolError(options.inputHex ? "This is not hex" : "Nothing to process") }
             if options.check { data += Hashing.sha256d(data).prefix(4) }
             return ToolOutput(text: BaseN.base58Encode(data), metadata: [MetaRow("Bytes", "\(data.count)")])
         }

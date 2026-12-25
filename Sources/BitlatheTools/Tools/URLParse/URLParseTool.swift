@@ -4,7 +4,7 @@ import BitlatheCore
 public struct URLParseTool: DevTool {
     public static let id = "url.parse"
     public static let name = "URL Parser"
-    public static let summary = "Break a URL into scheme, host, port, path, query parameters and fragment — and rebuild it live"
+    public static let summary = "Break a URL into its host, path, query parameters and the rest"
     public static let category = ToolCategory.inspect
     public static let symbol = "link.badge.plus"
     public static let keywords = ["url", "parse", "query", "params", "host", "path", "fragment", "uri", "builder"]
@@ -48,12 +48,22 @@ public struct URLParseTool: DevTool {
 
     public static func parse(_ text: String) throws -> Parsed {
         var s = text.trimmed()
-        if !s.contains("://"), !s.hasPrefix("mailto:"), !s.hasPrefix("tel:") {
+        let notURL = ToolError("This is not a web address", hint: "One looks like https://example.com/page?id=1")
+        // "mailto:" and "urn:" have a scheme too; the colon of "localhost:3000" is before a port.
+        let bare = s.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:(//|[^\\s\\d]\\S*$|\\+?\\d{6,})", options: .regularExpression) == nil
+        // With no scheme to go by, only something that could be a host counts: "not a url" and "hello" are words.
+        if bare, !s.hasPrefix("/"), !s.hasPrefix("?") {
+            let host = s.prefix { !"/?#".contains($0) }
+            let shape = "^([^\\s@/]+@)?(localhost|\\[[0-9a-fA-F:.]+\\]|[\\p{L}\\p{N}_-]+(\\.[\\p{L}\\p{N}_-]+)+\\.?|[\\p{L}\\p{N}_-]+(?=:\\d))(:\\d{1,5})?$"
+            guard host.range(of: shape, options: .regularExpression) != nil else { throw notURL }
+        }
+        if bare {
             if s.hasPrefix("//") { s = "https:" + s } else if s.hasPrefix("/") || s.hasPrefix("?") { s = "https://localhost" + s } else { s = "https://" + s }
         }
         guard let c = URLComponents(string: s) ?? URLComponents(string: s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.union(CharacterSet(charactersIn: "#"))) ?? s) else {
-            throw ToolError("Not a valid URL")
+            throw notURL
         }
+        if let host = c.host, host.contains(where: { $0 == " " || $0 == "<" || $0 == ">" }) { throw notURL }
         var query: [(key: String, value: String)] = []
         if let raw = c.percentEncodedQuery {
             for pair in raw.split(separator: "&", omittingEmptySubsequences: true) {

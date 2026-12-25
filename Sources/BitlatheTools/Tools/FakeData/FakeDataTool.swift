@@ -4,7 +4,7 @@ import BitlatheCore
 public struct FakeDataTool: DevTool {
     public static let id = "fake.data"
     public static let name = "Fake Data Generator"
-    public static let summary = "Realistic test records — names, emails, addresses, IBANs, cards, IPs, dates — as JSON, CSV or SQL, reproducible with a seed"
+    public static let summary = "Realistic test records as JSON, CSV or SQL, the same every time for the same seed"
     public static let category = ToolCategory.generate
     public static let symbol = "person.3.sequence"
     public static let keywords = ["fake", "mock", "test data", "faker", "seed", "names", "emails", "addresses", "iban", "credit card", "generate", "fixtures"]
@@ -37,33 +37,36 @@ public struct FakeDataTool: DevTool {
 
     struct Locale: @unchecked Sendable {
         var first: [String], last: [String], cities: [String], streets: [String], countries: [(String, String)], domains: [String], postcode: @Sendable (inout Gen) -> String
+        /// The country of each city, as its place in `countries`. Cities past the end are in the first.
+        var homes: [Int] = []
+        func country(of city: Int) -> (String, String) { countries[city < homes.count ? homes[city] : 0] }
     }
 
     static let en = Locale(first: ["Ada", "Grace", "Alan", "Linus", "Margaret", "Dennis", "Barbara", "Ken", "Hedy", "Tim", "Radia", "Guido", "Katherine", "James", "Annie", "Bjarne", "Frances", "Brendan", "Joan", "Yukihiro", "Lynn", "Donald", "Mary", "Edsger", "Evelyn", "Niklaus", "Sophie", "Anders", "Priya", "Omar", "Mei", "Lucas", "Amara", "Noah", "Zara", "Ethan", "Leila", "Mateo", "Ines", "Kwame"],
                            last: ["Lovelace", "Hopper", "Turing", "Torvalds", "Hamilton", "Ritchie", "Liskov", "Thompson", "Lamarr", "Berners-Lee", "Perlman", "van Rossum", "Johnson", "Gosling", "Easley", "Stroustrup", "Allen", "Eich", "Clarke", "Matsumoto", "Conway", "Knuth", "Wilkes", "Dijkstra", "Granville", "Wirth", "Wilson", "Hejlsberg", "Patel", "Haddad", "Chen", "Silva", "Okafor", "Fischer", "Khan", "Walker", "Rossi", "Garcia", "Mensah", "Novak"],
                            cities: ["London", "Manchester", "Edinburgh", "Bristol", "New York", "San Francisco", "Austin", "Seattle", "Toronto", "Vancouver", "Sydney", "Melbourne", "Dublin", "Cambridge", "Portland", "Denver", "Chicago", "Boston", "Leeds", "Glasgow"],
                            streets: ["High Street", "Station Road", "Main Street", "Church Lane", "Park Avenue", "Victoria Road", "Mill Lane", "King Street", "Queen's Road", "Market Place", "Oak Drive", "Maple Court", "Harbour View", "Castle Hill", "Elm Grove"],
-                           countries: [("United Kingdom", "GB"), ("United States", "US"), ("Canada", "CA"), ("Australia", "AU"), ("Ireland", "IE"), ("New Zealand", "NZ")],
+                           countries: [("United Kingdom", "GB"), ("United States", "US"), ("Canada", "CA"), ("Australia", "AU"), ("Ireland", "IE")],
                            domains: ["example.com", "example.org", "mail.test", "bitlathe.dev", "acme.io", "northwind.co", "globex.net"],
-                           postcode: { g in String(format: "%@%d %d%@%@", g.pick(["SW", "EC", "M", "EH", "BS", "LS"]), g.int(1...20), g.int(1...9), String(UnicodeScalar(UInt8(g.int(65...90)))), String(UnicodeScalar(UInt8(g.int(65...90))))) })
+                           postcode: { g in String(format: "%@%d %d%@%@", g.pick(["SW", "EC", "M", "EH", "BS", "LS"]), g.int(1...20), g.int(1...9), String(UnicodeScalar(UInt8(g.int(65...90)))), String(UnicodeScalar(UInt8(g.int(65...90))))) }, homes: [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 3, 3, 4, 0, 1, 1, 1, 1, 0, 0])
     static let de = Locale(first: ["Anna", "Lukas", "Lena", "Felix", "Mia", "Jonas", "Emma", "Paul", "Sophie", "Leon", "Hannah", "Max", "Lea", "Noah", "Marie", "Finn", "Laura", "Elias", "Julia", "Ben"],
                            last: ["Müller", "Schmidt", "Schneider", "Fischer", "Weber", "Meyer", "Wagner", "Becker", "Schulz", "Hoffmann", "Koch", "Richter", "Klein", "Wolf", "Schröder", "Neumann", "Braun", "Zimmermann", "Krüger", "Hartmann"],
-                           cities: ["Berlin", "Hamburg", "München", "Köln", "Frankfurt", "Stuttgart", "Düsseldorf", "Leipzig", "Dresden", "Bremen", "Hannover", "Nürnberg"],
+                           cities: ["Berlin", "Hamburg", "München", "Köln", "Frankfurt", "Stuttgart", "Düsseldorf", "Leipzig", "Dresden", "Bremen", "Hannover", "Nürnberg", "Wien", "Graz", "Zürich", "Bern"],
                            streets: ["Hauptstraße", "Bahnhofstraße", "Gartenstraße", "Schulstraße", "Dorfstraße", "Bergstraße", "Lindenweg", "Kirchplatz", "Am Markt", "Rosenweg"],
                            countries: [("Deutschland", "DE"), ("Österreich", "AT"), ("Schweiz", "CH")], domains: ["beispiel.de", "mail.de", "firma.at", "example.ch"],
-                           postcode: { g in String(format: "%05d", g.int(10115...99998)) })
+                           postcode: { g in String(format: "%05d", g.int(10115...99998)) }, homes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2])
     static let fr = Locale(first: ["Camille", "Louis", "Chloé", "Hugo", "Manon", "Lucas", "Léa", "Gabriel", "Inès", "Arthur", "Jade", "Raphaël", "Zoé", "Jules", "Louise", "Adam", "Alice", "Nathan", "Eva", "Tom"],
                            last: ["Martin", "Bernard", "Thomas", "Petit", "Robert", "Richard", "Durand", "Dubois", "Moreau", "Laurent", "Simon", "Michel", "Lefebvre", "Leroy", "Roux", "David", "Bertrand", "Morel", "Fournier", "Girard"],
-                           cities: ["Paris", "Lyon", "Marseille", "Toulouse", "Nice", "Nantes", "Strasbourg", "Montpellier", "Bordeaux", "Lille", "Rennes", "Grenoble"],
+                           cities: ["Paris", "Lyon", "Marseille", "Toulouse", "Nice", "Nantes", "Strasbourg", "Montpellier", "Bordeaux", "Lille", "Rennes", "Grenoble", "Bruxelles", "Liège", "Genève", "Lausanne"],
                            streets: ["Rue de la Paix", "Avenue Victor Hugo", "Rue de la République", "Boulevard Saint-Michel", "Rue des Lilas", "Place du Marché", "Chemin des Vignes", "Rue Pasteur", "Allée des Roses", "Quai des Belges"],
                            countries: [("France", "FR"), ("Belgique", "BE"), ("Suisse", "CH")], domains: ["exemple.fr", "courrier.fr", "societe.be", "example.ch"],
-                           postcode: { g in String(format: "%05d", g.int(1000...95999)) })
+                           postcode: { g in String(format: "%05d", g.int(1000...95999)) }, homes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 2])
     static let es = Locale(first: ["Lucía", "Hugo", "Sofía", "Martín", "Martina", "Lucas", "María", "Mateo", "Julia", "Leo", "Paula", "Daniel", "Valeria", "Alejandro", "Emma", "Pablo", "Carla", "Manuel", "Sara", "Álvaro"],
                            last: ["García", "Rodríguez", "González", "Fernández", "López", "Martínez", "Sánchez", "Pérez", "Gómez", "Martín", "Jiménez", "Ruiz", "Hernández", "Díaz", "Moreno", "Muñoz", "Álvarez", "Romero", "Alonso", "Gutiérrez"],
-                           cities: ["Madrid", "Barcelona", "Valencia", "Sevilla", "Zaragoza", "Málaga", "Bilbao", "Murcia", "Palma", "Granada", "Ciudad de México", "Bogotá", "Buenos Aires", "Lima"],
+                           cities: ["Madrid", "Barcelona", "Valencia", "Sevilla", "Zaragoza", "Málaga", "Bilbao", "Murcia", "Palma", "Granada", "Ciudad de México", "Bogotá", "Buenos Aires", "Guadalajara"],
                            streets: ["Calle Mayor", "Avenida de la Constitución", "Calle Real", "Paseo de la Castellana", "Plaza de España", "Calle del Sol", "Camino Viejo", "Ronda de Toledo", "Calle Luna", "Avenida del Puerto"],
                            countries: [("España", "ES"), ("México", "MX"), ("Argentina", "AR"), ("Colombia", "CO")], domains: ["ejemplo.es", "correo.es", "empresa.mx", "example.ar"],
-                           postcode: { g in String(format: "%05d", g.int(1001...52999)) })
+                           postcode: { g in String(format: "%05d", g.int(1001...52999)) }, homes: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 3, 2, 1])
     static let jp = Locale(first: ["Haruto", "Yui", "Sota", "Aoi", "Yuto", "Hina", "Ren", "Sakura", "Riku", "Mei", "Hinata", "Akari", "Kaito", "Rin", "Yamato", "Himari", "Asahi", "Koharu", "Minato", "Tsumugi"],
                            last: ["Sato", "Suzuki", "Takahashi", "Tanaka", "Watanabe", "Ito", "Yamamoto", "Nakamura", "Kobayashi", "Kato", "Yoshida", "Yamada", "Sasaki", "Yamaguchi", "Matsumoto", "Inoue", "Kimura", "Hayashi", "Shimizu", "Saito"],
                            cities: ["Tokyo", "Osaka", "Kyoto", "Yokohama", "Nagoya", "Sapporo", "Fukuoka", "Kobe", "Sendai", "Hiroshima"],
@@ -74,6 +77,7 @@ public struct FakeDataTool: DevTool {
     static let companies = ["Acme", "Globex", "Initech", "Umbrella", "Hooli", "Vandelay", "Stark", "Wayne", "Wonka", "Tyrell", "Cyberdyne", "Aperture", "Massive Dynamic", "Soylent", "Oscorp", "Pied Piper", "Dunder Mifflin", "Sterling Cooper", "Bluth", "Prestige Worldwide"]
     static let suffixes = ["Ltd", "Inc", "GmbH", "LLC", "Labs", "Studio", "Systems", "Group", "Co", "Technologies"]
     static let jobs = ["Software Engineer", "Product Designer", "Data Scientist", "DevOps Engineer", "Engineering Manager", "QA Analyst", "Technical Writer", "Site Reliability Engineer", "iOS Developer", "Security Researcher", "UX Researcher", "Solutions Architect", "Backend Developer", "Frontend Developer", "CTO"]
+    static let dialling = ["GB": 44, "US": 1, "CA": 1, "AU": 61, "IE": 353, "DE": 49, "AT": 43, "CH": 41, "FR": 33, "BE": 32, "ES": 34, "MX": 52, "AR": 54, "CO": 57, "JP": 81]
     static let statuses = ["active", "pending", "suspended", "archived", "trial"]
     static let currencies = ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD"]
     static let words = LoremIpsumTool.classic
@@ -108,7 +112,7 @@ public struct FakeDataTool: DevTool {
         return partial + String((10 - sum % 10) % 10)
     }
 
-    static func value(_ type: String, _ g: inout Gen, row: Int, first: String, last: String) -> JSONValue {
+    static func value(_ type: String, _ g: inout Gen, row: Int, first: String, last: String, place: Int) -> JSONValue {
         let l = g.locale
         switch type {
         case "id": return .number(row + 1)
@@ -125,12 +129,19 @@ public struct FakeDataTool: DevTool {
             return .string(["\(f).\(la)", "\(f)\(la)\(g.int(1...99))", "\(f.prefix(1))\(la)"][g.int(0...2)] + "@" + g.pick(l.domains))
         case "username": return .string("\(first.lowercased().folding(options: .diacriticInsensitive, locale: nil))_\(last.lowercased().folding(options: .diacriticInsensitive, locale: nil).prefix(6))\(g.int(1...999))")
         case "password": return .string(String((0..<12).map { _ in Array("abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789!@#$%")[g.int(0...57)] }))
-        case "phone": return .string("+\(g.pick([1, 44, 49, 33, 34, 81])) \(g.digits(3)) \(g.digits(3)) \(g.digits(4))")
+        case "phone": return .string("+\(dialling[l.country(of: place).1] ?? 44) \(g.digits(3)) \(g.digits(3)) \(g.digits(4))")
         case "street": return .string("\(g.int(1...240)) \(g.pick(l.streets))")
-        case "city": return .string(g.pick(l.cities))
-        case "postcode": return .string(l.postcode(&g))
-        case "country": return .string(g.pick(l.countries).0)
-        case "countryCode": return .string(g.pick(l.countries).1)
+        case "city": return .string(l.cities[place])
+        case "postcode":
+            switch l.country(of: place).1 {
+            case "US": return .string(String(format: "%05d", g.int(1001...99950)))
+            case "CA": return .string("\(g.pick(["M", "V", "K"]))\(g.int(1...9))\(g.pick(["A", "B", "C"])) \(g.int(1...9))\(g.pick(["H", "J", "K"]))\(g.int(1...9))")
+            case "IE": return .string("D\(String(format: "%02d", g.int(1...18))) \(g.pick(["A", "C", "X"]))\(g.digits(3))")
+            case "AU", "AT", "CH", "BE": return .string(String(g.int(1000...8999)))
+            default: return .string(l.postcode(&g))
+            }
+        case "country": return .string(l.country(of: place).0)
+        case "countryCode": return .string(l.country(of: place).1)
         case "company": return .string("\(g.pick(companies)) \(g.pick(suffixes))")
         case "jobTitle": return .string(g.pick(jobs))
         case "iban":
@@ -202,8 +213,9 @@ public struct FakeDataTool: DevTool {
         var rows: [[(key: String, value: JSONValue)]] = []
         for i in 0..<options.count {
             if i % 500 == 0 { try Task.checkpoint() }
-            let first = g.pick(locale.first), last = g.pick(locale.last)
-            rows.append(specs.map { (key: $0.0, value: Self.value($0.1, &g, row: i, first: first, last: last)) })
+            // One person lives in one place, so a city and its country come from the same draw.
+            let first = g.pick(locale.first), last = g.pick(locale.last), place = g.int(0...(locale.cities.count - 1))
+            rows.append(specs.map { (key: $0.0, value: Self.value($0.1, &g, row: i, first: first, last: last, place: place)) })
         }
         let meta = [MetaRow("Rows", "\(rows.count)"), MetaRow("Fields", specs.map(\.0).joined(separator: ", ")), MetaRow("Seed", "\(options.seed)"), MetaRow("Note", "Card numbers and IBANs are checksum-valid test values, not real accounts")]
         switch options.format {

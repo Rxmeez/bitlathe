@@ -136,7 +136,7 @@ public struct IconSetTool: DevTool {
             name = "AppIcon.icns"
             rows.append(MetaRow("Sizes", "16–1024 px including @2x variants"))
         }
-        rows.append(MetaRow("Output", "\(name) · \(ByteFormatter.string(out.count))"))
+        rows.append(MetaRow("Result", "\(name) · \(ByteFormatter.string(out.count))"))
         return ToolOutput(.data(out), metadata: rows, warnings: warnings, suggestedFileName: name)
     }
 }

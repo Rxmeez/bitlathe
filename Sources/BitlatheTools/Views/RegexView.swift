@@ -82,8 +82,9 @@ struct RegexView: View {
     private var patternBar: some View {
         HStack(spacing: Space.xs) {
             Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-            TextField("Pattern", text: pattern, prompt: Text(verbatim: "(\\w+)@(\\w+)\\.com"))
+            TextField("", text: pattern)
                 .textFieldStyle(.plain)
+                .placeholder("(\\w+)@(\\w+)\\.com", isShown: pattern.wrappedValue.isEmpty)
                 .autocorrectionDisabled()
                 .focused($patternFocused)
                 .accessibilityLabel("Regular expression pattern")

@@ -275,8 +275,9 @@ struct CSVTableView: View {
             Text(count).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
             HStack(spacing: Space.xs) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).imageScale(.small).accessibilityHidden(true)
-                TextField("", text: $model.filter, prompt: Text("Filter, or column:value").foregroundStyle(Palette.placeholder))
+                TextField("", text: $model.filter)
                     .textFieldStyle(.plain)
+                    .placeholder("Filter, or column:value", isShown: model.filter.isEmpty)
                     .font(.callout)
                     .focused($isFiltering)
                     .accessibilityLabel("Filter the rows")
@@ -416,6 +417,15 @@ private final class CSVHeaderView: NSTableHeaderView {
         let col = column(at: convert(event.locationInWindow, from: nil))
         return col >= 0 ? menuProvider?(col) : nil
     }
+    override func draw(_ dirtyRect: NSRect) {
+        CSVNSTable.withinText(bounds) { super.draw(dirtyRect) }
+    }
+}
+
+private final class CSVRowView: NSTableRowView {
+    override func drawSeparator(in dirtyRect: NSRect) {
+        CSVNSTable.withinText(bounds) { super.drawSeparator(in: dirtyRect) }
+    }
 }
 
 private final class CSVNSTableView: NSTableView {
@@ -428,12 +438,8 @@ private final class CSVNSTableView: NSTableView {
         return menuProvider?()
     }
     @objc func copy(_ sender: Any?) { copyHandler?() }
-    /// Lines between rows, not down the empty part of the table.
-    override func drawGrid(inClipRect clipRect: NSRect) {
-        guard numberOfRows > 0 else { return }
-        let rows = NSRect(x: CSVNSTable.cellInset, y: 0, width: bounds.width - CSVNSTable.cellInset * 2, height: rect(ofRow: numberOfRows - 1).maxY)
-        super.drawGrid(inClipRect: clipRect.intersection(rows))
-    }
+    /// The rows draw the lines between them; there are none down the empty part of the table.
+    override func drawGrid(inClipRect clipRect: NSRect) {}
 }
 
 private final class CSVCellView: NSTableCellView {
@@ -458,7 +464,14 @@ struct CSVNSTable: NSViewRepresentable {
     let model: CSVTableModel
     var showsRowNumbers = true
     /// From the edge of the table to the text of its first column.
-    static let cellInset = Space.xs
+    static let cellInset = Space.sm
+    /// Lines start and end where the text does, under the title above the table; only a chosen row is wider.
+    fileprivate static func withinText(_ bounds: NSRect, draw: () -> Void) {
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: bounds.insetBy(dx: cellInset, dy: 0)).addClip()
+        draw()
+        NSGraphicsContext.restoreGraphicsState()
+    }
     let onSort: (CSVSort?) -> Void
     let onCopy: (String, String) -> Void
 
@@ -581,6 +594,8 @@ struct CSVNSTable: NSViewRepresentable {
         // MARK: Data source
 
         func numberOfRows(in tableView: NSTableView) -> Int { model?.order.count ?? 0 }
+
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { CSVRowView() }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard let model, let table = model.table, let tableColumn, row < model.order.count else { return nil }

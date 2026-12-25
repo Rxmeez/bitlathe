@@ -62,7 +62,7 @@ struct StepCardView: View {
             }
             if !expanded, let out = result?.output, case .text(let s) = out.payload, !s.isEmpty {
                 Text(s.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? "")
-                    .font(Typography.captionMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    .font(Typography.captionMono).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail)
             }
             if expanded { preview }
         }
@@ -88,7 +88,7 @@ struct StepCardView: View {
     private func header(expanded: Bool) -> some View {
         HStack(spacing: Space.sm) {
             Image(systemName: "line.3.horizontal")
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(Palette.subtle)
                 .frame(width: Space.lg)
                 .contentShape(Rectangle())
                 .help("Drag to reorder")
@@ -102,14 +102,14 @@ struct StepCardView: View {
                 .font(.caption.weight(.semibold).monospacedDigit())
                 .frame(width: PipelineMetrics.numberBadge, height: PipelineMetrics.numberBadge)
                 .background(Palette.raised, in: Circle())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.subtle)
             Image(systemName: tool?.symbol ?? "questionmark.circle")
                 .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(tool == nil ? Palette.danger : Palette.accent)
                 .frame(width: Space.xl)
             VStack(alignment: .leading, spacing: 0) {
                 Text(tool?.name ?? "Unknown tool").font(.headline)
-                Text(tool?.summary ?? step.toolID).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(tool?.summary ?? step.toolID).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1)
             }
             Spacer(minLength: Space.sm)
             status
@@ -138,7 +138,7 @@ struct StepCardView: View {
             else if r.skipped { StatusBadge("Skipped", .neutral) }
             else if let out = r.output {
                 Text("\(PipelinePreview.size(out)) · \(DurationFormatter.ms(r.duration))")
-                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .font(.caption.monospacedDigit()).foregroundStyle(Palette.subtle)
             }
         } else if tool == nil {
             StatusBadge("Missing", .danger)
@@ -191,7 +191,7 @@ struct StepCardView: View {
             ErrorNote(e)
         } else if let r = result, r.skipped || !step.enabled {
             Text(step.enabled ? "Skipped because an earlier step failed." : "This step is disabled; its input passes on unchanged.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Palette.subtle)
         } else if let out = result?.output {
             let text = PipelinePreview.text(out)
             CodeEditor(text: .constant(text), language: out.language, isEditable: false, config: config)
@@ -199,7 +199,7 @@ struct StepCardView: View {
                 .clipShape(RoundedRectangle(cornerRadius: Radius.small))
                 .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.separator, lineWidth: PipelineMetrics.borderWidth))
         } else {
-            Text("Add input above to see this step's output.").font(.caption).foregroundStyle(.secondary)
+            Text("Add input above to see this step's output.").font(.caption).foregroundStyle(Palette.subtle)
         }
     }
 }
@@ -246,13 +246,12 @@ struct StepOptionControl: View {
         case .text(let placeholder):
             HStack(spacing: Space.xs) {
                 label
-                TextField(placeholder, text: string).textFieldStyle(.roundedBorder)
-                    .font(.system(.callout, design: .monospaced)).frame(width: Layout.sidebarMax / 1.6)
+                QuietField(field.label, text: string, example: placeholder).frame(width: Layout.sidebarMax / 1.6)
             }
         case .secret(let placeholder):
             HStack(spacing: Space.xs) {
                 label
-                SecureField(placeholder, text: string).textFieldStyle(.roundedBorder).frame(width: Layout.sidebarMax / 1.6)
+                QuietField(field.label, text: string, example: placeholder, isSecret: true).frame(width: Layout.sidebarMax / 1.6)
             }
         case .multiline(let placeholder):
             VStack(alignment: .leading, spacing: Space.xs) {
@@ -260,14 +259,14 @@ struct StepOptionControl: View {
                 TextEditor(text: string).font(Typography.mono)
                     .frame(width: Layout.sidebarMax * 1.5, height: PipelineMetrics.previewMin)
                     .overlay(alignment: .topLeading) {
-                        if string.wrappedValue.isEmpty { Text(placeholder).foregroundStyle(.tertiary).padding(Space.xs).allowsHitTesting(false) }
+                        if string.wrappedValue.isEmpty { Text(placeholder).foregroundStyle(Palette.subtle).padding(Space.xs).allowsHitTesting(false) }
                     }
                     .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.separator, lineWidth: PipelineMetrics.borderWidth))
             }
         }
     }
 
-    private var label: some View { Text(field.label).font(.callout).foregroundStyle(.secondary) }
+    private var label: some View { Text(field.label).font(.callout).foregroundStyle(Palette.subtle) }
 }
 
 // MARK: - Tool picker
@@ -290,9 +289,11 @@ struct StepToolPicker: View {
         let items = results
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search tools to add", text: $query)
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle)
+                TextField("", text: $query)
                     .textFieldStyle(.plain)
+                    .placeholder("Search tools to add", isShown: query.isEmpty)
+                    .accessibilityLabel("Search tools to add")
                     .focused($focused)
                     .onSubmit { if items.indices.contains(highlighted) { onPick(items[highlighted]) } }
                     .onChange(of: query) { highlighted = 0 }
@@ -313,7 +314,7 @@ struct StepToolPicker: View {
                                         Image(systemName: tool.symbol).symbolRenderingMode(.hierarchical).foregroundStyle(Palette.accent).frame(width: Space.xl)
                                         VStack(alignment: .leading, spacing: 0) {
                                             Text(tool.name)
-                                            Text(tool.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                                            Text(tool.summary).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1)
                                         }
                                         Spacer()
                                     }

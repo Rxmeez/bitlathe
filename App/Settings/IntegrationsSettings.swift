@@ -20,10 +20,10 @@ struct IntegrationsSettings: View {
                         HStack(spacing: Space.sm) {
                             Label("Installed", systemImage: "checkmark.circle.fill").foregroundStyle(Palette.success)
                             Text((path as NSString).abbreviatingWithTildeInPath).font(Typography.captionMono)
-                                .foregroundStyle(.secondary).textSelection(.enabled).help(path)
+                                .foregroundStyle(Palette.subtle).textSelection(.enabled).help(path)
                         }
                     } else {
-                        Label("Not installed", systemImage: "xmark.circle").foregroundStyle(.secondary)
+                        Label("Not installed", systemImage: "xmark.circle").foregroundStyle(Palette.subtle)
                     }
                 }
                 if cli.path != nil, let version = cli.version {
@@ -34,20 +34,20 @@ struct IntegrationsSettings: View {
                         Button(cli.path == nil ? "Install bl…" : "Reinstall bl…") { install() }
                         Button("Re-check") { cli = CLIProbe.probe() }
                         if !installMessage.isEmpty {
-                            Text(installMessage).font(.caption).foregroundStyle(installFailed ? Palette.danger : .secondary)
+                            Text(installMessage).font(.caption).foregroundStyle(installFailed ? Palette.danger : Palette.subtle)
                                 .lineLimit(2).textSelection(.enabled)
                         }
                     }
                     if let link = CLIInstaller.symlinkCommand {
                         HStack {
-                            Text(link).font(Typography.captionMono).foregroundStyle(.secondary)
+                            Text(link).font(Typography.captionMono).foregroundStyle(Palette.subtle)
                                 .textSelection(.enabled).lineLimit(1).truncationMode(.middle).help(link)
                             Spacer()
                             CopyButton(text: link)
                         }
                     }
                 } else {
-                    Text(CLIInstaller.unavailableMessage).font(.caption).foregroundStyle(.secondary)
+                    Text(CLIInstaller.unavailableMessage).font(.caption).foregroundStyle(Palette.subtle)
                     Button("Re-check") { cli = CLIProbe.probe() }
                 }
             } header: {
@@ -62,7 +62,7 @@ struct IntegrationsSettings: View {
             Section {
                 LabeledContent("Claude Code") {
                     HStack {
-                        Text(Self.claudeCommand(bl: mcpBinary)).font(Typography.captionMono).foregroundStyle(.secondary)
+                        Text(Self.claudeCommand(bl: mcpBinary)).font(Typography.captionMono).foregroundStyle(Palette.subtle)
                             .textSelection(.enabled).lineLimit(1).truncationMode(.middle).help(Self.claudeCommand(bl: mcpBinary))
                         CopyButton(text: Self.claudeCommand(bl: mcpBinary))
                     }
@@ -70,7 +70,7 @@ struct IntegrationsSettings: View {
                 LabeledContent("Other clients") {
                     HStack {
                         Text(#"{"mcpServers": {"bitlathe": {"command": "…", "args": ["mcp"]}}}"#)
-                            .font(Typography.captionMono).foregroundStyle(.secondary).lineLimit(1)
+                            .font(Typography.captionMono).foregroundStyle(Palette.subtle).lineLimit(1)
                         CopyButton(text: Self.jsonConfig(bl: mcpBinary))
                     }
                 }
@@ -84,10 +84,10 @@ struct IntegrationsSettings: View {
                 TextField("URL", text: $testURL).font(Typography.captionMono).textFieldStyle(.roundedBorder)
                 HStack {
                     Button("Open") { openTestURL() }.disabled(testURL.isEmpty)
-                    Text(urlMessage).font(.caption).foregroundStyle(.secondary)
+                    Text(urlMessage).font(.caption).foregroundStyle(Palette.subtle)
                 }
                 Text("\(DeepLink.appScheme)://tool/<id>?input=…&action=open|copy · \(DeepLink.appScheme)://detect?input=…")
-                    .font(Typography.captionMono).foregroundStyle(.secondary)
+                    .font(Typography.captionMono).foregroundStyle(Palette.subtle)
             }
 
             Section("Raycast and Alfred") {
@@ -96,12 +96,12 @@ struct IntegrationsSettings: View {
                 integrationRow("Alfred workflow", folder: "Integrations/alfred",
                                steps: "Integrations/alfred/build.sh && open Integrations/alfred/Bitlathe.alfredworkflow")
                 Text("Both read their setup from the README.md in those folders of the Bitlathe repository, and call bl, so install the CLI first.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Palette.subtle)
             }
 
             Section("Services") {
                 Text("Bitlathe adds services to the Services menu (right-click selected text in most apps, or app menu › Services). If they are missing, enable them in System Settings › Keyboard › Keyboard Shortcuts › Services › Text.")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(Palette.subtle)
             }
         }
         .formStyle(.grouped)
@@ -114,7 +114,7 @@ struct IntegrationsSettings: View {
                 Spacer()
                 CopyButton(text: steps, title: "Copy setup command")
             }
-            Text("\(folder)/README.md").font(Typography.captionMono).foregroundStyle(.secondary).textSelection(.enabled)
+            Text("\(folder)/README.md").font(Typography.captionMono).foregroundStyle(Palette.subtle).textSelection(.enabled)
         }
     }
 

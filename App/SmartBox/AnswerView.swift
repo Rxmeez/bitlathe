@@ -135,9 +135,14 @@ private struct DocumentView: View {
             TextWithFacts(output.metadata, copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
         } else {
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
-            content.padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
+            content.padding(.leading, isWide || !isTextView ? 0 : -5)
                 .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         }
+    }
+
+    private var isTextView: Bool {
+        guard case .text = session.currentOutputPayload ?? output.payload else { return false }
+        return ResultViewRegistry.builder(for: session.tool.id) == nil
     }
 
     private var hasFacts: Bool { PageColumn.isPair(session) }

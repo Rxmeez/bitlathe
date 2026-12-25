@@ -207,6 +207,16 @@ extension View {
     }
 }
 
+extension View {
+    /// What an empty field asks for. Drawn here because a field on macOS keeps to its own grey for a prompt, whatever colour
+    /// it is given, and that one is too faint to read (1.8:1 on a light page). The field needs a label of its own.
+    public func placeholder(_ text: String, isShown: Bool) -> some View {
+        background(alignment: .leading) {
+            if isShown { Text(verbatim: text).foregroundStyle(Palette.placeholder).lineLimit(1).accessibilityHidden(true) }
+        }
+    }
+}
+
 /// A line of text among other controls.
 public struct QuietField: View {
     let title: String
@@ -219,12 +229,12 @@ public struct QuietField: View {
     }
 
     public var body: some View {
-        let prompt = Text(verbatim: example).foregroundStyle(Palette.placeholder)
         Group {
-            if isSecret { SecureField(title, text: $text, prompt: prompt) } else { TextField(title, text: $text, prompt: prompt) }
+            if isSecret { SecureField("", text: $text) } else { TextField("", text: $text) }
         }
         .textFieldStyle(.plain)
         .labelsHidden()
+        .placeholder(example, isShown: text.isEmpty)
         .font(isSecret ? .callout : .system(.callout, design: .monospaced))
         .focused($hasFocus)
         .padding(.horizontal, Space.sm)
@@ -338,7 +348,7 @@ public struct MainButtonStyle: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View { Drawn(configuration: configuration, isDone: isDone) }
 
     /// A shade over the accent, which alone is too light for white text (3.9:1).
-    static let shade = 0.2
+    static let shade = 0.22
 
     private struct Drawn: View {
         let configuration: Configuration
@@ -352,7 +362,7 @@ public struct MainButtonStyle: ButtonStyle {
                 .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
                 .padding(.horizontal, Space.md)
                 .frame(minHeight: Layout.mainButton)
-                .background(Color.black.opacity(!isEnabled ? 0 : isDone ? 0.36 : hovering ? 0.12 : MainButtonStyle.shade), in: shape)
+                .background(Color.black.opacity(!isEnabled ? 0 : isDone ? 0.36 : hovering ? 0.3 : MainButtonStyle.shade), in: shape)
                 // Nothing to do yet: a plain button, still easy to read.
                 .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
                 .contentShape(shape)

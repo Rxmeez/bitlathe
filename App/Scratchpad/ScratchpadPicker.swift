@@ -34,9 +34,10 @@ struct ScratchpadPicker: View {
         let rows = self.rows
         VStack(spacing: 0) {
             HStack(spacing: Space.md) {
-                Image(systemName: "wand.and.stars").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
-                TextField("Apply a tool to the \(model.targetDescription)", text: $query)
+                Image(systemName: "wand.and.stars").font(.title3).foregroundStyle(Palette.subtle).accessibilityHidden(true)
+                TextField("", text: $query)
                     .textFieldStyle(.plain)
+                    .placeholder("Apply a tool to the \(model.targetDescription)", isShown: query.isEmpty)
                     .font(.title3)
                     .focused($focused)
                     .onSubmit { choose(rows) }
@@ -50,7 +51,7 @@ struct ScratchpadPicker: View {
             Divider()
             if rows.isEmpty {
                 Text("No text tool matches “\(query)”")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.subtle)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, Space.xxl)
             } else {
@@ -63,7 +64,7 @@ struct ScratchpadPicker: View {
                 Text("↑↓ navigate  ⎋ close")
             }
             .font(Typography.caption)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Palette.subtle)
             .padding(.horizontal, Space.lg)
             .padding(.vertical, Space.sm)
         }
@@ -107,7 +108,7 @@ struct ScratchpadPicker: View {
     private func sectionHeader(_ title: String) -> some View {
         Text(title.uppercased())
             .font(.caption2.weight(.semibold))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(Palette.subtle)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Space.md)
             .padding(.top, Space.sm)
@@ -122,9 +123,9 @@ struct ScratchpadPicker: View {
                 .background(selected ? Color.white.opacity(0.2) : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .accessibilityHidden(true)
             Text(tool.name).fontWeight(.medium).lineLimit(1)
-            Text(tool.summary).foregroundStyle(selected ? Color.white.opacity(0.8) : .secondary).lineLimit(1)
+            Text(tool.summary).foregroundStyle(selected ? Color.white.opacity(0.8) : Palette.subtle).lineLimit(1)
             Spacer(minLength: 0)
-            if tool.id == model.lastToolID { Text("last").font(.caption2).foregroundStyle(selected ? Color.white.opacity(0.8) : .secondary) }
+            if tool.id == model.lastToolID { Text("last").font(.caption2).foregroundStyle(selected ? Color.white.opacity(0.8) : Palette.subtle) }
         }
         .font(.callout)
         .foregroundStyle(selected ? Color.white : .primary)

@@ -282,8 +282,10 @@ private struct JSONTreePane: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                TextField("Find a key or value", text: $model.query)
+                TextField("", text: $model.query)
                     .textFieldStyle(.plain)
+                    .placeholder("Find a key or value", isShown: model.query.isEmpty)
+                    .accessibilityLabel("Find a key or value")
                 if model.isFiltering {
                     Text("\(model.matchCount) match\(model.matchCount == 1 ? "" : "es")")
                         .font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle)

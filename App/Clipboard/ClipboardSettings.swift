@@ -19,9 +19,9 @@ struct ClipboardSettingsSection: View {
                     else { s.clipboardHistoryEnabled = on }
                 }))
             Text("Off by default. When on, Bitlathe watches the clipboard while it is running and keeps only text it recognises as a developer format (JSON, JWT, UUID, timestamp, URL, hex, Base64, PEM, cron…). Everything else is discarded without being stored. Items marked concealed or transient, and anything copied from the apps below, are never read. Nothing leaves this Mac. Items are removed after the retention period above.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.caption).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true)
             Button("Clear clipboard history…", role: .destructive) { confirmClear = true }
-            if cleared { Text("Clipboard history cleared.").font(.caption).foregroundStyle(.secondary) }
+            if cleared { Text("Clipboard history cleared.").font(.caption).foregroundStyle(Palette.subtle) }
         } header: { Text("Clipboard") }
         .sheet(isPresented: $showExplanation) {
             ClipboardExplanationSheet {
@@ -123,7 +123,7 @@ private struct ClipboardExplanationSheet: View {
 
     private func point(_ symbol: String, _ text: String) -> some View {
         HStack(alignment: .top, spacing: Space.md) {
-            Image(systemName: symbol).frame(width: 22).foregroundStyle(.secondary).accessibilityHidden(true)
+            Image(systemName: symbol).frame(width: 22).foregroundStyle(Palette.subtle).accessibilityHidden(true)
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -67,7 +67,7 @@ private struct ErrorBanner: View {
             Text(message).lineLimit(2).textSelection(.enabled)
             Spacer(minLength: Space.md)
             Button(action: dismiss) { Image(systemName: "xmark").font(.caption.weight(.semibold)) }
-                .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Dismiss error")
+                .buttonStyle(.plain).foregroundStyle(Palette.subtle).accessibilityLabel("Dismiss error")
         }
         .font(Typography.caption)
         .padding(.horizontal, Space.md)
@@ -96,11 +96,11 @@ private struct ScratchpadStatusBar: View {
                 .buttonStyle(.plain)
                 .help("Apply \(tool.name) again (⌘⇧R)")
             } else {
-                Text("No tool applied yet").foregroundStyle(.tertiary)
+                Text("No tool applied yet").foregroundStyle(Palette.subtle)
             }
         }
         .font(Typography.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Palette.subtle)
         .monospacedDigit()
         .padding(.horizontal, Space.md)
         .frame(height: Layout.statusHeight)

@@ -110,7 +110,10 @@ final class DiffCanvasView: NSView {
     }
 
     /// Where the changes are in the whole text says nothing while the whole text is in view.
-    private func showMap() { map.isHidden = isPreview || document.contentHeight <= scroll.contentView.bounds.height }
+    private func showMap() {
+        document.hasMap = !isPreview && document.contentHeight > scroll.contentView.bounds.height
+        map.isHidden = !document.hasMap
+    }
     private var isPreview = false
 
     fileprivate func becomePreview() {

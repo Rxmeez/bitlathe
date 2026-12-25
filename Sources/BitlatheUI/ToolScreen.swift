@@ -115,8 +115,9 @@ public struct QueryBar: View {
         HStack(spacing: Space.sm) {
             Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(query.isEmpty ? Palette.subtle : Palette.accent)
                 .accessibilityHidden(true)
-            TextField(placeholder, text: binding, prompt: Text(verbatim: placeholder).foregroundStyle(Palette.placeholder))
+            TextField("", text: binding)
                 .textFieldStyle(.plain)
+                .placeholder(placeholder, isShown: query.isEmpty)
                 .font(.system(.callout, design: .monospaced))
                 .autocorrectionDisabled()
                 .focused($focused)

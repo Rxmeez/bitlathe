@@ -10,7 +10,7 @@ extension SmartBox {
         public let headline: String?
         /// What Copy puts on the clipboard: the headline, with numbers as plain digits.
         public let copyText: String
-        /// The facts below it: the few that matter.
+        /// The headline's own fact first, then those below it: the few that matter.
         public private(set) var rows: [MetaRow]
         /// The others, for whoever asks for them.
         public private(set) var more: [MetaRow] = []
@@ -21,7 +21,7 @@ extension SmartBox {
 
         /// Keeps the named rows, in that order. Folding away one or two would hide more than it helps.
         func keeping(_ names: [String]) -> Answer {
-            let rest = rows.filter { $0.value != headline || $0.label.hasPrefix("──") }
+            let rest = headline == nil ? rows : Array(rows.dropFirst())
             var kept: [Int] = []
             for name in names {
                 guard let i = rest.indices.first(where: { rest[$0].label == name || SmartBox.isStart(name) && rest[$0].label.hasPrefix(name) }), !kept.contains(i), !rest[i].value.isEmpty else { continue }
@@ -29,7 +29,7 @@ extension SmartBox {
             }
             guard !kept.isEmpty, rest.count - kept.count > 2 else { return self }
             var out = self
-            out.rows = rows.filter { $0.value == headline }.prefix(1) + kept.map { rest[$0] }
+            out.rows = rows.prefix(rows.count - rest.count) + kept.map { rest[$0] }
             out.more = rest.indices.filter { !kept.contains($0) }.map { rest[$0] }
             return out
         }
@@ -143,6 +143,8 @@ extension SmartBox {
             let runs = output.text.split(separator: "\n").dropFirst().prefix(5).map { $0.drop(while: \.isNumber).split(separator: " ").joined(separator: " ") }
             if !runs.isEmpty { rows.append(MetaRow("After that", runs.joined(separator: "\n"))) }
         }
+        // By name, not by value: "4" words must not hide the 4 letters.
+        if let i = rows.firstIndex(where: { $0.label == row.label }) { rows.insert(rows.remove(at: i), at: 0) }
         return Answer(headline: row.value, copyText: row.copyText, rows: rows)
     }
 

@@ -89,6 +89,8 @@ public struct AnswerRows: View {
                 .padding(.top, Space.xs)
                 .padding(.bottom, rows.isEmpty && notes.isEmpty ? Space.sm : Space.lg)
         }
+        // Only the fact the headline comes from: another may happen to have the same value.
+        let answering = headline.flatMap { h in rows.firstIndex { $0.value == h } }
         let font = Typography.values(longest: rows.map(\.value.count).max() ?? 0, count: rows.count, width: textWidth - Layout.iconButton - Space.md)
         ForEach(Array((isOpen ? rows + more : rows).enumerated()), id: \.offset) { i, row in
             if row.isHeading {
@@ -96,7 +98,7 @@ public struct AnswerRows: View {
                     .font(.callout.weight(.semibold))
                     .padding(.horizontal, inset).padding(.top, Space.lg).padding(.bottom, Space.xs)
                     .accessibilityAddTraits(.isHeader)
-            } else if headline == nil || row.value != headline {
+            } else if i != answering {
                 AnswerRowView(row: row, valueFont: font, labelWidth: min(labelWidth, textWidth * 0.4), isStacked: textWidth < Layout.inspectorMax, inset: inset,
                               isCopied: copied == i) { copy(row, at: i) }
             }

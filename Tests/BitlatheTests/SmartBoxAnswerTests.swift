@@ -148,6 +148,9 @@ final class SmartBoxAnswerTests: XCTestCase {
     }
 
     func testFewRowsForARequest() async throws {
+        let words = try await shown("how many words in \"a b c d\"")
+        XCTAssertEqual(words.rows.first?.label, "Words")
+        XCTAssertTrue(words.rows.contains { $0.label == "Letters" && $0.value == "4" }, "the same number, but another fact")
         let now = try await shown("what time is it in tokyo")
         XCTAssertLessThanOrEqual(now.rows.count, 6)
         XCTAssertNotNil(now.headline?.wholeMatch(of: /\d\d:\d\d/), now.headline ?? "")

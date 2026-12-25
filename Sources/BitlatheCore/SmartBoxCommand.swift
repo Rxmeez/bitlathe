@@ -923,7 +923,7 @@ extension SmartBox.Kit {
         // "hex to rgb #fff": the last space named is the one wanted; the first one may only describe the value.
         var options: OptionValues = [:]
         if let palette, palette != "tints" { options["paletteKind"] = .string(palette) }
-        let headline = palette.map { "\($0 == "harmony" ? "Harmonies" : $0 == "scale" ? "Colour scale" : "Tints and shades") of \(first)" } ?? (contrast ? "Contrast of \(first) on white" : space.map { "\(first) in \($0)" } ?? "Colour \(first)")
+        let headline = palette.map { "\($0 == "harmony" ? "Harmonies" : $0 == "scale" ? "Colour scale" : "Tints and shades") of \(first)" } ?? (contrast ? "Contrast of \(first) on white" : space.map { "\(written ? first : Self.capital(first)) in \($0)" } ?? "Colour \(first)")
         var answer = action("color.convert", options, input: first, title: "Colour", headline: headline, reason: "In every colour space")
         answer?.answerFact = palette != nil ? "Palette" : contrast ? "Contrast vs " : space.map { ["hex": "HEX", "HSB": "HSB / HSV", "Lab": "CIELAB", "Tailwind": "Tailwind (nearest)"][$0] ?? $0 }
         return command("colour", answer, exact: true)

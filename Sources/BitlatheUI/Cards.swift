@@ -329,7 +329,9 @@ public struct ResultCard<Actions: View>: View {
                     actions
                     CopyAnswerButton(session: session, title: copyTitle(form))
                 }
-                if let output = session.output, session.settledError == nil { WarningBanner(output.warnings) }
+                if let output = session.output, session.settledError == nil, !output.warnings.isEmpty {
+                    WarningNote(output.warnings).padding(.horizontal, Space.md).padding(.bottom, Space.sm)
+                }
                 ResultBody(session: session, form: form, onJump: onJump)
                 if QueryBar.applies(to: session.tool) { QueryBar(session: session) }
             }
@@ -379,29 +381,6 @@ struct ResultBody: View {
                 ErrorNote(error: error, session: session, onJump: onJump)
             }
         }
-    }
-}
-
-/// An error laid over a card, so nothing moves when it comes and goes.
-public struct ErrorNote: View {
-    let error: ToolError
-    @Bindable var session: ToolSession
-    let onJump: ((ToolError) -> Void)?
-    public init(error: ToolError, session: ToolSession, onJump: ((ToolError) -> Void)? = nil) {
-        self.error = error
-        self.session = session
-        self.onJump = onJump
-    }
-    public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.medium, style: .continuous)
-        ErrorBanner(error, onJump: onJump.map { jump in { jump(error) } }, onFix: { session.setOption($0.option, $0.value) })
-            .background(Surface.result.color)
-            .clipShape(shape)
-            .overlay(shape.strokeBorder(Palette.danger.opacity(0.35)))
-            .shadow(color: Palette.shadow, radius: Space.sm, y: Space.xxs)
-            .padding(.horizontal, Space.md)
-            .padding(.bottom, Space.md)
-            .transition(.opacity)
     }
 }
 

@@ -55,6 +55,8 @@ func serve() -> Never {
     let parent = DispatchSource.makeProcessSource(identifier: getppid(), eventMask: .exit, queue: .global())
     parent.setEventHandler { exit(Exit.ok) }
     parent.resume()
+    // It may have gone before the watch began: this process then belongs to launchd, which never exits.
+    if getppid() == 1 { exit(Exit.ok) }
     let clock = DispatchSource.makeTimerSource(queue: .global())
     clock.setEventHandler { exit(Exit.ok) }
     clock.schedule(deadline: .now() + .seconds(idle))

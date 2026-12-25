@@ -122,7 +122,8 @@ public struct AnswerRows: View {
         }
         let numbered = tool.id == "cron.parse"
         guard numbered || (tool.category == .generate && output.language == .plain && tool.id != "lorem.ipsum"), lines.count <= 1000,
-              lines.allSatisfy({ !$0.isEmpty && $0.count <= 200 && !$0.hasPrefix("-----") && !$0.hasPrefix("#") }) else { return nil }
+              // A comment or the edge of a key means a document. (A password may well start with "#".)
+              lines.allSatisfy({ !$0.isEmpty && $0.count <= 200 && (tool.id == "random.string" || !($0.hasPrefix("-----") || $0.hasPrefix("#"))) }) else { return nil }
         return lines.map { line in
             guard numbered else { return MetaRow("", line, style: .mono) }
             let number = line.prefix(while: \.isNumber)

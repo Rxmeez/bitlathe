@@ -180,6 +180,10 @@ final class ToolScreenTests: XCTestCase {
         }
     }
 
+    func testAPasswordThatStartsWithAHashIsStillAPassword() {
+        XCTAssertEqual(AnswerRows.rows(for: ToolOutput(.text("#a;B1\n-----x")), tool: TT.tool("random.string"))?.count, 2)
+    }
+
     func testTheInvitationReadsAsASentence() {
         for (source, said) in [("Text", "Paste or type text"), ("Markdown", "Paste or type Markdown"), ("TOML or JSON", "Paste or type TOML or JSON"), (".env", "Paste or type .env")] {
             XCTAssertEqual(PaneLabels(source: source, result: "").invitation, said)

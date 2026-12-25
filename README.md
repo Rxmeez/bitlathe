@@ -125,7 +125,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 
 ## Tools
 
-90 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
+91 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
 
 <details>
 <summary><b>Format & validate</b> (14)</summary>
@@ -162,14 +162,15 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `convert.json-toml` | JSON ⇄ TOML | Convert between JSON and TOML |
 | `convert.json-xml` | JSON ⇄ XML | Convert between JSON and XML (attributes as @keys, text as #text) |
 | `convert.markdown-html` | Markdown ⇄ HTML | Render GitHub-flavoured Markdown to HTML, or turn HTML back into Markdown |
-| `convert.units` | Developer Units | Time durations, data rates and CSS px/pt/rem/em |
+| `convert.units` | Unit Converter | Time, length, weight, temperature, volume, area and speed, plus data rates and CSS px/pt/rem/em |
+| `math.calc` | Calculator | Sums, percentages, powers and roots, hex and binary operands, bit operations, leap years and ages |
 | `convert.yaml-json` | YAML ⇄ JSON | Convert between YAML and JSON in either direction |
 | `csv.viewer` | CSV Viewer | View CSV/TSV as a sortable, filterable table with column statistics |
 | `curl.to-code` | cURL → Code | Turn a curl command into Swift, Python, JavaScript, Node, Go, Rust, PHP or Ruby |
 | `hex.text` | Hex ⇄ Text | Convert text to hex, UTF-8 bytes, binary, decimal bytes and back |
 | `html.to-jsx` | HTML → JSX | Convert HTML to React JSX (className, htmlFor, style objects, self-closing tags) |
 | `json.to-code` | JSON → Code Types | Generate TypeScript, Swift, Go, Kotlin, Rust, Python, C#, Java or JSON Schema from JSON |
-| `number.base` | Number Base Converter | Binary, octal, decimal, hex, base 32/36 and custom bases, signed and unsigned |
+| `number.base` | Number Base Converter | Binary, octal, decimal, hex, base 32/36, Roman numerals and custom bases, signed and unsigned |
 | `php.array-json` | PHP Array ⇄ JSON | Convert PHP array literals to JSON and back |
 | `php.serialize` | PHP Serialize / Unserialize | Convert between PHP serialize() format and JSON |
 | `svg.to-code` | SVG → SwiftUI / React | Convert SVG paths to a SwiftUI Shape or a React component |

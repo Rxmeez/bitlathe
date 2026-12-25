@@ -284,18 +284,18 @@ extension SmartBox {
             for (i, w) in words.enumerated() {
                 let typed = sentence.typed(i)
                 if value == nil, numeral == nil, let n = w.number, !w.isData { value = n }
-                else if value == nil, numeral == nil, typed.count > 1 || typed == typed.uppercased() && typed != "I", typed == typed.uppercased(), SmartBox.roman(typed) != nil { numeral = typed }
+                else if value == nil, numeral == nil, typed.count > 1 || typed == typed.uppercased() && typed != "I", typed == typed.uppercased(), Roman.read(typed) != nil { numeral = typed }
                 else { rest.append(w) }
             }
             guard value != nil || numeral != nil, let tags = SmartBox.tags(Self.romanWords, rest) else { return nil }
             if let value {
-                guard tags.contains("roman"), let numeral = SmartBox.roman(value) else { return nil }
-                var a = SmartBox.requested(tools["number.base"], ["inputBase": .string("10")], input: String(value), title: "Roman numerals", headline: "\(value) in Roman numerals is \(numeral)", reason: "With the other bases")
-                a?.answerFact = "Roman"
+                guard tags.contains("roman"), Roman.write(value) != nil else { return nil }
+                var a = SmartBox.requested(tools["number.base"], ["inputBase": .string("10")], input: String(value), title: "Roman numerals", headline: "\(value) in Roman numerals", reason: "With the other bases")
+                a?.answerFact = "Roman numeral"
                 return command("base", a)
             }
-            guard let numeral, let n = SmartBox.roman(numeral), tags.contains("roman") || tags.contains("number") else { return nil }
-            var a = SmartBox.requested(tools["number.base"], ["inputBase": .string("roman")], input: numeral, title: "Roman numerals", headline: "\(numeral) is \(n)", reason: "Read as a Roman numeral")
+            guard let numeral, Roman.read(numeral) != nil, tags.contains("roman") || tags.contains("number") else { return nil }
+            var a = SmartBox.requested(tools["number.base"], ["inputBase": .string("roman")], input: numeral, title: "Roman numerals", headline: "\(numeral) as a number", reason: "Read as a Roman numeral")
             a?.answerFact = "Decimal"
             return command("base", a)
         }
@@ -305,21 +305,6 @@ extension SmartBox {
     }
 
     // MARK: - Facts read out of data
-
-    /// Between a number and its Roman numeral; nil outside 1 to 3999 and for spellings such as IIII.
-    public static func roman(_ n: Int) -> String? {
-        guard (1...3999).contains(n) else { return nil }
-        var left = n, out = ""
-        for (v, s) in [(1000, "M"), (900, "CM"), (500, "D"), (400, "CD"), (100, "C"), (90, "XC"), (50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")] { while left >= v { out += s; left -= v } }
-        return out
-    }
-    public static func roman(_ s: String) -> Int? {
-        let values: [Character: Int] = ["I": 1, "V": 5, "X": 10, "L": 50, "C": 100, "D": 500, "M": 1000]
-        let digits = s.uppercased().compactMap { values[$0] }
-        guard !digits.isEmpty, digits.count == s.count, s.count <= 15 else { return nil }
-        let n = digits.indices.reduce(0) { $0 + ($1 + 1 < digits.count && digits[$1] < digits[$1 + 1] ? -digits[$1] : digits[$1]) }
-        return roman(n) == s.uppercased() ? n : nil
-    }
 
     static func expiry(ofToken token: String) -> Date? {
         let parts = token.split(separator: ".")

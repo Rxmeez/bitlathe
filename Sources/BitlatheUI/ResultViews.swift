@@ -32,7 +32,7 @@ enum ResultForm: Equatable {
                 if ResultViewRegistry.builder(for: session.tool.id) != nil { return .custom }
                 if session.tool.id == "cron.parse" { return .rows(AnswerRows.rows(for: output, tool: session.tool) ?? [MetaRow("", text, style: .mono)]) }
                 if let rows = AnswerRows.rows(for: output, tool: session.tool) { return .rows(rows) }
-                if text.isEmpty { return output.metadata.isEmpty ? .nothing : .facts(headline: output.headline) }
+                if text.isEmpty { return output.metadata.isEmpty ? .nothing : .facts(headline: session.answer?.headline ?? output.headline) }
                 // A lookup: the text repeats the facts line by line.
                 if output.metadata.count == text.lineCount, output.metadata.allSatisfy({ text.contains($0.label) }) { return .facts(headline: nil) }
                 if hasTextVariant(output, tool: session.tool) { return .facts(headline: nil) }
@@ -214,7 +214,7 @@ struct FactLine: View {
                     Text(row.value).foregroundStyle(row.style.color).textSelection(.enabled)
                 }
                 .lineLimit(1)
-                .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.value) } }
+                .contextMenu { Button("Copy \(row.label)") { Clipboard.copy(row.copyText) } }
                 .accessibilityElement(children: .combine)
             }
         }

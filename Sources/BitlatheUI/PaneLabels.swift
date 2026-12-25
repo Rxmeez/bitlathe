@@ -138,6 +138,7 @@ private struct Context {
         case "svg.to-code": return pair("SVG", label("target"))
         case "svg.optimize": return pair("SVG", "Optimised SVG")
         case "text.case": return pair("Text", value("target") == "all" ? "Every case" : label("target"))
+        case "math.calc": return pair("Sum", "Answer")
         case "number.base": return pair("Number", "Every base")
         case "convert.bytesize": return pair("Size", "Every unit")
         case "convert.units": return pair("Measurement", "Every unit")

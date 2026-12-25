@@ -201,7 +201,7 @@ final class SmartBoxPatternTests: XCTestCase {
 
     func testRomanNumerals() async {
         await language.check([
-            Ask("roman numeral for 2024", "number.base", "MMXXIV"), Ask("2024 in roman numerals", "number.base", "MMXXIV"), Ask("what number is XLII", "number.base", "Decimal: 42"), Ask("XLII to decimal", "number.base", "Decimal: 42"), Ask("convert MCMXCIV from roman", "number.base", "1 994"), Ask("roman numerals 9", "number.base", "IX"),
+            Ask("roman numeral for 2024", "number.base", "MMXXIV"), Ask("2024 in roman numerals", "number.base", "MMXXIV"), Ask("what number is XLII", "number.base", "Decimal: 42"), Ask("XLII to decimal", "number.base", "Decimal: 42"), Ask("convert MCMXCIV from roman", "number.base", "1,994"), Ask("roman numerals 9", "number.base", "IX"),
             Ask("what is XIV in numbers", "number.base", "Decimal: 14"), Ask("write 49 in roman numerals", "number.base", "XLIX"), Ask("what does the roman numeral XC mean", "number.base", "Decimal: 90"), Ask("how do you write 4 as a roman numeral", "number.base", "IV"),
         ])
         none(["roman holiday", "what number is best", "when in rome", "roman empire in 100 words", "what is MIX", "CIVIC to decimal", "what number is IIII", "roman numerals", "MIX the paint", "I in team", "what is LCD"])

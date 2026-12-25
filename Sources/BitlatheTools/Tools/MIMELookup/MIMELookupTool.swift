@@ -70,6 +70,12 @@ public struct MIMELookupTool: DevTool {
             rows.append(MetaRow(m.0, "\(m.2)" + (m.1.isEmpty ? "" : " · ." + m.1.joined(separator: ", .")), style: .mono))
         }
         guard !rows.isEmpty else { throw ToolError("No MIME type found for \"\(raw)\"") }
+        // The thing asked for comes first, under one name whether the system or the table knew it.
+        let system = { (label: String) in rows.first { $0.label == label }?.value }
+        if q.contains("/") {
+            let known = matches.first.map { $0.0.lowercased() == q ? $0.1 : [] } ?? []
+            if let exts = known.isEmpty ? system("Extensions (system)") : known.map({ "." + $0 }).joined(separator: ", ") { rows.insert(MetaRow("Extensions", exts, style: .mono), at: 0) }
+        } else if let type = matches.first(where: { $0.1.contains(q) })?.0 ?? system("MIME (system)") { rows.insert(MetaRow("MIME type", type, style: .mono), at: 0) }
         let primary = matches.first?.0 ?? rows.first { $0.label == "MIME (system)" }?.value ?? ""
         return ToolOutput(text: primary, metadata: rows)
     }

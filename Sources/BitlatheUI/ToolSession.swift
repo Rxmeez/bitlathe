@@ -298,7 +298,12 @@ public final class ToolSession: Identifiable {
         if !payload.isEmpty { return payload }
         // A screen of the tool's own does not show that value, so there an empty result is nothing to copy.
         guard ToolViewRegistry.builder(for: tool.id) == nil else { return nil }
-        return output.headline.map(ToolPayload.text)
+        return (answer?.copyText ?? output.headline).map(ToolPayload.text)
+    }
+
+    /// Of a list of facts, the one that answers: the same one as on the home page.
+    public var answer: SmartBox.Answer? {
+        output.flatMap { $0.text.isEmpty && selectedFacet == nil ? SmartBox.answer($0, tool: tool, input: inputText) : nil }
     }
 
     public func copyOutput() {

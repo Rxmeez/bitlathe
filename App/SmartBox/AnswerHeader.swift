@@ -51,7 +51,7 @@ struct AnswerHeader: View {
     private func copyTitle(isOriginal: Bool) -> String {
         if isOriginal { return "Copy formatted" }
         if shown.action.isComparison, let s = shown.session { return (s.inputText + s.secondaryText).contains(where: \.isNewline) ? "Copy patch" : "Copy" }
-        if case .values(let values)? = shown.result.flatMap({ s in s.output.map { AnswerShape.of($0, tool: s.tool, facet: s.selectedFacet) } }), values.count > 1 { return "Copy all" }
+        if case .values(let values)? = shown.result.flatMap({ s in s.output.map { AnswerShape.of($0, tool: s.tool, input: s.inputText, facet: s.selectedFacet) } }), values.count > 1 { return "Copy all" }
         return "Copy"
     }
 

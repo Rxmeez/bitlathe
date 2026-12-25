@@ -33,12 +33,9 @@ public struct CronTool: DevTool {
         let df = DateFormatter()
         df.dateFormat = "EEE, dd MMM yyyy HH:mm:ss"
         df.timeZone = zone
-        var rows = [MetaRow("Description", expr.description), MetaRow("Syntax", expr.syntax.title), MetaRow("Fields", expr.fieldSummary)]
+        var rows = [MetaRow("Description", expr.description), MetaRow("Expression", text, style: .mono), MetaRow("Syntax", expr.syntax.title), MetaRow("Fields", expr.fieldSummary)]
         if let first = runs.first { rows.append(MetaRow("Next run", df.string(from: first) + " (" + UnixTimeTool.relative(first) + ")")) }
-        if runs.count >= 2 {
-            let gap = runs[1].timeIntervalSince(runs[0])
-            rows.append(MetaRow("Interval", UnitConverterTool.human(seconds: gap)))
-        }
+        if let gap = expr.interval(after: .now) { rows.append(MetaRow("Interval", Readable.duration(gap))) }
         let listing = runs.enumerated().map { "\(String($0.offset + 1).padding(toLength: 3, withPad: " ", startingAt: 0))\(df.string(from: $0.element))  \(zone.abbreviation(for: $0.element) ?? "")" }.joined(separator: "\n")
         return ToolOutput(text: listing, metadata: rows, isValid: true)
     }
@@ -265,6 +262,19 @@ public struct CronExpression: Sendable {
         return results
     }
 
+    /// The time between two runs, when it is always the same. A schedule for weekdays has none: Friday to Monday is
+    /// three days and the rest are one.
+    func interval(after start: Date) -> TimeInterval? {
+        let utc = TimeZone(secondsFromGMT: 0) ?? .current      // no clock changes in between
+        let runs = next(count: 60, after: start, zone: utc)
+        guard runs.count > 2 else { return nil }
+        let gaps = zip(runs, runs.dropFirst()).map { $1.timeIntervalSince($0) }
+        guard let gap = gaps.first, gaps.allSatisfy({ $0 == gap }) else { return nil }
+        // Sixty runs may all fall within one morning; a limit on hours or days still breaks the rhythm later.
+        let isWholeDay = hours.any || gap >= 86_400 || hours.raw.hasPrefix("*/"), isEveryDay = (dayOfMonth.any || dayOfMonth.raw == "?") && (dayOfWeek.any || dayOfWeek.raw == "?") && month.any
+        return isWholeDay && (isEveryDay || gap >= 86_400) ? gap : nil
+    }
+
     // MARK: Description
 
     public var fieldSummary: String {
@@ -285,9 +295,14 @@ public struct CronExpression: Sendable {
             let sorted = f.values.sorted()
             guard sorted.count >= 2 else { return nil }
             let step = sorted[1] - sorted[0]
-            guard step > 1, zip(sorted, sorted.dropFirst()).allSatisfy({ $1 - $0 == step }), sorted.first == 0 || f.raw.contains("/") else { return nil }
+            // "0,15" is two times an hour, not every quarter of one: the steps have to go all the way round.
+            guard step > 1, zip(sorted, sorted.dropFirst()).allSatisfy({ $1 - $0 == step }), sorted.first == 0 || f.raw.contains("/"), (sorted.last ?? 0) + step > max else { return nil }
             return step
         }
+        /// "between 09:00 and 17:59", when the hours follow each other.
+        let hourList = hours.values.sorted()
+        let isRun = !hourList.isEmpty && hourList.count < 24 && (hourList.last ?? 0) - (hourList.first ?? 0) == hourList.count - 1
+        let during = isRun ? "between \(pad(hourList.first ?? 0)):00 and \(pad(hourList.last ?? 0)):59" : "during the hours starting \(list(hourList) { "\(pad($0)):00" })"
         var time: String
         if minutes.any && hours.any {
             time = seconds.any ? "every second" : "every minute"
@@ -295,14 +310,19 @@ public struct CronExpression: Sendable {
         } else if hours.any {
             if let step = stepOf(minutes, max: 59) { time = "every \(step) minutes" }
             else if minutes.values.count == 1 { time = "at minute \(minutes.values.first!) past every hour" }   // swiftlint:disable:this force_unwrapping
-            else { time = "at minutes \(list(minutes.values.sorted()) { String($0) }) past every hour" }
+            else { time = "at \(list(minutes.values.sorted()) { String($0) }) minutes past every hour" }
         } else if minutes.values.count == 1 || minutes.any {
             let m = minutes.any ? nil : minutes.values.first
             if let step = stepOf(hours, max: 23) { time = "every \(step) hours" + (m.map { " at minute \($0)" } ?? "") }
-            else if m == nil { time = "every minute during hour\(hours.values.count > 1 ? "s" : "") \(list(hours.values.sorted()) { pad($0) })" }
+            else if m == nil { time = "every minute \(during)" }
+            else if isRun, hourList.count > 3, let m { time = "every hour from \(pad(hourList[0])):\(pad(m)) to \(pad(hourList[hourList.count - 1])):\(pad(m))" }
             else { time = "at " + list(hours.values.sorted()) { "\(pad($0)):\(pad(m!))" } }   // swiftlint:disable:this force_unwrapping
+        } else if let step = stepOf(minutes, max: 59) {
+            time = "every \(step) minutes \(during)"
+        } else if minutes.values.count * hourList.count <= 6 {
+            time = "at " + list(hourList.flatMap { h in minutes.values.sorted().map { h * 60 + $0 } }) { "\(pad($0 / 60)):\(pad($0 % 60))" }
         } else {
-            time = "at minutes \(list(minutes.values.sorted()) { String($0) }) past hour\(hours.values.count > 1 ? "s" : "") \(list(hours.values.sorted()) { pad($0) })"
+            time = "at \(list(minutes.values.sorted()) { String($0) }) minutes past the hour, \(during)"
         }
         var when: [String] = []
         if !dayOfMonth.any, dayOfMonth.raw != "?" {

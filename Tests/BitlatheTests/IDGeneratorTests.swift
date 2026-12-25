@@ -101,8 +101,8 @@ final class IDGeneratorTests: XCTestCase {
         XCTAssertLessThan(IDGeneratorTool.ulid(time: Date(timeIntervalSince1970: 1_000_000_000)), IDGeneratorTool.ulid(time: Date(timeIntervalSince1970: 1_000_000_001)))
         // Example from the ULID spec README; timestamp value computed independently from the Crockford digits.
         let spec = try await TT.run("id.generate", "01ARZ3NDEKTSV4RRFFQ69G5FAV", ["mode": .string("decode")])
-        XCTAssertTrue(spec.metadata.contains { $0.value.contains("1469922850259 ms") }, "\(spec.metadata)")
-        XCTAssertTrue(spec.metadata.contains { $0.label == "01ARZ3NDEKTSV4RRFFQ69G5FAV" && $0.value == "ULID" })
+        XCTAssertTrue(spec.metadata.contains { $0.value == "1469922850259" }, "\(spec.metadata)")
+        XCTAssertTrue(spec.metadata.contains { $0.label == "Kind" && $0.value == "ULID" })
         XCTAssertTrue(spec.metadata.contains { $0.value.contains("TSV4RRFFQ69G5FAV") })
     }
 
@@ -116,7 +116,7 @@ final class IDGeneratorTests: XCTestCase {
         for id in ids { XCTAssertNotNil(id.range(of: "^[0-9a-f]{24}$", options: .regularExpression)) }
         XCTAssertEqual(UInt32(ids[0].prefix(8), radix: 16).map(Double.init) ?? 0, Date().timeIntervalSince1970, accuracy: 5)
         let dec = try await TT.run("id.generate", "507f1f77bcf86cd799439011", ["mode": .string("decode")])
-        XCTAssertTrue(dec.metadata.contains { $0.label == "507f1f77bcf86cd799439011" && $0.value == "MongoDB ObjectId" })
+        XCTAssertTrue(dec.metadata.contains { $0.label == "Kind" && $0.value == "MongoDB ObjectId" })
         XCTAssertTrue(dec.metadata.contains { $0.label == "  Counter" && $0.value == String(0x439011) })
     }
 
@@ -141,7 +141,7 @@ final class IDGeneratorTests: XCTestCase {
         XCTAssertTrue(v1.metadata.contains { $0.label == "  Node" && $0.value.hasPrefix("9e:6b:de:ce:d8:46") })
         let v7 = try await TT.run("id.generate", "017F22E2-79B0-7CC3-98C4-DC0C0C07398F", ["mode": .string("decode")])
         XCTAssertTrue(v7.metadata.contains { $0.value.hasPrefix("UUID v7") })
-        XCTAssertTrue(v7.metadata.contains { $0.label == "  Timestamp" && $0.value.contains("1645557742000 ms") })
+        XCTAssertTrue(v7.metadata.contains { $0.label == "  Unix milliseconds" && $0.value == "1645557742000" })
         let v5 = try await TT.run("id.generate", "cfbff0d1-9375-5685-968c-48ce8b15ae17", ["mode": .string("decode")])
         XCTAssertTrue(v5.metadata.contains { $0.value.hasPrefix("UUID v5") })
         let v4 = try await TT.run("id.generate", "{F81D4FAE-7DEC-41D0-A765-00A0C91E6BF6}", ["mode": .string("decode")])

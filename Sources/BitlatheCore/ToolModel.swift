@@ -222,10 +222,13 @@ public struct MetaRow: Sendable, Equatable, Identifiable {
     public var label: String
     public var value: String
     public var style: Style
-    public init(_ label: String, _ value: String, style: Style = .plain) {
+    /// What Copy puts on the clipboard, where that is not what is shown: "3,735,928,559" pastes as 3735928559.
+    public var copyText: String
+    public init(_ label: String, _ value: String, style: Style = .plain, copy: String? = nil) {
         self.label = label
         self.value = value
         self.style = style
+        self.copyText = copy ?? value
     }
 }
 

@@ -172,7 +172,8 @@ public struct IDGeneratorTool: DevTool {
                 if version == 7, !allZero {
                     let ms = b[0..<6].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) }
                     let d = Date(timeIntervalSince1970: Double(ms) / 1000)
-                    rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d))) · \(ms) ms"))
+                    rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d)))", copy: d.ISO8601Format()))
+                    rows.append(MetaRow("  Unix milliseconds", String(ms), style: .mono))
                     rows.append(MetaRow("  Random", Data(b[8...]).hexString.suffix(14) + " + " + String(format: "%03x", UInt16(b[6] & 0x0F) << 8 | UInt16(b[7])), style: .mono))
                 } else if version == 1 {
                     let timeLow = UInt64(b[0]) << 24 | UInt64(b[1]) << 16 | UInt64(b[2]) << 8 | UInt64(b[3])
@@ -180,7 +181,7 @@ public struct IDGeneratorTool: DevTool {
                     let timeHi = UInt64(b[6] & 0x0F) << 8 | UInt64(b[7])
                     let ts = timeHi << 48 | timeMid << 32 | timeLow
                     let d = Date(timeIntervalSince1970: Double(ts) / 10_000_000 - 12219292800)
-                    rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d)))"))
+                    rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d)))", copy: d.ISO8601Format()))
                     rows.append(MetaRow("  Clock seq", String(format: "0x%04x", UInt16(b[8] & 0x3F) << 8 | UInt16(b[9])), style: .mono))
                     rows.append(MetaRow("  Node", b[10...].map { String(format: "%02x", $0) }.joined(separator: ":") + (b[10] & 1 == 1 ? " (random/multicast)" : " (MAC address)"), style: .mono))
                 } else if version == 4 {
@@ -197,14 +198,15 @@ public struct IDGeneratorTool: DevTool {
                 for c in s.uppercased().prefix(10) { ms = ms * 32 + UInt64(Self.crockford.firstIndex(of: c) ?? 0) }
                 let d = Date(timeIntervalSince1970: Double(ms) / 1000)
                 rows.append(MetaRow(s, "ULID"))
-                rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d))) · \(ms) ms"))
+                rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d)))", copy: d.ISO8601Format()))
+                    rows.append(MetaRow("  Unix milliseconds", String(ms), style: .mono))
                 rows.append(MetaRow("  Randomness", String(s.suffix(16)) + " (80 bits)", style: .mono))
                 out.append("\(s): ULID from \(df.string(from: d))")
             } else if s.count == 24, Detect.isHex(s) {
                 let ts = UInt32(s.prefix(8), radix: 16) ?? 0
                 let d = Date(timeIntervalSince1970: Double(ts))
                 rows.append(MetaRow(s, "MongoDB ObjectId"))
-                rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d)))"))
+                rows.append(MetaRow("  Timestamp", "\(df.string(from: d)) (\(UnixTimeTool.relative(d)))", copy: d.ISO8601Format()))
                 rows.append(MetaRow("  Process random", String(s.dropFirst(8).prefix(10)), style: .mono))
                 rows.append(MetaRow("  Counter", String(Int(s.suffix(6), radix: 16) ?? 0), style: .mono))
                 out.append("\(s): ObjectId from \(df.string(from: d))")
@@ -213,6 +215,8 @@ public struct IDGeneratorTool: DevTool {
                 out.append("\(s): unknown")
             }
         }
+        // One identifier is in the box already: its row says what it is instead of repeating it.
+        if lines.count == 1, let first = rows.first { rows[0] = MetaRow("Kind", first.value, style: first.style) }
         return ToolOutput(text: out.joined(separator: "\n"), metadata: rows)
     }
 

@@ -163,7 +163,7 @@ enum AnswerColumn {
     static func isWide(_ model: SmartBoxModel) -> Bool {
         guard model.screen == .answer, !model.isTyped, model.analysis?.kind != .command, let shown = model.shown else { return false }
         guard let result = shown.result, let output = result.output else { return model.showsInPlace && model.needsWindow }
-        return AnswerShape.of(output, tool: result.tool, facet: result.selectedFacet) == .document && model.needsWindow
+        return AnswerShape.of(output, tool: result.tool, input: result.inputText, facet: result.selectedFacet) == .document && model.needsWindow
     }
 
     static func wantsWindow(_ session: ToolSession, source: String) -> Bool {

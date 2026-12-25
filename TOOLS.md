@@ -42,10 +42,11 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | curl.to-code | cURL → code | ✅ | Swift, Python, JS fetch, Node axios, Go, Rust, PHP, Ruby |
 | code.to-curl | ★ code / raw HTTP → cURL | ✅ | |
 | text.case | String case converter | ✅ | all variants shown at once |
-| number.base | Number base converter | ✅ | 2/8/10/16/32/36/custom, signed, bit width |
+| number.base | Number base converter | ✅ | 2/8/10/16/32/36/Roman/custom, signed, bit width |
 | hex.text | Hex ⇄ ASCII / ★ UTF-8 bytes / ★ binary | ✅ | |
 | convert.bytesize | ★ Byte-size converter | ✅ | |
-| convert.units | ★ Unit converter | ✅ | durations, data rates, px/pt/rem/em |
+| convert.units | ★ Unit converter | ✅ | durations, length, weight, temperature, volume, area, speed, data rates, px/pt/rem/em |
+| math.calc | ★ Calculator | ✅ | percentages, powers, roots, hex/binary operands, leap years, age |
 | csv.viewer | ★ CSV table viewer | ✅ | sort, filter, column stats |
 | convert.markdown-html | ★ Markdown ⇄ HTML | ✅ | |
 

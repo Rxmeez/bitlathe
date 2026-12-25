@@ -6,6 +6,7 @@ import BitlatheCore
 /// own Copy, which turns into a tick.
 public struct AnswerRows: View {
     let rows: [MetaRow]
+    let more: [MetaRow]
     let headline: String?
     let isInWords: Bool
     let notes: [MetaRow]
@@ -13,12 +14,14 @@ public struct AnswerRows: View {
     let copy: (String) -> Void
 
     @State private var cardWidth = Layout.readable
+    @State private var isOpen = false
     @State private var labelWidth: CGFloat = 0
     @State private var copied: Int?
     @State private var forgetting: Task<Void, Never>?
 
     /// - Parameters:
     ///   - rows: a row without a label is a value on its own.
+    ///   - more: facts few people need, folded away under a quiet "More".
     ///   - headline: shown large above the rows, and not said again among them.
     ///   - isInWords: whether the headline is read as a sentence rather than compared letter by letter. Known from its
     ///     row when it has one.
@@ -26,9 +29,10 @@ public struct AnswerRows: View {
     ///   - column: the width of the centred column the rows stand in, scrolling at the edge of the space they are given.
     ///     Without one they are as tall as they need to be, as cards want them, and scroll once there is no room.
     ///   - copy: what a row's Copy does.
-    public init(_ rows: [MetaRow], headline: String? = nil, isInWords: Bool? = nil, notes: [MetaRow] = [], column: CGFloat? = nil,
+    public init(_ rows: [MetaRow], more: [MetaRow] = [], headline: String? = nil, isInWords: Bool? = nil, notes: [MetaRow] = [], column: CGFloat? = nil,
                 copy: @escaping (String) -> Void = { Clipboard.copy($0, toast: nil) }) {
         self.rows = rows
+        self.more = more
         self.headline = headline
         self.isInWords = isInWords ?? rows.first { $0.value == headline }.map { $0.style != .mono } ?? false
         self.notes = notes
@@ -61,7 +65,9 @@ public struct AnswerRows: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { cardWidth = $0 }
             }
         }
-        .onChange(of: rows, initial: true) { labelWidth = Self.labelWidth(rows) }
+        // Measured with the folded rows, so that opening them moves nothing sideways.
+        .onChange(of: rows + more, initial: true) { labelWidth = Self.labelWidth(rows + more) }
+        .onChange(of: more.map(\.label)) { isOpen = false }
     }
 
     /// The room between a row's edge, which shows on hover, and its text.
@@ -83,23 +89,26 @@ public struct AnswerRows: View {
                 .padding(.top, Space.xs)
                 .padding(.bottom, rows.isEmpty && notes.isEmpty ? Space.sm : Space.lg)
         }
+        // Only the fact the headline comes from: another may happen to have the same value.
+        let answering = headline.flatMap { h in rows.firstIndex { $0.value == h } }
         let font = Typography.values(longest: rows.map(\.value.count).max() ?? 0, count: rows.count, width: textWidth - Layout.iconButton - Space.md)
-        ForEach(Array(rows.enumerated()), id: \.offset) { i, row in
+        ForEach(Array((isOpen ? rows + more : rows).enumerated()), id: \.offset) { i, row in
             if row.isHeading {
                 Text(row.label.trimmingCharacters(in: ["─", " "]))
                     .font(.callout.weight(.semibold))
                     .padding(.horizontal, inset).padding(.top, Space.lg).padding(.bottom, Space.xs)
                     .accessibilityAddTraits(.isHeader)
-            } else if headline == nil || row.value != headline {
+            } else if i != answering {
                 AnswerRowView(row: row, valueFont: font, labelWidth: min(labelWidth, textWidth * 0.4), isStacked: textWidth < Layout.inspectorMax, inset: inset,
                               isCopied: copied == i) { copy(row, at: i) }
             }
         }
+        if !more.isEmpty { MoreButton(isOpen: $isOpen, count: more.count).padding(.horizontal, inset).padding(.vertical, Space.sm) }
         if !notes.isEmpty { FactLine(rows: notes).padding(.horizontal, inset).padding(.top, rows.isEmpty ? 0 : Space.lg) }
     }
 
     private func copy(_ row: MetaRow, at index: Int) {
-        copy(row.value)
+        copy(row.copyText)
         copied = index
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
         forgetting?.cancel()
@@ -143,6 +152,28 @@ private extension MetaRow {
     /// Labels start with two spaces when they belong to the row above.
     var isNested: Bool { label.hasPrefix("  ") }
     var name: String { label.trimmingCharacters(in: .whitespaces) }
+}
+
+/// Unfolds the facts that are there for the few who need them.
+private struct MoreButton: View {
+    @Binding var isOpen: Bool
+    let count: Int
+    @State private var hovering = false
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            HStack(spacing: Space.xs) {
+                Text(isOpen ? "Less" : "More")
+                Image(systemName: "chevron.down").imageScale(.small).rotationEffect(.degrees(isOpen ? 180 : 0))
+            }
+            .foregroundStyle(hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.subtle))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering = $0 }
+        .animation(Motion.animation(), value: isOpen)
+        .accessibilityLabel(isOpen ? "Show fewer facts" : "Show \(count) more facts")
+    }
 }
 
 /// The one value that answers the question, as large as fits.

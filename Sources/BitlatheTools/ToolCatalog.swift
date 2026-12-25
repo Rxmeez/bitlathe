@@ -39,6 +39,7 @@ public enum ToolCatalog {
         AnyTool(HexTextTool.self),
         AnyTool(ByteSizeTool.self),
         AnyTool(UnitConverterTool.self),
+        AnyTool(CalculatorTool.self),
         AnyTool(CSVViewerTool.self),
         AnyTool(MarkdownHTMLTool.self),
         // Encoders & decoders

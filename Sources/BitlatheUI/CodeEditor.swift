@@ -143,6 +143,7 @@ public struct CodeEditor: NSViewRepresentable {
 
         context.coordinator.textView = tv
         context.coordinator.copyAnswer = context.environment.copyAnswer
+        context.coordinator.tabStops = context.environment.tabStops
         controller?.textView = tv
         context.coordinator.ruler = ruler
         context.coordinator.apply(self, initial: true)
@@ -160,6 +161,7 @@ public struct CodeEditor: NSViewRepresentable {
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.copyAnswer = context.environment.copyAnswer
+        context.coordinator.tabStops = context.environment.tabStops
         controller?.textView = context.coordinator.textView
         context.coordinator.apply(self, initial: false)
         scroll.rulersVisible = config.lineNumbers
@@ -169,6 +171,7 @@ public struct CodeEditor: NSViewRepresentable {
     public final class Coordinator: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         var parent: CodeEditor
         var copyAnswer: (@MainActor () -> Void)?
+        weak var tabStops: TabStops?
         /// How far text moves up to sit in the middle of its taller line.
         nonisolated(unsafe) private var baselineLift: CGFloat = 0
         private var lastHeight: CGFloat = 0
@@ -237,6 +240,7 @@ public struct CodeEditor: NSViewRepresentable {
                 // ready to go on typing. An edit made elsewhere keeps the caret where it was.
                 let old = tv.selectedRange(), oldLen = (tv.string as NSString).length
                 let wasAtEnd = old.location >= oldLen || abs((p.text as NSString).length - oldLen) > 1
+                tv.isBeingWritten = false
                 tv.textStorage?.setAttributedString(NSAttributedString(string: p.text, attributes: tv.typingAttributes))
                 ruler?.invalidateLineIndex()
                 if p.config.wrap, let clip = tv.enclosingScrollView?.contentView, clip.bounds.origin.x != -clip.contentInsets.left {
@@ -644,10 +648,65 @@ public final class EditorTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
-    // Keep tab key inserting spaces according to the tab width.
+    // MARK: Tab
+
+    /// Typed or clicked into since the text got here. Until then an editor only has the keyboard because it is the main
+    /// thing on the screen, and Tab means "on to the next control".
+    var isBeingWritten = false
+
+    /// The one rule for Tab in the app: it is a character of the text only in a source of several lines that someone is
+    /// writing. Everywhere else it moves the focus, and ⌃Tab always does.
+    var takesTab: Bool { isEditable && coordinator?.parent.onEdit == nil && isBeingWritten && string.utf8.contains(10) }
+
+    override public func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.keyCode == 48, flags.contains(.control), flags.subtracting([.control, .shift]).isEmpty { moveFocus(back: flags.contains(.shift)); return }
+        // Letters, Return and the two deletes; arrows and Esc only look around.
+        let c = event.charactersIgnoringModifiers?.unicodeScalars.first?.value ?? 0
+        if event.keyCode != 48, event.keyCode != 53, !flags.contains(.command), !(0xF700...0xF8FF).contains(c) || event.keyCode == 117 { isBeingWritten = true }
+        super.keyDown(with: event)
+    }
+
+    override public func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        isBeingWritten = true
+    }
+
+    private func moveFocus(back: Bool) {
+        isBeingWritten = false
+        if let window, coordinator?.tabStops?.move(back ? -1 : 1, in: window) == true { return }
+        if back { window?.selectPreviousKeyView(self) } else { window?.selectNextKeyView(self) }
+    }
+
     override public func insertTab(_ sender: Any?) {
+        guard takesTab else { return moveFocus(back: false) }
+        let width = coordinator?.parent.config.tabWidth ?? 4, indent = String(repeating: " ", count: width)
+        // With lines selected they all move in; with less than that it goes where the caret is.
+        guard (string as NSString).substring(with: selectedRange()).utf8.contains(10) else { return insertText(indent, replacementRange: selectedRange()) }
+        changeLines { $0.isEmpty ? $0 : indent + $0 }
+    }
+
+    override public func insertBacktab(_ sender: Any?) {
+        guard takesTab else { return moveFocus(back: true) }
         let width = coordinator?.parent.config.tabWidth ?? 4
-        insertText(String(repeating: " ", count: width), replacementRange: selectedRange())
+        changeLines { line in
+            if line.hasPrefix("\t") { return String(line.dropFirst()) }
+            return String(line.dropFirst(min(width, line.prefix { $0 == " " }.count)))
+        }
+    }
+
+    /// Changes each line the selection touches, as one step to undo.
+    private func changeLines(_ change: (String) -> String) {
+        let text = string as NSString, selected = selectedRange()
+        var range = text.lineRange(for: selected)
+        if range.length > 0, text.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
+        let old = text.substring(with: range), new = old.components(separatedBy: "\n").map(change).joined(separator: "\n")
+        guard new != old, shouldChangeText(in: range, replacementString: new) else { return }
+        textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: new, attributes: typingAttributes))
+        didChangeText()
+        let grown = (new as NSString).length - (old as NSString).length
+        setSelectedRange(selected.length > 0 ? NSRange(location: range.location, length: (new as NSString).length)
+                         : NSRange(location: max(range.location, selected.location + grown), length: 0))
     }
 }
 

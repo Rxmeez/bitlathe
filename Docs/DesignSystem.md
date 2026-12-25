@@ -144,5 +144,15 @@ Minimum window 900 × 600; every tool works there with nothing cut off.
 
 ## Accessibility
 Every control has a label and hint. Keyboard focus order follows the visual
-order, and starts in the source. Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. All
+order, and starts in the source.
+
+**Tab** has one rule. It moves the focus: from the text to Copy, then to the
+options and what else can be done, and back to the text (⇧Tab the other way;
+`tabStop`). Space or Return presses, Esc goes back to the text, and anything else
+typed goes to the text. Only in a source of several lines that someone has typed
+or clicked into since it got its text is Tab a character of the text: it indents,
+⇧Tab takes the indent away. ⌃Tab moves the focus from there as well. In a list of
+choices Tab goes to the next one, and in the box it takes a completion.
+
+Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. All
 signals have text or icon.

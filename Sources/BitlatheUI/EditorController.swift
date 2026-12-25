@@ -63,6 +63,9 @@ public final class EditorController {
     /// Whether `view` is this editor's text, to tell whose the keyboard or a click is.
     public func owns(_ view: NSResponder?) -> Bool { view != nil && view === textView }
 
+    /// Someone is writing a text of several lines here, so Tab belongs to the text.
+    public var isWriting: Bool { textView?.takesTab ?? false }
+
     public var isFocused: Bool { textView.map { $0.window?.firstResponder === $0 } ?? false }
 
     /// How far the text is scrolled down.

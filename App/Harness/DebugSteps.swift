@@ -99,7 +99,7 @@ enum DebugSteps {
         let state: [String: Any] = [
             "screen": app.selectedToolID ?? "", "text": String(box.text.prefix(200)), "format": box.analysis?.formatName ?? "",
             "action": box.current?.key ?? "", "result": String(box.resultText.prefix(400)), "clipboard": String((Clipboard.string ?? "").prefix(400)),
-            "focus": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "palette": app.showPalette,
+            "stop": box.tabStops.current ?? "", "focus": NSApp.keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "none", "palette": app.showPalette,
             "canGoBack": app.canGoBack, "canGoForward": app.canGoForward, "recents": box.recent.count, "offer": app.clipboardOffer?.title ?? "",
             "title": box.shown?.action.headline ?? "", "screenState": String(describing: box.screen), "completions": box.completions.map(\.text),
             "caret": (NSApp.keyWindow?.firstResponder as? NSTextView).map { NSStringFromRange($0.selectedRange()) } ?? "",

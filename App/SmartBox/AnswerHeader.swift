@@ -29,18 +29,20 @@ struct AnswerHeader: View {
                 HStack(spacing: Space.xs) {
                     // A log or code is edited where it stands. Only with a part of it on screen is there another text to see.
                     if shown.action.formatsInPlace, error == nil, !shown.action.tool.isViewer || model.isFiltering {
-                        OriginalToggle(isOn: isOriginal, formats: isEdited) { model.toggleSource() }
+                        OriginalToggle(isOn: isOriginal, formats: isEdited) { model.toggleSource() }.tabStop("original", order: 1, label: isEdited ? "Format" : "Original")
                     }
                     if canRunAgain, let result {
-                        QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.run() }
+                        QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.run() }.tabStop("again", order: 2, label: "New ones")
                     }
                     if let session = shown.session, shown.chain == nil, !shown.action.isComparison, !optionKeysToHide.isSuperset(of: session.tool.optionFields.filter { !$0.advanced }.map(\.key)) {
                         QuietIconButton("Options", symbol: "slider.horizontal.3") { showsOptions = true }
                             .popover(isPresented: $showsOptions, arrowEdge: .bottom) { OptionsPopover(session: session, hiding: optionKeysToHide) }
+                            .tabStop("options", order: 3, label: "Options")
                     }
                     more(result)
                 }
                 MainCopyButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
+                    .tabStop("copy", order: 0, label: copyTitle(isOriginal: isOriginal && error == nil))
                     .disabled(!model.canAccept)
                     .padding(.leading, Space.sm)
             }
@@ -121,7 +123,7 @@ struct AnswerHeader: View {
     private func more(_ result: ToolSession?) -> some View {
         let tool = shown.action.then?.tool ?? shown.action.tool
         return HStack(spacing: Space.xs) {
-            QuietIconButton("Open \(tool.name)", symbol: "arrow.up.forward.app", help: "Open in \(tool.name) (⌥↩)") { model.openTool() }
+            QuietIconButton("Open \(tool.name)", symbol: "arrow.up.forward.app", help: "Open in \(tool.name) (⌥↩)") { model.openTool() }.tabStop("open", order: 4, label: "Open \(tool.name)")
             QuietMenu {
                 Button("Use as the text (⇧⌘↩)", systemImage: "arrow.turn.left.up") { model.replace() }.disabled(!model.canAccept)
                 if let output = result?.output, !output.facets.isEmpty {
@@ -134,6 +136,7 @@ struct AnswerHeader: View {
                 Divider()
                 Button("Save…", systemImage: "square.and.arrow.down") { result?.saveOutput() }.disabled(!model.canAccept)
             }
+            .tabStop("more", order: 5, label: "More")
         }
     }
 }
@@ -177,8 +180,9 @@ struct AnswerFooter: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if let session = shown.result, QueryBar.applies(to: session.tool), shown.error == nil {
                 FooterButton(title: "Filter", keys: "⌘/") { sendFilterKey() }.help(session.tool.id == "json.format" ? "Narrow the result, for example $.user.id" : "Show only what contains a text")
+                    .tabStop("filter", order: 40, label: "Filter")
             }
-            FooterButton(title: "Clear", keys: "esc") { model.clear() }.help("Start again")
+            FooterButton(title: "Clear", keys: "esc") { model.clear() }.help("Start again").tabStop("clear", order: 41, label: "Clear")
         }
     }
 
@@ -189,7 +193,7 @@ struct AnswerFooter: View {
         let rest = actions.filter { action in !visible.contains { $0.offset == action.offset } }
         return HStack(spacing: Space.xs) {
             ForEach(visible, id: \.element.key) { i, action in
-                AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected) { model.choose(i) }
+                AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected) { model.choose(i) }.tabStop("choice \(i)", order: 10 + i, label: titles[i])
             }
             if !rest.isEmpty {
                 Menu {
@@ -207,6 +211,7 @@ struct AnswerFooter: View {
                 }
                 .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
                 .accessibilityLabel("\(rest.count) more things to do with this")
+                .tabStop("rest", order: 30, label: "\(rest.count) more")
             }
         }
         .fixedSize()

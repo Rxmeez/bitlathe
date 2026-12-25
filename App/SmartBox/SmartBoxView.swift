@@ -66,6 +66,7 @@ struct SmartBoxView: View {
             // The original and the formatted text lie on top of each other: swapped, not blended.
             .animation(model.showsInPlace ? nil : Motion.animation(Motion.normal), value: model.isEditingSource)
         }
+        .environment(\.tabStops, model.tabStops)
         .background(surface)
         .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor)))
         .focusedSceneValue(\.toolSession, model.resultSession)
@@ -84,6 +85,7 @@ struct SmartBoxView: View {
         }
         // Going away and straight back, the old screen is gone only after the new one has arrived.
         .onDisappear {
+            model.tabStops.drop()
             guard model.editorOnScreen === editor else { return }
             model.replaceInEditor = nil; model.isUndoing = nil
         }

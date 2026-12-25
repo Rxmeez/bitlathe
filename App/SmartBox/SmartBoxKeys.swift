@@ -26,6 +26,7 @@ struct SmartBoxKeys {
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         let isReturn = event.keyCode == 36 || event.keyCode == 76
 
+        if let isUsed = tab(event, flags: flags, in: window, inField: inField, isWriting: inSource && editor.isWriting) { return isUsed }
         if isReturn {
             switch flags {
             case .command:
@@ -108,6 +109,28 @@ struct SmartBoxKeys {
         return false
     }
 
+    /// Tab moves the focus: from an answer to Copy, then along what can be done with it, and back to the text. Only where
+    /// someone is writing, in a source of several lines, is it a character of the text; ⌃Tab moves on from there too.
+    /// Nil when the key is not about that.
+    private func tab(_ event: NSEvent, flags: NSEvent.ModifierFlags, in window: NSWindow, inField: Bool, isWriting: Bool) -> Bool? {
+        // One of the controls is marked, and has its keys taken care of.
+        if model.tabStops.current != nil { return false }
+        if event.keyCode == 48, flags.subtracting([.shift, .control]).isEmpty {
+            // ⌃Tab goes through the tabs of a window that has any.
+            if flags.contains(.control), window.tabbedWindows?.isEmpty == false { return nil }
+            let step = flags.contains(.shift) ? -1 : 1
+            switch model.screen {
+            case .answer:
+                if inField || isWriting && !flags.contains(.control) { return nil }
+                model.tabStops.move(step, in: window)
+            case .unsure where !isWriting || flags.contains(.control): model.moveHighlight(step)
+            default: return nil
+            }
+            return true
+        }
+        return nil
+    }
+
     /// The formatted document is on screen, and the text it was made from behind it.
     private var standsIn: Bool { model.screen == .answer && model.showsInPlace && !model.showsText }
 
@@ -117,10 +140,10 @@ struct SmartBoxKeys {
         guard standsIn else { return false }
         let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
         guard flags.subtracting([.shift, .option]).isEmpty else { return false }
-        let isDelete = event.keyCode == 51 || event.keyCode == 117, isReturn = event.keyCode == 36 || event.keyCode == 76, isTab = event.keyCode == 48
+        let isDelete = event.keyCode == 51 || event.keyCode == 117, isReturn = event.keyCode == 36 || event.keyCode == 76
         // ⌥ with a letter may be the first half of an accent, which has no character of its own yet.
         let c = (event.characters?.unicodeScalars.first ?? event.charactersIgnoringModifiers?.unicodeScalars.first)?.value ?? 0
-        guard isDelete || isReturn || isTab || (c >= 32 && c != 127 && !(0xF700...0xF8FF).contains(c)) else { return false }
+        guard isDelete || isReturn || (c >= 32 && c != 127 && !(0xF700...0xF8FF).contains(c)) else { return false }
         if model.editInPlace() { return false }
         NSSound.beep()
         return true

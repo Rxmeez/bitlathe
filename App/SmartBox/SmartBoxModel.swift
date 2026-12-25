@@ -64,6 +64,8 @@ final class SmartBoxModel {
     /// The formatted text was clicked into and changed. From then on it is the text in the box, and stays as it is
     /// written: nothing is formatted under the caret.
     private(set) var isEditedInPlace = false
+    /// Where Tab goes from the answer.
+    @ObservationIgnored let tabStops = TabStops()
     /// The text was typed into an empty box rather than pasted: it stays in view above its answer as it grows.
     private(set) var isTyped = false
     /// Ways to finish the request being typed.

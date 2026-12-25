@@ -398,7 +398,9 @@ final class SmartBoxAdvisorTests: XCTestCase {
         // Unknown options, values that are not on offer and invented zones are dropped, the rest kept.
         let plain = try forced("when was 1700000000 again")
         XCTAssertEqual(pick(#"{"tool":"time.unix","unit":"fortnights","bogus":1,"timeZone":"Mars/Olympus"}"#, plain)?.options, [:])
-        XCTAssertEqual(pick(#"{"tool":"time.unix","unit":"ms"}"#, plain)?.options, ["unit": .string("ms")])
+        // How a number is read changes what it says (as milliseconds this one is in 1970). Only the request may decide that.
+        XCTAssertEqual(pick(#"{"tool":"time.unix","unit":"ms"}"#, plain)?.options, [:])
+        XCTAssertEqual(pick(#"{"tool":"time.unix"}"#, try forced("when was 1700000000 ms again"))?.options, ["unit": .string("ms")])
         XCTAssertNil(pick(#"{"tool":"time.unix"}"#, try XCTUnwrap(Advisor.identifyQuery(for: "some words nobody knows", analysis: .notUnderstood, tools: tools))), "the wrong kind of query")
     }
 

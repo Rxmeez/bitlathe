@@ -20,6 +20,14 @@ extension SmartBox.Advisor {
                     options["low"] = .string(String(m.1))
                     options["high"] = .string(String(m.2))
                 }
+            case "number.base":
+                // "from hex", "hex 101", "101 hex": said of the number. "101 in hex" is what it should become.
+                let base = "(hex(?:adecimal)?|binary|octal|decimal)"
+                for pattern in ["\\bfrom " + base + "\\b", "\\b" + base + " (?:number |value )?[0-9a-f]+\\b", "\\b[0-9][0-9a-f]* " + base + "\\b", "\\b[0-9][0-9a-f]* is (?:in )?" + base + "\\b"] {
+                    guard options["inputBase"] == nil, let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+                          let m = regex.firstMatch(in: request, range: NSRange(request.startIndex..., in: request)), let r = Range(m.range(at: 1), in: request) else { continue }
+                    options["inputBase"] = bases.first { request[r].lowercased().hasPrefix($0.name) }.map { .string($0.value) }
+                }
             case "password.hash":
                 if let r = request.range(of: "\\$(?:2[aby]?|argon2\\w*|scrypt|7)\\$\\S+", options: .regularExpression) {
                     options["mode"] = .string("verify")
@@ -37,6 +45,29 @@ extension SmartBox.Advisor {
                 if label.contains("no") || label.contains("without") { if refuses { options[field.key] = .bool(true) } } else if !refuses { options[field.key] = .bool(true) }
             }
             return options
+        }
+
+        /// Options that say how the input is read, not what is done with it.
+        static let readings: Set<String> = ["inputBase", "customBase", "inputHex", "keyIsHex", "unit", "inputMode"]
+        private static let bases: [(name: String, value: String, digits: String)] = [
+            ("hex", "16", "0123456789abcdef"), ("binary", "2", "01"), ("octal", "8", "01234567"), ("decimal", "10", "0123456789"),
+        ]
+
+        /// The action once for each way its input can be read. "hex of 101 in binary" names two bases and says of neither that
+        /// 101 is written in it.
+        static func readings(of action: SmartBox.Action, in request: String) -> [SmartBox.Action] {
+            guard action.tool.id == "number.base", action.options["inputBase"] == nil, let input = action.inputOverride?.lowercased(), !input.isEmpty else { return [action] }
+            let said = SmartBox.Advisor.tokens(request)
+            let likely = bases.filter { base in said.contains { $0.hasPrefix(base.name) } && input.allSatisfy(base.digits.contains) }
+            guard bases.filter({ base in said.contains { $0.hasPrefix(base.name) } }).count >= 2, !likely.isEmpty else { return [action] }
+            return likely.map { base in
+                var one = SmartBox.Action(key: SmartBox.key(action.tool.id, ["inputBase": .string(base.value)]), tool: action.tool, options: action.options.merging(["inputBase": .string(base.value)]) { $1 },
+                                          then: nil, inputOverride: action.inputOverride, opensTool: false, title: "\(input) read as \(base.name)", detail: nil, reason: action.reason, confidence: action.confidence, learned: 0)
+                one.headline = one.title
+                one.reading = one.title
+                one.unmet = action.unmet
+                return one
+            }
         }
 
         private static let named = ["tab": "\t", "comma": ",", "space": " ", "semicolon": ";", "newline": "\n", "colon": ":", "dash": "-", "hyphen": "-", "underscore": "_", "dot": ".", "full stop": ".", "pipe": "|", "slash": "/", "nothing": ""]

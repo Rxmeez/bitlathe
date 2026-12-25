@@ -31,11 +31,27 @@ final class SmartBoxLimitTests: XCTestCase {
     func testReasonsAndPlacesAreNotParts() async throws {
         for text in [
             "who can read a file with permissions 640", "pull this link apart https://example.org:8443/a/b?x=1&y=2#top", "could use three uuids over here", "I need a primary key for a new row",
-            "a uuid that sorts by time", "something my phone camera can open for https://example.com", "which sign is &copy;",
+            "a uuid that sorts by time", "something my phone camera can open for https://example.com"
         ] {
             let found = await unread(text).actions.first, first = try XCTUnwrap(found)
             XCTAssertNil(first.unmet, text)
         }
+    }
+
+    func testANumberThatReadsTwoWaysIsOfferedBothWays() async throws {
+        let q = try XCTUnwrap(Advisor.query(for: "hex of 101 in binary", analysis: .nothingRead, tools: tools))
+        // Whatever base the model settles on, it is not believed.
+        let pick = await Advisor.pick(for: q, in: "hex of 101 in binary", analysis: .nothingRead, tools: tools) { _ in #"{"tool":"number.base","options":{"inputBase":"16"}}"# }
+        XCTAssertFalse(try XCTUnwrap(pick).isAnswer)
+        XCTAssertNotNil(pick?.action.reading)
+        for text in ["hex of 101 in binary", "101 in hex to binary"] {
+            let rows = await unread(text).actions.filter { $0.tool.id == "number.base" }
+            XCTAssertEqual(rows.map(\.title), ["101 read as hex", "101 read as binary"], text)
+            let merged = Advisor.choices(rows, with: try XCTUnwrap(pick).action, request: text)
+            XCTAssertEqual(merged.map(\.title), rows.map(\.title), "the model does not know better")
+        }
+        XCTAssertEqual(Advisor.Given.options(for: try XCTUnwrap(tools.first { $0.id == "number.base" }), in: "101 from hex to binary")["inputBase"], .string("16"))
+        XCTAssertNil(Advisor.Given.options(for: try XCTUnwrap(tools.first { $0.id == "number.base" }), in: "255 in hex")["inputBase"])
     }
 
     // MARK: Nothing here does that

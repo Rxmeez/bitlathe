@@ -14,7 +14,7 @@ extension SmartBox.Advisor {
 
     /// "split 128.50 between 3 people" is not answered by a tool that saw 128.
     static func answers(_ action: SmartBox.Action, request: String, body: String) -> Bool {
-        !action.opensTool && action.unmet == nil && action.reason == reason && givesWhatIsAsked(action, request)
+        !action.opensTool && action.unmet == nil && action.reading == nil && action.reason == reason && givesWhatIsAsked(action, request)
             // "3 days after 2026-12-30" is not answered by 30 December.
             && !SmartBox.leavesNumbersOut(request, action) && leftOver(of: request, body: body, by: action).isEmpty
     }

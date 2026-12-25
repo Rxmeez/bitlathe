@@ -35,7 +35,8 @@ extension SmartBox.Advisor {
                 chosen = SmartBox.Action(key: "open:" + id, tool: tool, options: query.named[id] ?? [:], then: nil, inputOverride: query.found[id]?.input ?? (body.isEmpty ? nil : body), opensTool: true, title: tool.name, detail: "Open",
                                           reason: reason, confidence: 0.5, learned: 0)
             }
-            if let chosen { found.append((owningUp(plainly(chosen), query.request, body: body), chosen.opensTool && (chosen.inputOverride ?? "").isEmpty ? strength - 2 : strength)) }
+            // Two ways to read it are two rows.
+            for chosen in chosen.map({ Given.readings(of: $0, in: query.request) }) ?? [] { found.append((owningUp(plainly(chosen), query.request, body: body), chosen.opensTool && (chosen.inputOverride ?? "").isEmpty ? strength - 2 : strength)) }
         }
         return found.enumerated().sorted { ($1.element.strength, $0.offset) < ($0.element.strength, $1.offset) }.prefix(condition == nil ? limit : 1).map(\.element.action)
     }
@@ -48,6 +49,7 @@ extension SmartBox.Advisor {
         named.headline = a.headline
         named.secondaryInput = a.secondaryInput
         named.answerFact = a.answerFact
+        named.reading = a.reading
         return named
     }
 
@@ -75,7 +77,7 @@ extension SmartBox.Advisor {
     private static let everydayWords = Set([
         "test", "tests", "unit", "units", "line", "lines", "read", "check", "time", "date", "order", "list", "name", "names", "type", "types", "image", "host", "page", "code", "key", "row", "record", "user", "people", "person",
         "find", "count", "work", "job", "build", "run", "value", "message", "color", "clean", "fix", "broken", "error", "reverse", "many", "long", "day", "week", "hour", "minute", "number", "word", "sign", "link", "path",
-        "workflow", "action", "version", "latest", "release", "web", "site", "response", "request", "server", "change", "changed", "old", "new", "same", "table", "script", "function", "project", "app", "phone",
+        "workflow", "action", "version", "latest", "release", "web", "site", "response", "request", "server", "change", "changed", "old", "new", "same", "table", "script", "function", "project", "app",
     ].map(stem))
 
     /// How many tools a word belongs to.
@@ -199,6 +201,8 @@ extension SmartBox.Advisor {
     /// The choices once the model has spoken. Its pick leads, unless the request says nothing of that tool and speaks plainly of
     /// another: "something my phone camera can open" is about a code to scan, whatever was picked.
     public static func choices(_ actions: [SmartBox.Action], with pick: SmartBox.Action, request: String, limit: Int = 6) -> [SmartBox.Action] {
+        // Both readings are on offer already, and the model does not know better which was meant.
+        if pick.reading != nil, actions.contains(where: { $0.reading == pick.reading }) { return actions }
         var rest = actions.filter { $0.tool.id != pick.tool.id }
         let yields = strength(of: pick.tool.id, in: request) < 0.5 && (rest.first.map { !$0.reason.hasPrefix("Works on") && strength(of: $0.tool.id, in: request) >= 1.5 } ?? false)
         rest.insert(pick, at: yields ? 1 : 0)

@@ -158,15 +158,17 @@ public struct ResultVariants: View {
     public var body: some View {
         let titles = Self.titles(session)
         if titles.count > 1 {
-            let picker = Picker("Show", selection: Binding(get: { session.selectedFacet ?? "" }, set: { session.selectedFacet = $0.isEmpty ? nil : $0 })) {
-                ForEach(titles, id: \.tag) { Text($0.title).tag($0.tag) }
+            let chosen = Binding(get: { session.selectedFacet ?? "" }, set: { session.selectedFacet = $0.isEmpty ? nil : $0 })
+            Group {
+                if titles.count == 2, !compact {
+                    Picker("Show", selection: chosen) { ForEach(titles, id: \.tag) { Text($0.title).tag($0.tag) } }
+                        .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Show")
+                } else {
+                    // In a narrow header the choice shortens rather than the title beside it.
+                    ChoiceMenu("Show", titles.map { OptionChoice($0.tag, $0.title) }, selection: chosen).frame(maxWidth: compact ? Layout.optionControl : nil)
+                }
             }
-            .labelsHidden()
             .help("Choose what to show and copy")
-            .accessibilityLabel("Show")
-            // In a narrow header the choice shortens rather than the title beside it.
-            if titles.count == 2, !compact { picker.pickerStyle(.segmented).fixedSize() }
-            else { picker.pickerStyle(.menu).fixedSize(horizontal: !compact, vertical: true).frame(maxWidth: compact ? Layout.optionControl : nil) }
         }
     }
 

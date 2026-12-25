@@ -82,8 +82,10 @@ private struct OptionControl: View {
             if case .toggle = field.kind { EmptyView() } else if !namesItself { Text(field.label).foregroundStyle(Palette.subtle) }
             switch field.kind {
             case .toggle: Toggle(field.label, isOn: value.bool).toggleStyle(.checkbox)
-            case .picker(let choices): picker(choices, value).pickerStyle(.menu).tint(Palette.subtle)
-            case .segmented(let choices): picker(choices, value).pickerStyle(.segmented)
+            case .picker(let choices): ChoiceMenu(field.label, choices, selection: value.string)
+            case .segmented(let choices):
+                Picker(field.label, selection: value.string) { ForEach(choices) { Text($0.label).tag($0.value) } }
+                    .pickerStyle(.segmented).labelsHidden().accessibilityLabel(field.label)
             case .stepper(let low, let high, let step): NumberField(field: field, value: value.int, range: low...high, step: step)
             case .slider(let low, let high):
                 Slider(value: value.double, in: low...high).frame(width: Self.sliderWidth).accessibilityLabel(field.label)
@@ -98,10 +100,6 @@ private struct OptionControl: View {
         .font(.callout)
         .fixedSize()
         .help(field.help ?? field.label)
-    }
-
-    private func picker(_ choices: [OptionChoice], _ value: Binding<OptionValue>) -> some View {
-        Picker(field.label, selection: value.string) { ForEach(choices) { Text($0.label).tag($0.value) } }.labelsHidden().accessibilityLabel(field.label)
     }
 }
 

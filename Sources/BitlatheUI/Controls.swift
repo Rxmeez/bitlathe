@@ -79,6 +79,40 @@ public struct QuietMenu<Content: View>: View {
     }
 }
 
+/// One of several, as a word that opens a menu. The system's own has an accent-coloured end, which beside Copy is one
+/// coloured control too many. `fills`: as wide as the place it is given, so that several line up.
+public struct ChoiceMenu: View {
+    let title: String
+    let choices: [OptionChoice]
+    @Binding var selection: String
+    let fills: Bool
+    public init(_ title: String, _ choices: [OptionChoice], selection: Binding<String>, fills: Bool = false) {
+        self.title = title; self.choices = choices; _selection = selection; self.fills = fills
+    }
+
+    private var chosen: String { choices.first { $0.value == selection }?.label ?? selection }
+
+    public var body: some View {
+        Menu {
+            Picker(title, selection: $selection) { ForEach(choices) { Text($0.label).tag($0.value) } }.pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: Space.xs) {
+                Text(chosen).foregroundStyle(.primary).lineLimit(1)
+                if fills { Spacer(minLength: 0) }
+                Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+            }
+            .font(.callout)
+            .padding(.horizontal, Space.sm)
+        }
+        .menuStyle(.button)
+        .buttonStyle(QuietButtonStyle(isOn: true))
+        .menuIndicator(.hidden)
+        .fixedSize(horizontal: !fills, vertical: true)
+        .accessibilityLabel(title)
+        .accessibilityValue(chosen)
+    }
+}
+
 /// "Original ⌘E": the text as it was given, in place of what was made of it.
 public struct OriginalToggle: View {
     let title: String

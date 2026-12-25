@@ -113,10 +113,7 @@ private struct OptionRow: View {
             switch field.kind {
             case .toggle: beside(width: nil) { Toggle(field.label, isOn: value.bool).toggleStyle(.switch).controlSize(.small).labelsHidden() }
             case .picker(let choices), .segmented(let choices):
-                beside {
-                    Picker(field.label, selection: value.string) { ForEach(choices) { Text($0.label).tag($0.value) } }
-                        .labelsHidden().pickerStyle(.menu).fillsItsPlace()
-                }
+                beside { ChoiceMenu(field.label, choices, selection: value.string, fills: true) }
             case .stepper(let low, let high, let step): beside { NumberField(field: field, value: value.int, range: low...high, step: step) }
             case .slider(let low, let high):
                 beside {
@@ -166,17 +163,5 @@ private struct OptionRow: View {
         }
         .padding(.vertical, Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-private extension View {
-    /// Menus as wide as one another, rather than each as wide as what is chosen in it.
-    @ViewBuilder
-    func fillsItsPlace() -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26, *) { buttonSizing(.flexible) } else { self }
-        #else
-        self
-        #endif
     }
 }

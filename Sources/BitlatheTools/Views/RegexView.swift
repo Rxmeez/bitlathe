@@ -89,16 +89,9 @@ struct RegexView: View {
                 .accessibilityLabel("Regular expression pattern")
             Text("/").foregroundStyle(Palette.subtle).accessibilityHidden(true)
             ForEach(Self.flagInfo, id: \.0) { f in flagChip(f.0, help: f.1) }
-            Picker("Engine", selection: engine) {
-                Text("ICU").tag("icu")
-                Text("JavaScript").tag("js")
-            }
-            .labelsHidden()
-            .fixedSize()
-            .font(.callout)
-            .padding(.leading, Space.sm)
-            .help("Regex engine: ICU (as in Swift and close to PCRE) or JavaScript")
-            .accessibilityLabel("Regex engine")
+            ChoiceMenu("Regex engine", [OptionChoice("icu", "ICU"), OptionChoice("js", "JavaScript")], selection: engine)
+                .padding(.leading, Space.sm)
+                .help("Regex engine: ICU (as in Swift and close to PCRE) or JavaScript")
         }
         .font(.system(size: Layout.lineFontSize, design: .monospaced))
         .padding(.leading, Space.lg)

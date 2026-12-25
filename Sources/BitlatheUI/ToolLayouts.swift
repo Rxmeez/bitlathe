@@ -262,7 +262,8 @@ public struct DocumentScreen<Alternate: View>: View {
     @ViewBuilder
     private var controls: some View {
         if !session.inputText.isEmpty {
-            ResultStatus(session: session)
+            // A check has its verdict in the title already.
+            if session.option("mode").stringValue != "validate" { ResultStatus(session: session) }
             Picker("Show", selection: Binding(get: { shown }, set: { show($0); formatsNext = false })) {
                 Text(formattedTitle).tag(Face.formatted)
                 if let alternateTitle { Text(alternateTitle).tag(Face.alternate) }

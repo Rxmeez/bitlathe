@@ -22,6 +22,7 @@ struct UnsureView: View {
             .padding(.top, Space.sm)
             ScrollView {
                 VStack(spacing: Space.xxs) {
+                    if let late = model.late { LateRow(late: late, isHighlighted: model.highlighted == SmartBoxModel.lateRow) { model.choose(SmartBoxModel.lateRow) } }
                     ForEach(actions, id: \.element.key) { i, action in
                         ChoiceRow(action: action, index: i, isHighlighted: i == model.highlighted) { model.choose(i) }
                     }
@@ -54,13 +55,16 @@ struct UnsureView: View {
         model.analysis.map { SmartBox.introduction(to: model.text, $0) } ?? ("", "")
     }
 
+    /// Once the choices are up, the place above them says that the model is still busy.
+    private var isWaiting: Bool { model.isAskingModel && model.late == nil }
+
     private var title: String {
         if model.isReconsidering { return "What is it, then?" }
-        return model.isAskingModel ? "Working out what you mean" : introduction.title
+        return isWaiting ? "Working out what you mean" : introduction.title
     }
 
     private var detail: String {
-        if model.isAskingModel { return "Asking the model on this Mac" }
+        if isWaiting { return "Asking the model on this Mac" }
         if model.isReconsidering { return "Pick what you would like instead." }
         if let label = model.modelLabel { return "Perhaps: \(label)" }
         return introduction.detail
@@ -70,6 +74,7 @@ struct UnsureView: View {
 /// A few words on what each choice gives.
 enum ChoiceText {
     static func explanation(_ action: SmartBox.Action) -> String {
+        if let condition = action.unmet { return "Not done: “\(condition)”" }
         if action.reason == SmartBox.Advisor.reason { return "A guess by the model on this Mac" }
         let known = ["string.inspect": "Characters, words, lines and anything invisible", "text.case": "camelCase, snake_case, Title Case and more",
                      "text.lines": "Sort, remove duplicates, trim or number", "hash.generate": "MD5, SHA-256, BLAKE3 and others",
@@ -85,9 +90,34 @@ enum ChoiceText {
     }
 }
 
+/// The place kept for a model that takes its time. As tall as a choice, whatever is in it.
+private struct LateRow: View {
+    let late: SmartBoxModel.Late
+    let isHighlighted: Bool
+    let choose: () -> Void
+
+    var body: some View {
+        switch late {
+        case .found(let action): ChoiceRow(action: action, index: nil, isHighlighted: isHighlighted, choose: choose)
+        case .asking, .nothing:
+            HStack(spacing: Space.md) {
+                Image(systemName: "sparkle").frame(width: SmartMetrics.iconButton)
+                Text(late == .asking ? "Still asking the model on this Mac" : "The model on this Mac had nothing to add").font(.callout)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(Palette.subtle)
+            .padding(.horizontal, Space.sm)
+            .frame(height: SmartMetrics.choiceHeight)
+            .padding(.horizontal, -Space.sm)
+            .accessibilityElement(children: .combine)
+        }
+    }
+}
+
 private struct ChoiceRow: View {
     let action: SmartBox.Action
-    let index: Int
+    /// Nil for the place above the list, which the arrows reach.
+    let index: Int?
     let isHighlighted: Bool
     let choose: () -> Void
     @State private var hovering = false
@@ -104,7 +134,7 @@ private struct ChoiceRow: View {
                 }
                 Spacer(minLength: Space.md)
                 if action.opensTool { Text("Opens the tool").font(.callout).foregroundStyle(Palette.subtle) }
-                Keycap("⌘\(index + 1)")
+                Keycap(index.map { "⌘\($0 + 1)" } ?? "↑")
             }
             .padding(.horizontal, Space.sm)
             .frame(height: SmartMetrics.choiceHeight)

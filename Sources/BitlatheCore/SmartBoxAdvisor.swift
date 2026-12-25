@@ -24,7 +24,7 @@ extension SmartBox {
             /// The whole text in the box.
             public let text: String
             /// The line of it that asks.
-            let request: String
+            public let request: String
             /// System instructions for the model. The same for every query of a kind, so the helper can read them ahead of time.
             public let instructions: String
             public let prompt: String
@@ -42,6 +42,8 @@ extension SmartBox {
             let found: [String: Material]
             /// The tools that read the data beside the request, when it is certain what that data is.
             let dataTools: Set<String>?
+            /// Tools the request speaks against ("not yaml"), or that are known to fail.
+            let unfit: Set<String>
             /// Options the request names outright ("md5", "tokyo"), also found without the model.
             let named: [String: OptionValues]
 
@@ -116,7 +118,7 @@ extension SmartBox {
             let dataTools: Set<String>? = (material.bodyDetections.first?.score.confidence ?? 0) >= 0.9 ? Set(material.fits.keys)
                 : SmartBox.looksLikeBrokenJSON(body) ? Set(material.fits.keys).union(["json.format"]).subtracting(["text.case"]) : nil
             return Query(kind: .request, text: trimmed, request: request, instructions: requestInstructions, prompt: prompt, shortlist: shortlist.map(\.id),
-                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: dataTools, named: named)
+                         schema: json(schema), followUps: json(followUps), leftOut: leftOut, found: found, dataTools: dataTools, unfit: unfit, named: named)
         }
 
         /// Whether a line above code or a log belongs to it.
@@ -152,7 +154,10 @@ extension SmartBox {
                 guard let query = next, !Task.isCancelled, let reply = await ask(query), let action = action(fromReply: reply, query: query, tools: tools) else { return nil }
                 // A second idea has to give a result. An empty tool to open would be a guess on top of a mistake.
                 if round > 0, action.opensTool { return nil }
-                if await works(action) { return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? "")) }
+                if await works(action) {
+                    let action = withCondition(action, query.request)
+                    return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? ""))
+                }
                 next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
             }
             return nil
@@ -201,7 +206,6 @@ extension SmartBox {
             // What the request says outright beats what the model made of it.
             let options = accepted(picked.options, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
 
-            let said = String(query.text.prefix { $0 != "\n" })
             // The data is the person's own text or nothing: a model may not supply it.
             var material = query.found[tool.id]
             if material == nil, vocabulary[tool.id]?.takesWords != false, let said = picked.data, let own = verbatim(said, in: query.text) { material = Material(input: own) }
@@ -226,7 +230,7 @@ extension SmartBox {
             if makes, !wantsSomethingMade(query.request) { return nil }
             // "a random number between 1 and 100": what would be made has nothing to do with those numbers.
             if makes, leftOver(of: query.request, body: "", by: make(input: "", opens: false)).contains(where: { $0.first?.isNumber == true }) { return nil }
-            if tool.io.input == .none { let action = make(input: "", opens: false); return leavesNumbersOut(said, action) ? nil : action }
+            if tool.io.input == .none { return make(input: "", opens: false) }
             if tool.id == "id.generate", options["mode"]?.stringValue != "decode" {
                 // It makes something from nothing. The session wants some text to run on, and the tool takes a long one for an id to decode.
                 return make(input: "new", opens: false)
@@ -348,7 +352,7 @@ extension SmartBox {
             let sample = trimmed.count > sampleLength ? String(trimmed.prefix(sampleLength)) + "…" : trimmed
             let schema: [String: Any] = ["type": "object", "name": "Identification", "properties": [["name": "label", "schema": ["type": "string"]]]]
             return Query(kind: .identify, text: trimmed, request: "", instructions: identifyInstructions, prompt: "Text:\n" + sample, shortlist: [],
-                         schema: json(schema), followUps: "{}", leftOut: [], found: [:], dataTools: nil, named: [:])
+                         schema: json(schema), followUps: "{}", leftOut: [], found: [:], dataTools: nil, unfit: [], named: [:])
         }
 
         static let identifyInstructions = """
@@ -387,6 +391,8 @@ extension SmartBox {
             guard !output.payload.isEmpty || !output.metadata.isEmpty else { return false }
             // One version is nothing to compare.
             if action.tool.id == "semver.compare", action.options["mode"] == nil, !input.contains("\n") { return false }
+            // "python project ignore" is no template, and an empty file with a warning is no answer.
+            if action.tool.id == "gitignore.build", !output.warnings.isEmpty { return false }
             if output.isValid == false { return action.tool.category == .format }
             guard let text = output.payload.text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return true }
             // An encoder or a converter that gives the text back had nothing to do.
@@ -416,9 +422,11 @@ extension SmartBox {
                 case .segmented(let choices), .picker(let choices):
                     // A value said outright beats a word that implies one, and the default is not news: "a password I can
                     // remember" says password, and means a passphrase.
+                    // "make this title url friendly": there the title is the data.
+                    let nouns = Set(zip(tokens(request), tokens(request).dropFirst()).filter { ["this", "my", "the", "our", "that"].contains($0.0) }.map(\.1))
                     let outright = choices.filter { c in
                         c.value.count >= 2 && !["all", "auto", "none", "custom", "text"].contains(c.value)
-                            && said.contains { $0 == c.value.lowercased() || $0 == c.label.lowercased() }
+                            && said.subtracting(tool.id == "text.case" ? nouns : []).contains { $0 == c.value.lowercased() || $0 == c.label.lowercased() }
                     }
                     let implied = choices.filter { c in
                         entry?.means["\(f.key)=\(c.value)"].map { !stems.isDisjoint(with: tokens($0).map(stem)) } ?? false
@@ -430,6 +438,9 @@ extension SmartBox {
                 default: break
                 }
             }
+            // Something encoded is there to be read, unless the request says to encode it.
+            if tool.category == .encode, options["mode"] == nil, let data, stems.isDisjoint(with: ["encode", "escape"].map(stem)), Finder.isEncoded(data, for: tool.id),
+               tool.optionFields.contains(where: { $0.key == "mode" }) { options["mode"] = .string("decode") }
             if tool.io.input == .none || tool.id == "id.generate" { options.merge(numbers(of: tool, in: request)) { _, n in n } }
             // One thing was asked for unless the request says otherwise; these tools make five.
             if ["id.generate", "random.string"].contains(tool.id), options["count"] == nil { options["count"] = .int(1) }
@@ -443,7 +454,8 @@ extension SmartBox {
             var options: OptionValues = [:]
             for (i, w) in words.enumerated() {
                 guard let n = Int(w) ?? numberWords[w], n > 0, n <= 10_000 else { continue }
-                let next = i + 1 < words.count ? stem(words[i + 1]) : ""
+                // "twenty random characters" is one string of twenty.
+                let next = words[(i + 1)...].first { !["random", "lowercase", "uppercase", "alphanumeric", "secure", "different"].contains($0) }.map(stem) ?? ""
                 let isLength = ["character", "char", "digit", "letter", "symbol", "long"].map(stem).contains(next)
                 let key = isLength ? "length" : next == "word" && tool.id == "random.string" ? "words" : ["byte", "bit"].contains(next) ? "bytes" : "count"
                 guard let field = tool.optionFields.first(where: { $0.key == key }), case .stepper(let low, let high, _) = field.kind, options[key] == nil else { continue }

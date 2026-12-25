@@ -32,6 +32,8 @@ public enum SmartBox {
         public var headline: String? = nil
         /// Second text for tools that take two (comparing): "compare A with B" fills both sides.
         public var secondaryInput: String? = nil
+        /// A condition of the request this does not meet ("but not the header"). Said wherever the action is offered or shown.
+        public var unmet: String? = nil
         /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".
         public var answerFact: String? = nil
         /// What a slip of the keys was taken for, to show beside the answer: "Read as “uuids”".

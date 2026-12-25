@@ -243,6 +243,115 @@ final class SmartBoxAdvisorTests: XCTestCase {
         }
     }
 
+    // MARK: Conditions and suggestions
+
+    func testAConditionNoOptionMeetsIsNeverAnAnswer() async throws {
+        for (text, reply, condition) in [
+            ("could you uppercase this but not the last word: we open at nine", #"{"tool":"text.case","options":{"target":"upper"},"data":"we open at nine"}"#, "but not the last word"),
+            ("I want these sorted except the header\nname\nzoe\nadam", #"{"tool":"text.lines","options":{"operation":"sort"}}"#, "except the header"),
+        ] {
+            let pick = await Advisor.pick(for: try forced(text), in: text, analysis: .notUnderstood, tools: tools) { _ in reply }
+            let made = try XCTUnwrap(pick, text)
+            XCTAssertFalse(made.isAnswer, text)
+            XCTAssertEqual(made.action.unmet, condition)
+        }
+    }
+
+    func testAConditionTheRulesPassedOverIsSaid() async throws {
+        let text = "prettify this except the nested part\n{\"a\":{\"b\":1},\"c\":2}"
+        let screen = await Advisor.withSuggestions(try analyse(text), for: text, tools: tools)
+        XCTAssertEqual(screen.actions.first?.unmet, "except the nested part")
+        // Words inside the data are not conditions.
+        let quoted = #"{"note":"everything except the header"}"#
+        let plain = await Advisor.withSuggestions(try analyse(quoted), for: quoted, tools: tools)
+        XCTAssertNil(plain.actions.first?.unmet)
+    }
+
+    func testTheRequestIsNoPartOfTheData() async throws {
+        for (text, data) in [
+            ("{\"a\":1,\"b\":[1,2,}\nwhere is the mistake", "{\"a\":1,\"b\":[1,2,}"),
+            ("red%20kite%3F in plain letters", "red%20kite%3F"),
+            ("turn &lt;br&gt; back into the real characters", "&lt;br&gt;"),
+        ] {
+            let screen = await Advisor.withSuggestions(try analyse(text), for: text, tools: tools)
+            XCTAssertEqual(screen.actions.first?.inputOverride, data, text)
+        }
+        let whole = "Fish &amp; chips are good"
+        let screen = await Advisor.withSuggestions(try analyse(whole), for: whole, tools: tools)
+        XCTAssertNil(screen.actions.first?.inputOverride, "all of it is data")
+    }
+
+    func testARangeIsNotOneOfItsVersions() async throws {
+        let text = "does ~2.3.0 let 2.4.0 in"
+        let q = try forced(text)
+        let made = try XCTUnwrap(pick(#"{"tool":"semver.compare"}"#, q))
+        XCTAssertFalse(Advisor.answers(made, request: text, body: ""), made.inputOverride ?? "")
+    }
+
+    func testMoreWaysOfAskingAreHeard() throws {
+        for text in ["mint a ulid for me", "a passphrase of five words would be great", "sha256 sum, input is hedgehog", "Z29vZCBuaWdodA== reads what once decoded"] { XCTAssertTrue(Advisor.asks(text), text) }
+        for text in ["the new passphrase would be sent by post", "thanks for the review", "Deploy finished, all checks are green"] { XCTAssertFalse(Advisor.asks(text), text) }
+    }
+
+    func testAHalfUnderstoodPickIsNoAnswer() async throws {
+        let ignore = "what should a python project ignore in git"
+        let made = await Advisor.pick(for: try forced(ignore), in: ignore, analysis: .notUnderstood, tools: tools) { _ in #"{"tool":"gitignore.build","data":"python project ignore"}"# }
+        XCTAssertFalse(made?.isAnswer ?? false, "there is no template of that name")
+        let characters = try forced("twenty random characters for a db password")
+        let password = try XCTUnwrap(pick(#"{"tool":"random.string"}"#, characters))
+        XCTAssertEqual(password.options["count"], .int(1), "one string of twenty, not twenty strings")
+        let changed = try analyse("what changed here\ncolor: red\ncolor: blue")
+        XCTAssertEqual(changed.actions.first?.tool.id, "text.diff")
+    }
+
+    func testATimeWithARequestBehindItIsNotALog() throws {
+        XCTAssertNotNil(Advisor.query(for: "2024-06-01T14:00:00Z for someone sitting in new york", analysis: try analyse("2024-06-01T14:00:00Z for someone sitting in new york"), tools: tools))
+        XCTAssertEqual(try analyse("2024-06-01T14:00:00Z ERROR worker failed in 3 s").formatKey, "log.view")
+    }
+
+    func testAnotherFormatIsNotACondition() {
+        XCTAssertNil(Advisor.condition(in: "can I have this without the yaml"))
+        XCTAssertNil(Advisor.condition(in: "sort these please"))
+        XCTAssertEqual(Advisor.condition(in: "uppercase only the first word: hello big world"), "only the first word")
+    }
+
+    func testToolsTheRequestSpeaksOfLeadTheChoices() async throws {
+        let text = "something my phone camera can open for https://example.com"
+        let screen = await Advisor.withSuggestions(.notUnderstood, for: text, tools: tools)
+        XCTAssertEqual(screen.actions.first?.tool.id, "qr.code")
+        XCTAssertEqual(screen.actions.first?.inputOverride, "https://example.com")
+        // The model may pick the link's own tool. The request speaks of a camera, so the code stays in front.
+        let url = try XCTUnwrap(pick(#"{"tool":"url.parse","data":"https://example.com"}"#, try forced(text)))
+        XCTAssertEqual(Advisor.choices(screen.actions, with: url, request: text).prefix(2).map(\.tool.id), ["qr.code", "url.parse"])
+    }
+
+    func testTextThatAsksForNothingGetsNoSuggestions() async throws {
+        for text in ["The QR code on the poster was printed upside down.", "hello"] {
+            let rules = try analyse(text), screen = await Advisor.withSuggestions(rules, for: text, tools: tools)
+            XCTAssertEqual(screen.actions.map(\.key), rules.actions.map(\.key), text)
+        }
+    }
+
+    func testDataWithARequestNobodyActedOnSaysSo() async throws {
+        let text = "my cluster wants yaml not this\n{\"replicas\":3}"
+        let screen = await Advisor.withSuggestions(try analyse(text), for: text, tools: tools)
+        XCTAssertEqual(screen.actions.first?.tool.id, "json.format", "what is known keeps its place")
+        XCTAssertNotNil(screen.actions.first?.unmet)
+        XCTAssertEqual(screen.actions.dropFirst().first?.tool.id, "convert.yaml-json")
+        let token = "is this token still good\n" + Self.jwt
+        let decoded = await Advisor.withSuggestions(try analyse(token), for: token, tools: tools)
+        XCTAssertNil(decoded.actions.first?.unmet, "a decoded token is about the token")
+    }
+
+    func testAPickBesideDataMovesNothingOnceItMayBeRead() throws {
+        let q = try forced("my cluster wants yaml not this\n{\"replicas\":3}")
+        let yaml = try XCTUnwrap(pick(#"{"tool":"convert.yaml-json"}"#, q)), json = try analyse(#"{"replicas":3}"#).actions
+        XCTAssertEqual(Advisor.beside(json, with: yaml, isFresh: true).dropFirst().first?.key, yaml.key)
+        let late = Advisor.beside(json, with: yaml, isFresh: false, limit: json.count + 1)
+        XCTAssertEqual(late.map(\.key), json.map(\.key) + [yaml.key])
+        XCTAssertEqual(Advisor.beside(json, with: yaml, isFresh: false, limit: json.count).map(\.key), json.map(\.key), "no room")
+    }
+
     func testAGuessAtTheKindDoesNotContradictTheRules() throws {
         let text = "AB-1023-XZ / lot 77 / rev C", query = try XCTUnwrap(Advisor.identifyQuery(for: text, analysis: .notUnderstood, tools: tools))
         XCTAssertEqual(Advisor.identification(fromReply: #"{"label":"Item code"}"#, query: query), "Item code")

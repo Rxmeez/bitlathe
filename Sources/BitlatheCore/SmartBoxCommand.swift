@@ -196,7 +196,7 @@ extension SmartBox {
         private static let secretWords = Lexicon<Secret>([
             ("a|an|some|new|random|secure|strong|good|safe|unique|fresh|another|of|with|that|made|please|me|value|cryptographically|very|really|generated|generator|containing|the", .noise),
             ("give|make|get|show|create|generate|produce|print|build|roll|output|write me|us?", .noise), ("at least", .noise), ("that|which is|are", .noise), ("long", .noise), ("in|as hex", .shape("hex")), ("in|as base64", .shape("base64")),
-            ("easy to remember|type", .kind("passphrase")), ("memorable password?", .kind("passphrase")), ("diceware", .kind("passphrase")),
+            ("easy to remember|type", .kind("passphrase")), ("i|we can|could actually|easily|really? remember|memorise|memorize", .kind("passphrase")), ("memorable password?", .kind("passphrase")), ("diceware", .kind("passphrase")),
             ("password", .kind("password")), ("passphrase", .kind("passphrase")), ("pin code|number?", .kind("pin")), ("number code", .kind("pin")), ("code", .kind("pin")), ("hex string|key|token|secret|value|bytes|number?", .kind("hex")),
             ("token", .kind("token")), ("secret key?", .kind("token")), ("api|session|signing|jwt key|token|secret", .kind("token")), ("key", .kind("token")),
             ("base64 string|key|token|secret?", .kind("base64")), ("urlsafe base64? string|key|token|secret?", .kind("base64url")), ("base64url string|key|token?", .kind("base64url")),

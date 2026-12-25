@@ -38,7 +38,7 @@ extension SmartBox.Advisor {
                 if Detect.shape(above) != nil, !line.hasSuffix("?") { return nil }
                 // The end of a list looks like this too, so more is asked of it than of a first line: it has to
                 // speak of the data, and a mere remark ("my boss only opens spreadsheets") only counts under a format.
-                guard isAsking && (pointsAtData(line) || isAboutIt) || isAboutIt && line.split(separator: " ").count >= 3 else { return nil }
+                guard isAsking && (pointsAtData(line) || isAboutIt || SmartBox.looksLikeBrokenJSON(above)) || isAboutIt && line.split(separator: " ").count >= 3 else { return nil }
                 return Reading(request: line, body: above)
             }
         }
@@ -145,9 +145,17 @@ extension SmartBox.Advisor {
                 let pointed = pointsAtData(joined) || !Set(words.dropFirst()).isDisjoint(with: ["me", "my"])
                 if overData || makes || pointed || !Finder.pieces(in: line).isEmpty || line.contains(": ") { signs.append(.order) }
             }
-            if joined.range(of: "^(i|i'd|i'm|im) (\\w+ )?(need|want|like|have to|trying|looking for|can't|cannot|cant|wish|forgot)\\b|^(need|want|wanna|looking for|gimme|lemme|help)\\b", options: .regularExpression) != nil { signs.append(.wish) }
+            if joined.range(of: "^(i|i'd|i'm|im) (\\w+ )?(need|want|like|have to|trying|looking for|can't|cannot|cant|wish|forgot)\\b|^(need|want|wanna|looking for|gimme|lemme|help)\\b|^run .+ (over|through|on) ", options: .regularExpression) != nil { signs.append(.wish) }
         }
         let words = plainWords(line), pieces = Finder.pieces(in: line)
+        // "mint a ulid for me", "a passphrase would be great": said to whoever is to do it. It has to name something of ours.
+        if signs.isEmpty, !ended, words.count <= 14, Set(words).isDisjoint(with: done), words.contains(where: isToolWord) || !pieces.isEmpty,
+           line.range(of: "(?i)\\bwould be (?:great|nice|lovely|good|handy|perfect|useful|helpful|enough)\\b|\\b(?:for me|please|pls|thanks|thank you|thx)\\b", options: .regularExpression) != nil { signs.append(.wish) }
+        // "Z29vZA== reads what once decoded": the question comes after the data.
+        if signs.isEmpty, !ended, let first = pieces.first, line.hasPrefix(first.text), words.contains(where: { ["what", "which", "when", "who", "why", "how"].contains($0) }) { signs.append(.question) }
+        // "sha256 sum, input is hedgehog": a few words that name a tool, and then what it is for.
+        if signs.isEmpty, !ended, clauses.count > 1, let head = clauses.first, (2...4).contains(head.count), isToolWord(head[0]),
+           nativeTerms.keys.contains(where: { vocabularyHits(head.joined(separator: " "), for: [$0]).count >= 2 }) { signs.append(.thing) }
         if !ended, overData || !pieces.isEmpty, !Set(words).isDisjoint(with: ["needs", "wants"]) { signs.append(.wish) }
         // Only a name for something, not a statement about it.
         if signs.isEmpty, !ended, line.split(separator: " ").count <= 10, Set(words.dropLast()).isDisjoint(with: statementWords), let first = words.first {
@@ -155,6 +163,10 @@ extension SmartBox.Advisor {
             let opensWithData = pieces.first.map { line.hasPrefix($0.text) } ?? false
             if named, ["a", "an", "some", "new", "another"].contains(first) || number(first) != nil { signs.append(.thing) }
             else if named, !orders.contains(first), words.contains(where: { ["for", "of", "from", "in", "as", "to", "with"].contains($0) }), isToolWord(first) { signs.append(.thing) }
+            // "tomato colour but 20% lighter": two words of one tool and a figure to go with them.
+            else if line.contains(where: \.isNumber), !orders.contains(first), nativeTerms.keys.contains(where: { vocabularyHits(line, for: [$0]).filter { $0.contains(where: \.isLetter) }.count >= 2 }) { signs.append(.thing) }
+            else if words.count <= 6, !orders.contains(first), nativeTerms.keys.contains(where: { vocabularyHits(line, for: [$0]).filter { $0.contains(where: \.isLetter) }.count >= 3 }) { signs.append(.thing) }
+            else if named, !overData, !line.contains(":"), !pieces.isEmpty, !orders.contains(first), words.count <= 4, isToolWord(first) { signs.append(.thing) }
             else if opensWithData, words.contains(where: { ["for", "in", "on", "as", "to"].contains($0) }) { signs.append(.thing) }
         }
         if signs.isEmpty, !ended, !pieces.isEmpty, Set(words).isDisjoint(with: done) {
@@ -193,7 +205,7 @@ extension SmartBox.Advisor {
 
     static func plainWords(_ s: String) -> [String] { tokens(s).map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "'")) }.filter { !$0.isEmpty } }
 
-    private static let opening: Set<String> = ["ok", "okay", "so", "and", "but", "then", "please", "pls", "hey", "hi", "hello", "um", "just", "now", "also", "quickly", "quick", "maybe", "actually", "oh"]
+    private static let opening: Set<String> = ["ok", "okay", "kindly", "so", "and", "but", "then", "please", "pls", "hey", "hi", "hello", "um", "just", "now", "also", "quickly", "quick", "maybe", "actually", "oh"]
     private static let questionWords: Set<String> = [
         "what", "what's", "whats", "when", "when's", "whens", "where", "where's", "why", "why's", "how", "how's", "which", "who", "who's", "whose",
         "is", "are", "was", "were", "does", "do", "did", "should", "any",
@@ -239,7 +251,7 @@ extension SmartBox.Advisor {
     /// mentions passwords must not produce one.
     static func wantsSomethingMade(_ request: String) -> Bool {
         let signs = signs(in: request), words = plainWords(request)
-        if signs.contains(.wish) || signs.contains(.thing) || signs.contains(.question) && !Set(words).isDisjoint(with: ["can", "could", "need", "use", "get", "have"]) { return true }
+        if signs.contains(.wish) || signs.contains(.thing) || signs.contains(.question) && !Set(words).isDisjoint(with: ["can", "could", "need", "use", "get", "have", "got", "room"]) { return true }
         return signs.contains(.order) && !Set(words).isDisjoint(with: makers.union(["get", "need", "want", "put", "show"]))
     }
 }

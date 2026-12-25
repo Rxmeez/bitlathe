@@ -34,7 +34,7 @@ extension SmartBox.Advisor {
 
     static let vocabulary: [String: Entry] = [
         // Format
-        "json.format": Entry(about: "tidy, check or minify JSON; shows where broken JSON goes wrong", words: "onto line json pretty beautify format indent tidy clean minify smaller shrink compact squash validate valid invalid check parse error broken wrong fix syntax lint readable read api response payload object jsonpath query messy ugly", phrases: ["one line", "single line", "easier to read", "won't parse"], means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
+        "json.format": Entry(about: "tidy, check or minify JSON; shows where broken JSON goes wrong", words: "onto line json pretty beautify format indent tidy clean minify smaller shrink compact squash validate valid invalid check parse error mistake typo broken wrong fix syntax lint readable read api response payload object jsonpath query messy ugly", phrases: ["one line", "single line", "easier to read", "won't parse"], means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
         "html.format": Entry(about: "tidy HTML, or minify it to make it smaller", words: "html markup tag page web beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
         "css.format": Entry(about: "tidy CSS, or minify it to make it smaller", words: "css stylesheet style beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
         "js.format": Entry(about: "tidy JavaScript, or minify it to make it smaller", words: "javascript js script code function uglify terser beautify pretty format indent tidy minify shrink smaller compact readable messy", means: ["mode=minify": "minify shrink smaller compact squash single whitespace strip compress crunch"]),
@@ -47,7 +47,7 @@ extension SmartBox.Advisor {
         "graphql.format": Entry(about: "tidy a GraphQL query or schema", words: "graphql gql query schema mutation beautify format tidy"),
         "yaml.format": Entry(about: "tidy or check YAML", words: "yaml yml config compose manifest beautify format indent tidy lint validate valid check error broken wrong", means: ["mode=validate": "valid validate lint"]),
         "toml.format": Entry(about: "tidy or check TOML", words: "toml cargo pyproject config beautify format tidy validate check", means: ["mode=validate": "valid validate lint"]),
-        "text.lines": Entry(about: "sort, deduplicate, reverse, shuffle, number, join or split lines", words: "trim lists dupe dupes repeats order line list sort order alphabetical alphabetically ascending descending unique duplicate dedupe repeat repeated twice same double reverse backwards flip shuffle random randomise mix trim blank empty number numbered bullet prefix suffix quote join merge comma separate split row item name", phrases: ["a to z", "z to a", "only once", "one per line"], means: ["operation=dedupe": "duplicate dedupe unique once twice repeated repeat", "operation=sort": "sort alphabetical alphabetically alphabetic", "operation=reverse": "reverse backwards upside", "operation=shuffle": "shuffle random randomise randomize randomly", "operation=join": "join comma"], asks: ["operation"]),
+        "text.lines": Entry(about: "sort, deduplicate, reverse, shuffle, number, join or split lines", words: "trim lists dupe dupes repeats order line list sort order alphabetical alphabetically ascending descending unique duplicate dedupe repeat repeated twice same double reverse backwards flip shuffle random randomise mix trim blank empty number numbered bullet prefix suffix quote join merge comma separate split row item name", phrases: ["a to z", "z to a", "only once", "one per line"], means: ["operation=dedupe": "duplicate dedupe unique once twice repeated repeat", "operation=sort": "sort alphabetical alphabetically alphabetic", "operation=reverse": "reverse backwards upside", "operation=shuffle": "shuffle random randomise randomize randomly", "operation=join": "join comma", "operation=number": "number numbered numbering"], asks: ["operation"]),
         // Convert
         "log.view": Entry(about: "read a log or stack trace, or show only its errors or warnings", words: "log logs error errors warning warnings level trace stack crash syslog server filter"),
         "code.view": Entry(about: "read code in colour, with its language named", words: "code source syntax highlight colour language program snippet indentation"),
@@ -57,7 +57,7 @@ extension SmartBox.Advisor {
         "convert.json-xml": Entry(about: "JSON to XML or XML to JSON", words: "json xml convert soap feed"),
         "convert.json-plist": Entry(about: "JSON to a property list or back", words: "json plist property list xcode info apple convert"),
         "convert.json-query": Entry(about: "URL query string to JSON or back", words: "query param parameter form urlencoded url json convert", phrases: ["query string"]),
-        "json.to-code": Entry(about: "types, models or structs from JSON, or its JSON Schema", words: "type interface struct class model codable dataclass pydantic serde schema typescript swift go golang kotlin rust python csharp java code json generate definition declare", phrases: ["json schema"], means: ["language=go": "golang", "language=csharp": "dotnet", "language=typescript": "ts"]),
+        "json.to-code": Entry(about: "types, models or structs from JSON, or its JSON Schema", words: "type interface struct class model codable dataclass pydantic serde schema typescript swift go golang kotlin rust python csharp java code json generate definition declare", phrases: ["json schema"], means: ["language=go": "golang", "language=swift": "codable", "language=rust": "serde", "language=python": "dataclass pydantic", "language=csharp": "dotnet", "language=typescript": "ts"]),
         "php.array-json": Entry(about: "PHP array to JSON or back", words: "php array laravel json convert"),
         "php.serialize": Entry(about: "read or write PHP serialize() data", words: "php serialize serialise unserialize session wordpress option"),
         "html.to-jsx": Entry(about: "HTML to a React component (JSX)", words: "html jsx react component classname convert"),
@@ -65,7 +65,7 @@ extension SmartBox.Advisor {
         "svg.to-code": Entry(about: "SVG to a SwiftUI shape or a React component", words: "svg swiftui shape path react component icon vector convert", means: ["target=react": "jsx"]),
         "curl.to-code": Entry(about: "a curl command as code in Python, JavaScript, Go or Swift", words: "more curl request http api call command python javascript fetch axios node go rust php ruby swift code snippet script program", means: ["target=fetch": "javascript js browser", "target=axios": "node", "target=go": "golang"]),
         "code.to-curl": Entry(about: "a curl command from fetch(), axios or raw HTTP", words: "curl command terminal request http fetch axios shell run replay"),
-        "text.case": Entry(about: "words in UPPER CASE or Title Case; a name in camelCase, snake_case", words: "rename restyle words variable function file lower slug python constant case camel camelcase pascal snake kebab constant title sentence upper uppercase lower lowercase capital capitals capitalise capitalize caps shout shouting slug hyphen hyphenated underscore dash variable name identifier rename heading url", phrases: ["all caps", "file name", "variable name", "function name", "url friendly", "web address"], means: ["target=upper": "uppercase caps shout shouting", "target=lower": "lowercase", "target=slug": "slug permalink", "target=snake": "underscore underscores python ruby", "target=camel": "javascript java swift kotlin", "target=kebab": "hyphenated dashes"], asks: ["target"], takesWords: true),
+        "text.case": Entry(about: "words in UPPER CASE or Title Case; a name in camelCase, snake_case", words: "rename restyle words variable function file lower slug python constant case camel camelcase pascal snake kebab constant title sentence upper uppercase lower lowercase capital capitals capitalise capitalize caps shout shouting slug hyphen hyphenated underscore dash variable name identifier rename heading url", phrases: ["all caps", "css class", "class name", "file name", "variable name", "function name", "url friendly", "web address"], means: ["target=upper": "uppercase caps shout shouting", "target=lower": "lowercase", "target=slug": "slug permalink friendly", "target=snake": "underscore underscores python ruby", "target=camel": "javascript java swift kotlin", "target=kebab": "hyphenated dashes"], asks: ["target"], takesWords: true),
         "number.base": Entry(about: "a number in hex, binary, octal and decimal", words: "binary hex hexadecimal octal decimal base radix number bit bits integer two's complement convert"),
         "hex.text": Entry(about: "text to hex or binary bytes, or hex bytes back to text", words: "hex hexadecimal byte bytes ascii utf8 binary letter character spell decode encode dump ones zeros", phrases: ["ones and zeros"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain", "format=binary": "binary ones zeros"], takesWords: true),
         "convert.bytesize": Entry(about: "file and memory sizes in bytes, KB, MB, GB, GiB", words: "byte kilobyte megabyte gigabyte terabyte kb mb gb tb kib mib gib size storage disk memory ram big large many"),
@@ -97,7 +97,7 @@ extension SmartBox.Advisor {
         "useragent.parse": Entry(about: "which browser, system and device a user agent string is", words: "user agent browser device phone os bot crawler visitor mozilla"),
         "http.reference": Entry(about: "what an HTTP status code or header means", words: "http status code header error response 404 500 502 503 301 302 418 429 401 403 server mean means meaning cache cors etag redirect", phrases: ["status code"], takesWords: true),
         "mime.lookup": Entry(about: "the MIME type (content type) of a file extension", words: "mime content type media extension upload format", phrases: ["content type", "mime type", "file extension"], takesWords: true),
-        "chmod.calc": Entry(about: "what file permissions such as 755 or rwxr-xr-x mean", words: "chmod permission permissions mode rwx octal owner group execute executable writable umask unix 755 644 777 600 access"),
+        "chmod.calc": Entry(about: "what file permissions such as 755 or rwxr-xr-x mean", words: "symbolic numeric chmod permission permissions mode rwx octal owner group execute executable writable umask unix 755 644 777 600 access"),
         "cidr.calc": Entry(about: "an IP network's range and size; is an address inside it", words: "mask whether ip address subnet cidr network range netmask mask block host broadcast inside belong within contain part ipv4 ipv6 vpc many firewall"),
         "semver.compare": Entry(about: "which version number is newer; ranges such as ^1.2.0", words: "order version release semver newer newest older oldest latest higher lower upgrade update ahead npm cargo package range caret tilde satisfy compatible compare bump"),
         "env.inspect": Entry(about: "check a .env file, or turn it into Docker or Kubernetes settings", words: "json env dotenv environment variable setting docker compose kubernetes export config", means: ["output=k8s": "kubernetes secret", "output=k8sconfig": "configmap"]),
@@ -287,6 +287,7 @@ extension SmartBox.Advisor {
         static let looks: [Look] = [
             Look(pattern: "\\beyJ[\\w-]+\\.[\\w-]+\\.[\\w-]*", tools: ["jwt.debug"]),
             Look(pattern: "\\bcurl\\s.+$", tools: ["curl.to-code"]),
+            Look(pattern: "(?:[.#][A-Za-z][\\w-]*|\\b(?:body|html|div|p|a|ul|li|h[1-6]|span|button|input|table|td|th|img|nav|main|section))\\s*\\{[^{}\"]*:[^{}\"]*\\}", tools: ["css.format"], name: "CSS"),
             Look(pattern: "\\{.*\\}|\\[.*[\\]}]", tools: ["json.format", "json.to-code", "convert.yaml-json", "convert.json-csv", "convert.json-xml", "convert.json-toml"], name: "JSON"),
             Look(pattern: "<svg.*</svg>", tools: ["svg.optimize", "svg.to-css", "svg.to-code"], name: "an SVG picture"),
             Look(pattern: "<[A-Za-z!/].*>", tools: ["html.format", "xml.format", "html.to-jsx", "html.entities", "html.preview", "convert.markdown-html"], name: "HTML or XML"),
@@ -319,10 +320,11 @@ extension SmartBox.Advisor {
             Look(pattern: "\\b[0-7]{3,4}\\b", tools: ["chmod.calc", "http.reference", "number.base"]),
             Look(pattern: "\\b\\d+\\b", tools: ["number.base", "http.reference"]),
         ]
-        /// How many of the looks are whole documents (a token, a command, JSON, markup).
-        private static let documentLooks = 5
+        /// How many of the looks are whole documents (a token, a command, CSS, JSON, markup).
+        private static let documentLooks = 6
         private static let regexes: [(Look, NSRegularExpression)] = looks.compactMap { look in (try? NSRegularExpression(pattern: look.pattern)).map { (look, $0) } }
         private static let quoted = try? NSRegularExpression(pattern: "\"([^\"]+)\"|“([^”]+)”|`([^`]+)`|(?<!\\w)'([^']+)'(?!\\w)|‘([^’]+)’")
+        private static let spoken = try? NSRegularExpression(pattern: "\\bthe word ([\\p{L}\\d_-]+)")
         private static let quote = Look(pattern: "quoted", tools: [])
 
         init(request: String, body: String, tools: [AnyTool]) {
@@ -347,6 +349,12 @@ extension SmartBox.Advisor {
             for piece in Self.pieces(in: String(body.prefix(400))) where ["cidr.calc", "semver.compare"].contains(piece.kind.tools.first) {
                 for id in piece.kind.tools { fits[id] = max(fits[id] ?? 0, 0.6) }
             }
+        }
+
+        /// "caf%C3%A9", "&eacute;": looks like what this tool makes, as a whole.
+        static func isEncoded(_ data: String, for id: String) -> Bool {
+            guard ["url.encode", "html.entities", "unicode.escape", "punycode.idn"].contains(id) else { return false }
+            return pieces(in: data).contains { $0.kind != Self.quote && $0.kind.tools.first == id && $0.kind.name != "a web address" }
         }
 
         /// The request with the data taken out: only the words around it.
@@ -400,7 +408,8 @@ extension SmartBox.Advisor {
             let whole = NSRange(s.startIndex..., in: s)
             func add(_ range: NSRange, _ look: Look) {
                 guard range.location != NSNotFound, range.length > 0, !found.contains(where: { NSIntersectionRange($0.range, range).length > 0 }), let r = Range(range, in: s) else { return }
-                let text = look == quote ? String(s[r]) : s[r].trimmingCharacters(in: CharacterSet(charactersIn: ",;:?!"))
+                // The semicolon of "&eacute;" is part of it.
+                let text = look == quote ? String(s[r]) : s[r].trimmingCharacters(in: CharacterSet(charactersIn: look.tools == ["html.entities"] ? ",:?!" : ",;:?!"))
                 if !text.isEmpty { found.append((range, look, text)) }
             }
             // Whole documents first: the quotes in `{"a": 1}` mark nothing.
@@ -408,6 +417,8 @@ extension SmartBox.Advisor {
             for m in quoted?.matches(in: s, range: whole) ?? [] {
                 if let group = (1..<m.numberOfRanges).map({ m.range(at: $0) }).first(where: { $0.location != NSNotFound }) { add(group, quote) }
             }
+            // "the word marmalade" marks its data as well as quotes would.
+            for m in spoken?.matches(in: s, range: whole) ?? [] { add(m.range(at: 1), quote) }
             for (look, regex) in regexes.dropFirst(documentLooks) { for m in regex.matches(in: s, range: whole) { add(m.range, look) } }
             return found.sorted { $0.range.location < $1.range.location }.map { ($0.kind, $0.text) }
         }

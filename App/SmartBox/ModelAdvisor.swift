@@ -67,6 +67,11 @@ enum ModelAdvisor {
     /// suggestion is not an error the person needs to hear about. Cancelling the calling task stops the model.
     @MainActor
     static func ask(_ query: SmartBox.Advisor.Query, timeout: TimeInterval = 8) async -> String? {
+        #if DEBUG
+        // -BLModelDelay 3: a slow model, to see what the screen does meanwhile.
+        let delay = UserDefaults.standard.double(forKey: "BLModelDelay")
+        if delay > 0 { try? await Task.sleep(for: .seconds(delay)) }
+        #endif
         // The status is not asked first: that is a process of its own, and the running helper says the same thing.
         if let c = cached, c.status != .available, Date().timeIntervalSince(c.at) < 60 { return nil }
         guard let shared else { return nil }

@@ -117,6 +117,66 @@ final class AdvisorEvalTests: XCTestCase {
         if !times.isEmpty { print("EVAL model latency over \(times.count): median \(ms(times, 0.5)) ms, 90% \(ms(times, 0.9)) ms, worst \(ms(times, 1)) ms, first \(Int(times[0] * 1000)) ms") }
     }
 
+    /// Rules and model together, as the screen would show it. Every line of a set, whoever answers it.
+    func testWholeSystem() async throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let path = env["BL_WHOLE_EVAL"], let corpusPath = env["BL_ADVISOR_CORPUS"], let set = env["BL_ADVISOR_SET"] else { throw XCTSkip("scripts/eval-advisor.sh whole:<set>") }
+        let tools = ToolCatalog.all, useModel = env["BL_WHOLE_MODEL"] != "0", trace = env["BL_ADVISOR_TRACE"] == "1"
+        let helper = SmartBox.Advisor.Helper(executable: URL(fileURLWithPath: path))
+        if useModel { await helper.prewarm(); try await Task.sleep(for: .seconds(3)) }
+        var lines: [String] = [], waits: [Double] = []
+        var n = 0, first = 0, among = 0, missed = 0, wrong = 0, others = 0, othersQuiet = 0
+
+        for c in try Self.corpus(corpusPath) where c.set == set {
+            let name = c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)
+            guard let rules = SmartBox.analyse(c.text, tools: tools) else { continue }
+            let screen = await SmartBox.Advisor.withSuggestions(rules, for: c.text, tools: tools)
+            var actions = screen.actions, answer: SmartBox.Action? = rules.kind == .words ? nil : screen.actions.first
+            if useModel, rules.kind != .command, let query = SmartBox.Advisor.query(for: c.text, analysis: rules, tools: tools) {
+                try await Task.sleep(for: .milliseconds(350))
+                let sent = ContinuousClock.now
+                let pick = await SmartBox.Advisor.pick(for: query, in: c.text, analysis: rules, tools: tools) { query in
+                    guard case .reply(let reply) = await helper.ask(query, timeout: 6) else { return nil }
+                    return reply
+                }
+                waits.append(seconds(sent))
+                if let pick {
+                    if rules.kind == .data { actions = SmartBox.Advisor.beside(actions, with: pick.action, isFresh: true) }
+                    else if pick.isAnswer { answer = pick.action }
+                    else { actions = SmartBox.Advisor.choices(actions, with: pick.action, request: query.request) }
+                }
+            }
+            func isRight(_ a: SmartBox.Action) -> Bool {
+                guard c.tools.contains(a.tool.id) || a.then.map({ c.tools.contains($0.tool.id) }) == true else { return false }
+                // What works on any text would work on the words of the request here, not on its data.
+                if rules.kind == .words, a.inputOverride == nil, !a.opensTool, a.tool.io.input != .none { return false }
+                // A tool that ran on the request as well as on the data has not answered it.
+                if let data = c.data, data != "suggest", !a.opensTool, a.tool.io.input != .none, (a.inputOverride ?? c.text).trimmingCharacters(in: .whitespacesAndNewlines) != data { return false }
+                return c.options.allSatisfy { key, values in values.contains((a.options[key] ?? a.tool.optionFields.first { $0.key == key }?.defaultValue)?.stringValue ?? "") }
+            }
+            let shown = actions.prefix(3).map { $0.key + ($0.unmet.map { " (not done: \($0))" } ?? "") }.joined(separator: ", ")
+            if c.tools == ["none"] {
+                others += 1
+                if let answer { lines.append("WRONG ANSWER \(name): \(answer.key)") } else { othersQuiet += 1 }
+                continue
+            }
+            n += 1
+            if let answer, c.data != "suggest", isRight(answer) { first += 1; if trace { lines.append("RIGHT        \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(40))”") }; continue }
+            if answer == nil || answer?.unmet != nil, let hit = actions.prefix(3).first(where: isRight) {
+                among += 1
+                if trace { lines.append("SUGGESTED    \(name): \(shown)") }
+                if c.data == "suggest", hit.unmet == nil { lines.append("NOT SAID     \(name): \(shown)") }
+                continue
+            }
+            // An answer that says itself what it did not do misleads nobody, but it is no help either: it counts as unanswered.
+            if let answer, answer.unmet == nil { wrong += 1; lines.append("WRONG ANSWER \(name): \(answer.key) on “\((answer.inputOverride ?? "").prefix(30))”; \(shown)") } else { missed += 1; lines.append("UNANSWERED   \(name): \(shown)") }
+        }
+        if useModel { await helper.stop() }
+        lines.append("== whole \(set)\(useModel ? "" : ", without the model"): of \(n) requests, right first \(first) (\(percent(first, n))), right among the first three \(among) (\(percent(among, n))), unanswered \(missed) (\(percent(missed, n))), confidently wrong \(wrong) (\(percent(wrong, n))); of \(others) no tool can do, \(othersQuiet) not answered")
+        print("EVAL " + lines.joined(separator: "\nEVAL "))
+        if !waits.isEmpty { print("EVAL the model was asked \(waits.count) times: median \(ms(waits, 0.5)) ms, 90% \(ms(waits, 0.9)) ms, worst \(ms(waits, 1)) ms") }
+    }
+
     private func seconds(_ start: ContinuousClock.Instant) -> Double {
         let d = (ContinuousClock.now - start).components
         return Double(d.seconds) + Double(d.attoseconds) / 1e18

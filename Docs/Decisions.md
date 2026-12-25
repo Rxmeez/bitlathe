@@ -70,3 +70,16 @@ Format: date · decision · why · consequences.
   Third run, on 45 phrases and 26 quiet texts written after that change and run once: the right tool for 36 of 40 (90 %); 8 shown as the answer, all right; 27 as the
   first suggestion, 24 of them right; all quiet texts left alone; median 0.8 s, 90 % within 1.7 s, worst 6.1 s, on a busy Mac.
   Consequences: a new tool needs an entry in `SmartBoxAdvisorWords.swift` (a test says so); a change to instructions or words needs a run of the eval.
+- **2026-12-25 · The words of a request suggest, conditions are said, and the whole is measured.** Where nothing can answer, the tools whose words the request
+  uses come before the ones that work on any text (`SmartBoxAdvisorSuggest.swift`), with or without a model; the model's pick yields to them only when the
+  request says nothing of its tool. "But not the header" or "except the nested part" is met only by an option. Otherwise the tool is a suggestion, or the data's own
+  answer, with "Not done:" and those words. A pick later than two seconds gets a place above the list, so no row moves.
+  `scripts/eval-advisor.sh whole:<set>` scores rules and model together, as the screen shows them. Two sets were each written first and run once; outputs were then checked by hand:
+
+  | Unseen requests | Right first | Right among the first three | Unanswered | Confidently wrong |
+  |---|---|---|---|---|
+  | whole, 78 | 37 (47 %) | 26 (33 %) | 10 (13 %) | 5 (6 %) |
+  | whole2, 77, after fixing what the first showed | 43 (56 %) | 24 (31 %) | 8 (10 %) | 2 (3 %) |
+
+  All 16 requests no tool can do were left unanswered. The aim is 90 % first or suggested and at most 2 % confidently wrong, so it is close and not met. The causes found in the
+  second set were fixed afterwards, and that is not measured on new requests.

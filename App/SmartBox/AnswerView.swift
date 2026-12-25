@@ -7,21 +7,40 @@ struct AnswerView: View {
     let model: SmartBoxModel
     let available: CGSize
     let jumpToError: () -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         if let shown = model.shown {
             let width = AnswerColumn.width(model: model, available: available.width)
+            let lead = Lead(model, shown, width: width)
             VStack(spacing: 0) {
                 if !model.showsInPlace { SourceSlot(model: model, available: available) }
-                AnswerHeader(model: model, shown: shown)
+                AnswerHeader(model: model, shown: shown, lead: lead)
                     .frame(width: width, height: SmartMetrics.headerHeight)
                     .padding(.top, model.showsInPlace ? Space.xs : Space.sm)
-                AnswerBody(model: model, shown: shown, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
+                if let tool = app.sharedAnswer { LeavingOptions(tool: tool).frame(width: width) }
+                AnswerBody(model: model, shown: shown, lead: lead, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .overlay(alignment: .top) { CopyFlash(model: model) }
                 AnswerFooter(model: model, shown: shown)
                     .frame(width: width, height: SmartMetrics.footerHeight)
             }
+            .environment(\.copies, model.copies)
+        }
+    }
+}
+
+/// Back from the tool, with the same answer: the row of its options closes, and the answer moves up into its place.
+private struct LeavingOptions: View {
+    let tool: ToolSession
+    @State private var hasLeft = false
+    var body: some View {
+        if tool.hasOptionRow {
+            OptionBar(session: tool)
+                .frame(minHeight: Layout.optionBarHeight).padding(.bottom, Space.sm)
+                .modifier(OptionRowMotion(isShown: !hasLeft))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onAppear { withAnimation(Motion.animation(Motion.options)) { hasLeft = true } }
         }
     }
 }
@@ -29,6 +48,8 @@ struct AnswerView: View {
 private struct AnswerBody: View {
     let model: SmartBoxModel
     let shown: SmartBoxModel.Shown
+    /// The answer that already stands above, in the title's place.
+    let lead: Lead?
     let width: CGFloat
     let isWide: Bool
     let jumpToError: () -> Void
@@ -65,10 +86,11 @@ private struct AnswerBody: View {
                 switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
                     // One value stands on its own: the button above copies it.
-                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 ? values[0] : nil,
+                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 && lead == nil ? values[0] : nil,
                                notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
                 case .facts(let headline, let rows, let more):
-                    AnswerRows(rows, more: more, headline: headline, column: width, copy: model.copyValue)
+                    AnswerRows(lead == nil ? rows : rows.without(value: headline), more: more, headline: lead == nil ? headline : nil, column: width, copy: model.copyValue)
+                        .environment(\.copies, lead == nil ? model.copies : 0)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:
@@ -105,9 +127,18 @@ private struct AnswerBody: View {
     }
 }
 
+private extension [MetaRow] {
+    /// Not again what stands above. Only the fact itself: another may happen to have the same value.
+    func without(value: String?) -> [MetaRow] {
+        var rows = self
+        if let i = rows.firstIndex(where: { $0.value == value }) { rows.remove(at: i) }
+        return rows
+    }
+}
+
 /// The one editor moves in here to show the document as it was pasted.
 private struct OriginalSlot: View {
-    var body: some View { Color.clear.anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 } }
+    var body: some View { Color.clear.anchorPreference(key: DocumentFrameKey.self, value: .bounds) { $0 } }
 }
 
 /// Long results in the shared result view, without the strip of trivia under formatted text.
@@ -129,6 +160,7 @@ private struct DocumentView: View {
                 OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config)
             }
         }
+            .overlay(alignment: .top) { if case .text? = session.currentOutputPayload, ResultViewRegistry.builder(for: session.tool.id) == nil { CopiedText(text: session.outputText, config: config, isWide: isWide) } }
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
             .padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
             .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
@@ -174,6 +206,25 @@ private struct DocumentView: View {
     }
 }
 
+/// The tint over a copied text, as tall as the text is or as far as it can be seen.
+private struct CopiedText: View {
+    let text: String
+    let config: EditorConfig
+    let isWide: Bool
+    var body: some View {
+        GeometryReader { geo in
+            // The letters start here, and the tint a little before them.
+            let left = config.horizontalInset + 5
+            Color.clear
+                .frame(width: max(geo.size.width - left - (isWide ? Space.xl : 0), 1),
+                       height: min(SourceLayout.height(of: text, config: config, width: geo.size.width) - config.verticalInset * 2, geo.size.height - config.verticalInset - Space.sm))
+                .tintedWhenCopied()
+                .offset(x: left, y: config.verticalInset)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 /// The shared filter line, folded away until ⌘/ or while it is filtering. It stays in the tree so that its own
 /// shortcut can put the caret in it as it opens.
 private struct FilterStrip: View {
@@ -188,22 +239,6 @@ private struct FilterStrip: View {
             .allowsHitTesting(open)
             .accessibilityHidden(!open)
             .animation(Motion.animation(), value: open)
-    }
-}
-
-/// A breath of the accent colour over the answer when it is copied, so the eye sees what went.
-private struct CopyFlash: View {
-    let model: SmartBoxModel
-    @State private var strength = 0.0
-    var body: some View {
-        Palette.accent.opacity(strength)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onChange(of: model.copiedRow) { _, row in
-                guard row == SmartBoxModel.wholeAnswer, Motion.animation() != nil else { return }
-                strength = 0.09
-                withAnimation(.easeOut(duration: Motion.normal * 2)) { strength = 0 }
-            }
     }
 }
 

@@ -3,6 +3,7 @@
 # A spec is a line as for scripts/shots.sh (only `steps:` targets):   name | light or dark | steps:<a;;b;;c> | extra arguments
 # The window is recorded at 60 frames a second. Every `mark:<name>` step starts a cut: the frames that differ from the one
 # before, for SPAN milliseconds (400), saved as <name>-<mark>-<ms>.png, and printed.
+# The pictures are SIZE (1280x820): give the window that size in the first step.
 # Example:  type | light | steps:wait:500;;mark:key;;type:g;;wait:600;;mark:esc;;key:esc;;wait:600 |
 set -euo pipefail
 setopt extended_glob

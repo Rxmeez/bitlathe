@@ -198,9 +198,10 @@ public struct MainCopyButton: View {
                     if !compact { Text("⌘↩").font(.callout).opacity(0.85) }
                 }
                 .opacity(isCopied ? 0 : 1)
+                .animation(isCopied ? Motion.animation(Motion.leave) : Motion.arrive, value: isCopied)
                 Label("Copied", systemImage: "checkmark").fontWeight(.semibold)
                     .opacity(isCopied ? 1 : 0)
-                    .scaleEffect(isCopied ? 1 : 0.9)
+                    .animation(isCopied ? Motion.arrive : Motion.animation(Motion.leave), value: isCopied)
             }
             .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
             .padding(.horizontal, Space.md)

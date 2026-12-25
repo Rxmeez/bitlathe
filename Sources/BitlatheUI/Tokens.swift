@@ -46,8 +46,8 @@ public enum Layout {
     /// Facts and rows stop growing here, so a value never drifts away from its label in a big window.
     public static let readable: CGFloat = 860
     public static let optionsColumn: CGFloat = 288
-    /// The column of names beside a list of facts is never wider than this.
-    public static let factLabel: CGFloat = 190
+    /// The column of names beside a list of facts: the same in every list, so that values stand in one line all over the app.
+    public static let factLabel: CGFloat = 168
     /// The space a borderless symbol takes and answers clicks in.
     public static let iconButton: CGFloat = 28
     /// The sample beside a colour that is the answer.
@@ -55,13 +55,31 @@ public enum Layout {
 }
 
 public enum Motion {
+    /// What goes, before anything else takes its place. Two texts are never on top of each other.
+    public static let leave: Double = 0.06
     public static let fast: Double = 0.12
+    /// A tool's options, on the way in and out.
+    public static let options: Double = 0.16
     public static let normal: Double = 0.2
+    /// The field, from the middle of the home page to the top of an answer.
+    public static let travel: Double = 0.22
 
+    /// Nil when the person wants less motion: then everything changes at once.
     @MainActor
-    public static func animation(_ duration: Double = fast) -> Animation? {
+    public static func animation(_ duration: Double = fast, after delay: Double = 0) -> Animation? {
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Settings.shared.reduceMotionOverride { return nil }
-        return .easeOut(duration: duration)
+        return .easeOut(duration: duration).delay(delay)
+    }
+
+    /// One thing in the place of another: the old goes, and then the new comes.
+    @MainActor
+    public static var arrive: Animation? { animation(fast, after: leave) }
+
+    /// `waits` is off where there was nothing to go.
+    @MainActor
+    public static func swap(waits: Bool = true) -> AnyTransition {
+        guard let out = animation(leave), let into = waits ? arrive : animation(fast) else { return .identity }
+        return .asymmetric(insertion: .opacity.animation(into), removal: .opacity.animation(out))
     }
 }
 
@@ -82,6 +100,12 @@ public enum Typography {
         let fitting = sizes.first { CGFloat(Double(longest) * advance) * $0 <= width }
         guard let size = fitting ?? (count <= 8 ? 15 : nil) else { return mono }
         return .system(size: size, design: inWords ? .default : .monospaced)
+    }
+
+    /// The size of an answer that stands in the title's place, or nil when it is too long to.
+    public static func leadSize(of text: String, width: CGFloat, inWords: Bool) -> CGFloat? {
+        guard !text.contains(where: \.isNewline) else { return nil }
+        return [34, 28, 22].first { CGFloat(Double(text.count) * (inWords ? 0.5 : 0.62)) * $0 <= width }
     }
 
     @MainActor

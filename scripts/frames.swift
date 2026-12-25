@@ -45,30 +45,30 @@ Task {
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
         let filter = SCContentFilter(desktopIndependentWindow: window)
-        config.width = Int(window.frame.width); config.height = Int(window.frame.height)
+        // The steps may resize the window, and a change to a running recording can hang it: one size from the start.
+        let size = (ProcessInfo.processInfo.environment["SIZE"] ?? "1280x820").split(separator: "x").compactMap { Int($0) }
+        config.width = size[0]; config.height = size[1]
+        config.scalesToFit = true
         let recorder = Recorder()
         let stream = SCStream(filter: filter, configuration: config, delegate: nil)
         try stream.addStreamOutput(recorder, type: .screen, sampleHandlerQueue: DispatchQueue(label: "frames"))
         try await stream.startCapture()
-        var size = window.frame.size, saved = Set<Int>()
+        var saved = Set<Int>()
         let start = Date()
         while Date().timeIntervalSince(start) < 90 {
             try await Task.sleep(for: .milliseconds(100))
             let marks = marks(), now = Int(Date().timeIntervalSince1970 * 1000)
-            // The steps may resize the window.
-            if let w = NSWindowSize(window.windowID), w != size {
-                size = w
-                config.width = Int(w.width); config.height = Int(w.height)
-                try? await stream.updateConfiguration(config)
-            }
             recorder.lock.lock(); let frames = recorder.frames; recorder.lock.unlock()
             for (i, mark) in marks.enumerated() where mark.name != "end" && !saved.contains(i) && now > mark.ms + span + 300 {
                 saved.insert(i)
                 // The one before the mark shows what it started from.
                 let before = frames.last { $0.ms < mark.ms }.map { [(ms: mark.ms, image: $0.image)] } ?? []
+                var last: Data?
                 for f in before + frames.filter({ $0.ms >= mark.ms && $0.ms <= mark.ms + span }) {
                     let path = "\(prefix)-\(mark.name)-\(String(format: "%04d", f.ms - mark.ms)).png"
-                    try? NSBitmapImageRep(cgImage: f.image).representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
+                    guard let png = NSBitmapImageRep(cgImage: f.image).representation(using: .png, properties: [:]), png != last else { continue }
+                    last = png
+                    try? png.write(to: URL(fileURLWithPath: path))
                     print(path)
                 }
             }
@@ -83,9 +83,4 @@ Task {
     } catch { print("could not record: \(error.localizedDescription)"); exit(1) }
 }
 
-func NSWindowSize(_ id: CGWindowID) -> CGSize? {
-    guard let info = (CGWindowListCopyWindowInfo([.optionIncludingWindow], id) as? [[String: Any]])?.first,
-          let bounds = info[kCGWindowBounds as String] as? [String: Double] else { return nil }
-    return CGSize(width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0)
-}
 NSApplication.shared.run()

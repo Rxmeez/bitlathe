@@ -22,9 +22,13 @@ struct UnsureView: View {
             .padding(.top, Space.sm)
             ScrollView {
                 VStack(spacing: Space.xxs) {
-                    if let late = model.late { LateRow(late: late, isHighlighted: model.highlighted == SmartBoxModel.lateRow) { model.choose(SmartBoxModel.lateRow) } }
                     ForEach(actions, id: \.element.key) { i, action in
                         ChoiceRow(action: action, index: i, isHighlighted: i == model.highlighted) { model.choose(i) }
+                    }
+                    // Last, so that the others stay where they are.
+                    if case .found(let action)? = model.late {
+                        ChoiceRow(action: action, index: nil, isHighlighted: model.highlighted == SmartBoxModel.lateRow) { model.choose(SmartBoxModel.lateRow) }
+                            .transition(.opacity)
                     }
                 }
                 // They keep their place while the model is asked, and nothing moves when it has answered.
@@ -38,14 +42,14 @@ struct UnsureView: View {
             .scrollBounceBehavior(.basedOnSize)
             HStack(spacing: Space.lg) {
                 Group {
-                    Hint(keys: "↑↓", label: "Choose")
-                    Hint(keys: "↩", label: "Use")
+                    KeyHint("Choose", keys: "↑↓")
+                    KeyHint("Use", keys: "↩")
                 }
                 .opacity(model.holdsChoices ? 0 : 1)
                 .accessibilityHidden(model.holdsChoices)
                 Spacer(minLength: 0)
-                Hint(keys: "⌘K", label: "Every tool")
-                Hint(keys: "esc", label: "Clear")
+                KeyHint("Every tool", keys: "⌘K")
+                KeyHint("Clear", keys: "esc")
             }
             .frame(width: width, height: SmartMetrics.footerHeight)
         }
@@ -66,6 +70,7 @@ struct UnsureView: View {
     private var detail: String {
         if isWaiting { return "Asking the model on this Mac" }
         if model.isReconsidering { return "Pick what you would like instead." }
+        if model.late == .asking { return "Still asking the model on this Mac." }
         if let label = model.modelLabel { return "Perhaps: \(label)" }
         return introduction.detail
     }
@@ -90,33 +95,9 @@ enum ChoiceText {
     }
 }
 
-/// The place kept for a model that takes its time. As tall as a choice, whatever is in it.
-private struct LateRow: View {
-    let late: SmartBoxModel.Late
-    let isHighlighted: Bool
-    let choose: () -> Void
-
-    var body: some View {
-        switch late {
-        case .found(let action): ChoiceRow(action: action, index: nil, isHighlighted: isHighlighted, choose: choose)
-        case .asking, .nothing:
-            HStack(spacing: Space.md) {
-                Image(systemName: "sparkle").frame(width: SmartMetrics.iconButton)
-                Text(late == .asking ? "Still asking the model on this Mac" : "The model on this Mac had nothing to add").font(.callout)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(Palette.subtle)
-            .padding(.horizontal, Space.sm)
-            .frame(height: SmartMetrics.choiceHeight)
-            .padding(.horizontal, -Space.sm)
-            .accessibilityElement(children: .combine)
-        }
-    }
-}
-
 private struct ChoiceRow: View {
     let action: SmartBox.Action
-    /// Nil for the place above the list, which the arrows reach.
+    /// Nil for the one under the list, which the arrows reach.
     let index: Int?
     let isHighlighted: Bool
     let choose: () -> Void
@@ -134,7 +115,7 @@ private struct ChoiceRow: View {
                 }
                 Spacer(minLength: Space.md)
                 if action.opensTool { Text("Opens the tool").font(.callout).foregroundStyle(Palette.subtle) }
-                Keycap(index.map { "⌘\($0 + 1)" } ?? "↑")
+                if let index { Keycap("⌘\(index + 1)") }
             }
             .padding(.horizontal, Space.sm)
             .frame(height: SmartMetrics.choiceHeight)
@@ -148,18 +129,5 @@ private struct ChoiceRow: View {
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isHighlighted ? .isSelected : [])
-    }
-}
-
-private struct Hint: View {
-    let keys: String
-    let label: String
-    var body: some View {
-        HStack(spacing: Space.xs + Space.xxs) {
-            Keycap(keys)
-            Text(label).foregroundStyle(.secondary)
-        }
-        .font(.callout)
-        .accessibilityElement(children: .combine)
     }
 }

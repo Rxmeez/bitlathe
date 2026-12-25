@@ -85,11 +85,11 @@ struct ContentView: View {
         ZStack {
             screen
                 .id(model.selectedToolID)
-                .transition(.opacity)
+                .transition(model.sharedAnswer == nil ? Motion.swap() : .identity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.editorBackground)
-        .animation(Motion.animation(Motion.fast), value: model.selectedToolID)
+        .background(Surface.plain.color)
+        .animation(model.sharedAnswer == nil ? Motion.animation(Motion.leave) : nil, value: model.selectedToolID)
     }
 
     @ViewBuilder
@@ -104,6 +104,7 @@ struct ContentView: View {
         } else if let session = model.currentSession {
             ToolScreen(session: session)
                 .environment(\.optionsInInspector, model.showInspector && model.inspectorTab == 0)
+                .environment(\.bringsInOptions, model.sharedAnswer === session)
                 .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
                 .modifier(EmptyMeansHome(session: session))
                 // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out

@@ -446,6 +446,33 @@ public final class ToolSession: Identifiable {
         }
     }
 
+    /// Takes over what another session of the same tool was given and what came of it, so that the answer is there from the
+    /// first frame and is the very same one, also when it is random. False when there is nothing whole to take.
+    @discardableResult
+    public func adopt(_ other: ToolSession) -> Bool {
+        guard other !== self, other.tool.id == tool.id, !tool.io.dualInput, !other.isRunning, other.runCount > 0, other.error == nil, let result = other.output else { return false }
+        cancel()
+        debounceTask?.cancel()
+        isBatching = true
+        turned = nil
+        inputNotice = nil
+        inputFileName = nil
+        options = other.options
+        inputText = other.inputText
+        isBatching = false
+        choseOpen = nil
+        isWhole = !inputPayload.isEmpty
+        selectedFacet = other.selectedFacet
+        output = result
+        setError(nil)
+        lastDuration = other.lastDuration
+        runCount += 1
+        return true
+    }
+
+    /// The tool's page has a row of options under the title.
+    public internal(set) var hasOptionRow = false
+
     /// Runs again for a new result. With a fixed seed the same text would come back, so the seed moves on instead.
     public func again() {
         if let seed = options["seed"]?.intValue, seed != 0 { setOption("seed", .int(seed % 99_999 + 1)) } else { run() }

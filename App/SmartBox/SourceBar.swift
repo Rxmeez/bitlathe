@@ -48,16 +48,6 @@ struct SourceLayout {
         return c
     }
 
-    /// The editor's frame for a line of text that should sit in `text`.
-    func frame(aroundText text: CGRect) -> CGRect {
-        let config = self.config
-        var frame = CGRect(x: text.minX, y: text.midY, width: text.width, height: 0)
-            .insetBy(dx: -(config.horizontalInset + 5), dy: -(config.lineHeight / 2 + config.verticalInset))
-        // Of a text with more lines, the room below would show the top of the second.
-        if !isOneLine { frame.size.height -= config.verticalInset }
-        return frame
-    }
-
     var isFolded: Bool { !isOneLine && !isExpanded }
 
     /// Height of the text itself, as laid out: a line for folded data, otherwise what it needs up to a limit.
@@ -67,53 +57,32 @@ struct SourceLayout {
         let inset = config.verticalInset * 2
         // Exactly the first line: the space under it would show the top of the second.
         if isFolded { return line + config.verticalInset }
+        let height = Self.height(of: text, config: config, width: width)
+        return min(max(height, line + inset), max(limit, line + inset))
+    }
+
+    /// Height of a whole text in an editor, or of as much of a long one as is sure to fill a window.
+    static func height(of text: String, config: EditorConfig, width: CGFloat) -> CGFloat {
+        let line = config.lineHeight
         // The editor sets its lines further apart than the font alone would.
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = line
         paragraph.maximumLineHeight = line
-        // Enough of a long text to know it reaches the limit.
         let sample = String(text.prefix(8000)) as NSString
         let bounds = sample.boundingRect(with: CGSize(width: max(width - (config.horizontalInset + 5) * 2, 80), height: .greatestFiniteMagnitude),
                                          options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: config.font, .paragraphStyle: paragraph])
-        let lines = max(1, (bounds.height / line).rounded(.up)) + (text.hasSuffix("\n") ? 1 : 0)
-        return min(max(lines * line + inset, line + inset), max(limit, line + inset))
+        return (max(1, (bounds.height / line).rounded(.up)) + (text.hasSuffix("\n") ? 1 : 0)) * line + config.verticalInset * 2
     }
 }
 
-/// The strip at the top that shows the source: the field from the home screen, risen to make room for the answer.
+/// The room at the top of a screen that the field takes. The field itself lies over all of them (`TravellingField`).
 struct SourceSlot: View {
     let model: SmartBoxModel
     let available: CGSize
 
     var body: some View {
-        let layout = SourceLayout(model: model)
-        let isLong = !layout.isOneLine
-        HStack(alignment: isLong && layout.isExpanded ? .top : .center, spacing: Space.sm) {
-            GeometryReader { geo in
-                let height = layout.height(of: model.text, width: geo.size.width, limit: available.height * SmartMetrics.maxSourceShare)
-                Color.clear
-                    .frame(height: height)
-                    .anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 }
-                    .padding(.bottom, layout.isFolded ? Space.sm : 0)
-                    .frame(maxHeight: .infinity)
-            }
-            if isLong {
-                SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }
-                    .padding(.top, model.isEditingSource ? Space.sm : 0)
-            }
-        }
-        .padding(.trailing, isLong ? Space.sm : 0)
-        .frame(height: slotHeight(layout))
-        .anchorPreference(key: SourceFieldKey.self, value: .bounds) { $0 }
-        .frame(maxWidth: AnswerColumn.width(model: model, available: available.width))
-        .padding(.top, Space.md)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func slotHeight(_ layout: SourceLayout) -> CGFloat {
-        let width = AnswerColumn.width(model: model, available: available.width)
-        let text = layout.height(of: model.text, width: width, limit: available.height * SmartMetrics.maxSourceShare)
-        return max(SmartMetrics.fieldHeight, text + Space.xs * 2)
+        let field = FieldPlace.top(model, available)
+        Color.clear.frame(height: field.maxY).frame(maxWidth: .infinity)
     }
 }
 

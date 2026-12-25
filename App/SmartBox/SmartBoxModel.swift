@@ -20,6 +20,8 @@ final class SmartBoxModel {
         let action: SmartBox.Action
         let session: ToolSession?
         let chain: ToolSession?
+        /// The text it answers, for a title that is not to repeat it.
+        var request = ""
         var result: ToolSession? { chain ?? session }
         @MainActor var error: ToolError? { SmartBoxModel.mistake(in: session) ?? SmartBoxModel.mistake(in: chain) }
     }
@@ -50,11 +52,11 @@ final class SmartBoxModel {
     private(set) var holdsChoices = false
     /// What the model thinks unrecognised text is ("Server log"). A guess, and shown as one.
     private(set) var modelLabel: String?
-    /// The highlighted row on the "not sure" screen. `lateRow` is the place kept above the list.
+    /// The highlighted row on the "not sure" screen. `lateRow` is the one under the list.
     private(set) var highlighted = 0
     static let lateRow = -1
-    /// The choices came up before the model had answered. Its answer has a place of its own above them, so that no row, and
-    /// no number beside one, changes under a finger about to press it.
+    /// The choices came up before the model had answered. Its answer has a place of its own under them, so that no row, and
+    /// no number beside one, moves or changes under a finger about to press it.
     private(set) var late: Late?
     enum Late: Equatable { case asking, found(SmartBox.Action), nothing }
     /// The person said the guess was wrong, so the choices show even though there is an answer.
@@ -85,6 +87,8 @@ final class SmartBoxModel {
     /// What was just copied, for the tick on the button that did it. -1 is the whole answer, otherwise a row.
     private(set) var copiedRow: Int?
     static let wholeAnswer = -1
+    /// Goes up with every copy of the whole answer, for the tint over what went.
+    private(set) var copies = 0
 
     /// Replaces the editor's text as one step that ⌘Z can undo. Set by the view while there is an editor.
     @ObservationIgnored var replaceInEditor: ((String) -> Bool)?
@@ -147,6 +151,13 @@ final class SmartBoxModel {
 
     /// Worth a quiet "Not right?": a guess of ours, or of the on-device model, that the person has not confirmed.
     var isGuess: Bool { !userChose && (showsModelPick || analysis?.certainty == .likely) }
+
+    /// The answer stands where its title would, as that title would only say the request again.
+    var answerLeads: Bool {
+        guard let shown, let title = shown.action.headline, analysis?.kind == .command, !isGuess, shown.action.correction == nil, shown.action.unmet == nil,
+              shown.chain == nil, shown.result?.output?.warnings.isEmpty != false else { return false }
+        return SmartBox.repeats(title: title, request: shown.request)
+    }
 
     /// The answer is the source itself, tidied, and the source came in one piece: show the document once.
     var showsInPlace: Bool { !isTyped && shown?.action.formatsInPlace == true }
@@ -537,7 +548,7 @@ final class SmartBoxModel {
         runCurrent(keepSession: false)
     }
 
-    /// The choices are being read already. The pick takes the place kept for it, or marks the row that offers the same.
+    /// The choices are being read already. The pick goes under them, unless a row offers the same.
     private func showLate(_ pick: SmartBox.Action?) {
         guard let pick, screen == .unsure else { late = .nothing; return }
         if analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).contains(where: { $0.key == pick.key && $0.inputOverride == pick.inputOverride }) == true { late = .nothing } else { late = .found(pick) }
@@ -573,7 +584,8 @@ final class SmartBoxModel {
         guard let count = analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).count, count > 0 else { return }
         movedHighlight = true
         holdsChoices = false
-        highlighted = min(max(highlighted + step, latePick == nil ? 0 : Self.lateRow), count - 1)
+        let at = (highlighted == Self.lateRow ? count : highlighted) + step
+        highlighted = at >= count && latePick != nil ? Self.lateRow : min(max(at, 0), count - 1)
     }
 
     // MARK: Completions
@@ -617,7 +629,7 @@ final class SmartBoxModel {
         guard let action = current else { dropSessions(); return }
         if action.opensTool, !action.isComparison {
             dropSessions()
-            shown = Shown(action: action, session: nil, chain: nil)
+            shown = Shown(action: action, session: nil, chain: nil, request: text)
             return
         }
         let input = action.inputOverride ?? text
@@ -702,11 +714,11 @@ final class SmartBoxModel {
     private func settle(evenIfRunning: Bool = false) {
         guard let action = current, let session, evenIfRunning || isCurrent else { return }
         if isCurrent, wantsWindow == nil { wantsWindow = PageColumn.wantsWindow(chainSession ?? session, source: text) }
-        if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action {
+        if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action || shown.request != text {
             // The same thing done to other text: the title names that text ("SHA-256 of “hello”"), so it goes with it.
-            self.shown = Shown(action: action, session: session, chain: chainSession)
+            self.shown = Shown(action: action, session: session, chain: chainSession, request: text)
         } else if shown?.session !== session || shown?.chain !== chainSession || shown?.action.key != action.key {
-            withAnimation(Motion.animation()) { shown = Shown(action: action, session: session, chain: chainSession) }
+            withAnimation(Motion.animation(Motion.leave)) { shown = Shown(action: action, session: session, chain: chainSession, request: text) }
         }
         if isCurrent, let waiting = pending {
             pending = nil
@@ -789,6 +801,7 @@ final class SmartBoxModel {
 
     private func markCopied(_ row: Int) {
         copiedRow = row
+        if row == Self.wholeAnswer { copies += 1 }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
         copiedTask?.cancel()
         copiedTask = Task { [weak self] in
@@ -802,11 +815,11 @@ final class SmartBoxModel {
         guard let action = current, let app else { return }
         learn()
         if let step = action.then, let first = session {
-            app.open(toolID: step.tool.id, input: first.outputText, options: step.options)
+            app.open(toolID: step.tool.id, input: first.outputText, options: step.options, answer: isCurrent ? chainSession : nil)
             return
         }
         app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
-                 options: action.screenOptions)
+                 options: action.screenOptions, answer: isCurrent && !action.isComparison ? session : nil)
     }
 
     func clear() {

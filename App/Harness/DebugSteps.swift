@@ -96,7 +96,7 @@ enum DebugSteps {
             "canGoBack": app.canGoBack, "canGoForward": app.canGoForward, "recents": box.recent.count, "offer": app.clipboardOffer?.title ?? "",
             "title": box.shown?.action.headline ?? "", "screenState": String(describing: box.screen), "completions": box.completions.map(\.text),
             "caret": (NSApp.keyWindow?.firstResponder as? NSTextView).map { NSStringFromRange($0.selectedRange()) } ?? "",
-            "actions": box.analysis?.actions.map(\.title) ?? [], "toolInput": String((app.currentSession?.inputText ?? "").prefix(200)),
+            "actions": box.analysis?.actions.map(\.title) ?? [], "sourceIsOpen": app.currentSession?.sourceIsOpen ?? false, "toolInput": String((app.currentSession?.inputText ?? "").prefix(200)),
         ]
         // The app is sandboxed: a bare name lands in its temporary folder, printed to the console.
         let url = path.hasPrefix("/") ? URL(fileURLWithPath: path) : FileManager.default.temporaryDirectory.appendingPathComponent(path)

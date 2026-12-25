@@ -10,6 +10,7 @@
 # Example:  json | dark | text:{"a":1} |
 #           diff | light | tool:text.diff#0 | -BLInspector YES
 # Each picture has its own copy of the dev app, stopped by process id afterwards, so nothing else is disturbed.
+# A menu or popover that is open is a window of its own, and is saved beside it as <name>+1.png.
 # SIZE=1400 (long edge of the saved picture), WAIT=3 (seconds before the capture), JOBS=4.
 set -euo pipefail
 setopt extended_glob
@@ -27,6 +28,12 @@ let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String
 func area(_ w: [String: Any]) -> Double {
     let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]
     return (b["Width"] ?? 0) * (b["Height"] ?? 0)
+}
+if CommandLine.arguments.count > 2 {  // open menus and popovers, which are windows of their own
+    for w in all where (w[kCGWindowOwnerPID as String] as? Int) == pid && w[kCGWindowIsOnscreen as String] as? Bool == true && area(w) > 2_000 && area(w) <= 90_000 {
+        if let id = w[kCGWindowNumber as String] { print(id) }
+    }
+    exit(0)
 }
 let mine = all.filter { ($0[kCGWindowOwnerPID as String] as? Int) == pid && ($0[kCGWindowLayer as String] as? Int) == 0 && area($0) > 90_000 }
 if let w = mine.max(by: { area($0) < area($1) }), let id = w[kCGWindowNumber as String] { print(id) }
@@ -58,6 +65,8 @@ shot() {
   for _ in {1..20}; do id="$("$FINDER" $pid)"; [[ -n "$id" ]] && break; sleep 0.25; done
   if [[ -n "$id" ]] && screencapture -x -o -l "$id" "$OUT/$name.png"; then
     sips -Z "${SIZE:-1400}" "$OUT/$name.png" >/dev/null; echo "$OUT/$name.png"
+    local n=1
+    for id in $("$FINDER" $pid over); do screencapture -x -o -l "$id" "$OUT/$name+$n.png" && echo "$OUT/$name+$n.png"; ((n++)); done
   else
     echo "$name: no window to capture"
   fi

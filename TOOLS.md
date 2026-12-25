@@ -93,6 +93,8 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | gha.visualize | ★ GitHub Actions visualizer | ✅ | diagram; text outline in the CLI |
 | k8s.visualize | ★ Kubernetes visualizer | ✅ | diagram; text outline in the CLI |
 | hex.viewer | ★ Hex viewer | ✅ | |
+| log.view | ★ Log viewer | ✅ | logs and stack traces; errors and warnings counted and filtered |
+| code.view | ★ Code viewer | ✅ | languages without a formatter, named and coloured |
 | file.checksum | ★ File checksum | ✅ | |
 | image.exif | ★ Image metadata viewer | ✅ | |
 

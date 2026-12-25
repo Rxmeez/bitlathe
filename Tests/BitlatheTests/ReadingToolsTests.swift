@@ -158,3 +158,19 @@ final class ReadingToolsTests: XCTestCase {
         XCTAssertFalse(out.metadata.contains { $0.value.contains("%") })
     }
 }
+
+final class CodeLanguageTests: XCTestCase {
+    /// This app is a good sample of Swift: naming any of it as another language is a wrong answer given calmly.
+    func testOurOwnSourcesAreSwift() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)).compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+        var wrong: [String] = [], unnamed: [String] = []
+        for file in files {
+            let name = Detect.otherLanguage(try String(contentsOf: file, encoding: .utf8))
+            if name == nil { unnamed.append(file.lastPathComponent) } else if name != "Swift" { wrong.append("\(file.lastPathComponent): \(name ?? "")") }
+        }
+        XCTAssertGreaterThan(files.count, 100)
+        XCTAssertTrue(wrong.isEmpty, wrong.joined(separator: ", "))
+        XCTAssertLessThan(unnamed.count, files.count / 20, unnamed.joined(separator: ", "))
+    }
+}

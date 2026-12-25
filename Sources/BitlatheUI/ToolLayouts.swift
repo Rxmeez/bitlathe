@@ -254,7 +254,9 @@ public struct DocumentScreen<Alternate: View>: View {
     }
 
     private var detail: String? {
-        shown == .original ? SourceFacts.summary(session) : session.output.flatMap { MetadataSummary.text($0.metadata) }
+        // The title is the language, and there is nothing to add.
+        if session.tool.id == "code.view" { return nil }
+        return shown == .original ? SourceFacts.summary(session) : session.output.flatMap { MetadataSummary.text($0.metadata) }
     }
 
     @ViewBuilder

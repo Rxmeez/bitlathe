@@ -41,6 +41,15 @@ enum AnswerText {
         return action.detail.map { "\(action.title), \(lowerFirst($0))" } ?? action.title
     }
 
+    /// Labels for a row of them. Where two tools could both "Format" it, each after the first says as what.
+    static func chips(_ actions: [SmartBox.Action]) -> [String] {
+        var seen: Set<String> = []
+        return actions.map { action in
+            let title = chip(action)
+            return seen.insert(title).inserted ? title : "\(title) as \(noun(action.tool))"
+        }
+    }
+
     /// Directions are named "yaml2json" throughout the converters.
     private static func direction(_ options: OptionValues) -> (from: String, to: String)? {
         let parts = (options["direction"]?.stringValue ?? "").split(separator: "2").map { formatNames[String($0)] ?? String($0).uppercased() }

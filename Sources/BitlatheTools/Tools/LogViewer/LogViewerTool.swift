@@ -36,8 +36,8 @@ public struct LogViewerTool: DevTool {
         try Task.checkpoint()
         let counts = LogText.counts(entries)
         var meta: [MetaRow] = []
-        if counts.errors > 0 { meta.append(MetaRow("Errors", "\(counts.errors)", style: .danger)) }
-        if counts.warnings > 0 { meta.append(MetaRow("Warnings", "\(counts.warnings)", style: .warning)) }
+        if counts.errors > 0, options.level != "warnings" { meta.append(MetaRow("Errors", "\(counts.errors)", style: .danger)) }
+        if counts.warnings > 0, options.level != "errors" { meta.append(MetaRow("Warnings", "\(counts.warnings)", style: .warning)) }
         let query = options.query.trimmed()
         guard options.level != "all" || !query.isEmpty else { return ToolOutput(text: text, language: .log, metadata: meta) }
         let wanted = entries.filter { entry in

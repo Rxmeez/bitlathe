@@ -247,12 +247,13 @@ struct AnswerFooter: View {
 
     var body: some View {
         let actions = Array((model.analysis?.actions ?? []).prefix(SmartMetrics.maxActionsWithShortcuts).enumerated())
+        let titles = AnswerText.chips(actions.map(\.element))
         HStack(spacing: Space.lg) {
             if actions.count > 1 {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: Space.xs) {
                         ForEach(actions, id: \.element.key) { i, action in
-                            AlternativeChip(action: action, index: i, isSelected: i == model.selected) { model.choose(i) }
+                            AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected) { model.choose(i) }
                         }
                     }
                 }
@@ -300,6 +301,7 @@ private struct FooterButton: View {
 
 private struct AlternativeChip: View {
     let action: SmartBox.Action
+    let title: String
     let index: Int
     let isSelected: Bool
     let tap: () -> Void
@@ -308,7 +310,7 @@ private struct AlternativeChip: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(AnswerText.chip(action)).foregroundStyle(isSelected || hovering ? .primary : .secondary).lineLimit(1)
+                Text(title).foregroundStyle(isSelected || hovering ? .primary : .secondary).lineLimit(1)
                 Keycap("⌘\(index + 1)")
             }
             .font(.callout)

@@ -125,7 +125,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 
 ## Tools
 
-91 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
+93 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
 
 <details>
 <summary><b>Format & validate</b> (14)</summary>
@@ -209,6 +209,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `cert.x509` | Certificate Decoder | Decode X.509 certificates, chains, CSRs and keys (PEM or DER): subject, SANs, validity, fingerprints |
 | `chmod.calc` | chmod Calculator | Convert between octal (755), symbolic (rwxr-xr-x) and chmod flags, with setuid/setgid/sticky |
 | `cidr.calc` | CIDR / Subnet Calculator | Network, broadcast, host range, mask and address class for IPv4 and IPv6 blocks |
+| `code.view` | Code Viewer | Read code in colour, with its language named |
 | `color.convert` | Colour Converter | HEX, RGB, HSL, HSB, CMYK, OKLCH, Lab and Display P3 with WCAG contrast, palettes and code output |
 | `cron.parse` | Cron Parser | Explain cron expressions in plain English and list the next run times (standard, Quartz and AWS EventBridge) |
 | `env.inspect` | .env Inspector | Parse and validate .env files, flag duplicates, mask secrets, and convert to JSON, Docker, shell or Kubernetes |
@@ -220,6 +221,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `image.exif` | Image Metadata | EXIF, GPS, TIFF, IPTC and colour profile data from any image, and a copy without it |
 | `jwt.debug` | JWT Debugger | Decode, explain, verify and sign JSON Web Tokens (HS, RS, PS, ES and EdDSA) |
 | `k8s.visualize` | Kubernetes Visualizer | See manifests as a graph: Ingress → Service → workloads → ConfigMaps, Secrets, volumes and accounts |
+| `log.view` | Log Viewer | Read a log with its levels coloured, and show only the errors or warnings |
 | `markdown.preview` | Markdown Preview | GitHub-flavoured Markdown preview with syntax highlighting, task lists, tables and Mermaid diagrams |
 | `mime.lookup` | MIME Type Lookup | Find the MIME type for a file extension, the extensions for a MIME type, and the UTI |
 | `regex.test` | RegExp Tester | See what a regular expression matches as you type, with its groups, replacements and meaning in plain English |

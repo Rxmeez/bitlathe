@@ -18,6 +18,7 @@ import BitlatheUI
 ///     seed:recents      example history for the home page (also the launch argument `-BLSeedRecents YES`); seed:none empties it
 ///     click:<x>,<y>     a mouse click, in points from the window's top left; move:<x>,<y> only hovers; double:<x>,<y>
 ///     drag:<x>,<y>,<x>,<y>
+///     scroll:<part>     the longest text or list, 0 for its top and 1 for its end
 ///     menu:<title>      print a menu's items, shortcuts and whether they are on
 ///     web:              print what the preview's page holds, and whether other windows cover it: a covered page is not
 ///                       drawn, so its picture is blank though the page is there
@@ -67,6 +68,12 @@ enum DebugSteps {
             guard sides.count == 2, let window = mainWindow else { return }
             let screen = window.screen?.visibleFrame ?? .zero
             window.setFrame(NSRect(x: screen.minX, y: max(screen.maxY - sides[1], screen.minY), width: sides[0], height: sides[1]), display: true)
+        case "scroll":
+            func largest(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(largest) }
+            guard let part = Double(value), let root = mainWindow?.contentView,
+                  let scroll = largest(root).filter({ !$0.isHiddenOrHasHiddenAncestor }).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }), let page = scroll.documentView else { return }
+            page.scroll(NSPoint(x: 0, y: (page.frame.height - scroll.contentView.bounds.height) * part))
+            scroll.reflectScrolledClipView(scroll.contentView)
         case "close": mainWindow?.performClose(nil)
         case "reopen": MenuBarController.shared.showMainWindow()
         case "quickpanel":

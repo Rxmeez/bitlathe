@@ -35,9 +35,14 @@ public extension Detect {
         if s.hasPrefix("<?php") { return "PHP" }
         if s.hasPrefix("<") { return nil }
         if has("(?m)^[ \\t]*#include[ \\t]*[<\"]|\\bint main[ \\t]*\\(") { return "C" }
+        // Said only in Swift. Asked early, because generics and semicolons in strings look like Rust or Java.
+        if has("(?m)^import (Foundation|SwiftUI|AppKit|UIKit|Combine|Observation|XCTest|Testing|SwiftData|\\w+Kit)[ \\t]*$|^[ \\t]*guard [^\\n]+ else \\{|: some View\\b"
+                + "|^[ \\t]*((public|private|internal|static|final|override|mutating) )*func \\w+(<[^>\\n]*>)?\\((_ \\w+|\\w+ \\w+|\\w+): ") { return "Swift" }
         if has("(?m)^package \\w+[ \\t]*$|^type \\w+ (struct|interface)[ \\t]*\\{|^func \\(\\w+ \\*?\\w+\\) |\\bfmt\\.[A-Z]\\w+\\(") { return "Go" }
         if has("(?m)^[ \\t]*(pub )?(fn \\w+[ \\t]*[(<]|(struct|trait|mod) \\w+[^\\n;]*\\{[ \\t]*$[^;]*,[ \\t]*$)|^[ \\t]*pub (enum|mod|use|type) |^impl\\b[^\\n]*\\{|\\blet mut \\w|\\w!\\([^\\n]*\\);|^use \\w+::|\\b(Vec|Option|Result|HashMap|Box|Arc|Rc)<[\\w&<>, ]+>|: (&str|&?[iu](8|16|32|64|128|size))\\b|\\(\\|\\w+\\| ") { return "Rust" }
-        if has("(?m)^[ \\t]*(from [\\w.]+ import |(async )?def \\w+\\([^\\n]*\\)[^\\n{]*:[ \\t]*(#.*)?$|class \\w+(\\([^)\\n]*\\))?:[ \\t]*$|if __name__|(for|while|if|elif|with|try|except)\\b[^\\n{]*:[ \\t]*$|import \\w+(\\.\\w+)*( as \\w+)?[ \\t]*$)"),
+        if has("(?m)^[ \\t]*(from [\\w.]+ import |(async )?def \\w+\\([^\\n]*\\)[^\\n{]*:[ \\t]*(#.*)?$|class \\w+(\\([^)\\n]*\\))?:[ \\t]*$|if __name__|(for|while|if|elif|with|try|except)\\b[^\\n{]*:[ \\t]*$)")
+            // "import Foundation" alone could be Swift, and so could "return": then the rest must not look like it.
+            || has("(?m)^import \\w+(\\.\\w+)*( as \\w+)?[ \\t]*$") && !has("(?m)[{;][ \\t]*$|^[ \\t]*((public|private|static|final|override) )*(let|var|func|val|fun) "),
            has("(?m)^[ \\t]*(def|class|from|for|while|if|elif|with|try|except|print|return|raise)\\b|^import [a-z_.]+[ \\t]*$") { return "Python" }
         if has("(?m)^[ \\t]*(data class \\w|(override |suspend |private )*fun [\\w<>.]+\\(|val \\w+(: [\\w<>?]+)? = )") { return "Kotlin" }
         if !has("(?m)\\bconst \\w|;[ \\t]*$"),

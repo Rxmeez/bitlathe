@@ -41,7 +41,10 @@ struct SmartBoxKeys {
         }
         if flags == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
             switch key {
-            case "c": return copy(from: responder)
+            case "c":
+                // Text picked in a comparison: the menu's own Copy takes it from there.
+                if (window.firstResponder as? DrawnTextSelection)?.selectedText != nil { return false }
+                return copy(from: responder)
             case "z" where !inField:
                 undo()
                 return true
@@ -134,6 +137,7 @@ struct SmartBoxKeys {
     /// The text view undoes, and leaves what came back selected. After a clear or a replace that is everything, so the
     /// next key would wipe it again: put the caret at the end instead.
     private func undo(redoing: Bool = false) {
+        if !redoing, model.isEmpty, app.returnToEmptied() { return }
         let before = model.text.utf8.count
         if redoing { editor.redo() } else { editor.undo() }
         let selected = editor.selectedRanges

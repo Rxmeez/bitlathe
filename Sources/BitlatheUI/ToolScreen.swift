@@ -10,7 +10,7 @@ public struct ToolScreen: View {
 
     public var body: some View {
         VStack(spacing: 0) {
-            ToolHeader(session: session)
+            if !ToolViewRegistry.ownsHeader(session.tool.id) { ToolHeader(session: session) }
             if let custom = ToolViewRegistry.builder(for: session.tool.id) {
                 custom(session)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -38,7 +38,6 @@ public struct ToolScreen: View {
 /// tool rather than its result.
 public struct ToolHeader: View {
     @Bindable var session: ToolSession
-    @State private var isFavourite = false
 
     public init(session: ToolSession) { self.session = session }
 
@@ -56,22 +55,15 @@ public struct ToolHeader: View {
                 ProgressView().controlSize(.small)
                 Button("Cancel") { session.cancel() }.controlSize(.small)
             }
-            Button { toggleFavourite() } label: { Image(systemName: isFavourite ? "star.fill" : "star") }
-                .buttonStyle(.borderless)
-                .foregroundStyle(isFavourite ? Color.yellow : Palette.subtle)
-                .help(isFavourite ? "Remove from favourites" : "Add to favourites")
-                .accessibilityLabel(isFavourite ? "Remove from favourites" : "Add to favourites")
+            FavouriteButton(tool: session.tool)
             moreMenu
             if ToolViewRegistry.headerNeedsCopy(session.tool.id) {
-                CopyAnswerButton(session: session, title: session.tool.id == "text.diff" ? "Copy patch" : "Copy")
+                CopyAnswerButton(session: session, title: "Copy")
             }
         }
         .padding(.leading, Space.md)
         .padding(.trailing, Space.lg)
         .frame(height: Layout.headerHeight)
-        .task(id: session.tool.id) {
-            isFavourite = (try? await DataStore.shared.favourites().contains(session.tool.id)) ?? false
-        }
     }
 
     private var moreMenu: some View {
@@ -105,11 +97,33 @@ public struct ToolHeader: View {
         .help("More actions")
         .accessibilityLabel("More actions")
     }
+}
 
-    func toggleFavourite() {
+/// The star, or the same as a line in a menu.
+public struct FavouriteButton: View {
+    let tool: AnyTool
+    let inMenu: Bool
+    @State private var isFavourite = false
+
+    public init(tool: AnyTool, inMenu: Bool = false) { self.tool = tool; self.inMenu = inMenu }
+
+    public var body: some View {
+        let title = isFavourite ? "Remove from favourites" : "Add to favourites"
+        Group {
+            if inMenu { Button(title, systemImage: isFavourite ? "star.slash" : "star") { toggle() } } else {
+                Button { toggle() } label: { Image(systemName: isFavourite ? "star.fill" : "star") }
+                    .buttonStyle(.borderless)
+                    .foregroundStyle(isFavourite ? Color.yellow : Palette.subtle)
+                    .help(title)
+                    .accessibilityLabel(title)
+            }
+        }
+        .task(id: tool.id) { isFavourite = (try? await DataStore.shared.favourites().contains(tool.id)) ?? false }
+    }
+
+    private func toggle() {
         isFavourite.toggle()
-        let id = session.tool.id
-        let on = isFavourite
+        let id = tool.id, on = isFavourite
         Task {
             try? await DataStore.shared.setFavourite(id, on)
             NotificationCenter.default.post(name: .bitlatheFavouritesChanged, object: nil)

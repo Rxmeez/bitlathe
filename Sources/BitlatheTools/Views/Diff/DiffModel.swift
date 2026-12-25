@@ -24,9 +24,11 @@ struct DiffModel: Sendable {
     }
     var parts: [Part] = []
     var blockCount = 0
+    /// Rows of each kind. Together they are every row that is not the same on both sides, so a summary of them adds up.
     var added = 0
     var removed = 0
     var edited = 0
+    var changed: Int { added + removed + edited }
     var leftCount = 0
     var rightCount = 0
     var isIdentical: Bool { blockCount == 0 }
@@ -39,6 +41,8 @@ struct DiffSettings: Hashable, Sendable {
     var ignoreWhitespace = false
     var ignoreCase = false
     var ignoreOrder = false
+    /// What the texts are called, when they came from files: the ending says which language it is.
+    var names: [String] = []
 }
 
 /// Everything the screen shows about two texts.
@@ -55,12 +59,18 @@ struct DiffReport: Sendable {
     var jsonChanges: [DiffEngine.JSONChange] = []
     /// Both sides are JSON, whether or not they are being compared that way.
     var bothJSON = false
-    /// Asked to compare as JSON, but this is not possible.
-    var jsonProblem: String?
+    /// Sides that should have been JSON and are not, which is why the texts are compared as they are.
+    var mistakes: [JSONMistake] = []
+    /// They would be, read leniently (comments, single quotes, a comma too many).
+    var isLooseJSON = false
     /// The texts differ, but would not with this rule switched on ("ignoreWhitespace" or "ignoreCase").
     var onlyDiffersBy: String?
     /// Differences that are not lines: line endings, a newline at the very end.
     var footnote: String?
+    /// Token colours, for JSON and common code.
+    var syntax: DiffSyntax?
+
+    struct JSONMistake: Sendable, Equatable { var side: DiffSide; var error: ToolError }
 }
 
 enum DiffComputer {
@@ -72,11 +82,10 @@ enum DiffComputer {
             r.basis = .json
             r.bothJSON = true
             (r.left, r.right, r.jsonChanges) = (json.a, json.b, json.changes)
-            rules.ignoreTrailingComma = true
-        } else if s.granularity == "json" {
-            r.jsonProblem = "Not JSON on both sides, so compared as text"
-        } else if s.granularity != "auto" {
-            r.bothJSON = DiffBasis.json(s.a, s.b, granularity: "auto", ignoreOrder: false) != nil
+            rules.isJSON = true
+        } else {
+            (r.mistakes, r.isLooseJSON) = DiffBasis.mistakes(s.a, s.b, granularity: s.granularity)
+            if !["auto", "json"].contains(s.granularity) { r.bothJSON = DiffBasis.json(s.a, s.b, granularity: "auto", ignoreOrder: false) != nil }
         }
         let la = DiffEngine.rawLines(r.left), lb = DiffEngine.rawLines(r.right)
         let ta = la.map(\.text), tb = lb.map(\.text)
@@ -86,9 +95,10 @@ enum DiffComputer {
             for key in ["ignoreWhitespace", "ignoreCase"] {
                 var looser = rules
                 if key == "ignoreWhitespace" { looser.ignoreWhitespace = true } else { looser.ignoreCase = true }
-                if looser != rules, ta.count == tb.count, zip(ta, tb).allSatisfy({ looser.key($0) == looser.key($1) }) { r.onlyDiffersBy = key; break }
+                if looser != rules, r.basis == .text || key == "ignoreCase", ta.count == tb.count, zip(ta, tb).allSatisfy({ looser.key($0) == looser.key($1) }) { r.onlyDiffersBy = key; break }
             }
         }
+        r.syntax = DiffSyntax(r)
         return r
     }
 
@@ -99,6 +109,9 @@ enum DiffComputer {
         }
         if let x = a.last, let y = b.last, x.hasNewline != y.hasNewline {
             notes.append("Only \(x.hasNewline ? "Original" : "Changed") ends with a new line")
+        }
+        if notes.isEmpty, a.count == b.count, zip(a, b).contains(where: { $0.text == $1.text && $0.ending != $1.ending }) {
+            notes.append("Some lines end differently (LF and CRLF)")
         }
         return notes.isEmpty ? nil : notes.joined(separator: ". ")
     }
@@ -127,17 +140,22 @@ enum DiffComputer {
                     budget -= la[d].utf8.count + lb[i].utf8.count
                     let (l, r) = highlight == "line" || budget < 0 ? (nil, nil) : intraLine(la[d], lb[i], rules: rules, characters: highlight == "char")
                     pairs.append(DiffPair(kind: .edited, left: DiffCell(no: d + 1, text: la[d], segs: l), right: DiffCell(no: i + 1, text: lb[i], segs: r)))
-                    model.edited += 1
                 case (let d?, nil):
                     pairs.append(DiffPair(kind: .removed, left: DiffCell(no: d + 1, text: la[d])))
-                    model.removed += 1
                 case (nil, let i?):
-                    model.added += 1
                     // A line that went and an unrelated one that came share a row, which keeps the two sides level.
                     let cell = DiffCell(no: i + 1, text: lb[i])
                     if let k = freeRow(pairs) { pairs[k].kind = .replaced; pairs[k].right = cell }
                     else { pairs.append(DiffPair(kind: .added, right: cell)) }
                 default: break
+                }
+            }
+            for p in pairs {
+                switch p.kind {
+                case .edited, .replaced: model.edited += 1       // on screen both are one line facing another
+                case .removed: model.removed += 1
+                case .added: model.added += 1
+                case .equal: break
                 }
             }
             model.parts.append(.change(block: model.blockCount, pairs: pairs))
@@ -174,43 +192,13 @@ enum DiffComputer {
 
     // MARK: Which old line became which new line
 
-    /// Above this many comparisons lines are matched by position instead: a long rewrite has no better answer worth the wait.
-    private static let alignLimit = 10_000
-
     /// Pairs the removed and added lines of one change by likeness, in order: (old, new) for an edited line, one side only
     /// for the others.
     private static func align(_ dels: [Int], _ inss: [Int], _ la: [String], _ lb: [String]) -> [(Int?, Int?)] {
         guard !dels.isEmpty, !inss.isEmpty else { return dels.map { ($0, nil) } + inss.map { (nil, $0) } }
         let wa = dels.map { Weighed(la[$0]) }, wb = inss.map { Weighed(lb[$0]) }
-        let m = dels.count, n = inss.count
-        var matches: [(Int, Int)] = []
-        if m * n > alignLimit {
-            for k in 0..<min(m, n) where wa[k].likeness(wb[k]) >= Weighed.edited { matches.append((k, k)) }
-        } else {
-            // Longest common subsequence, weighted by likeness.
-            var score = [[Double]](repeating: [Double](repeating: 0, count: n + 1), count: m + 1)
-            var like = [[Double]](repeating: [Double](repeating: 0, count: n), count: m)
-            for i in stride(from: m - 1, through: 0, by: -1) {
-                for j in stride(from: n - 1, through: 0, by: -1) {
-                    let l = wa[i].likeness(wb[j])
-                    like[i][j] = l
-                    score[i][j] = max(score[i + 1][j], score[i][j + 1], l >= Weighed.edited ? l + score[i + 1][j + 1] : 0)
-                }
-            }
-            var i = 0, j = 0
-            while i < m, j < n {
-                if like[i][j] >= Weighed.edited, score[i][j] == like[i][j] + score[i + 1][j + 1] { matches.append((i, j)); i += 1; j += 1 }
-                else if score[i][j] == score[i + 1][j] { i += 1 } else { j += 1 }
-            }
-        }
-        var out: [(Int?, Int?)] = []
-        var i = 0, j = 0
-        for (mi, mj) in matches + [(m, n)] {
-            while i < mi { out.append((dels[i], nil)); i += 1 }
-            while j < mj { out.append((nil, inss[j])); j += 1 }
-            if mi < m { out.append((dels[mi], inss[mj])); i = mi + 1; j = mj + 1 }
-        }
-        return out
+        return DiffEngine.pair(dels.count, inss.count, atLeast: Weighed.edited) { wa[$0].likeness(wb[$1]) }
+            .map { d, i in (d.map { dels[$0] }, i.map { inss[$0] }) }
     }
 
     /// A line reduced to what matters for "is this the same line, edited?": its words count, punctuation hardly does.
@@ -219,8 +207,11 @@ enum DiffComputer {
         let bytes: [UInt8]
         let tokens: [(hash: Int, weight: Double)]
         let total: Double
+        /// "host" in `host: localhost`, `"host": "localhost"` and `host=localhost`.
+        let key: String?
 
         init(_ line: String) {
+            key = Self.key(of: line)
             bytes = Array(line.trimmed().utf8)
             tokens = DiffEngine.words(String(line.prefix(2_000))).compactMap { w in
                 guard let c = w.first, !c.isWhitespace else { return nil }
@@ -244,7 +235,18 @@ enum DiffComputer {
             var head = 0, tail = 0
             while head < shortest, bytes[head] == o.bytes[head] { head += 1 }
             while tail < shortest - head, bytes[bytes.count - 1 - tail] == o.bytes[o.bytes.count - 1 - tail] { tail += 1 }
-            return max(words, Double(head + tail) / Double(longest))
+            // The same setting with another value was edited, however little the values share.
+            return max(words, Double(head + tail) / Double(longest), key != nil && key == o.key ? Self.edited + 0.1 : 0)
+        }
+
+        private static func key(of line: String) -> String? {
+            let u = Array(line.utf8.prefix(120))
+            guard let end = u.firstIndex(where: { $0 == 0x3A || $0 == 0x3D }) else { return nil }
+            // Not a URL, `==`, `=>` or `::`, and nothing but a name before the sign.
+            if end + 1 < u.count, [0x2F, 0x3A, 0x3D, 0x3E].contains(u[end + 1]) { return nil }
+            let name = String(decoding: u[..<end], as: UTF8.self).trimmingCharacters(in: CharacterSet(charactersIn: " \t\"'"))
+            guard name.contains(where: \.isLetter), name.allSatisfy({ $0.isLetter || $0.isNumber || " _-.$@/".contains($0) }) else { return nil }
+            return name
         }
     }
 
@@ -272,17 +274,16 @@ enum DiffComputer {
         if let last = list.last, last.changed == changed { list[list.count - 1].text += text } else { list.append(.init(text: text, changed: changed)) }
     }
 
-    /// Joins changed words that have only a space between them, so a rewritten phrase is one mark rather than a dotted line.
+    /// Marks lie on words, not on the space a word brought along, and never on the comma that a following item did.
     private static func tidy(_ segs: [DiffCell.Seg], _ rules: DiffEngine.LineRules) -> [DiffCell.Seg] {
         var out: [DiffCell.Seg] = []
         for (i, s) in segs.enumerated() {
-            let bridge = !s.changed && i > 0 && i < segs.count - 1 && s.text.allSatisfy(\.isWhitespace)
-            var text = s.text
-            // The comma a following item brought along is not marked, as it does not count as a change.
-            if rules.ignoreTrailingComma, s.changed, i == segs.count - 1, text.hasSuffix(",") {
-                text.removeLast()
-                add(&out, text, true); add(&out, ",", false)
-            } else { add(&out, text, s.changed || bridge) }
+            guard s.changed, !s.text.allSatisfy(\.isWhitespace) else { add(&out, s.text, s.changed); continue }
+            var text = Substring(s.text), before = "", after = ""
+            if i > 0, text.first == " " { before = " "; text.removeFirst() }
+            if i < segs.count - 1 { if text.last == " " { after = " "; text.removeLast() } }
+            else if rules.isJSON, text.last == "," { after = ","; text.removeLast() }
+            add(&out, before, false); add(&out, String(text), true); add(&out, after, false)
         }
         return out
     }
@@ -308,9 +309,9 @@ enum DiffComputer {
 // MARK: - Words for the screen
 
 enum DiffWording {
-    /// "3 changes: 2 lines added, 1 edited". For JSON it counts values, as lines there are only layout.
-    static func summary(_ r: DiffReport) -> String {
-        guard !r.model.isIdentical else { return "No changes" }
+    /// "3 lines changed: 2 added, 1 edited", or just "1 line edited". For JSON it counts values, as lines there are only layout.
+    static func summary(_ r: DiffReport, brief: Bool = false) -> String {
+        guard !r.model.isIdentical else { return identicalTitle(r) }
         var counts = [(r.model.added, "added"), (r.model.edited, "edited"), (r.model.removed, "removed")]
         var noun = ("line", "lines")
         if r.basis == .json, !r.jsonChanges.isEmpty {
@@ -318,10 +319,21 @@ enum DiffWording {
             counts = [(r.jsonChanges.count { $0.kind == .added }, "added"),
                       (r.jsonChanges.count { $0.kind == .changed || $0.kind == .typeChanged }, "edited"), (r.jsonChanges.count { $0.kind == .removed }, "removed")]
         }
-        let parts = counts.filter { $0.0 > 0 }.enumerated().map { i, c in
-            i == 0 ? "\(c.0) \(c.0 == 1 ? noun.0 : noun.1) \(c.1)" : "\(c.0) \(c.1)"
-        }
-        return "\(r.model.blockCount) \(r.model.blockCount == 1 ? "change" : "changes"): " + parts.joined(separator: ", ")
+        counts = counts.filter { $0.0 > 0 }
+        let total = counts.reduce(0) { $0 + $1.0 }
+        let start = "\(total.formatted()) \(total == 1 ? noun.0 : noun.1)"
+        if counts.count == 1 { return "\(start) \(counts[0].1)" }
+        return brief ? "\(start) changed" : "\(start) changed: " + counts.map { "\($0.0.formatted()) \($0.1)" }.joined(separator: ", ")
+    }
+
+    static func identicalTitle(_ r: DiffReport) -> String {
+        guard let note = r.footnote, r.settings.a != r.settings.b else { return "Identical" }
+        return note.hasPrefix("Only ") ? "Only the new line at the end differs" : "Only the line endings differ"
+    }
+
+    /// "Changed is not valid JSON"
+    static func mistakes(_ r: DiffReport) -> String {
+        r.mistakes.count == 1 ? "\(r.mistakes[0].side.title) is not valid JSON" : "Neither side is valid JSON"
     }
 
     /// Under which rules two texts count as identical.
@@ -333,7 +345,7 @@ enum DiffWording {
         if r.settings.ignoreWhitespace, r.basis == .text { ignored.append("whitespace") }
         if r.settings.ignoreCase { ignored.append("case") }
         let list = ignored.count > 1 ? ignored.dropLast().joined(separator: ", ") + " and " + (ignored.last ?? "") : ignored.first
-        let lead = r.basis == .json ? "The same JSON" : "Every line matches"
+        let lead = r.basis == .json ? "The same JSON" : r.footnote == nil ? "Every line matches" : "The lines are the same"
         return list.map { "\(lead), ignoring \($0)" } ?? lead
     }
 

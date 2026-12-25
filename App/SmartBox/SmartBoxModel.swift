@@ -483,7 +483,7 @@ final class SmartBoxModel {
 
     private func runCurrent(keepSession: Bool) {
         guard let action = current else { dropSessions(); return }
-        if action.opensTool {
+        if action.opensTool, !action.isComparison {
             dropSessions()
             shown = Shown(action: action, session: nil, chain: nil)
             return
@@ -504,7 +504,7 @@ final class SmartBoxModel {
                 options = s.options
                 options["query"] = action.options["query"]
             }
-            let s = ToolSession(tool: action.tool, input: input, options: options)
+            let s = action.isComparison ? ToolSession(comparison: action) : ToolSession(tool: action.tool, input: input, options: options)
             if let second = action.secondaryInput { s.secondaryText = second }
             session = s
             awaited = [:]
@@ -673,7 +673,7 @@ final class SmartBoxModel {
             return
         }
         app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
-                 options: action.options)
+                 options: action.screenOptions)
     }
 
     func clear() {

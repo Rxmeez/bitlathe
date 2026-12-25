@@ -87,7 +87,7 @@ struct SmartBoxView: View {
             guard model.editorOnScreen === editor else { return }
             model.replaceInEditor = nil; model.isUndoing = nil
         }
-        .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } }
+        .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } else { app.emptied = nil } }
     }
 
     /// The editor theme's own background, so a formatted document sits on the window rather than in a box on it.

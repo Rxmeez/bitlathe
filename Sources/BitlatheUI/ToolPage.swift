@@ -352,6 +352,8 @@ public struct OptionRowMotion: ViewModifier {
         content
             .frame(height: moves ? (isShown ? Layout.optionBarHeight + Space.sm : 0) : nil, alignment: .top)
             .opacity(moves && !isShown ? 0 : 1)
+            // What is below comes up over the place of the row, never over the row.
+            .mask { Rectangle().padding(.horizontal, moves ? -Space.sm : -Space.xxl).padding(.vertical, moves ? 0 : -Space.xxl) }
     }
 }
 

@@ -235,7 +235,7 @@ final class AppModel {
     private func answerShared(between old: String?, and new: String?) -> ToolSession? {
         guard old == Self.homeID || new == Self.homeID, let id = old == Self.homeID ? new : old, let session = sessions[id],
               smartBox.screen == .answer, let shown = smartBox.shown?.result, smartBox.shown?.chain == nil, shown.tool.id == id,
-              shown.error == nil, session.error == nil, session.inputText == smartBox.text, !shown.outputText.isEmpty, shown.outputText == session.outputText else { return nil }
+              shown.error == nil, session.error == nil, session.inputText == shown.inputText, shown.output != nil, shown.outputText == session.outputText, shown.output?.metadata == session.output?.metadata else { return nil }
         return session
     }
 

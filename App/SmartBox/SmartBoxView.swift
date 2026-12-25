@@ -9,13 +9,14 @@ struct SmartBoxView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     @State private var editor = EditorController()
-    /// The screen being left has nothing on it but the field, so there is nothing to wait for.
+    /// The screen being left has nothing on it but the field, so there is nothing to wait for, once the field is out of the way.
     @State private var isWaiting = false
+    @State private var leftHome = ContinuousClock.now
 
     var body: some View {
         GeometryReader { geo in
             // What there was goes, and then what comes takes its place: two screens are never on top of each other.
-            let swap = Motion.swap(after: isWaiting && model.screen != .home ? 0 : Motion.leave)
+            let swap = Motion.swap(after: isWaiting && model.screen != .home ? fieldIsPassing : Motion.leave)
             ZStack(alignment: .top) {
                 switch model.screen {
                 case .home: HomeEmptyState(model: model, window: geo.size) { editor.focus() }
@@ -36,7 +37,10 @@ struct SmartBoxView: View {
                     TravellingField(model: model, controller: editor, window: proxy.size, document: anchor.map { proxy[$0] }) { app.openClipboardInBox() }
                 }
             }
-            .onChange(of: model.screen, initial: true) { isWaiting = model.screen == .waiting && model.stillToClose == nil }
+            .onChange(of: model.screen, initial: true) { old, _ in
+                if old == .home { leftHome = .now }
+                isWaiting = model.screen == .waiting && model.stillToClose == nil
+            }
         }
         .background(surface)
         .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor)))
@@ -60,6 +64,12 @@ struct SmartBoxView: View {
             model.replaceInEditor = nil; model.isUndoing = nil
         }
         .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } else { app.emptied = nil } }
+    }
+
+    /// How long until the field, on its way up, has cleared the first line of what comes under it.
+    private var fieldIsPassing: Double {
+        let gone = leftHome.duration(to: .now) / .seconds(1)
+        return max(0, Motion.travel * 0.7 - gone)
     }
 
     /// The editor theme's own background, so a formatted document sits on the window rather than in a box on it.

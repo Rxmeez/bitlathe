@@ -145,7 +145,7 @@ public struct UnixTimeTool: DevTool {
         for tz in cities {
             cityFmt.timeZone = tz
             let city: String = tz.identifier.split(separator: "/").last.map { $0.replacingOccurrences(of: "_", with: " ") } ?? tz.identifier
-            rows.append(MetaRow("🌍 " + city, cityFmt.string(from: date) + "  " + Self.offset(tz, date)))
+            rows.append(MetaRow(city, cityFmt.string(from: date) + "  " + Self.offset(tz, date)))
         }
         return rows
     }

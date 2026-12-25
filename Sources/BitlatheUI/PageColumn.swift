@@ -13,9 +13,10 @@ public enum PageColumn {
 
     /// Answers you read rather than scroll (values, facts, choices) sit in a centred column, so a big window does not
     /// strand the title at one edge and Copy at the other.
-    public static func width(available: CGFloat, isWide: Bool) -> CGFloat {
+    /// `isPair`: a text and its facts, which side by side are wider than one thing and not as wide as the window.
+    public static func width(available: CGFloat, isWide: Bool, isPair: Bool = false) -> CGFloat {
         let full = max(available - Space.xl * 2, 1)
-        return isWide ? full : min(full, min(max(Layout.readable, available * share), limit))
+        return isPair ? min(full, Layout.pairWidth) : isWide ? full : min(full, min(max(Layout.readable, available * share), limit))
     }
 
     /// Whether a result is better read across the whole window: a long or wide document, a drawing, a table of facts
@@ -27,6 +28,12 @@ public enum PageColumn {
         if session.tool.id == "markdown.preview" { return false }
         guard case .text(let text) = output.payload, ResultViewRegistry.builder(for: session.tool.id) == nil, MetadataStrip.fits(output.metadata) else { return true }
         return isLong(text, tooWide: shortDocument.width)
+    }
+
+    /// Whether the result is a text with a table of facts beside it (a decoded token).
+    public static func isPair(_ session: ToolSession) -> Bool {
+        guard session.error == nil, let output = session.output, case .text = output.payload, session.selectedFacet == nil else { return false }
+        return ResultViewRegistry.builder(for: session.tool.id) == nil && !MetadataStrip.fits(output.metadata)
     }
 
     /// The same for a tool's own screen, where some results are values or an image rather than a document.

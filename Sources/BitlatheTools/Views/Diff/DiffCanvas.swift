@@ -103,12 +103,18 @@ final class DiffCanvasView: NSView {
 
     private func moved() {
         map.needsDisplay = true
+        showMap()
         guard let onHeight, document.contentHeight != toldHeight else { return }
         toldHeight = document.contentHeight
         DispatchQueue.main.async { [toldHeight] in onHeight(toldHeight) }      // never while SwiftUI is laying out
     }
 
+    /// Where the changes are in the whole text says nothing while the whole text is in view.
+    private func showMap() { map.isHidden = isPreview || document.contentHeight <= scroll.contentView.bounds.height }
+    private var isPreview = false
+
     fileprivate func becomePreview() {
+        isPreview = true
         map.isHidden = true
         document.mapWidth = 0
         scroll.scrollerInsets = NSEdgeInsets()
@@ -122,6 +128,7 @@ final class DiffCanvasView: NSView {
         scroll.frame = bounds
         map.frame = NSRect(x: bounds.width - Space.md, y: 0, width: Space.md, height: bounds.height)
         document.fit(scroll.contentView.bounds.size)
+        showMap()
     }
 
     // MARK: Dropping replaces the side under the pointer; two files replace both.

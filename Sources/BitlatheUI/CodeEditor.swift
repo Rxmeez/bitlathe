@@ -596,7 +596,7 @@ public final class EditorTextView: NSTextView {
         }
         super.draw(dirtyRect)
         if string.isEmpty, !placeholder.isEmpty {
-            let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.placeholderTextColor]
+            let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(Palette.placeholder)]
             let size = (placeholder as NSString).size(withAttributes: attrs)
             let lineHeight = CodeEditor.Coordinator.lineHeight(font ?? .systemFont(ofSize: 13))
             let origin = NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height + (lineHeight - size.height) / 2)

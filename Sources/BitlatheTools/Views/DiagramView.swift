@@ -139,7 +139,9 @@ struct DiagramResultView: View {
 enum DiagramMetrics {
     static let cardWidth: CGFloat = 200
     static let columnGap: CGFloat = 76
-    static let rowGap: CGFloat = 18
+    static let rowGap: CGFloat = Space.xl
+    /// Between the lines of a card.
+    static let lineGap: CGFloat = 3
     static let margin: CGFloat = 28
     static let padding: CGFloat = 10
     static let lineHeight: CGFloat = 15
@@ -147,9 +149,9 @@ enum DiagramMetrics {
 
     static func height(_ n: Diagram.Node) -> CGFloat {
         var h = padding * 2 + 14 + 3 + 18          // kind row, title
-        if let s = n.subtitle, !s.isEmpty { h += 15 }
+        if let s = n.subtitle, !s.isEmpty { h += 15 + lineGap }
         let lines = min(n.lines.count, maxLines) + (n.lines.count > maxLines ? 1 : 0)
-        if lines > 0 { h += 7 + CGFloat(lines) * lineHeight }
+        if lines > 0 { h += 7 + lineGap + CGFloat(lines) * (lineHeight + lineGap) }
         return h
     }
 }
@@ -299,7 +301,7 @@ struct DiagramCard: View {
 
     var body: some View {
         let tone = node.tone.color
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: DiagramMetrics.lineGap) {
             HStack(spacing: Space.xs) {
                 Image(systemName: node.symbol).font(.caption2.weight(.semibold)).foregroundStyle(tone)
                 Text((node.badge ?? "").uppercased()).font(.caption2.weight(.semibold)).tracking(0.4).foregroundStyle(tone).lineLimit(1)

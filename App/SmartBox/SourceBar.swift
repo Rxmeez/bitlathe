@@ -121,7 +121,8 @@ struct SourceSlot: View {
 @MainActor
 enum AnswerColumn {
     static func width(model: SmartBoxModel, available: CGFloat) -> CGFloat {
-        PageColumn.width(available: available, isWide: isWide(model))
+        let isWide = isWide(model)
+        return PageColumn.width(available: available, isWide: isWide, isPair: isWide && model.shown?.result.map(PageColumn.isPair) == true)
     }
 
     /// Pasted data whose answer is a long document gets the whole window. A typed request keeps the column it was typed in,

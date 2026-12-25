@@ -216,6 +216,7 @@ struct CSVTableView: View {
     @Bindable var session: ToolSession
     @State private var model = CSVTableModel()
     @State private var showStats = false
+    @FocusState private var isFiltering: Bool
 
     private var source: [String] {
         [session.inputText, session.option("delimiter").stringValue, session.option("header").boolValue ? "1" : "0"]
@@ -256,7 +257,7 @@ struct CSVTableView: View {
                     .frame(width: Layout.inspectorIdeal)
             }
         }
-        .padding(.horizontal, Space.lg)
+        .padding(.horizontal, Space.xl - CSVNSTable.cellInset)
         .overlay {
             if model.isWorking {
                 ProgressView().controlSize(.small).padding(Space.md)
@@ -274,9 +275,10 @@ struct CSVTableView: View {
             Text(count).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
             HStack(spacing: Space.xs) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).imageScale(.small).accessibilityHidden(true)
-                TextField("", text: $model.filter, prompt: Text("Filter, or column:value"))
+                TextField("", text: $model.filter, prompt: Text("Filter, or column:value").foregroundStyle(Palette.placeholder))
                     .textFieldStyle(.plain)
                     .font(.callout)
+                    .focused($isFiltering)
                     .accessibilityLabel("Filter the rows")
                 if !model.filter.isEmpty {
                     Button { model.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -285,8 +287,7 @@ struct CSVTableView: View {
                 }
             }
             .padding(.horizontal, Space.sm)
-            .padding(.vertical, Space.xs)
-            .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .fieldBox(hasFocus: isFiltering)
             .frame(width: Layout.sidebarMin)
 
             Button { showStats.toggle() } label: { Image(systemName: "chart.bar.doc.horizontal") }
@@ -430,7 +431,7 @@ private final class CSVNSTableView: NSTableView {
     /// Lines between rows, not down the empty part of the table.
     override func drawGrid(inClipRect clipRect: NSRect) {
         guard numberOfRows > 0 else { return }
-        let rows = NSRect(x: 0, y: 0, width: bounds.width, height: rect(ofRow: numberOfRows - 1).maxY)
+        let rows = NSRect(x: CSVNSTable.cellInset, y: 0, width: bounds.width - CSVNSTable.cellInset * 2, height: rect(ofRow: numberOfRows - 1).maxY)
         super.drawGrid(inClipRect: clipRect.intersection(rows))
     }
 }
@@ -550,10 +551,10 @@ struct CSVNSTable: NSViewRepresentable {
             guard let table = model.table else { return }
             let rn = NSTableColumn(identifier: Self.rowNumberID)
             rn.title = "#"
-            rn.width = 52
+            rn.width = 44
             rn.minWidth = 36
             rn.maxWidth = 90
-            rn.headerCell.alignment = .right
+            rn.headerCell.alignment = .left
             if showsRowNumbers { tv.addTableColumn(rn) }
             let sample = table.rows.prefix(300)
             for (c, name) in table.header.enumerated() {
@@ -596,8 +597,9 @@ struct CSVNSTable: NSViewRepresentable {
             if id == Self.rowNumberID {
                 label.stringValue = String(source + 1)
                 label.font = .monospacedDigitSystemFont(ofSize: small - 1, weight: .regular)
-                label.textColor = .tertiaryLabelColor
-                label.alignment = .right
+                label.textColor = NSColor(Palette.subtle)
+                // At the left edge, where the title above starts and the lines between the rows do.
+                label.alignment = .left
                 return cell
             }
             guard let c = Int(id.rawValue.dropFirst()), source < table.rows.count else { return cell }

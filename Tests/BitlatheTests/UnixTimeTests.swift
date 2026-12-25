@@ -96,8 +96,8 @@ final class UnixTimeTests: XCTestCase {
         XCTAssertEqual(TT.meta(summer, "UTC offset"), "UTC+02:00 (DST)")
         let kolkata = try await TT.run("time.unix", "1700000000", ["timeZone": .string("Asia/Kolkata")])
         XCTAssertEqual(TT.meta(kolkata, "UTC offset"), "UTC+05:30")
-        XCTAssertNotNil(TT.meta(kolkata, "🌍 Tokyo"))
-        XCTAssertTrue(TT.meta(kolkata, "🌍 Tokyo")?.hasSuffix("UTC+09:00") == true)
+        XCTAssertNotNil(TT.meta(kolkata, "Tokyo"))
+        XCTAssertTrue(TT.meta(kolkata, "Tokyo")?.hasSuffix("UTC+09:00") == true)
         do { _ = try await TT.run("time.unix", "1700000000", ["timeZone": .string("Mars/Olympus")]); XCTFail("expected error") } catch { XCTAssertTrue(error is ToolError) }
     }
 

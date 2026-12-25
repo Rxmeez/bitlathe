@@ -67,7 +67,8 @@ public struct AnswerRows: View {
     @ViewBuilder
     private var content: some View {
         if let headline {
-            AnswerHeadline(text: headline, isInWords: isInWords, width: column)
+            AnswerHeadline(text: headline, swatch: SwatchDot.color(in: headline) ?? rows.first { $0.label == "HEX" }.flatMap { SwatchDot.color(in: $0.value) },
+                           isInWords: isInWords, width: column)
                 .padding(.horizontal, inset)
                 .padding(.top, Space.xs)
                 .padding(.bottom, rows.isEmpty && notes.isEmpty ? Space.sm : Space.lg)
@@ -163,11 +164,12 @@ private struct MoreButton: View {
 /// The one value that answers the question, as large as fits.
 private struct AnswerHeadline: View {
     let text: String
+    /// The colour, when that is the answer, whichever way it is written.
+    let swatch: Color?
     let isInWords: Bool
     let width: CGFloat
 
     var body: some View {
-        let swatch = SwatchDot.color(in: text)
         HStack(spacing: Space.lg) {
             if let swatch { SwatchDot(color: swatch, size: Layout.swatch) }
             Text(text)

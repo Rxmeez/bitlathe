@@ -193,12 +193,12 @@ public extension ChoiceSegments where Value == String {
 
 extension View {
     /// Around the control that has the keyboard.
-    func controlRing(_ isOn: Bool) -> some View {
+    public func controlRing(_ isOn: Bool) -> some View {
         overlay { if isOn { RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(Palette.accent, lineWidth: Layout.focusRing) } }
     }
 
     /// Where something is typed: the tone of the other controls, and a line, as a field has to be found while it is empty.
-    func fieldBox(hasFocus: Bool, height: CGFloat? = Layout.iconButton) -> some View {
+    public func fieldBox(hasFocus: Bool, height: CGFloat? = Layout.iconButton) -> some View {
         let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
         return frame(height: height)
             .background(Palette.raised, in: shape)

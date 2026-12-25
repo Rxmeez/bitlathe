@@ -130,9 +130,9 @@ private struct DiffEmptySide: View {
                 // The other side keeps the room for these, so that both titles are on one line.
                 HStack(spacing: Space.sm) {
                     if isNext {
-                        Button { state.paste(into: side) } label: { Text("Paste") + Text("  ⌘V").foregroundStyle(.white.opacity(0.8)) }
-                            .buttonStyle(.borderedProminent).accessibilityLabel("Paste \(side.title.lowercased())")
-                        Button("Open file…") { state.open(into: side) }
+                        Button { state.paste(into: side) } label: { HStack(spacing: Space.sm) { Text("Paste"); MainButtonKeys("⌘V") } }
+                            .buttonStyle(MainButtonStyle()).accessibilityLabel("Paste \(side.title.lowercased())")
+                        Button("Open file…") { state.open(into: side) }.buttonStyle(SecondButtonStyle())
                         if !recent.isEmpty {
                             Menu("Recent") { ForEach(Array(recent.enumerated()), id: \.offset) { _, s in Button(Self.preview(s)) { state.set(side, s) } } }
                                 .help("Something you copied earlier")
@@ -140,11 +140,11 @@ private struct DiffEmptySide: View {
                     }
                 }
                 .fixedSize()
-                .frame(height: Space.xl)
+                .frame(height: Layout.mainButton)
                 .overlay(alignment: .top) {
                     if let n = state.notice[side] {
                         Label(n, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(Palette.warning)
-                            .fixedSize().padding(.top, Space.xxl)
+                            .fixedSize().padding(.top, Layout.mainButton + Space.sm)
                     }
                 }
             }
@@ -258,7 +258,7 @@ private struct DiffIdentical: View {
                 Text(DiffWording.identical(report)).font(.body).foregroundStyle(Palette.subtle)
                 if let note = report.footnote { Text(note).font(.callout).foregroundStyle(Palette.subtle) }
             }
-            Button("Show the text") { state.showsIdenticalText = true }.controlSize(.regular).padding(.top, Space.sm)
+            Button("Show the text") { state.showsIdenticalText = true }.buttonStyle(SecondButtonStyle()).padding(.top, Space.sm)
         }
         .multilineTextAlignment(.center)
         .padding(Space.xl)

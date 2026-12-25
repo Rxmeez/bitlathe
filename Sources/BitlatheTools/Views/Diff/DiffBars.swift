@@ -20,15 +20,14 @@ struct DiffBar: View {
                 CopyAnswerButton(session: state.session, title: "Copy patch") { state.copyPatch() }
             }
         }
-        .controlSize(.regular)
-        .padding(.horizontal, Space.lg)
-        .frame(height: Layout.cardHeader)
+        .padding(.horizontal, Space.xl)
+        .frame(height: Layout.titleHeight)
         .frame(maxWidth: .infinity)
-        .background(Palette.chrome)
     }
 
     private func sentence(_ s: String) -> some View {
-        Text(s).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+        Text(s).font(Typography.title).lineLimit(1).truncationMode(.tail).layoutPriority(1)
+            .accessibilityAddTraits(.isHeader)
             .accessibilityAddTraits(.updatesFrequently)
     }
 
@@ -37,8 +36,8 @@ struct DiffBar: View {
         sentence(none ? "Add two texts to compare" : "Add the other version to compare")
         Spacer(minLength: Space.sm)
         if none {
-            Button("Try an example") { state.setBoth(DiffExample.original, DiffExample.changed) }.buttonStyle(.borderless)
-            Button("Open two files…") { state.open() }.help("Choose two files, or one after the other (⌘O)")
+            Button("Try an example") { state.setBoth(DiffExample.original, DiffExample.changed) }.buttonStyle(SecondButtonStyle())
+            Button("Open two files…") { state.open() }.buttonStyle(SecondButtonStyle()).help("Choose two files, or one after the other (⌘O)")
         }
         FavouriteButton(tool: state.session.tool)
     }
@@ -47,6 +46,7 @@ struct DiffBar: View {
         sentence(state.report.map { DiffWording.summary($0) } ?? "")
         Spacer(minLength: Space.sm)
         Button { state.finishEditing() } label: { Text("Done") + Text("  esc").foregroundStyle(Palette.subtle) }
+            .buttonStyle(SecondButtonStyle())
             .help("Back to the comparison (Esc)")
             .accessibilityLabel("Done editing")
     }
@@ -65,7 +65,7 @@ struct DiffBar: View {
     private func row(_ r: DiffReport, brief: Bool, icons: Bool) -> some View {
         let all = DiffWording.summary(r)
         return HStack(spacing: Space.md) {
-            Text(DiffWording.summary(r, brief: brief)).font(.callout.weight(.semibold)).fixedSize()
+            Text(DiffWording.summary(r, brief: brief)).font(Typography.title).fixedSize().accessibilityAddTraits(.isHeader)
                 .help(r.footnote ?? all).accessibilityLabel(all).accessibilityAddTraits(.updatesFrequently)
             basis(r, brief)
             Spacer(minLength: 0)
@@ -111,24 +111,15 @@ struct DiffBar: View {
     }
 
     private func step(_ symbol: String, _ title: String, _ by: Int) -> some View {
-        Button { state.step(by) } label: { Image(systemName: symbol).frame(width: Space.lg + Space.xs, height: Space.xl).contentShape(Rectangle()) }
-            .buttonStyle(.borderless).help(title).accessibilityLabel(by < 0 ? "Previous change" : "Next change")
+        Button { state.step(by) } label: { Image(systemName: symbol) }
+            .buttonStyle(QuietButtonStyle()).help(title).accessibilityLabel(by < 0 ? "Previous change" : "Next change")
     }
 
     private func layouts(icons: Bool) -> some View {
-        Picker("Layout", selection: Binding(get: { state.layout }, set: { state.choose($0) })) {
-            if icons {
-                Image(systemName: "rectangle.split.2x1").accessibilityLabel("Side by side").help("Side by side").tag(DiffState.Layout.sideBySide)
-                Image(systemName: "rectangle").accessibilityLabel("Unified").help("Unified").tag(DiffState.Layout.unified)
-                if state.isJSON { Image(systemName: "list.bullet").accessibilityLabel("Paths").help("Paths").tag(DiffState.Layout.paths) }
-            } else {
-                Text("Side by side").tag(DiffState.Layout.sideBySide)
-                Text("Unified").tag(DiffState.Layout.unified)
-                if state.isJSON { Text("Paths").tag(DiffState.Layout.paths) }
-            }
-        }
-        .pickerStyle(.segmented).labelsHidden().fixedSize()
-        .accessibilityLabel("Layout")
+        ChoiceSegments("Layout", [.init(DiffState.Layout.sideBySide, "Side by side", symbol: icons ? "rectangle.split.2x1" : nil),
+                                  .init(DiffState.Layout.unified, "Unified", symbol: icons ? "rectangle" : nil)]
+                       + (state.isJSON ? [.init(DiffState.Layout.paths, "Paths", symbol: icons ? "list.bullet" : nil)] : []),
+                       selection: Binding(get: { state.layout }, set: { state.choose($0) }))
     }
 
     private func flag(_ key: String) -> Binding<Bool> {
@@ -136,7 +127,7 @@ struct DiffBar: View {
     }
 
     private func options(_ r: DiffReport) -> some View {
-        Menu {
+        QuietMenu("Options and more") {
             if r.bothJSON || r.basis == .json {
                 Picker("Compare as", selection: Binding(get: { r.basis == .json }, set: { state.session.setOption("granularity", .string($0 ? "auto" : "word")) })) {
                     Text("JSON").tag(true)
@@ -170,10 +161,7 @@ struct DiffBar: View {
             FavouriteButton(tool: state.session.tool, inMenu: true)
             Divider()
             Button("Clear both", systemImage: "trash") { state.clearBoth() }
-        } label: { Image(systemName: "ellipsis.circle") }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .foregroundStyle(Palette.subtle)
-            .help("Options and more").accessibilityLabel("Options and more")
+        }
     }
 }
 
@@ -254,7 +242,7 @@ private struct DiffSideHeader: View {
         }
         .controlSize(.small)
         .buttonStyle(.borderless)
-        .padding(.horizontal, Space.lg)
+        .padding(.horizontal, Space.xl)
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(side.title)
@@ -346,7 +334,7 @@ struct DiffMistakes: View {
         }
         .font(.callout)
         .buttonStyle(.link)
-        .padding(.horizontal, Space.lg)
+        .padding(.horizontal, Space.xl)
         .padding(.vertical, Space.sm)
         .background(Palette.warning.opacity(0.1))
         .overlay(alignment: .bottom) { Rectangle().fill(Palette.separator).frame(height: 1) }

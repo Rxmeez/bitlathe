@@ -104,6 +104,8 @@ public struct HTTPReferenceTool: DevTool {
             if let exact = pool.first(where: { $0.kind == "status" && $0.name == String(n) }) { return [exact] }
             return pool.filter { $0.name.hasPrefix(q) }
         }
+        // "4xx" is the whole family.
+        if q.count == 3, q.hasSuffix("xx"), q.first?.isNumber == true { return pool.filter { $0.kind == "status" && $0.name.hasPrefix(q.prefix(1)) } }
         let exact = pool.filter { $0.name.lowercased() == q || $0.title.lowercased() == q }
         if !exact.isEmpty { return exact }
         let scored = pool.compactMap { e -> (Entry, Int)? in

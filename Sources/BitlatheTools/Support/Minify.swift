@@ -50,7 +50,10 @@ enum Minify {
             switch kind {
             case .comment:
                 // Hints for the database look like comments and are not.
-                if piece.hasPrefix("/*+") || piece.hasPrefix("/*!") { out += piece } else { comments += 1; out += " " }
+                if piece.hasPrefix("/*+") || piece.hasPrefix("/*!") { out += piece } else {
+                    comments += 1
+                    if out.last != " " { out += " " }
+                }
             case .quoted: out += piece
             case .code:
                 var s = piece.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)

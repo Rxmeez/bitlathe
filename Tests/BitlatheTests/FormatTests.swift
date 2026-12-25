@@ -103,8 +103,8 @@ final class JSONFormatTests: XCTestCase {
 
 final class YAMLTOMLXMLFormatTests: XCTestCase {
     func testYAMLFormat() async throws {
-        let out = try await T.text(YAMLFormatTool.self, "a:   1\nb:\n    - x\n    - {c: d}\n")
-        XCTAssertEqual(out, "a: 1\nb:\n  - x\n  - {c: d}\n")
+        let out = try await T.text(YAMLFormatTool.self, "a:   1\nb:\n    - x\n    - {c: d}")
+        XCTAssertEqual(out, "a: 1\nb:\n  - x\n  - {c: d}")
         let multi = try await T.text(YAMLFormatTool.self, "a: 1\n---\nz: 2")
         XCTAssertEqual(multi, "a: 1\n---\nz: 2")
         let sorted = try await T.text(YAMLFormatTool.self, "b: 1\na: 2", ["sortKeys": .bool(true)])

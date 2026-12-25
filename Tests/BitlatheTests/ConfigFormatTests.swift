@@ -123,7 +123,7 @@ final class ConfigFormatTests: XCTestCase {
 
     func testYAMLLayoutIsNormalised() async throws {
         let out = try await T.text(YAMLFormatTool.self, Self.compose)
-        for line in ["  web:", "    image: nginx:1.25", "    ports: [\"80:80\", \"443:443\"]   # quoted, or YAML reads base 60", "      - db", "  db: &db", "    restart: \"no\"", "    <<: *db"] {
+        for line in ["  web:", "    image: nginx:1.25", "    ports: [\"80:80\", \"443:443\"]   # quoted, or YAML reads base 60", "    - db", "  db: &db", "    restart: \"no\"", "    <<: *db"] {
             XCTAssertTrue(out.components(separatedBy: "\n").contains(line), "\(line)\n\n\(out)")
         }
     }

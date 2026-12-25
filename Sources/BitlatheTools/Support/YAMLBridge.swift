@@ -55,7 +55,7 @@ enum YAMLBridge {
     /// as 80:80 (a number in base 60), dates.
     private static func readsAsSomethingElse(_ s: String) -> Bool {
         ["null", "true", "false", "yes", "no", "on", "off", "y", "n", "~"].contains(s.lowercased())
-            || s.range(of: "^[-+]?[0-9][0-9_]*(:[0-5]?[0-9])+(\\.[0-9_]*)?$|^\\d{4}-\\d{1,2}-\\d{1,2}([Tt ].*)?$|^[-+]?0[0-7_]+$|^[-+]?0o?[0-7]+$", options: .regularExpression) != nil
+            || s.range(of: "^[-+]?[0-9][0-9_]*(:[0-9]{1,2})+(\\.[0-9_]*)?$|^\\d{4}-\\d{1,2}-\\d{1,2}([Tt ].*)?$|^[-+]?0[0-7_]+$|^[-+]?0o?[0-7]+$", options: .regularExpression) != nil
     }
 
     static func node(from v: JSONValue) -> Yams.Node {

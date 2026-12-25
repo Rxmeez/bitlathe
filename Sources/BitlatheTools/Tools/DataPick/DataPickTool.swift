@@ -16,6 +16,7 @@ public struct DataPickTool: DevTool {
         .text("leaveOut", "Leave out", placeholder: "id", help: "Columns to drop"),
         .text("sort", "Sort by", placeholder: "Column, or -column", help: "With a minus in front, from high to low"),
         .text("take", "Take", placeholder: "first 10", help: "first 10, last 5, skip 2, skip last 1, or 3-8"),
+        .toggle("header", "Names in the first line", default: true, visibleWhen: ("show", ["data"])),
         .segmented("show", "Show", [.init("data", "Data"), .init("keys", "Names"), .init("values", "Values")], default: "data"),
     ]
     public struct Options: ToolOptions {
@@ -25,6 +26,7 @@ public struct DataPickTool: DevTool {
         public var sort = ""
         public var take = ""
         public var show = "data"
+        public var header = true
         public init() {}
     }
     public init() {}
@@ -44,6 +46,7 @@ public struct DataPickTool: DevTool {
                 pick.take = take
             }
             pick.show = DataPick.Show(rawValue: options.show) ?? .data
+            pick.header = options.header
             pick = pick.settled(in: source)
             let out = try pick.run(on: source), kept = try pick.rows(of: source).count
             var meta = [MetaRow("Rows", "\(kept)"), MetaRow("Of", "\(source.rowCount)"), MetaRow("Columns", try pick.keptColumns(of: source).joined(separator: ", "))]

@@ -32,7 +32,13 @@ public struct CaseConverterTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let lines = options.perLine ? text.components(separatedBy: "\n") : [text]
-        func apply(_ v: String) -> String { lines.map { Self.convert($0, to: v) }.joined(separator: "\n") }
+        func apply(_ v: String) -> String {
+            lines.map { line in
+                // "userId, createdAt, isActive" is three names, and stays a list of three.
+                if !["upper", "lower", "swap", "reverse", "rot13", "sentence"].contains(v), let list = InlineList.read(line), list.isOfNames { return list.map { Self.convert($0, to: v) } }
+                return Self.convert(line, to: v)
+            }.joined(separator: "\n")
+        }
         if options.target == "all" {
             let facets = Self.variants.map { OutputFacet($0.1, text: apply($0.0)) }
             let listing = Self.variants.map { "\($0.1.padding(toLength: 16, withPad: " ", startingAt: 0)) \(apply($0.0))" }.joined(separator: "\n")

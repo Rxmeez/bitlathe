@@ -28,6 +28,7 @@ extension SmartBox {
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Understood {
         if let c = Command.chance(text, tools: tools) ?? Command.reckoned(text, tools: tools) ?? Command.sum(text, tools: tools) { return (c, nil) }
         if let c = column(in: text, tools: tools) { return (nil, c) }
+        if let r = picked(text, tools: tools) { return r }
         return reading(of: text, tools: tools) ?? (nil, nil)
     }
 

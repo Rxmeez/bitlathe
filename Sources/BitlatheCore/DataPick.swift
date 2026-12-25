@@ -81,11 +81,13 @@ public struct DataPick: Sendable, Equatable {
         public var value: String
         /// Joined to the one before by "or". "and" binds tighter, as everywhere.
         public var isAlternative = false
-        public init(column: String?, test: Test, value: String = "", isAlternative: Bool = false) { self.column = column; self.test = test; self.value = value; self.isAlternative = isAlternative }
+        /// "drop the rows where price is over 10" keeps a row without a price, which "price at most 10" would not.
+        public var isNegated = false
+        public init(column: String?, test: Test, value: String = "") { self.column = column; self.test = test; self.value = value }
 
         /// `age > 30`, `"first name" = "Ann Lee"`: how a condition is written in the tool.
-        public var written: String { (column.map(Self.quoted) ?? "*") + " " + test.rawValue + (test.takesValue ? " " + Self.quoted(value) : "") }
-        static func quoted(_ s: String) -> String { s.wholeMatch(of: /[\p{L}\p{N}_.@\/:+-]+/) != nil && !["and", "or"].contains(s.lowercased()) ? s : "\"" + s.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
+        public var written: String { (isNegated ? "not " : "") + (column.map(Self.quoted) ?? "*") + " " + test.rawValue + (test.takesValue ? " " + Self.quoted(value) : "") }
+        static func quoted(_ s: String) -> String { s.wholeMatch(of: /[\p{L}\p{N}_.@\/:+-]+/) != nil && !["and", "or", "not"].contains(s.lowercased()) ? s : "\"" + s.replacingOccurrences(of: "\"", with: "\\\"") + "\"" }
 
         func holds(_ cell: String) -> Bool {
             switch test {
@@ -153,6 +155,8 @@ public struct DataPick: Sendable, Equatable {
     public var descending = false
     public var take: Take?
     public var show = Show.data
+    /// Off: the rows of a table without the line of names above them.
+    public var header = true
     public init() {}
 
     public struct Problem: Error, Equatable { public let message: String; public let hint: String }
@@ -180,9 +184,9 @@ public struct DataPick: Sendable, Equatable {
         guard source.rowCount > 0 else { return [] }
         let cells = Dictionary(uniqueKeysWithValues: Set(conditions.contains { $0.column == nil } ? source.columns : conditions.compactMap(\.column)).map { ($0, source.values(of: $0)) })
         func holds(_ c: Condition, _ i: Int) -> Bool {
-            if let name = c.column { return c.holds(cells[name]?[i] ?? "") }
+            if let name = c.column { return c.holds(cells[name]?[i] ?? "") != c.isNegated }
             let all = cells.values.map { $0[i] }
-            return c.test == .lacks || c.test == .not ? all.allSatisfy(c.holds) : all.contains(where: c.holds)
+            return c.isNegated != (c.test == .lacks || c.test == .not ? all.allSatisfy(c.holds) : all.contains(where: c.holds))
         }
         var groups: [[Condition]] = []
         for c in conditions { if c.isAlternative || groups.isEmpty { groups.append([c]) } else { groups[groups.count - 1].append(c) } }
@@ -221,7 +225,8 @@ public struct DataPick: Sendable, Equatable {
             let kept = try rows(of: source), places = names.compactMap { t.header.firstIndex(of: $0) }
             let rows = kept.map { r in places.map { t.rows[r][$0] } }
             if show == .values { return (rows.map { names.count == 1 ? $0[0] : $0.joined(separator: String(t.delimiter)) }.joined(separator: "\n"), false) }
-            return (CSV.write(header: names, rows: rows, delimiter: t.delimiter), false)
+            let text = CSV.write(header: names, rows: rows, delimiter: t.delimiter)
+            return (header ? text : String(text.drop { !$0.isNewline }.dropFirst()), false)
         case .records(let records):
             func part(_ r: JSONValue) -> JSONValue { all ? r : .object(names.compactMap { n in r[n].map { (key: n, value: $0) } }) }
             let kept = try rows(of: source).map { records[$0] }
@@ -254,7 +259,9 @@ public struct DataPick: Sendable, Equatable {
         }
         while !rest.isEmpty {
             let hint = "For example: age > 30 and city = Leeds"
-            guard let column = word() else { throw Problem(message: "A condition starts with a column", hint: hint) }
+            guard var column = word() else { throw Problem(message: "A condition starts with a column", hint: hint) }
+            let isNegated = column.lowercased() == "not"
+            if isNegated { guard let next = word() else { throw Problem(message: "Not what?", hint: hint) }; column = next }
             rest = rest.drop(while: \.isWhitespace)
             guard let test = ([.lacks, .contains, .starts, .ends, .isFilled, .isEmpty] + Test.allCases).first(where: { rest.lowercased().hasPrefix($0.rawValue) }) else { throw Problem(message: "What about “\(column)”?", hint: hint) }
             rest = rest.dropFirst(test.rawValue.count)
@@ -271,7 +278,10 @@ public struct DataPick: Sendable, Equatable {
                 }
                 value = v
             }
-            out.append(Condition(column: column == "*" ? nil : column, test: test, value: value, isAlternative: joinedByOr && !out.isEmpty))
+            var condition = Condition(column: column == "*" ? nil : column, test: test, value: value)
+            condition.isAlternative = joinedByOr && !out.isEmpty
+            condition.isNegated = isNegated
+            out.append(condition)
             rest = rest.drop(while: \.isWhitespace)
             if rest.isEmpty { break }
             guard let join = word()?.lowercased(), join == "and" || join == "or" else { throw Problem(message: "Join conditions with “and” or “or”", hint: hint) }

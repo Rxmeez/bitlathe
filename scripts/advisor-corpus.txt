@@ -312,3 +312,78 @@ quietblind | none | | | Please note that passwords are case sensitive.
 quietblind | none | | | I generated the ids yesterday and put them in the spreadsheet.
 quietblind | none | | | Flat 4, 27 Orchard Road, Bristol BS6 5QT
 quietblind | none | | | Tests: 1 failed, 212 passed, 213 total\nTime: 8.41 s
+
+# --- fresh: round three, written after the model was made to suggest rather than answer
+fresh | time.unix | | 1580000000 | a log line ends in 1580000000, which date is it
+fresh | time.unix | timeZone=Australia/Sydney | 2025-07-04T18:00:00Z | our call is 2025-07-04T18:00:00Z, tell me that for sydney
+fresh | jwt.debug | | | what does this token let me do\neyJhbGciOiJIUzI1NiJ9.eyJzY29wZSI6ImFkbWluIn0.c2lnbmF0dXJlMTIz
+fresh | cidr.calc | | 10.20.0.0/22 | how big is the block 10.20.0.0/22
+fresh | semver.compare | | 2.0.0-beta.3\n2.0.0-beta.12 | is 2.0.0-beta.3 older than 2.0.0-beta.12
+fresh | cron.parse | | 15 6 1 * * | what does 15 6 1 * * stand for
+fresh | http.reference | | 409 | our api returns 409, what does it want from me
+fresh | mime.lookup | | .woff2 | which content type goes with .woff2
+fresh | chmod.calc | | 750 | what exactly does chmod 750 allow
+fresh | url.parse | | https://shop.example.com/p/42?ref=mail&lang=de | pull https://shop.example.com/p/42?ref=mail&lang=de to pieces for me
+fresh | color.convert | | #1e90ff | I need #1e90ff as hsl for my stylesheet
+fresh | convert.bytesize | | 1500 MB | is 1500 MB more than a gigabyte and a half
+fresh | number.base | | 0xBEEF | can you read 0xBEEF as an ordinary number
+fresh | base64.text | mode=decode | c2VlIHlvdSBhdCBzaXg= | this came in an email header: c2VlIHlvdSBhdCBzaXg=, what is it
+fresh | url.encode | mode=decode | M%C3%BCnchen%20Ost | clean up M%C3%BCnchen%20Ost so a human can read it
+fresh | url.encode | mode=encode | | make "fish & chips" safe for a query string
+fresh | hash.generate | algorithm=sha256 | | I want the sha256 of "release-7" to compare
+fresh | html.entities | mode=encode | | escape "if (a < b)" so it shows in html
+fresh | text.case | target=snake | | "Customer Billing Address" as a database column name
+fresh | text.case | target=constant | | turn "max retry count" into a constant name
+fresh | string.inspect | | | how many letters has "incomprehensibilities"
+fresh | text.lines | operation=reverse | | show these the other way round\nfirst\nsecond\nthird
+fresh | text.lines | operation=dedupe | | throw out the doubles\na@example.com\nb@example.com\na@example.com
+fresh | text.lines | operation=sort | | put the names in alphabetical order please\nWren\nAsh\nMaple
+fresh | json.format | | | why will this not parse\n{"port": 80, "hosts": ["a", "b",]}
+fresh | json.format | | | I cannot read this blob\n{"id":4,"items":[{"sku":"A","n":2},{"sku":"B","n":1}]}
+fresh | json.to-code | language=kotlin | | I want kotlin classes out of this\n{"id":1,"title":"x"}
+fresh | convert.yaml-json | | | ansible needs yaml, here is what I have\n{"hosts":"all","tasks":[{"name":"ping"}]}
+fresh | convert.json-csv | | | the finance people want to see this in excel\n[{"month":"Jan","cost":10},{"month":"Feb","cost":12}]
+fresh | sql.format | | | break this query over several lines\nselect id,total from orders where total>100 order by total desc
+fresh | curl.to-code | target=python | | I would rather call this from python\ncurl https://api.example.com/v1/items -H 'X-Key: 1'
+fresh | html.to-jsx | | | react will not accept this markup\n<div class="box" onclick="go()"><br></div>
+fresh | random.string | | | come up with a passphrase for my backup disk
+fresh | random.string | | | I need a new api key for the staging server
+fresh | id.generate | | | give every row its own identifier, I need one to start with
+fresh | fake.data | | | make up a few people for my address book test
+fresh | lorem.ipsum | | | I need dummy text to fill a web page
+fresh | qr.code | | https://example.org/menu | make https://example.org/menu scannable with a phone
+fresh | password.hash | | | how should I store the password "hunter22", hash it with argon2
+fresh | key.generate | | | make me an ed25519 key pair
+fresh | none | | | what is the weather in oslo tomorrow
+fresh | none | | | how do I centre a div
+fresh | none | | | play some jazz
+fresh | none | | | 50 dollars in yen
+fresh | none | | | remind me to water the plants at 6
+
+# --- freshquiet: asks for nothing, written with the set above
+freshquiet | none | | | We moved the images to a new bucket last night.
+freshquiet | none | | | The hash in the footer is the build number.
+freshquiet | none | | | Lunch is at one, bring a coat
+freshquiet | none | | | refactor: split the csv parser into two files
+freshquiet | none | | | Encode video at 1080p by default
+freshquiet | none | | | TODO check why the token refresh runs twice
+freshquiet | none | | | Hi Tom,\n\nI have added you to the calendar. See you on Monday.\n\nKind regards,\nLena
+freshquiet | none | | | florb gindle wex
+freshquiet | none | | | mmm nnn ooo ppp
+freshquiet | none | | | [2025-01-09 08:12:44] INFO  Starting sync\n[2025-01-09 08:12:45] WARN  2 uuid collisions, retrying
+freshquiet | none | | | Traceback (most recent call last):\n  File "run.py", line 3, in <module>\nbase64.Error: Incorrect padding
+freshquiet | none | | | panic: runtime error: index out of range [3] with length 3\n\ngoroutine 1 [running]:\nmain.main()
+freshquiet | none | | | const hash = (s) => crypto.createHash("sha256").update(s).digest("hex");
+freshquiet | none | | | import qrcode\nimg = qrcode.make("hello")\nimg.save("hello.png")
+freshquiet | none | | | HTTP/2 404\ncontent-type: text/html\ncache-control: max-age=60
+freshquiet | none | | | git rebase --onto main feature~3 feature
+freshquiet | none | | | ssh deploy@example.com 'tail -n 50 /var/log/app.log'
+freshquiet | none | | | Rice, beans, an onion, coriander and lime
+freshquiet | none | | | Call the bank\nPrint the tickets\nCheck the tyres
+freshquiet | none | | | It took me an hour to find the missing comma in that json file.
+freshquiet | none | | | Released 3.0.2 with a fix for dark mode.
+freshquiet | none | | | She closed the door, counted to ten and opened it again.
+freshquiet | none | | | Colours may look different on your screen.
+freshquiet | none | | | They sorted the names by hand and lost two of them.
+freshquiet | none | | | 12 Mill Lane, Leeds LS1 4AB
+freshquiet | none | | | BUILD FAILED in 14s\n3 actionable tasks: 1 executed, 2 up-to-date

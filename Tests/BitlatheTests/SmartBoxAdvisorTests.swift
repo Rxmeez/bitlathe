@@ -257,6 +257,16 @@ final class SmartBoxAdvisorTests: XCTestCase {
         }
     }
 
+    func testAConditionTheRulesPassedOverIsSaid() async throws {
+        let text = "prettify this except the nested part\n{\"a\":{\"b\":1},\"c\":2}"
+        let screen = await Advisor.withSuggestions(try analyse(text), for: text, tools: tools)
+        XCTAssertEqual(screen.actions.first?.unmet, "except the nested part")
+        // Words inside the data are not conditions.
+        let quoted = #"{"note":"everything except the header"}"#
+        let plain = await Advisor.withSuggestions(try analyse(quoted), for: quoted, tools: tools)
+        XCTAssertNil(plain.actions.first?.unmet)
+    }
+
     func testAnotherFormatIsNotACondition() {
         XCTAssertNil(Advisor.condition(in: "can I have this without the yaml"))
         XCTAssertNil(Advisor.condition(in: "sort these please"))

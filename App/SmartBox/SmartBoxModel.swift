@@ -330,7 +330,7 @@ final class SmartBoxModel {
             guard !Task.isCancelled else { return }
             let (result, unfinished, completions) = await Task.detached(priority: .userInitiated) {
                 var result = SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
-                if let r = result, r.kind != .command { result = await SmartBox.Advisor.withSuggestions(r, for: snapshot, tools: tools.filter { !ignoring.contains($0.id) }) }
+                if let r = result { result = await SmartBox.Advisor.withSuggestions(r, for: snapshot, tools: tools.filter { !ignoring.contains($0.id) }) }
                 // Only for what is typed. A paste is whole, so something missing from it is a mistake.
                 guard isTyped, result?.kind != .command else { return (result, String?.none, [SmartBox.Completion]()) }
                 return (result, SmartBox.stillToClose(snapshot), result?.kind == .words ? SmartBox.completions(for: snapshot, tools: tools) : [])

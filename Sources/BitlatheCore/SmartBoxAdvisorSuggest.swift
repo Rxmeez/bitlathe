@@ -15,15 +15,22 @@ extension SmartBox.Advisor {
     public static func suggestions(for query: Query, tools: [AnyTool], limit: Int = 2) async -> [SmartBox.Action] {
         guard query.kind == .request else { return [] }
         var found: [(action: SmartBox.Action, strength: Double)] = []
+        // "ignoring the vowels" speaks of what to leave out, and not of ignore files.
+        let condition = condition(in: query.request)
+        let wish = condition.map { query.request.replacingOccurrences(of: $0, with: " ") } ?? query.request
         for id in query.shortlist {
-            let strength = strength(of: id, in: query.request)
-            guard strength >= 1, let action = action(fromReply: "{\"tool\":\"\(id)\"}", query: query, tools: tools) else { continue }
+            let strength = strength(of: id, in: wish)
+            guard strength >= 1, let tool = tools.first(where: { $0.id == id }) else { continue }
             // With nothing to work on, a tool is only worth opening when more than one word speaks of it.
-            if action.opensTool, action.inputOverride == nil, wordsNaming(id, in: query.request).count < 2 { continue }
-            guard await works(action) else { continue }
-            found.append((withCondition(plainly(action), query.request), strength))
+            let isWorthOpening = wordsNaming(id, in: wish).count >= 2
+            var chosen = action(fromReply: "{\"tool\":\"\(id)\"}", query: query, tools: tools)
+            if let action = chosen, action.opensTool && action.inputOverride == nil ? !isWorthOpening : await !works(action) { chosen = nil }
+            if chosen == nil, isWorthOpening, strength >= 2, tool.io.input != .none {
+                chosen = SmartBox.Action(key: "open:" + id, tool: tool, options: [:], then: nil, inputOverride: nil, opensTool: true, title: tool.name, detail: "Open", reason: reason, confidence: 0.5, learned: 0)
+            }
+            if let chosen { found.append((withCondition(plainly(chosen), query.request), strength)) }
         }
-        return found.enumerated().sorted { ($1.element.strength, $0.offset) < ($0.element.strength, $1.offset) }.prefix(limit).map(\.element.action)
+        return found.enumerated().sorted { ($1.element.strength, $0.offset) < ($0.element.strength, $1.offset) }.prefix(condition == nil ? limit : 1).map(\.element.action)
     }
 
     /// Named after what it gives ("PIN, 6 digits"), and explained in the words the model gets to read.
@@ -78,6 +85,13 @@ extension SmartBox.Advisor {
         return action
     }
 
+    /// The words of a short text that is an order: its one line, or the line above or below the data.
+    private static func requestLine(of text: String) -> String? {
+        let lines = text.prefix(20_000).split(whereSeparator: \.isNewline).filter { $0.contains { !$0.isWhitespace } }
+        let ends = [lines.first, lines.last].compactMap { $0 }.map(String.init)
+        return ends.first { $0.count <= 160 && condition(in: $0) != nil && $0.split(separator: " ").count >= 3 && !$0.contains(where: { "{}<>[]=".contains($0) }) }
+    }
+
     /// Only an option can meet a condition. That a tool knows the word "line" does not mean it leaves one out.
     private static func meets(_ action: SmartBox.Action, _ condition: String) -> Bool {
         var known = Set<String>()
@@ -86,7 +100,7 @@ extension SmartBox.Advisor {
             if case .toggle = field.kind, value == .bool(true) || action.options[field.key] != nil { known.formUnion(tokens(field.label).map(stem)) }
             if case .text = field.kind, let given = action.options[field.key]?.stringValue { known.formUnion(tokens(given).map(stem)) }
         }
-        let limits: Set<String> = ["but", "not", "only", "keep", "keeping", "leave", "leaving", "without", "skip", "skipping", "ignore", "ignoring", "except", "excluding", "unless", "apart", "other", "any"]
+        let limits: Set<String> = ["but", "not", "only", "keep", "keeping", "leave", "leaving", "without", "skip", "skipping", "ignore", "ignoring", "except", "excluding", "unless", "apart", "other", "any", "line", "lines", "character", "characters", "touching", "out"]
         return tokens(condition).filter { !limits.contains($0) && !quietWords.contains($0) }.map(stem).allSatisfy(known.contains)
     }
 
@@ -96,7 +110,11 @@ extension SmartBox.Advisor {
     /// has an answer of its own. Unchanged when the text asks for nothing.
     public static func withSuggestions(_ analysis: SmartBox.Analysis, for text: String, tools: [AnyTool], limit: Int = 6) async -> SmartBox.Analysis {
         var analysis = analysis
-        // "prettify this except the nested part": the data was seen, and a part of the request passed over.
+        // "prettify this except the nested part": the order was understood, and a part of the request passed over.
+        if analysis.kind != .words, let answer = analysis.actions.first, let line = requestLine(of: text), let condition = condition(in: line),
+           condition.range(of: "(?i)^(?:but|except|excluding|apart from|other than|without touching|leav)", options: .regularExpression) != nil, !meets(answer, condition) {
+            analysis.actions[0].unmet = condition
+        }
         if analysis.kind == .data, let answer = analysis.actions.first, let request = reading(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)?.request {
             analysis.actions[0] = withCondition(answer, request)
         }

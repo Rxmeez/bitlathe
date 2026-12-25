@@ -130,7 +130,7 @@ final class AdvisorEvalTests: XCTestCase {
         for c in try Self.corpus(corpusPath) where c.set == set {
             let name = c.text.replacingOccurrences(of: "\n", with: "⏎").prefix(90)
             guard let rules = SmartBox.analyse(c.text, tools: tools) else { continue }
-            let screen = rules.kind == .command ? rules : await SmartBox.Advisor.withSuggestions(rules, for: c.text, tools: tools)
+            let screen = await SmartBox.Advisor.withSuggestions(rules, for: c.text, tools: tools)
             var actions = screen.actions, answer: SmartBox.Action? = rules.kind == .words ? nil : screen.actions.first
             if useModel, rules.kind != .command, let query = SmartBox.Advisor.query(for: c.text, analysis: rules, tools: tools) {
                 try await Task.sleep(for: .milliseconds(350))

@@ -12,12 +12,16 @@ enum SmartMetrics {
     static let headerHeight: CGFloat = 56
     static let footerHeight: CGFloat = 40
     static let choiceHeight: CGFloat = 52
+    static let steppedBack = 0.45
+    static let completionHeight: CGFloat = 40
     static let factLabelWidth: CGFloat = 190
     static let iconButton: CGFloat = 28
     static let swatch: CGFloat = 56
     /// An edited source grows with its text up to this share of the window; the answer keeps the rest.
     static let maxSourceShare: CGFloat = 0.4
     static let requestFontSize: CGFloat = 17
+    /// After this long without a key, half-typed text is taken as it stands and what is wrong with it is said.
+    static let typingPause: Duration = .milliseconds(1500)
 }
 
 /// A key combination, drawn small and quiet.

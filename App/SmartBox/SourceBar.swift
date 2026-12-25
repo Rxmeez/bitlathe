@@ -17,7 +17,7 @@ struct SourceLayout {
         // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
         isOneLine = model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
         isExpanded = model.isEditingSource
-        isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.error != nil)
+        isDocument = model.screen == .answer && model.showsInPlace && (model.isEditingSource || model.mistake != nil)
         isVisible = !(model.screen == .answer && model.showsInPlace) || isDocument
     }
 
@@ -29,13 +29,18 @@ struct SourceLayout {
         c.highlightCurrentLine = false
         c.wrap = true
         c.horizontalInset = Space.md
+        // It lies on the field the screen draws. The bar would flash by as the field moves and grows, so only where a
+        // long text is open to be scrolled.
+        c.isTransparent = true
+        c.showsScroller = isExpanded && !isOneLine
+        c.staysAtTop = isFolded
         if isOneLine { c.fontSize = max(SmartMetrics.requestFontSize, c.fontSize) }
         return c
     }
 
     /// The editor's frame for a line of text that should sit in `text`.
     func frame(aroundText text: CGRect) -> CGRect {
-        let line = ceil(NSLayoutManager().defaultLineHeight(for: config.font))
+        let line = config.lineHeight
         return CGRect(x: text.minX, y: text.midY, width: text.width, height: 0).insetBy(dx: -(config.horizontalInset + 5), dy: -(line / 2 + Space.sm))
     }
 
@@ -43,15 +48,19 @@ struct SourceLayout {
 
     /// Height of the text itself, as laid out: a line for folded data, otherwise what it needs up to a limit.
     func height(of text: String, width: CGFloat, limit: CGFloat) -> CGFloat {
-        let font = config.font
-        let line = ceil(NSLayoutManager().defaultLineHeight(for: font))
-        let inset = Space.sm * 2
+        let config = self.config
+        let line = config.lineHeight
+        let inset = config.verticalInset * 2
         // Exactly the first line: the space under it would show the top of the second.
-        if isFolded { return line + Space.sm }
+        if isFolded { return line + config.verticalInset }
+        // The editor sets its lines further apart than the font alone would.
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.minimumLineHeight = line
+        paragraph.maximumLineHeight = line
         // Enough of a long text to know it reaches the limit.
         let sample = String(text.prefix(8000)) as NSString
         let bounds = sample.boundingRect(with: CGSize(width: max(width - (config.horizontalInset + 5) * 2, 80), height: .greatestFiniteMagnitude),
-                                         options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font])
+                                         options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: config.font, .paragraphStyle: paragraph])
         let lines = max(1, (bounds.height / line).rounded(.up)) + (text.hasSuffix("\n") ? 1 : 0)
         return min(max(lines * line + inset, line + inset), max(limit, line + inset))
     }

@@ -36,7 +36,7 @@ private struct AnswerBody: View {
     var body: some View {
         if shown.action.opensTool {
             OpenToolInvitation(action: shown.action) { model.openTool() }.frame(width: width, alignment: .leading)
-        } else if let error = shown.session?.error ?? shown.chain?.error {
+        } else if let error = model.mistake {
             VStack(spacing: 0) {
                 MistakeNote(error: error, onJump: jumpToError) { shown.session?.setOption($0.option, $0.value) }
                     .frame(width: width)
@@ -45,7 +45,7 @@ private struct AnswerBody: View {
             }
         } else if model.showsInPlace, model.isEditingSource {
             OriginalSlot()
-        } else if let session = shown.result, let output = session.output {
+        } else if let session = shown.result, let output = session.output, shown.error == nil || model.isTypingNow {
             VStack(spacing: 0) {
                 let warnings = output.warnings.filter { !$0.hasPrefix("Repaired: ") }      // the header says this one
                 if !warnings.isEmpty { WarningNote(messages: warnings).frame(width: width).padding(.bottom, Space.md) }
@@ -64,6 +64,10 @@ private struct AnswerBody: View {
                 }
                 if QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
             }
+            // The last good answer waits, stepped back, while the text is halfway to the next one.
+            .opacity(shown.error == nil ? 1 : SmartMetrics.steppedBack)
+        } else if shown.error != nil {
+            Color.clear
         } else if let session = shown.result, session.isRunning || session.runCount == 0 {
             ProgressView().controlSize(.small).padding(.top, Space.xxl)
         } else {

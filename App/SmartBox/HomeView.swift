@@ -48,7 +48,7 @@ struct HomeEmptyState: View {
                         .font(.largeTitle.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
                     VStack(spacing: Space.lg) {
-                        HomeField(examples: examples, focus: focus) { app.openClipboardInBox() }
+                        HomeField(examples: examples, showsExamples: model.text.isEmpty, focus: focus) { app.openClipboardInBox() }
                         list(rows)
                     }
                 }
@@ -175,6 +175,8 @@ struct HomeEmptyState: View {
 
 private struct HomeField: View {
     let examples: [HomeExample]
+    /// Off while there is anything at all in the box, blank space included: the caret has moved on.
+    let showsExamples: Bool
     let focus: () -> Void
     let paste: () -> Void
     @State private var hovering = false
@@ -182,7 +184,7 @@ private struct HomeField: View {
     var body: some View {
         HStack(spacing: Space.md) {
             ZStack(alignment: .leading) {
-                HomePlaceholder(examples: examples)
+                if showsExamples { HomePlaceholder(examples: examples) }
             }
             .frame(maxWidth: .infinity, minHeight: HomeMetrics.lineHeight, maxHeight: HomeMetrics.lineHeight, alignment: .leading)
             .anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 }

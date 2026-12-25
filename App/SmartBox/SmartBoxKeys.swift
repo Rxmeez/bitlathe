@@ -26,7 +26,12 @@ struct SmartBoxKeys {
 
         if isReturn {
             switch flags {
-            case .command: model.screen == .unsure ? model.choose(model.highlighted) : model.copy()
+            case .command:
+                switch model.screen {
+                case .unsure: model.choose(model.highlighted)
+                case .completing: model.complete()
+                default: model.copy()
+                }
             case [.command, .shift]: model.replace()
             case .option: model.openTool()
             case []: return !inField && plainReturn()
@@ -36,7 +41,10 @@ struct SmartBoxKeys {
         }
         if flags == .command, let key = event.charactersIgnoringModifiers?.lowercased() {
             switch key {
-            case "c": return copy(from: responder)
+            case "c":
+                // Text picked in a comparison: the menu's own Copy takes it from there.
+                if (window.firstResponder as? DrawnTextSelection)?.selectedText != nil { return false }
+                return copy(from: responder)
             case "z" where !inField:
                 undo()
                 return true
@@ -48,10 +56,24 @@ struct SmartBoxKeys {
             case "/": model.showsFilter = true; return false       // the filter's own shortcut then puts the caret in it
             default:
                 guard let digit = Int(key), (1...SmartMetrics.maxActionsWithShortcuts).contains(digit), model.screen != .home else { return false }
-                model.choose(digit - 1)
+                if model.screen == .completing { model.complete(digit - 1) } else { model.choose(digit - 1) }
                 return true
             }
         }
+        if flags == [.command, .shift], !inField, event.charactersIgnoringModifiers?.lowercased() == "z" {
+            undo(redoing: true)
+            return true
+        }
+        if model.screen == .completing, flags.isEmpty, !inField {
+            switch event.keyCode {
+            case 48: model.complete(); return true
+            case 125: model.moveCompletion(1); return true
+            case 126: model.moveCompletion(-1); return true
+            default: break
+            }
+        }
+        // Blank space in an empty box is nothing: it would only push the caret into the example shown there.
+        if model.text.isEmpty, !inField, flags.subtracting(.shift).isEmpty, event.keyCode == 49 || event.keyCode == 48 { return true }
         if event.keyCode == 53, flags.isEmpty {
             if inField { closeFilterIfEmpty(); return false }
             guard !model.text.isEmpty else { return false }
@@ -81,6 +103,10 @@ struct SmartBoxKeys {
     private func plainReturn() -> Bool {
         let oneLine = !model.text.utf8.contains(10)
         switch model.screen {
+        case .completing:
+            // Return takes what the arrows are on. Before they are used it only points at the first.
+            if model.completionAt == nil { model.moveCompletion(1) } else { model.complete() }
+            return true
         case .unsure where oneLine || !model.isEditingSource:
             model.choose(model.highlighted)
             return true
@@ -110,10 +136,13 @@ struct SmartBoxKeys {
 
     /// The text view undoes, and leaves what came back selected. After a clear or a replace that is everything, so the
     /// next key would wipe it again: put the caret at the end instead.
-    private func undo() {
+    private func undo(redoing: Bool = false) {
+        if !redoing, model.isEmpty, app.returnToEmptied() { return }
         let before = model.text.utf8.count
-        editor.undo()
-        if abs(model.text.utf8.count - before) > 4, let last = editor.selectedRanges.last {
+        if redoing { editor.redo() } else { editor.undo() }
+        let selected = editor.selectedRanges
+        let isEverything = selected.first?.length ?? 0 >= (editor.string as NSString).length
+        if isEverything || abs(model.text.utf8.count - before) > 4, let last = selected.last {
             editor.setSelectedRanges([NSRange(location: NSMaxRange(last), length: 0)])
         }
         editor.focus()
@@ -146,22 +175,16 @@ struct SmartBoxKeys {
 /// Passes the box's window's key presses and clicks to `SmartBoxKeys`, for as long as the view is in that window.
 struct SmartBoxEvents: NSViewRepresentable {
     let handler: SmartBoxKeys
-    let source: SourceTextView
 
     func makeNSView(context: Context) -> MonitorView { MonitorView() }
-    func updateNSView(_ view: MonitorView, context: Context) { view.handler = handler; view.source = source }
+    func updateNSView(_ view: MonitorView, context: Context) { view.handler = handler }
 
     final class MonitorView: NSView {
         var handler: SmartBoxKeys?
-        var source: SourceTextView?
         private var monitor: Any?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let content = self.window?.contentView, let text = Self.editor(in: content) else { return }
-                self.source?.attach(text)
-            }
             if let monitor { NSEvent.removeMonitor(monitor); self.monitor = nil }
             guard window != nil else { return }
             monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown]) { [weak self] event in
@@ -176,43 +199,6 @@ struct SmartBoxEvents: NSViewRepresentable {
             }
         }
 
-        private static func editor(in view: NSView) -> EditorTextView? {
-            if let text = view as? EditorTextView, text.isEditable { return text }
-            for child in view.subviews { if let found = editor(in: child) { return found } }
-            return nil
-        }
-
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
-    }
-}
-
-/// The box's text view, for the two things `CodeEditor` has no setting for.
-@MainActor
-final class SourceTextView {
-    /// Folded, the strip shows the first line and nothing else, wherever the caret is.
-    var staysAtTop = false { didSet { if staysAtTop { scrollToTop() } } }
-    /// Off for a field: the bar would flash by as the field moves and its height changes.
-    var hasScroller = false { didSet { text?.enclosingScrollView?.hasVerticalScroller = hasScroller } }
-    private weak var text: EditorTextView?
-    private var observer: (any NSObjectProtocol)?
-
-    func attach(_ view: EditorTextView) {
-        guard text !== view, let clip = view.enclosingScrollView?.contentView else { return }
-        text = view
-        // The editor lies on a field that is drawn around it, so its own background would show as a patch.
-        view.drawsBackground = false
-        view.enclosingScrollView?.drawsBackground = false
-        view.enclosingScrollView?.hasVerticalScroller = hasScroller
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = NotificationCenter.default.addObserver(forName: NSView.boundsDidChangeNotification, object: clip, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.scrollToTop() }
-        }
-        scrollToTop()
-    }
-
-    private func scrollToTop() {
-        guard staysAtTop, let scroll = text?.enclosingScrollView, scroll.contentView.bounds.origin.y != 0 else { return }
-        scroll.contentView.scroll(to: NSPoint(x: scroll.contentView.bounds.origin.x, y: 0))
-        scroll.reflectScrolledClipView(scroll.contentView)
     }
 }

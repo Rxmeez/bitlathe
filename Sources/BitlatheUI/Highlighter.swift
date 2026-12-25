@@ -3,7 +3,7 @@ import BitlatheCore
 
 /// Regex-based syntax highlighter. Fast enough for the outputs tools produce; skipped above 512 KB.
 public struct Highlighter: Sendable {
-    public enum Token: Sendable { case keyword, string, number, comment, key, punctuation, tag, attribute }
+    public enum Token: UInt8, Sendable, CaseIterable { case keyword = 1, string, number, comment, key, punctuation, tag, attribute }
 
     struct Rule: Sendable {
         let regex: NSRegularExpression
@@ -178,29 +178,17 @@ public struct Highlighter: Sendable {
         }
         storage.removeAttribute(.foregroundColor, range: full)
         storage.addAttribute(.foregroundColor, value: NSColor(hex: colors.text), range: full)
-        let string = storage.string
-        let rules = rules(for: language)
-        // Paint a token map first (later rules win, as before), then apply colour runs in ascending order.
-        // Calling addAttribute once per regex match in match order is quadratic in the number of attribute runs.
-        var map = [UInt8](repeating: 0, count: full.length)
-        for (index, r) in rules.enumerated() {
-            let tag = UInt8(index + 1)
-            r.regex.enumerateMatches(in: string, options: [], range: full) { m, _, _ in
-                guard let m else { return }
-                let mr = m.range(at: r.group)
-                guard mr.location != NSNotFound, mr.length > 0 else { return }
-                let lo = mr.location - full.location
-                for k in lo..<min(lo + mr.length, map.count) { map[k] = tag }
-            }
-        }
-        let colorsByTag = rules.map { NSColor(hex: Self.color(for: $0.token, colors)) }
+        // Applying colour runs in ascending order: calling addAttribute once per regex match in match order is quadratic
+        // in the number of attribute runs.
+        let map = tokens(in: storage.string, language: language, range: full)
+        let colorsByToken = Dictionary(uniqueKeysWithValues: Token.allCases.map { ($0.rawValue, NSColor(hex: Self.color(for: $0, colors))) })
         var runStart = 0
         var current = map.first ?? 0
         for k in 1...max(map.count, 1) {
             let tag = k < map.count ? map[k] : UInt8.max
             if tag != current {
-                if current != 0, runStart < map.count {
-                    storage.addAttribute(.foregroundColor, value: colorsByTag[Int(current) - 1], range: NSRange(location: full.location + runStart, length: k - runStart))
+                if let color = colorsByToken[current], runStart < map.count {
+                    storage.addAttribute(.foregroundColor, value: color, range: NSRange(location: full.location + runStart, length: k - runStart))
                 }
                 runStart = k
                 current = tag
@@ -208,7 +196,23 @@ public struct Highlighter: Sendable {
         }
     }
 
-    static func color(for token: Token, _ c: EditorTheme.Colors) -> UInt32 {
+    /// The token at each UTF-16 unit of `range`, as `Token.rawValue`; 0 is plain text. Later rules paint over earlier ones.
+    public static func tokens(in string: String, language: CodeLanguage, range: NSRange? = nil) -> [UInt8] {
+        let full = range ?? NSRange(location: 0, length: string.utf16.count)
+        var map = [UInt8](repeating: 0, count: full.length)
+        for r in rules(for: language) {
+            r.regex.enumerateMatches(in: string, options: [], range: full) { m, _, _ in
+                guard let m else { return }
+                let mr = m.range(at: r.group)
+                guard mr.location != NSNotFound, mr.length > 0 else { return }
+                let lo = mr.location - full.location
+                for k in lo..<min(lo + mr.length, map.count) { map[k] = r.token.rawValue }
+            }
+        }
+        return map
+    }
+
+    public static func color(for token: Token, _ c: EditorTheme.Colors) -> UInt32 {
         switch token {
         case .keyword: c.keyword
         case .string: c.string

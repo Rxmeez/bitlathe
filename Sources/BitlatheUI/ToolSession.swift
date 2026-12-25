@@ -37,6 +37,18 @@ public final class ToolSession: Identifiable {
     }
     public var showInspector = false
 
+    // MARK: Set by a tool's own screen
+
+    /// What Clear does on a screen that has a way back from it, and what the turn-round command does where there are two texts.
+    public var clearAction: (() -> Void)?
+    public var swapAction: (() -> Void)?
+    /// Undoes the clear that emptied the screen, also once it has gone. False when there is nothing to bring back.
+    public var bringBack: (() -> Bool)?
+    /// What else the screen can do, for ⌘K.
+    public var commands: (() -> [ToolCommand])?
+    /// What the screen keeps for as long as the session lives, such as its undo history.
+    public var screenMemory: AnyObject?
+
     /// Hook for the app shell: "use output in another tool".
     public var openInTool: ((String, String) -> Void)?
 
@@ -217,13 +229,33 @@ public final class ToolSession: Identifiable {
         guard recordsHistory, Settings.shared.isHistoryEnabled(for: tool.id), case .text(let s) = input.payload else { return }
         historyTask?.cancel()
         let toolID = tool.id
-        let opts = options
-        historyTask = Task {
+        var opts = options
+        if tool.io.dualInput, !secondaryText.isEmpty, secondaryText.utf8.count < Self.longestSecondInHistory { opts[Self.secondInHistory] = .string(secondaryText) }
+        let kept = opts
+        unsaved = { try? await DataStore.shared.addHistory(toolID: toolID, input: s, options: kept) }
+        historyTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
-            try? await DataStore.shared.addHistory(toolID: toolID, input: s, options: opts)
+            await self?.saveHistory()
         }
     }
+
+    /// The latest run, on its way to the history. It waits two seconds, so that half-typed text is not kept.
+    private var unsaved: (@Sendable () async -> Void)?
+
+    /// Puts the latest run in the history now: the person is done with it.
+    public func saveHistory() async {
+        guard let save = unsaved else { return }
+        unsaved = nil
+        await save()
+    }
+
+    /// The second text of a comparison is kept with the options of its history entry: one side alone brings nothing back.
+    private static let secondInHistory = "secondText"
+    private static let longestSecondInHistory = 512 * 1024
+
+    /// Takes the second text out of options that came from the history.
+    public static func takeSecond(from options: inout OptionValues) -> String? { options.removeValue(forKey: secondInHistory)?.stringValue }
 
     // MARK: Actions
 
@@ -248,6 +280,7 @@ public final class ToolSession: Identifiable {
     }
 
     public func clear() {
+        if let clearAction { clearAction(); return }
         inputNotice = nil
         inputText = ""
         secondaryText = ""
@@ -281,6 +314,7 @@ public final class ToolSession: Identifiable {
     /// Puts the result back in as the source. A tool that works both ways turns round at the same time, so the text
     /// you started with comes back out.
     public func swapInputOutput() {
+        if let swapAction { swapAction(); return }
         guard error == nil, let p = currentOutputPayload, !p.isEmpty else { return }
         let reversal = labels.reversal ?? [:]
         if case .text(let t) = p {
@@ -408,6 +442,22 @@ public final class ToolSession: Identifiable {
         options[key] = value
     }
     public func option(_ key: String) -> OptionValue { options[key] ?? tool.optionFields.first { $0.key == key }?.defaultValue ?? .string("") }
+}
+
+/// Something a tool's own screen can do, offered by the palette.
+public struct ToolCommand {
+    public let id, title, symbol, keywords: String
+    public let shortcut: String?
+    public let perform: @MainActor () -> Void
+    public init(_ id: String, _ title: String, symbol: String, shortcut: String? = nil, keywords: String = "", perform: @escaping @MainActor () -> Void) {
+        self.id = id; self.title = title; self.symbol = symbol; self.shortcut = shortcut; self.keywords = keywords; self.perform = perform
+    }
+}
+
+/// A view that draws its own text and lets people select it. ⌘C copies that selection before anything else.
+@MainActor
+public protocol DrawnTextSelection: AnyObject {
+    var selectedText: String? { get }
 }
 
 extension ToolOutput {

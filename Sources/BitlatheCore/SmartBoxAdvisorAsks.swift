@@ -29,8 +29,13 @@ extension SmartBox.Advisor {
         if let last = trimmed.lastIndex(of: "\n") {
             let line = trimmed[last...].trimmingCharacters(in: .whitespacesAndNewlines), above = trimmed[..<last].trimmingCharacters(in: .whitespacesAndNewlines)
             // People also paste first and say what they want afterwards.
-            if !readsAsText(above, tools: tools), !isTaskList(above), isPlain(line), !isNote(line), signs(in: line, overData: true).contains(where: { $0 == .question || $0 == .order }),
-               pointsAtData(line) || !remarks(line, on: above, tools: tools).isEmpty {
+            if !readsAsText(above, tools: tools), !isTaskList(above), isPlain(line), !isNote(line) {
+                let isAsking = signs(in: line, overData: true).contains { $0 == .question || $0 == .order || $0 == .wish }, isAboutIt = !remarks(line, on: above, tools: tools).isEmpty
+                // Under a log, code or a stack trace the last line is more of the same, unless it is plainly a question.
+                if Detect.shape(above) != nil, !line.hasSuffix("?") { return nil }
+                // The end of a list looks like this too, so more is asked of it than of a first line: it has to
+                // speak of the data, and a mere remark ("my boss only opens spreadsheets") only counts under a format.
+                guard isAsking && (pointsAtData(line) || isAboutIt) || isAboutIt && line.split(separator: " ").count >= 3 else { return nil }
                 return Reading(request: line, body: above)
             }
         }

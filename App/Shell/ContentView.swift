@@ -137,6 +137,9 @@ extension AppModel {
 private struct PlaceTitle: View {
     @Environment(AppModel.self) private var model
     @State private var hovering = false
+    /// Room for the longest name, always. An item that grows and shrinks with the name makes the toolbar lay itself out
+    /// again in the middle of the change of screen: the arrows ran over the title, and "Home" came back further right.
+    private static let width: CGFloat = 280
 
     var body: some View {
         HStack(spacing: Space.xs + Space.xxs) {
@@ -150,12 +153,13 @@ private struct PlaceTitle: View {
             .help("Home (⇧⌘H)")
             if !model.isHome {
                 Image(systemName: "chevron.compact.right").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                Text(model.placeName).fontWeight(.semibold).lineLimit(1).fixedSize()
+                Text(model.placeName).fontWeight(.semibold).lineLimit(1).truncationMode(.tail)
                     .accessibilityAddTraits(.isHeader)
             }
         }
         .font(.callout)
         .padding(.horizontal, Space.xs)
+        .frame(width: Self.width, alignment: .leading)
     }
 }
 

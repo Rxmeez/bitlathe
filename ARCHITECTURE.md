@@ -152,9 +152,11 @@ container's copy first so both share one file.
 3. **Words**: neither. Nothing is run; the actions are choices.
 
 `Analysis.certainty` decides what the screen says: `sure` shows the answer, `likely` shows it with "Not right?", and
-`unsure` shows the choices. For words that read like a request, `SmartBox.Advisor` can ask the on-device model, through
-the `bl-advisor` helper, to pick a tool from a shortlist. The reply is checked against that list and the person's own
-text, and the tool makes the result.
+`unsure` shows the choices, under a title that names what the text is (`SmartBox.introduction`). For words that ask for
+something (`SmartBoxAdvisorAsks.swift` decides, and is silent when in doubt), `SmartBox.Advisor` can ask the on-device
+model, through the `bl-advisor` helper, to pick a tool from a shortlist. Tools that fail on the text are taken off the list
+first. The reply is checked against that list and the person's own text, then run out of sight (`Advisor.pick`); it is
+shown only if something useful came out, and never over a screen that is already in use.
 
 In the app, `SmartBoxModel` runs the chosen action through an ordinary `ToolSession` and records accepted choices in the
 `smart_choices` table. `SmartBoxView` shows one of three screens: home, answer or not sure. `AnswerShape` picks how an

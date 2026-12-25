@@ -177,6 +177,51 @@ final class SmartBoxAdvisorTests: XCTestCase {
         XCTAssertTrue(mistake, "showing the mistake is the answer")
     }
 
+    func testAFailedPickIsReplacedOnceAndThenItIsSilent() async throws {
+        let text = "put shop.example.org/menu on a sticker that phones can read"
+        let analysis = try analyse(text), query = try query(text)
+        var asked: [[String]] = []
+        let second = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { q in
+            asked.append(q.shortlist)
+            return asked.count == 1 ? #"{"tool":"url.encode","data":"shop.example.org/menu"}"# : #"{"tool":"qr.code","data":"shop.example.org/menu"}"#
+        }
+        XCTAssertEqual(second?.tool.id, "qr.code")
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertFalse(asked.last?.contains("url.encode") ?? true)
+        var times = 0
+        let none = await Advisor.pick(for: query, in: text, analysis: analysis, tools: tools) { _ in times += 1; return #"{"tool":"none"}"# }
+        XCTAssertNil(none)
+        XCTAssertEqual(times, 1)
+    }
+
+    func testARequestBelowTheDataIsHeardAndTheDataStaysWhole() throws {
+        let people = "[\n  {\"name\": \"Ada\", \"age\": 36},\n\n  {\"name\": \"Bob\", \"age\": 41}\n]", yaml = "name: web\nports:\n  - 80\n  - 443"
+        for (data, line, tool) in [(people, "my boss only opens spreadsheets", "convert.json-csv"), (people, "can you make this something a spreadsheet opens?", "convert.json-csv"),
+                                   (yaml, "the api only takes json, fix that", "convert.yaml-json"), (yaml, "I need this as json for the api", "convert.yaml-json")] {
+            for text in [data + "\n" + line, data + "\n\n" + line] {
+                let analysis = try analyse(text)
+                // The rules may have understood it, and then nobody needs to ask.
+                guard let query = Advisor.query(for: text, analysis: analysis, tools: tools) else {
+                    XCTAssertEqual(analysis.actions.first?.tool.id, tool, text)
+                    continue
+                }
+                XCTAssertEqual(query.request, line)
+                XCTAssertTrue(query.shortlist.contains(tool), "\(text) \(query.shortlist)")
+                XCTAssertEqual(Advisor.action(fromReply: "{\"tool\":\"\(tool)\"}", query: query, tools: tools)?.inputOverride, data)
+            }
+        }
+        // The last line of a list, a letter or a log is part of it.
+        for text in ["milk\neggs\nsome bread", "Hello Ada,\nthe report is ready for you to read now.\nCan you check this?", "2024-03-10 14:30:01 ERROR no json\nwill retry this in 5 seconds"] {
+            XCTAssertNil(Advisor.query(for: text, analysis: try analyse(text), tools: tools), text)
+        }
+    }
+
+    func testToolsTheRequestSpeaksAgainstAreNotOffered() throws {
+        XCTAssertFalse(try forced("the api will not take yaml, fix that\nname: web\nport: 80").shortlist.contains("yaml.format"))
+        XCTAssertFalse(try forced("turn this into yaml\n{\"name\":\"Ann\",\"age\":3}").shortlist.contains("json.format"))
+        XCTAssertTrue(try forced("tidy this json up\n{\"name\":\"Ann\",\"age\":3}").shortlist.contains("json.format"))
+    }
+
     func testAnswersAreNamedAsTheRulesNameThem() throws {
         // The same thing asked for in words the rules know, and as the model's pick.
         for (asked, tool, options) in [("5 passwords 24 characters", "random.string", ["kind": .string("password"), "length": .int(24), "count": .int(5)]), ("password", "random.string", ["kind": .string("password"), "count": .int(1)]),

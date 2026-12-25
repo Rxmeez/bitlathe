@@ -11,7 +11,8 @@ import BitlatheUI
 final class SmartBoxModel {
     /// What the window shows. `waiting` is the short, calm moment while someone is still typing: the field is up, and
     /// nothing is claimed about the text yet.
-    enum Screen: Equatable { case home, waiting, answer, unsure }
+    /// `completing`: half a request, and ways to finish it.
+    enum Screen: Equatable { case home, waiting, completing, answer, unsure }
 
     /// The answer on screen. It changes only when the next one has something to show, so switching between answers
     /// never passes through an empty pane.
@@ -20,6 +21,7 @@ final class SmartBoxModel {
         let session: ToolSession?
         let chain: ToolSession?
         var result: ToolSession? { chain ?? session }
+        @MainActor var error: ToolError? { session?.error ?? chain?.error }
     }
 
     /// The box. Every change re-analyses; typing waits a little longer than pasting.
@@ -40,10 +42,6 @@ final class SmartBoxModel {
     private(set) var shown: Shown?
     private(set) var learned: SmartBox.Learned = [:]
     private(set) var recent: [HistoryEntry] = []
-    /// Text before the last Replace, for Undo.
-    private(set) var replacedFrom: String?
-    private var replacedText: String?
-
     // MARK: State of the screen
 
     /// True while the on-device model is being asked which tool a request in words means.
@@ -60,6 +58,20 @@ final class SmartBoxModel {
     private(set) var isEditingSource = false
     /// The text was typed into an empty box rather than pasted: it stays in view above its answer as it grows.
     private(set) var isTyped = false
+    /// Ways to finish the request being typed.
+    private(set) var completions: [SmartBox.Completion] = []
+    /// The completion the arrow keys are on. Nil until they are used: Return must not pick what nobody pointed at.
+    private(set) var completionAt: Int?
+    /// What would close the JSON or XML being typed ("}]"). While there is something to close, it is unfinished and not wrong.
+    private(set) var stillToClose: String?
+    /// Someone was typing a moment ago. What is wrong with the text now may be mended by the next key.
+    private(set) var isTypingNow = false
+    /// The answer to this text is a document long or wide enough to want the whole window. Decided once for a text, so
+    /// going from one answer to another, filtering, or mending it never moves the title sideways.
+    private var wantsWindow: Bool?
+    var needsWindow: Bool { wantsWindow ?? false }
+    /// Text just arrived whole in an empty box, and its answer is a moment away.
+    private var isLanding = false
     /// The filter under a JSON result is open.
     var showsFilter = false
     /// What was just copied, for the tick on the button that did it. -1 is the whole answer, otherwise a row.
@@ -68,12 +80,22 @@ final class SmartBoxModel {
 
     /// Replaces the editor's text as one step that ⌘Z can undo. Set by the view while there is an editor.
     @ObservationIgnored var replaceInEditor: ((String) -> Bool)?
+    /// Whose closures these are.
+    @ObservationIgnored weak var editorOnScreen: EditorController?
+    /// The editor is undoing or redoing the change it is reporting.
+    @ObservationIgnored var isUndoing: (() -> Bool)?
 
     weak var app: AppModel?
     @ObservationIgnored private var analyseTask: Task<Void, Never>?
     @ObservationIgnored private var adviseTask: Task<Void, Never>?
     @ObservationIgnored private var revealTask: Task<Void, Never>?
     @ObservationIgnored private var copiedTask: Task<Void, Never>?
+    @ObservationIgnored private var restTask: Task<Void, Never>?
+    @ObservationIgnored private var landTask: Task<Void, Never>?
+    /// The options and the second step the running sessions were started with, to tell whether they still fit.
+    @ObservationIgnored private var given: (options: OptionValues, then: SmartBox.Step?) = ([:], nil)
+    /// Answers whose text was cleared or replaced. Undoing that brings back the very answer, not new random values.
+    @ObservationIgnored private var kept: [Kept] = []
     /// The text `analysis` is about. Behind `text` while a change is being looked at.
     @ObservationIgnored private var analysedText = ""
     /// Runs each session had finished when it was given its latest input: a result is current once there are more.
@@ -88,6 +110,11 @@ final class SmartBoxModel {
 
     private enum Accept { case copy, replace, open }
 
+    private struct Kept {
+        let text: String, analysis: SmartBox.Analysis?, selected: Int, userChose: Bool, showsModelPick: Bool, isTyped: Bool
+        let session: ToolSession?, chain: ToolSession?, shown: Shown, given: (options: OptionValues, then: SmartBox.Step?)
+    }
+
     var current: SmartBox.Action? {
         guard let a = analysis, a.actions.indices.contains(selected) else { return nil }
         return a.actions[selected]
@@ -95,8 +122,12 @@ final class SmartBoxModel {
 
     var screen: Screen {
         if isEmpty { return .home }
+        // What was pasted lies in the field for the blink it takes to know it, and the answer comes straight from there.
+        if isLanding, shown == nil, analysis?.kind != .words { return .home }
         guard let analysis else { return .waiting }
-        if isReconsidering || (analysis.certainty == .unsure && !userChose && !showsModelPick) { return .unsure }
+        if stillToClose != nil { return .waiting }
+        if isReconsidering { return .unsure }
+        if analysis.certainty == .unsure, !userChose, !showsModelPick { return completions.isEmpty ? .unsure : .completing }
         return shown == nil ? .waiting : .answer
     }
 
@@ -117,6 +148,8 @@ final class SmartBoxModel {
     /// Stops at the first visible character: this is asked on every redraw, and the box may hold megabytes.
     var isEmpty: Bool { !text.contains { !$0.isWhitespace } }
     var error: ToolError? { session?.error ?? chainSession?.error }
+    /// The error on screen, once it is worth showing: not while the text is still being typed.
+    var mistake: ToolError? { isTypingNow ? nil : shown?.error }
 
     init() {
         Task { await reloadMemory() }
@@ -131,30 +164,83 @@ final class SmartBoxModel {
     // MARK: Text
 
     private func textChanged(from old: String) {
-        if text != replacedText { replacedFrom = nil }
         pending = nil
+        copiedRow = nil
         let pasted = arrivesByPaste
         arrivesByPaste = false
         let change = abs(text.utf8.count - old.utf8.count)
         let wasEmpty = !old.contains { !$0.isWhitespace }
+        if change > 4 || isEmpty { keep(old) }
+        if isUndoing?() == true, restore() { return }
         // Text that appears all at once in an empty box (a paste from the menu, a drop, undoing a clear) is a paste.
         let arrived = pasted || (wasEmpty && change > 4)
         if arrived {
+            wantsWindow = nil
             isTyped = false
             isEditingSource = false
         } else if change <= 4 {
             if wasEmpty { isTyped = true }
             isEditingSource = true
+            // Going on typing is a new request, no longer the old one looked at again.
+            if analysis?.kind == .words { isReconsidering = false }
         }
+        noteTyping(!arrived && change <= 4)
+        if arrived, wasEmpty, !isEmpty { land() }
         // Whatever this turns out to be, the model is ready by the time it is known. Without one this does nothing.
         if wasEmpty, !isEmpty, modelIsReady { ModelAdvisor.prewarm() }
         scheduleAnalysis(typing: !arrived && change <= 4)
     }
 
+    private func land() {
+        landTask?.cancel()
+        isLanding = true
+        landTask = Task { [weak self] in
+            try? await Task.sleep(for: SmartMetrics.landingTime)
+            guard !Task.isCancelled else { return }
+            self?.isLanding = false
+        }
+    }
+
+    private func noteTyping(_ typing: Bool) {
+        restTask?.cancel()
+        isTypingNow = typing && !isEmpty
+        guard isTypingNow else { return }
+        restTask = Task { [weak self] in
+            try? await Task.sleep(for: SmartMetrics.typingPause)
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.animation(Motion.normal)) { self?.isTypingNow = false }
+        }
+    }
+
+    /// Remembers the answer to a text that is about to go.
+    private func keep(_ old: String) {
+        guard let shown, analysedText == old, error == nil, stillToClose == nil, old.utf8.count < 1_000_000,
+              session.map(hasFinished) ?? true, chainSession.map(hasFinished) ?? true else { return }
+        kept.removeAll { $0.text == old }
+        kept.append(Kept(text: old, analysis: analysis, selected: selected, userChose: userChose, showsModelPick: showsModelPick, isTyped: isTyped,
+                         session: session, chain: chainSession, shown: shown, given: given))
+        if kept.count > 4 { kept.removeFirst() }
+    }
+
+    /// Puts a remembered answer back. False when there is none for the text in the box.
+    private func restore() -> Bool {
+        guard let old = kept.last(where: { $0.text == text }) else { return false }
+        analyseTask?.cancel(); adviseTask?.cancel(); revealTask?.cancel()
+        reset()
+        analysis = old.analysis; analysedText = text; selected = old.selected; userChose = old.userChose
+        showsModelPick = old.showsModelPick; isTyped = old.isTyped; isEditingSource = old.isTyped
+        session = old.session; chainSession = old.chain; given = old.given
+        shown = old.shown
+        wantsWindow = (old.chain ?? old.session).map { AnswerColumn.wantsWindow($0, source: text) }
+        return true
+    }
+
     /// Puts text in the box through the editor when there is one, so ⌘Z brings back what was there.
-    private func setText(_ new: String) {
+    /// `typed`: it completes what someone is typing, so it stays a line being typed.
+    private func setText(_ new: String, typed: Bool = false) {
         guard new != text else { return }
         arrivesByPaste = true
+        defer { if typed { isTyped = true; isEditingSource = true } }
         if replaceInEditor?(new) != true { text = new }
         arrivesByPaste = false
     }
@@ -172,25 +258,32 @@ final class SmartBoxModel {
         let tools = ToolRegistry.shared.tools
         let ignoring = Set(Settings.shared.detectionIgnoreList)
         let learned = self.learned
+        let isTyped = self.isTyped
         analyseTask = Task { [weak self] in
             if typing { try? await Task.sleep(for: .milliseconds(60)) }
             guard !Task.isCancelled else { return }
-            let result = await Task.detached(priority: .userInitiated) {
-                SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
+            let (result, unfinished, completions) = await Task.detached(priority: .userInitiated) {
+                let result = SmartBox.analyse(snapshot, tools: tools, ignoring: ignoring, learned: learned)
+                // Only for what is typed. A paste is whole, so something missing from it is a mistake.
+                guard isTyped, result?.kind != .command else { return (result, String?.none, [SmartBox.Completion]()) }
+                return (result, SmartBox.stillToClose(snapshot), result?.kind == .words ? SmartBox.completions(for: snapshot, tools: tools) : [])
             }.value
             guard !Task.isCancelled, let self, self.text == snapshot else { return }
-            if typing, let pause = self.pause(before: result) {
+            if typing, unfinished == nil, let pause = self.pause(before: result, hasCompletions: !completions.isEmpty) {
+                // The list on screen finishes a request that is no longer the one being typed.
+                if self.screen == .completing { self.completions = []; self.analysis = nil }
                 try? await Task.sleep(for: pause)
                 guard !Task.isCancelled, self.text == snapshot else { return }
             }
-            self.apply(result, of: snapshot)
+            self.apply(result, of: snapshot, unfinished: unfinished, completions: completions)
         }
     }
 
     /// Half a request often looks like something else ("3" on the way to "3 uuid v7" is a number, "sha" is a word).
     /// While someone types, a change of mind waits for a pause; until then the screen keeps what it had.
-    private func pause(before result: SmartBox.Analysis?) -> Duration? {
-        guard let result, result.formatKey != analysis?.formatKey else { return nil }
+    private func pause(before result: SmartBox.Analysis?, hasCompletions: Bool) -> Duration? {
+        if hasCompletions, screen != .answer { return nil }     // a list to choose from claims nothing
+        guard let result, result.formatKey != analysis?.formatKey || screen == .completing else { return nil }
         switch result.kind {
         case .command: return nil
         case .data: return .milliseconds(240)
@@ -200,20 +293,27 @@ final class SmartBoxModel {
 
     private func reset() {
         analysis = nil; analysedText = ""; selected = 0; userChose = false
+        completions = []; completionAt = nil; stillToClose = nil
         session = nil; chainSession = nil; shown = nil; awaited = [:]
         revealTask?.cancel()
         stopAsking(); modelLabel = nil; pending = nil
         isReconsidering = false; isEditingSource = false; isTyped = false; showsModelPick = false
         showsFilter = false; highlighted = 0; movedHighlight = false; copiedRow = nil
+        restTask?.cancel(); isTypingNow = false
+        landTask?.cancel(); isLanding = false
+        wantsWindow = nil
     }
 
-    private func apply(_ result: SmartBox.Analysis?, of snapshot: String) {
+    private func apply(_ result: SmartBox.Analysis?, of snapshot: String, unfinished: String?, completions: [SmartBox.Completion]) {
         let previousKey = current?.key
         let previousFormat = analysis?.formatKey
         analysis = result
         analysedText = snapshot
         showsModelPick = false
         modelLabel = nil
+        stillToClose = unfinished
+        if completions.map(\.text) != self.completions.map(\.text) { completionAt = nil }
+        self.completions = completions
         guard let result else { dropSessions(); return }
         if result.formatKey != previousFormat { userChose = false; isReconsidering = false; highlighted = 0; movedHighlight = false }
         highlighted = min(highlighted, max(0, result.actions.count - 1))
@@ -222,10 +322,14 @@ final class SmartBoxModel {
         } else {
             selected = 0
         }
-        if result.certainty == .unsure, !userChose {
+        if unfinished != nil {
+            dropSessions()       // half a document has no answer yet, and no mistake either
+            stopAsking()
+        } else if result.certainty == .unsure, !userChose {
             dropSessions()       // nothing is run, or remembered, on a guess
             pending = nil
-            askModel(about: result)
+            // Ways to finish the request are on screen: it is not whole yet, and a guess would take them away.
+            if completions.isEmpty { askModel(about: result) } else { stopAsking() }
         } else if !userChose, let query = overlookedRequest(in: snapshot, result) {
             dropSessions()       // the source stays up; an answer to something else would only have to be taken back
             askModelFirst(query, about: result)
@@ -365,7 +469,27 @@ final class SmartBoxModel {
         highlighted = min(max(highlighted + step, 0), count - 1)
     }
 
-    func highlight(_ index: Int) { highlighted = index }
+    // MARK: Completions
+
+    func moveCompletion(_ step: Int) {
+        guard !completions.isEmpty else { return }
+        guard let at = completionAt else { completionAt = step > 0 ? 0 : nil; return }
+        completionAt = at + step < 0 ? nil : min(at + step, completions.count - 1)
+    }
+
+    /// Finishes the request: the pointed-at way, or the first.
+    func complete(_ index: Int? = nil) {
+        let at = index ?? completionAt ?? 0
+        guard completions.indices.contains(at) else { return }
+        if let tool = completions[at].opens { app?.open(toolID: tool); return }
+        setText(completions[at].text, typed: true)
+    }
+
+    /// "Not a request": what can be done with these words as a text.
+    func treatAsText() {
+        highlighted = 0
+        isReconsidering = true
+    }
 
     /// "Not right?": back to the choices for this text.
     func reconsider() {
@@ -376,32 +500,43 @@ final class SmartBoxModel {
 
     private func runCurrent(keepSession: Bool) {
         guard let action = current else { dropSessions(); return }
-        if action.opensTool {
+        if action.opensTool, !action.isComparison {
             dropSessions()
             shown = Shown(action: action, session: nil, chain: nil)
             return
         }
         let input = action.inputOverride ?? text
-        if keepSession, let s = session, s.tool.id == action.tool.id {
+        if keepSession, let s = session, s.tool.id == action.tool.id, given.options == action.options, !kept.contains(where: { $0.session === s }) {
             // Different data (a paste over the old text, not an edit to it): a filter written for the old data
             // would silently hide the new one, so it goes.
             let filtered = [s, chainSession].compactMap { $0 }.filter { !$0.option("query").stringValue.isEmpty }
             if !filtered.isEmpty, abs(input.count - s.inputText.count) > max(16, s.inputText.count / 5) {
                 filtered.forEach { $0.setOption("query", .string("")) }
             }
-            feed(s, input)              // same action, new text: the session debounces and re-runs
+            feed(s, input, second: action.secondaryInput)              // same action, new text: the session debounces and re-runs
         } else {
-            let s = ToolSession(tool: action.tool, input: input, options: action.options)
+            // What was set by hand (an indent of 4) holds for the next text too; a filter does not.
+            var options = action.options
+            if keepSession, let s = session, s.tool.id == action.tool.id, given.options == action.options {
+                options = s.options
+                options["query"] = action.options["query"]
+            }
+            let s = action.isComparison ? ToolSession(comparison: action) : ToolSession(tool: action.tool, input: input, options: options)
             if let second = action.secondaryInput { s.secondaryText = second }
             session = s
             awaited = [:]
             follow(s)
         }
         if let step = action.then, let first = session {
-            if chainSession?.tool.id != step.tool.id { startChain(step, input: first.outputText) } else { feed(chainSession, first.outputText) }
+            if chainSession?.tool.id != step.tool.id || given.then != step || kept.contains(where: { $0.chain === chainSession }) {
+                startChain(step, input: hasFinished(first) ? first.outputText : "")
+            } else if hasFinished(first) {
+                feed(chainSession, first.outputText)
+            }
         } else {
             chainSession = nil
         }
+        given = (action.options, action.then)
         settle()
         // A slow tool: after a moment the screen moves on and says it is working.
         revealTask?.cancel()
@@ -412,10 +547,13 @@ final class SmartBoxModel {
         }
     }
 
-    private func feed(_ s: ToolSession?, _ input: String) {
-        guard let s, s.inputText != input else { return }
+    private func feed(_ s: ToolSession?, _ input: String, second: String? = nil) {
+        guard let s, s.inputText != input || second.map({ $0 != s.secondaryText }) == true else { return }
+        // A run on the old text that ends now must not pass for the answer to the new one.
+        s.cancel()
         awaited[ObjectIdentifier(s)] = s.runCount
         s.inputText = input
+        if let second { s.secondaryText = second }
     }
 
     private func startChain(_ step: SmartBox.Step, input: String) {
@@ -448,7 +586,11 @@ final class SmartBoxModel {
 
     private func settle(evenIfRunning: Bool = false) {
         guard let action = current, let session, evenIfRunning || isCurrent else { return }
-        if shown?.session !== session || shown?.chain !== chainSession || shown?.action.key != action.key {
+        if isCurrent, wantsWindow == nil { wantsWindow = AnswerColumn.wantsWindow(chainSession ?? session, source: text) }
+        if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action {
+            // The same thing done to other text: the title names that text ("SHA-256 of “hello”"), so it goes with it.
+            self.shown = Shown(action: action, session: session, chain: chainSession)
+        } else if shown?.session !== session || shown?.chain !== chainSession || shown?.action.key != action.key {
             withAnimation(Motion.animation()) { shown = Shown(action: action, session: session, chain: chainSession) }
         }
         if isCurrent, let waiting = pending {
@@ -477,7 +619,7 @@ final class SmartBoxModel {
         a.actions.insert(chain, at: 0)
         analysis = a
         selected = 0
-        if let step = chain.then { startChain(step, input: s.outputText) }
+        if let step = chain.then { startChain(step, input: s.outputText); given.then = step }
     }
 
     // MARK: Accepting a result
@@ -496,6 +638,8 @@ final class SmartBoxModel {
 
     private func accept(_ what: Accept) {
         guard !isEmpty else { return }
+        isTypingNow = false          // asking for the answer: what is wrong shows now
+        if stillToClose != nil, analysedText == text { stillToClose = nil; runCurrent(keepSession: false) }
         if isCurrent || (analysedText == text && session == nil) { perform(what) } else { pending = what }
     }
 
@@ -509,11 +653,13 @@ final class SmartBoxModel {
         case .replace:
             guard canAccept, !resultText.isEmpty else { return }
             learn()
-            let previous = text, result = resultText
+            // Already tidy: replacing it by itself would only leave a step in ⌘Z that seems to do nothing.
+            guard resultText != text else {
+                ToastCenter.shared.show("The result is the same as the text", symbol: "equal")
+                return
+            }
             userChose = false
-            replacedText = result
-            setText(result)
-            replacedFrom = previous
+            setText(resultText)
             ToastCenter.shared.show("The result is now the text. ⌘Z undoes it", symbol: "arrow.uturn.backward")
         case .open: openCurrent()
         }
@@ -536,12 +682,6 @@ final class SmartBoxModel {
         }
     }
 
-    func undoReplace() {
-        guard let previous = replacedFrom else { return }
-        replacedFrom = nil
-        setText(previous)
-    }
-
     private func openCurrent() {
         guard let action = current, let app else { return }
         learn()
@@ -550,15 +690,24 @@ final class SmartBoxModel {
             return
         }
         app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
-                 options: action.options)
+                 options: action.screenOptions)
     }
 
     func clear() {
+        // Straight into the history, so the home page has it from its first frame and its list does not jump later.
+        let done = isCurrent ? session : nil
         setText("")
-        Task { await refreshRecent() }
+        Task {
+            await done?.saveHistory()
+            await refreshRecent()
+        }
     }
 
     func paste(_ s: String) {
+        guard s.contains(where: { !$0.isWhitespace }) else {
+            ToastCenter.shared.show("There is only blank space on the clipboard", symbol: "doc.on.clipboard")
+            return
+        }
         userChose = false
         isReconsidering = false
         setText(s)

@@ -365,7 +365,8 @@ struct CommandPalette: View {
             if let current = box.current { action("tool", "Open in \((current.then?.tool ?? current.tool).name)", "arrow.up.forward.square", "⌥↩", "full tool screen") { box.openTool() } }
             if !box.isEmpty { action("clear", "Clear the box", "xmark.circle", "esc", "reset empty home") { box.clear() } }
         } else if let session = model.currentSession {
-            if session.output != nil {
+            for c in session.commands?() ?? [] { action(c.id, c.title, c.symbol, c.shortcut, c.keywords, c.perform) }
+            if session.copyPayload != nil {
                 action("copy", "Copy result", "doc.on.doc", "⇧⌘C", "clipboard output") { session.copyOutput() }
                 if session.tool.io.input == .text, session.tool.io.output == .text, !session.tool.io.dualInput {
                     action("swap", "Swap input and output", "arrow.up.arrow.down", "⇧⌘S", "exchange") { session.swapInputOutput() }

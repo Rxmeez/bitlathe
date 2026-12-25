@@ -130,7 +130,8 @@ extension SmartBox {
 
         /// The model's pick for a request, tried and working; nil when it has none. `ask` puts a query to the model.
         /// A pick that turns out to fail is taken off the list and the question is put once more. After that it is silence.
-        public static func pick(for query: Query, in text: String, analysis: Analysis, tools: [AnyTool], ask: (Query) async -> String?) async -> Action? {
+        public static func pick(for query: Query, in text: String, analysis: Analysis, tools: [AnyTool], isolation: isolated (any Actor)? = #isolation,
+                                ask: (Query) async -> String?) async -> Action? {
             var next = await narrowed(query, for: text, analysis: analysis, tools: tools)
             for _ in 0..<2 {
                 guard let query = next, !Task.isCancelled, let reply = await ask(query), let action = action(fromReply: reply, query: query, tools: tools) else { return nil }
@@ -196,6 +197,8 @@ extension SmartBox {
             }
             // The data is known for certain, and nothing in the request speaks of this other tool: the rules' answer is the better one.
             if let known = query.dataTools, !known.contains(tool.id), vocabularyHits(query.request, for: [tool.id]).isEmpty { return nil }
+            // "a password I can remember" is a wish for one. Hashing it has to be said.
+            if tool.id == "password.hash", vocabularyHits(query.request, for: [tool.id]).isSubset(of: Set(["password", "passwords", "secret"].map(stem))) { return nil }
             // A sentence that only mentions passwords must not produce one.
             let makes = tool.io.input == .none || tool.id == "id.generate" && options["mode"]?.stringValue != "decode"
             if makes, !wantsSomethingMade(query.request) { return nil }

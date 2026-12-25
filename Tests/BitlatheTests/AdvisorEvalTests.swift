@@ -117,6 +117,18 @@ final class AdvisorEvalTests: XCTestCase {
         if !times.isEmpty { print("EVAL model latency over \(times.count): median \(ms(times, 0.5)) ms, 90% \(ms(times, 0.9)) ms, worst \(ms(times, 1)) ms, first \(Int(times[0] * 1000)) ms") }
     }
 
+    /// What the screen says for each line of a file, without the model: scripts/eval-advisor.sh show:<file>
+    func testShow() async throws {
+        guard let path = ProcessInfo.processInfo.environment["BL_SHOW"] else { throw XCTSkip("scripts/eval-advisor.sh show:<file>") }
+        let tools = ToolCatalog.all
+        for t in try String(contentsOfFile: path, encoding: .utf8).split(separator: "\n").map({ $0.replacingOccurrences(of: "\\n", with: "\n").replacingOccurrences(of: "\\t", with: "\t") }) {
+            guard let rules = SmartBox.analyse(t, tools: tools) else { continue }
+            let s = await SmartBox.Advisor.withSuggestions(rules, for: t, tools: tools)
+            let rows = s.actions.prefix(3).map { $0.key + ($0.unmet.map { " {NOT DONE: \($0)}" } ?? "") + ($0.reason == "Works on any text" ? "*" : "") }.joined(separator: " | ")
+            print("EVAL \(s.kind) \(t.prefix(80).replacingOccurrences(of: "\n", with: "⏎")) => \(s.refusal.map { "[\($0.title)] " } ?? "")\(rows)")
+        }
+    }
+
     /// Rules and model together, as the screen would show it. Every line of a set, whoever answers it.
     func testWholeSystem() async throws {
         let env = ProcessInfo.processInfo.environment

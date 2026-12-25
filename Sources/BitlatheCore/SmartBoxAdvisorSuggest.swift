@@ -18,17 +18,22 @@ extension SmartBox.Advisor {
         // "ignoring the vowels" speaks of what to leave out, and not of ignore files.
         let condition = condition(in: query.request)
         let wish = condition.map { query.request.replacingOccurrences(of: $0, with: " ") } ?? query.request
+        let body = reading(of: query.text, tools: tools)?.body ?? ""
         for id in query.shortlist {
-            let strength = strength(of: id, in: wish)
+            // "replace foo with bar" has said all the tool needs.
+            let strength = strength(of: id, in: wish) + (id == "regex.test" && query.named[id]?["replacement"] != nil ? 2 : 0)
+                // "as json", over rows: the format alone is a common word, and between two formats there is one converter.
+                + (id.hasPrefix("convert.") && query.found[id] != nil && !formats.isDisjoint(with: tokens(wish)) && !Set(tokens(id)).isDisjoint(with: tokens(wish)) ? 1 : 0)
             guard strength >= 1, let tool = tools.first(where: { $0.id == id }) else { continue }
             // With nothing to work on, a tool is only worth opening when more than one word speaks of it.
-            let isWorthOpening = wordsNaming(id, in: wish).count >= 2
+            let isWorthOpening = wordsNaming(id, in: wish).filter { !everydayWords.contains($0) }.count >= 2
             var chosen = action(fromReply: "{\"tool\":\"\(id)\"}", query: query, tools: tools)
             if let action = chosen, action.opensTool && action.inputOverride == nil ? !isWorthOpening : await !works(action) { chosen = nil }
             if chosen == nil, isWorthOpening, strength >= 2, tool.io.input != .none {
-                chosen = SmartBox.Action(key: "open:" + id, tool: tool, options: [:], then: nil, inputOverride: nil, opensTool: true, title: tool.name, detail: "Open", reason: reason, confidence: 0.5, learned: 0)
+                chosen = SmartBox.Action(key: "open:" + id, tool: tool, options: query.named[id] ?? [:], then: nil, inputOverride: query.found[id]?.input ?? (body.isEmpty ? nil : body), opensTool: true, title: tool.name, detail: "Open",
+                                          reason: reason, confidence: 0.5, learned: 0)
             }
-            if let chosen { found.append((withCondition(plainly(chosen), query.request), strength)) }
+            if let chosen { found.append((owningUp(plainly(chosen), query.request, body: body), chosen.opensTool && (chosen.inputOverride ?? "").isEmpty ? strength - 2 : strength)) }
         }
         return found.enumerated().sorted { ($1.element.strength, $0.offset) < ($0.element.strength, $1.offset) }.prefix(condition == nil ? limit : 1).map(\.element.action)
     }
@@ -55,12 +60,21 @@ extension SmartBox.Advisor {
         var sum = 0.0
         for word in wordsNaming(id, in: request) {
             let owners = owners[word] ?? 1
-            sum += owners <= 3 ? 1 : owners <= 7 ? 0.5 : 0.2
+            sum += everydayWords.contains(word) ? 0.4 : owners <= 3 ? 1 : owners <= 7 ? 0.5 : 0.2
         }
         let spoken = " " + tokens(request).joined(separator: " ") + " "
         if nativeTerms[id]?.phrases.contains(where: { spoken.contains(" " + $0 + " ") }) == true { sum += 1 }
         return sum
     }
+
+    private static let formats: Set<String> = ["json", "yaml", "yml", "csv", "xml", "toml", "html", "markdown", "plist"]
+
+    /// Words that belong to a tool and to everything else as well. One of them names nothing: "unit tests" are no units.
+    private static let everydayWords = Set([
+        "test", "tests", "unit", "units", "line", "lines", "read", "check", "time", "date", "order", "list", "name", "names", "type", "types", "image", "host", "page", "code", "key", "row", "record", "user", "people", "person",
+        "find", "count", "work", "job", "build", "run", "value", "message", "color", "clean", "fix", "broken", "error", "reverse", "many", "long", "day", "week", "hour", "minute", "number", "word", "sign", "link", "path",
+        "workflow", "action", "version", "latest", "release", "web", "site", "response", "request", "server", "change", "changed", "old", "new", "same", "table", "script", "function", "project", "app", "phone",
+    ].map(stem))
 
     /// How many tools a word belongs to.
     private static let owners: [String: Int] = nativeTerms.values.reduce(into: [:]) { all, terms in for w in terms.words.keys { all[w, default: 0] += 1 } }
@@ -75,14 +89,6 @@ extension SmartBox.Advisor {
         // "can I have this without the yaml" asks for another format. It limits nothing.
         guard Set(plainWords(said)).isDisjoint(with: ["json", "yaml", "xml", "csv", "toml", "html", "markdown"]) else { return nil }
         return said
-    }
-
-    /// Says on the action what of the request it does not do.
-    static func withCondition(_ action: SmartBox.Action, _ request: String) -> SmartBox.Action {
-        guard let condition = condition(in: request), !meets(action, condition) else { return action }
-        var action = action
-        action.unmet = condition
-        return action
     }
 
     /// "red%20kite%3F in plain letters", broken JSON with "where is the mistake" below it: the rules saw the data and took the
@@ -115,7 +121,7 @@ extension SmartBox.Advisor {
     }
 
     /// Only an option can meet a condition. That a tool knows the word "line" does not mean it leaves one out.
-    private static func meets(_ action: SmartBox.Action, _ condition: String) -> Bool {
+    static func meets(_ action: SmartBox.Action, _ condition: String) -> Bool {
         var known = Set<String>()
         for field in action.tool.optionFields {
             let value = action.options[field.key] ?? field.defaultValue
@@ -137,10 +143,26 @@ extension SmartBox.Advisor {
            condition.range(of: "(?i)^(?:but|except|excluding|apart from|other than|without touching|leav)", options: .regularExpression) != nil, !meets(answer, condition) {
             analysis.actions[0].unmet = condition
         }
-        if analysis.kind == .data, let answer = analysis.actions.first, let request = reading(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)?.request {
-            analysis.actions[0] = withCondition(answer, request)
+        if analysis.kind == .data, let answer = analysis.actions.first, !["log.view", "code.view"].contains(answer.tool.id), let request = reading(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)?.request {
+            analysis.actions[0] = owningUp(answer, request, body: "")
+        }
+        if analysis.kind == .words, !analysis.isSensitive, let refusal = knownRefusal(of: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools) { return refused(analysis, refusal, tools: tools) }
+        // "ascii code for tilde" is not a search for the tools with "code" in their names.
+        if analysis.kind == .words, analysis.actions.first?.opensTool == true, text.split(separator: " ").count >= 3 {
+            let named = analysis.actions.filter { !$0.key.hasPrefix("open:") || $0.reason == "Shows what changed between two versions" || strength(of: $0.tool.id, in: text) >= 1 }
+            if named.count >= 2 { analysis.actions = named }
         }
         guard let query = query(for: text, analysis: analysis, tools: tools) else { return analysis }
+        // "To JSON", over rows of which only some were wanted: the rules' own ideas say what they pass over as well.
+        if analysis.kind == .words, let read = reading(of: text, tools: tools), !read.body.isEmpty {
+            for i in analysis.actions.indices {
+                if analysis.actions[i].inputOverride == nil { analysis.actions[i].inputOverride = read.body }
+                if analysis.actions[i].reason != "Works on any text" { analysis.actions[i] = owningUp(analysis.actions[i], read.request, body: read.body) }
+            }
+            // "3 lines, not in order" is news about a list. It is no reply to a request that says nothing of order.
+            let ideas = analysis.actions.filter { $0.reason != "Works on any text" && strength(of: $0.tool.id, in: read.request) >= 1 && $0.unmet == nil }
+            analysis.actions = ideas + analysis.actions.filter { a in a.reason == "Works on any text" }
+        }
         let found = await suggestions(for: query, tools: tools)
         var result = analysis
         // The data keeps its answer. When the request says nothing of that tool, or speaks more plainly of another, the answer

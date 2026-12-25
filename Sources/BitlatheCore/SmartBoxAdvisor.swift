@@ -155,8 +155,9 @@ extension SmartBox {
                 // A second idea has to give a result. An empty tool to open would be a guess on top of a mistake.
                 if round > 0, action.opensTool { return nil }
                 if await works(action) {
-                    let action = withCondition(action, query.request)
-                    return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? ""))
+                    let body = reading(of: text, tools: tools)?.body ?? ""
+                    let action = owningUp(action, query.request, body: body)
+                    return Pick(action: action, isAnswer: answers(action, request: query.request, body: body))
                 }
                 next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
             }
@@ -254,6 +255,8 @@ extension SmartBox {
             case "regex.test": options["pattern"] == nil
             case "text.diff": material.second == nil
             case "password.hash": options["mode"]?.stringValue == "verify"
+            // "lines containing error" speaks of lines, and does not say to sort them.
+            case "text.lines": options["operation"] == nil
             default: false
             }
         }
@@ -444,6 +447,7 @@ extension SmartBox {
             if tool.io.input == .none || tool.id == "id.generate" { options.merge(numbers(of: tool, in: request)) { _, n in n } }
             // One thing was asked for unless the request says otherwise; these tools make five.
             if ["id.generate", "random.string"].contains(tool.id), options["count"] == nil { options["count"] = .int(1) }
+            options.merge(given(to: tool, in: request)) { _, said in said }
             // The default is only worth stating for a mode, where it labels the answer, and for a number that was asked for.
             return options.filter { key, value in key == "mode" || key == "count" || tool.optionFields.first { $0.key == key }?.defaultValue != value }
         }

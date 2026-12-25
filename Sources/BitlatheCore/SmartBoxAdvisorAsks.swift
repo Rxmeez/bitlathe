@@ -158,7 +158,7 @@ extension SmartBox.Advisor {
            nativeTerms.keys.contains(where: { vocabularyHits(head.joined(separator: " "), for: [$0]).count >= 2 }) { signs.append(.thing) }
         if !ended, overData || !pieces.isEmpty, !Set(words).isDisjoint(with: ["needs", "wants"]) { signs.append(.wish) }
         // Only a name for something, not a statement about it.
-        if signs.isEmpty, !ended, line.split(separator: " ").count <= 10, Set(words.dropLast()).isDisjoint(with: statementWords), let first = words.first {
+        if signs.isEmpty, !ended, line.split(separator: " ").count <= (words.first.flatMap(number) == nil ? 10 : 14), Set(words.dropLast()).isDisjoint(with: statementWords), let first = words.first {
             let named = !vocabularyHits(line).isEmpty
             let opensWithData = pieces.first.map { line.hasPrefix($0.text) } ?? false
             if named, ["a", "an", "some", "new", "another"].contains(first) || number(first) != nil { signs.append(.thing) }

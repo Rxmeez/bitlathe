@@ -403,7 +403,8 @@ final class SmartBoxModel {
             dropSessions()       // nothing is run, or remembered, on a guess
             pending = nil
             // Ways to finish the request are on screen: it is not whole yet, and a guess would take them away.
-            if completions.isEmpty { askModel(about: result) } else { stopAsking() }
+            if completions.isEmpty, result.refusal == nil { askModel(about: result) } else { stopAsking() }
+            if completions.isEmpty, !mayAskModel { showNoTool(for: snapshot) }
         } else if !userChose, let query = overlookedRequest(in: snapshot, result) {
             // What is known is shown at once. The model may only add to it.
             stopAsking()
@@ -478,11 +479,12 @@ final class SmartBoxModel {
                         self?.late = .asking
                     }
                 }
-                let pick = await Self.pick(for: request, in: snapshot, about: result, tools: tools, timeout: 6)
+                let (pick, isDone) = await Self.answer(to: request, in: snapshot, about: result, tools: tools, timeout: 6)
                 slow.cancel()
                 guard !Task.isCancelled, let self, self.text == snapshot else { return }
                 withAnimation(Motion.animation(Motion.normal)) {
                     self.stopAsking()
+                    if pick == nil, isDone { self.showNoTool(for: snapshot) }
                     if self.late != nil { self.showLate(pick?.action) } else if let pick { self.show(pick, for: request.request, about: result) }
                 }
             } else if let identify, let reply = await ModelAdvisor.ask(identify), !Task.isCancelled, let self, self.text == snapshot,
@@ -490,6 +492,27 @@ final class SmartBoxModel {
                 withAnimation(Motion.animation(Motion.normal)) { self.modelLabel = label }
             }
         }
+    }
+
+    /// The pick, and whether the model has spoken at all. One that never answered has not said that there is no tool.
+    private static func answer(to query: SmartBox.Advisor.Query, in snapshot: String, about result: SmartBox.Analysis, tools: [AnyTool], timeout: TimeInterval) async -> (pick: SmartBox.Advisor.Pick?, isDone: Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var hasReply = false
+        let pick = await SmartBox.Advisor.pick(for: query, in: snapshot, analysis: result, tools: tools) { query in
+            let left = deadline.timeIntervalSinceNow
+            let reply = left > 0.2 ? await ModelAdvisor.ask(query, timeout: left) : nil
+            hasReply = reply != nil
+            return reply
+        }
+        return (pick, hasReply)
+    }
+
+    /// Nothing here does what was asked: said in the title. Choices that are already on screen stay where they are.
+    private func showNoTool(for snapshot: String) {
+        guard let a = analysis, !isInUse else { return }
+        let refused = SmartBox.Advisor.withNoTool(a, for: snapshot, tools: ToolRegistry.shared.tools)
+        guard refused.refusal != nil else { return }
+        if late == nil { analysis = refused } else { analysis?.refusal = refused.refusal }
     }
 
     /// The model's pick for a request, if it has one and the tool really does something with it.

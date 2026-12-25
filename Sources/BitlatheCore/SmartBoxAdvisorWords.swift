@@ -202,7 +202,10 @@ extension SmartBox.Advisor {
         case "json.to-code": return ("Types", "\(label("language")) types")
         case "curl.to-code": return ("Code", "Request in \(label("target"))")
         case "text.diff": return ("Compare", "Changes")
-        case "regex.test": return ("Matches", "Matches")
+        case "regex.test":
+            let from = option("pattern"), to = option("replacement")
+            guard !from.isEmpty, !to.isEmpty else { return ("Matches", "Matches") }
+            return ("Replaced", "“\(Given.plain(from))” replaced with “\(Given.plain(to))”")
         default: break
         }
         // "YAML ⇄ JSON" works both ways: say which way it went.

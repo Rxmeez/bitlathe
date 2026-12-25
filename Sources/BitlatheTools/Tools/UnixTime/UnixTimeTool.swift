@@ -10,7 +10,7 @@ public struct UnixTimeTool: DevTool {
     public static let keywords = ["unix", "epoch", "timestamp", "date", "time", "iso 8601", "rfc 2822", "utc", "timezone", "milliseconds", "relative"]
     public static let samples = [ToolSample("Seconds", "1700000000"), ToolSample("Milliseconds", "1700000000123"), ToolSample("ISO 8601", "2026-11-12T15:30:00+01:00"), ToolSample("Now", "now")]
     public static let optionFields: [OptionField] = [
-        .picker("unit", "Input unit", [.init("auto", "Auto"), .init("s", "Seconds"), .init("ms", "Milliseconds"), .init("us", "Microseconds"), .init("ns", "Nanoseconds")], default: "auto"),
+        .picker("unit", "Number is in", [.init("auto", "Auto"), .init("s", "Seconds"), .init("ms", "Milliseconds"), .init("us", "Microseconds"), .init("ns", "Nanoseconds")], default: "auto"),
         .text("timeZone", "Time zone", placeholder: "Europe/London", default: "", help: "IANA identifier; blank = system zone"),
         .picker("countIn", "Count in", [.init("off", "Off"), .init("auto", "Auto"), .init("minutes", "Minutes"), .init("hours", "Hours"), .init("days", "Days"), .init("weeks", "Weeks"), .init("months", "Months")], default: "off"),
         .text("cities", "Compare", placeholder: "America/New_York, Asia/Tokyo", default: "America/Los_Angeles, America/New_York, Europe/London, Europe/Berlin, Asia/Kolkata, Asia/Tokyo, Australia/Sydney", advanced: true),

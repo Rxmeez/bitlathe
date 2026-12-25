@@ -4,7 +4,7 @@ import BitlatheCore
 public struct StringInspectorTool: DevTool {
     public static let id = "string.inspect"
     public static let name = "String Inspector"
-    public static let summary = "Length, bytes, words, lines and per-character code points — flags invisible characters, homoglyphs and mixed line endings"
+    public static let summary = "Count characters, bytes, words and lines, and find what the eye misses: invisible characters, look-alikes, mixed line endings"
     public static let category = ToolCategory.inspect
     public static let symbol = "textformat.abc.dottedunderline"
     public static let keywords = ["string", "unicode", "code point", "length", "bytes", "characters", "invisible", "zero width", "homoglyph", "emoji", "normalize", "grapheme"]
@@ -75,7 +75,7 @@ public struct StringInspectorTool: DevTool {
         }
         if lineEndings.count > 1 { issues.append((0..<0, "Mixed line endings: \(lineEndings.sorted().joined(separator: " + "))")) }
         if text.hasPrefix("\u{FEFF}") { issues.append((0..<1, "Starts with a byte order mark")) }
-        if scripts.count > 1, scripts.contains("Latin"), scripts.contains("Cyrillic") || scripts.contains("Greek") { issues.append((0..<0, "Mixed scripts: \(scripts.sorted().joined(separator: ", ")) — possible spoofing")) }
+        if scripts.count > 1, scripts.contains("Latin"), scripts.contains("Cyrillic") || scripts.contains("Greek") { issues.append((0..<0, "Mixed scripts: \(scripts.sorted().joined(separator: ", ")). One may be posing as another")) }
         if text.hasSuffix(" ") || text.contains(" \n") { issues.append((0..<0, "Trailing whitespace present")) }
         let nfc = text.precomposedStringWithCanonicalMapping
         if nfc != text { issues.append((0..<0, "Text is not NFC-normalised (\(text.unicodeScalars.count - nfc.unicodeScalars.count) decomposed sequences)")) }

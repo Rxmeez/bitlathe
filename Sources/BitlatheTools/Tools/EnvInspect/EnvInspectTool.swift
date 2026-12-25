@@ -11,8 +11,8 @@ public struct EnvInspectTool: DevTool {
     public static let io = ToolIO.text(.dotenv, .json)
     public static let samples = [ToolSample("Sample .env", "# Database\nDATABASE_URL=postgres://user:pass@localhost:5432/app\nAPI_KEY=sk_live_51Hxxxxxxxxxxxxxxxxxxxxxx\nDEBUG=true\nPORT=3000\nMESSAGE=\"Hello ${USER}\"\nEMPTY=\nPORT=3001\nbad key=1\nexport NODE_ENV=production")]
     public static let optionFields: [OptionField] = [
-        .picker("output", "Output", [.init("json", "JSON"), .init("docker", "docker run --env"), .init("compose", "Compose environment:"), .init("shell", "export …"), .init("k8s", "Kubernetes Secret"), .init("k8sconfig", "Kubernetes ConfigMap"), .init("dotenv", "Normalised .env"), .init("github", "GitHub Actions env")], default: "json"),
-        .toggle("mask", "Mask secrets", default: true),
+        .picker("output", "Convert to", [.init("json", "JSON"), .init("docker", "docker run --env"), .init("compose", "Compose environment:"), .init("shell", "export …"), .init("k8s", "Kubernetes Secret"), .init("k8sconfig", "Kubernetes ConfigMap"), .init("dotenv", "Normalised .env"), .init("github", "GitHub Actions env")], default: "json"),
+        .toggle("mask", "Hide secrets on screen", default: true, help: "Only on screen: Copy and Save always give the real values"),
         .toggle("expand", "Expand ${VAR} references", default: true),
         .text("secretName", "Secret name", placeholder: "app-secrets", default: "app-secrets", visibleWhen: ("output", ["k8s", "k8sconfig"])),
     ]
@@ -114,14 +114,6 @@ public struct EnvInspectTool: DevTool {
         var map: [String: String] = [:]
         var out = entries
         for (idx, e) in entries.enumerated() {
-            var v = e.value
-            for _ in 0..<5 {
-                let before = v
-                v = v.replacingOccurrences(of: "\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-([^}]*))?\\}", with: "$1", options: .regularExpression)
-                _ = before
-                break
-            }
-            // manual expansion (regex replacement cannot look up values)
             var result = ""
             var i = e.value.startIndex
             let s = e.value
@@ -157,49 +149,50 @@ public struct EnvInspectTool: DevTool {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         var (entries, warns) = Self.parse(text)
         if options.expand { entries = Self.expand(entries) }
-        let display = entries.map { e in options.mask && e.isSecret ? Entry(key: e.key, value: Self.mask(e.value), line: e.line, quoted: e.quoted, isSecret: true, comment: e.comment, literal: e.literal) : e }
-        var out = ""
-        var lang: CodeLanguage = .plain
-        let name = options.secretName.isEmpty ? "app-secrets" : options.secretName
-        switch options.output {
-        case "docker":
-            out = "docker run \\\n" + display.map { "  --env \($0.key)=\(CurlParser.shellQuote($0.value))" }.joined(separator: " \\\n") + " \\\n  image:tag"
-            lang = .shell
-        case "compose":
-            out = "environment:\n" + display.map { "  \($0.key): \(JSONSerializer.quoted($0.value))" }.joined(separator: "\n")
-            lang = .yaml
-        case "shell":
-            out = display.map { "export \($0.key)=\(CurlParser.shellQuote($0.value))" }.joined(separator: "\n")
-            lang = .shell
-        case "k8s":
-            out = "apiVersion: v1\nkind: Secret\nmetadata:\n  name: \(name)\ntype: Opaque\ndata:\n" + entries.map { "  \($0.key): \(Data($0.value.utf8).base64EncodedString())" }.joined(separator: "\n")
-            if options.mask { out += "\n# stringData (masked preview):\n" + display.map { "#  \($0.key): \($0.value)" }.joined(separator: "\n") }
-            lang = .yaml
-        case "k8sconfig":
-            out = "apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \(name)\ndata:\n" + display.map { "  \($0.key): \(JSONSerializer.quoted($0.value))" }.joined(separator: "\n")
-            lang = .yaml
-        case "dotenv":
-            out = display.map { e in
-                let needsQuotes = e.value.contains(" ") || e.value.contains("#") || e.value.contains("\n") || e.value.isEmpty || e.value.contains("\"")
-                return "\(e.key)=\(needsQuotes ? JSONSerializer.quoted(e.value) : e.value)" + (e.comment.map { "  # \($0)" } ?? "")
-            }.joined(separator: "\n")
-            lang = .dotenv
-        case "github":
-            out = "env:\n" + display.map { "  \($0.key): \($0.isSecret ? "${{ secrets.\($0.key) }}" : JSONSerializer.quoted($0.value))" }.joined(separator: "\n")
-            lang = .yaml
-        default:
-            out = JSONSerializer.string(.object(display.map { (key: $0.key, value: .string($0.value)) }))
-            lang = .json
+        let masks = options.mask && entries.contains(where: \.isSecret)
+        // Secrets are hidden from whoever is looking over a shoulder, not from the file they are being copied into.
+        let display = entries.map { e -> Entry in
+            var e = e
+            if masks, e.isSecret { e.value = Self.mask(e.value) }
+            return e
         }
-        var rows = [MetaRow("Variables", "\(entries.count)"), MetaRow("Secrets detected", "\(entries.filter(\.isSecret).count)", style: entries.contains(where: \.isSecret) ? .warning : .plain)]
-        for e in display { rows.append(MetaRow(e.key, e.value + (e.isSecret ? "  🔒" : ""), style: .mono)) }
+        let (out, lang) = Self.write(display, as: options.output, name: options.secretName, masked: masks)
+        let secrets = entries.filter(\.isSecret).count
+        var rows = [MetaRow("Variables", "\(entries.count)"), MetaRow("Secrets detected", "\(secrets)", style: secrets > 0 ? .warning : .plain)]
+        for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value + (e.isSecret ? "  🔒" : ""), style: .mono, copy: real.value)) }
         var annotations: [Annotation] = []
         for w in warns {
             let start = text.utf16Offset(line: w.line)
             let end = text.utf16Offset(line: w.line + 1)
             annotations.append(Annotation(.input, range: start..<max(start + 1, end - 1), style: .warning, tooltip: w.message))
         }
-        return ToolOutput(text: out, language: lang, metadata: rows, annotations: annotations, warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
+        var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: annotations, warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
+        if masks { result.whole = .text(Self.write(entries, as: options.output, name: options.secretName, masked: false).text) }
+        return result
+    }
+
+    /// The variables in the chosen form. `masked` says their secrets are already hidden, which Base64 would undo.
+    static func write(_ entries: [Entry], as output: String, name: String, masked: Bool) -> (text: String, language: CodeLanguage) {
+        let name = name.isEmpty ? "app-secrets" : name
+        func lines(_ separator: String = "\n", _ line: (Entry) -> String) -> String { entries.map(line).joined(separator: separator) }
+        switch output {
+        case "docker":
+            return ("docker run \\\n" + lines(" \\\n") { "  --env \($0.key)=\(CurlParser.shellQuote($0.value))" } + " \\\n  image:tag", .shell)
+        case "compose": return ("environment:\n" + lines { "  \($0.key): \(JSONSerializer.quoted($0.value))" }, .yaml)
+        case "shell": return (lines { "export \($0.key)=\(CurlParser.shellQuote($0.value))" }, .shell)
+        case "k8s":
+            return ("apiVersion: v1\nkind: Secret\nmetadata:\n  name: \(name)\ntype: Opaque\ndata:\n"
+                + lines { "  \($0.key): \(masked && $0.isSecret ? $0.value : Data($0.value.utf8).base64EncodedString())" }, .yaml)
+        case "k8sconfig":
+            return ("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \(name)\ndata:\n" + lines { "  \($0.key): \(JSONSerializer.quoted($0.value))" }, .yaml)
+        case "dotenv":
+            return (lines { e in
+                let needsQuotes = e.value.contains(" ") || e.value.contains("#") || e.value.contains("\n") || e.value.isEmpty || e.value.contains("\"")
+                return "\(e.key)=\(needsQuotes ? JSONSerializer.quoted(e.value) : e.value)" + (e.comment.map { "  # \($0)" } ?? "")
+            }, .dotenv)
+        case "github": return ("env:\n" + lines { "  \($0.key): \($0.isSecret ? "${{ secrets.\($0.key) }}" : JSONSerializer.quoted($0.value))" }, .yaml)
+        default: return (JSONSerializer.string(.object(entries.map { (key: $0.key, value: .string($0.value)) })), .json)
+        }
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

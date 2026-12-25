@@ -116,7 +116,7 @@ public struct ColorTool: DevTool {
             throw ToolError("Could not parse \"\(text)\" as a colour", hint: "Try #3D7BFF, rgb(61 123 255), hsl(220 100% 62%), oklch(70% 0.15 250), a CSS name or a SwiftUI Color literal")
         }
         var rows = [MetaRow("Parsed as", source)]
-        if !color.inGamut { rows.append(MetaRow("Gamut", "Outside sRGB, clipped where the format needs it", style: .warning)) }
+        if !color.inGamut { rows.append(MetaRow("Gamut", "Outside sRGB, so the sRGB values are clipped", style: .warning)) }
         let formats = Self.formats(color)
         rows += formats.map { MetaRow($0.0, $0.1, style: .mono) }
         let bg = ColorParser.parse(options.against)?.0 ?? RGBA(r: 1, g: 1, b: 1)

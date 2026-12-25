@@ -555,7 +555,7 @@ struct KubeGraph {
         func name(_ id: String) -> String {
             if let r = byID[id] { return "\(r.kind) \(r.name)" + (multiNS && r.namespace != nil ? " (\(r.namespace!))" : "") } // swiftlint:disable:this force_unwrapping
             let parts = id.split(separator: "/", omittingEmptySubsequences: false)
-            return "\(parts.first ?? "") \(parts.last ?? "") — not in these manifests"
+            return "\(parts.first ?? "") \(parts.last ?? ""), not in these manifests"
         }
         for r in ordered {
             lines.append("")

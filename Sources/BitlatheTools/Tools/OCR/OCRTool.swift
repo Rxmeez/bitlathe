@@ -4,7 +4,7 @@ import BitlatheCore
 
 public struct OCRTool: DevTool {
     public static let id = "ocr.text"
-    public static let name = "OCR — Text from Image"
+    public static let name = "Text from Image (OCR)"
     public static let summary = "Extract text from screenshots and photos on-device with Vision, with per-line confidence"
     public static let category = ToolCategory.media
     public static let symbol = "text.viewfinder"
@@ -12,7 +12,7 @@ public struct OCRTool: DevTool {
     public static let io = ToolIO(input: .image, output: .text, acceptsFiles: true)
     public static let optionFields: [OptionField] = [
         .segmented("level", "Accuracy", [.init("accurate", "Accurate"), .init("fast", "Fast")], default: "accurate"),
-        .text("languages", "Languages", placeholder: "en-US, de-DE (blank = auto)", help: "BCP-47 codes"),
+        .text("languages", "Languages", placeholder: "Automatic", help: "Leave empty to detect them, or list codes such as en-US, de-DE"),
         .toggle("correction", "Language correction", default: true),
         .segmented("layout", "Layout", [.init("lines", "Lines"), .init("paragraphs", "Paragraphs"), .init("json", "JSON with boxes")], default: "lines"),
     ]

@@ -395,7 +395,7 @@ final class MiscConverterTests: XCTestCase {
         let sw = try await T.text(SVGToCodeTool.self, "<svg viewBox=\"0 0 24 24\"><rect x=\"2\" y=\"2\" width=\"20\" height=\"20\"/></svg>")
         XCTAssertTrue(sw.contains("Shape"))
         let e = await T.error(SVGToCSSTool.self, "<div>not svg</div>")
-        XCTAssertEqual(e?.message, "Input is not an SVG")
+        XCTAssertEqual(e?.message, "This is not an SVG")
         let e2 = await T.error(SVGToCodeTool.self, "<svg><path></svg>")
         XCTAssertNotNil(e2?.line)
     }

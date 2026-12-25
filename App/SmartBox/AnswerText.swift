@@ -116,6 +116,7 @@ enum AnswerShape: Equatable {
         let facts = output.metadata.filter { !$0.value.isEmpty }
             .map { "\($0.label.trimmingCharacters(in: .whitespaces)): \($0.copyText)" }.joined(separator: "\n")
         if case .facts(let headline?, _, _) = of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: fact) { return headline }
+        if session.selectedFacet == nil, let whole = output.whole?.text { return whole }
         let text = session.outputText
         return text.isEmpty ? facts : text
     }

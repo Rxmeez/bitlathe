@@ -63,12 +63,20 @@ final class SmartBoxAnswerTests: XCTestCase {
             ("what day is 25 december 2027", "Saturday", "Saturday"),
             ("unix time for 1 jan 2027 in utc", "1798761600", "1798761600"),
             // HTTP, files, versions
-            ("what does a 502 mean", "Bad Gateway. Invalid response from an upstream server.", "Bad Gateway. Invalid response from an upstream server."),
             ("mime type of .json", "application/json", "application/json"),
             ("which is newer 1.9.0 or 1.10.0", "1.10.0 is newer", "1.10.0"),
             ("does 1.5.0 satisfy ^1.2.0", "Yes, 1.5.0 satisfies ^1.2.0", "Yes, 1.5.0 satisfies ^1.2.0"),
             ("next minor version after 1.2.3", "1.3.0", "1.3.0"),
         ])
+    }
+
+    /// A status code's name is the answer, and what it means comes with it.
+    func testStatusCodes() async throws {
+        for (text, name, meaning) in [("what does a 502 mean", "502 Bad Gateway", "Invalid response from an upstream server."), ("404 Not Found", "404 Not Found", "No resource at this URI.")] {
+            let s = try await shown(text)
+            XCTAssertEqual(s.copy, name)
+            XCTAssertEqual(s.rows.first { $0.label == "Meaning" }?.value, meaning)
+        }
     }
 
     func testPastes() async {
@@ -86,7 +94,6 @@ final class SmartBoxAnswerTests: XCTestCase {
             ("90 min", "1 hour 30 minutes", "1 hour 30 minutes"),
             ("24px", "1.5rem", "1.5rem"),
             ("72 °F", "22.22 °C", "22.22"),
-            ("404 Not Found", "Not Found. No resource at this URI.", "Not Found. No resource at this URI."),
             ("(12+8)*3/4", "15", "15"),
         ])
     }
@@ -103,8 +110,6 @@ final class SmartBoxAnswerTests: XCTestCase {
             "color.convert": [("#fff", [:], "rgb(255, 255, 255)"), ("teal", [:], "#008080")],
             "chmod.calc": [("755", [:], "rwxr-xr-x"), ("u=rwx,go=rx", [:], "755")],
             "cidr.calc": [("10.0.0.0/30", [:], "10.0.0.0 – 10.0.0.3"), ("8.8.8.8", [:], "Public"), ("::1", [:], "Loopback (::1)")],
-            "ssh.fingerprint": [(key, [:], nil)],
-            "http.reference": [("ETag", [:], nil), ("204", [:], nil)],
             "mime.lookup": [(".json", [:], "application/json"), ("application/json", [:], ".json")],
             "cron.parse": [("0 * * * *", [:], nil)],
             "semver.compare": [("1.0.0\n2.0.0\n1.5.0", [:], "2.0.0"), ("^1.2.0", ["mode": .string("range")], nil)],
@@ -127,7 +132,9 @@ final class SmartBoxAnswerTests: XCTestCase {
         }
         let ssh = try XCTUnwrap(byID["ssh.fingerprint"])
         let out = try await ssh.run(text: key, options: [:])
-        XCTAssertTrue(SmartBox.answer(out, tool: ssh, input: key)?.copyText.hasPrefix("SHA256:") == true)
+        // The fingerprint is the tool's text, so it is the answer without an entry in the table; the art is only a fact.
+        XCTAssertNil(SmartBox.answer(out, tool: ssh, input: key))
+        XCTAssertNotNil(out.text.wholeMatch(of: /SHA256:[A-Za-z0-9+\/]{43}/), out.text)
     }
 
     func testTitleHeadlineAndCopyAgree() async throws {

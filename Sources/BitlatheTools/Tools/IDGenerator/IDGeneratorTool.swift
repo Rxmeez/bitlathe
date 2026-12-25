@@ -21,7 +21,7 @@ public struct IDGeneratorTool: DevTool {
         .toggle("braces", "Braces {…}", visibleWhen: ("kind", ["uuid4", "uuid7", "uuid1", "uuid5", "uuid3", "nil"]), advanced: true),
         .picker("namespace", "Namespace", [.init("dns", "DNS"), .init("url", "URL"), .init("oid", "OID"), .init("x500", "X.500"), .init("custom", "Custom UUID")], default: "dns", visibleWhen: ("kind", ["uuid5", "uuid3"])),
         .text("customNamespace", "Namespace UUID", placeholder: "6ba7b810-9dad-11d1-80b4-00c04fd430c8", visibleWhen: ("namespace", ["custom"])),
-        .text("nameValue", "Name", placeholder: "example.com (or use the input)", visibleWhen: ("kind", ["uuid5", "uuid3"])),
+        .text("nameValue", "Name", placeholder: "example.com", visibleWhen: ("kind", ["uuid5", "uuid3"])),
         .stepper("nanoLength", "Length", min: 2, max: 128, default: 21, visibleWhen: ("kind", ["nanoid"])),
         .text("nanoAlphabet", "Alphabet", placeholder: "default: A-Za-z0-9_-", visibleWhen: ("kind", ["nanoid"]), advanced: true),
     ]
@@ -132,7 +132,7 @@ public struct IDGeneratorTool: DevTool {
                 let nsString = options.namespace == "custom" ? options.customNamespace : (Self.namespaces[options.namespace] ?? "")
                 guard let ns = Self.parseUUID(nsString) else { throw ToolError("Invalid namespace UUID") }
                 let name = options.nameValue.isEmpty ? input.text.trimmed() : options.nameValue
-                guard !name.isEmpty else { throw ToolError("Enter a name to hash (e.g. example.com) in the options or the input") }
+                guard !name.isEmpty else { throw ToolError.needs("Type a name to make the ID from", hint: "For example example.com") }
                 s = Self.format(Self.uuidNamed(namespace: ns, name: name, version: options.kind == "uuid5" ? 5 : 3))
             case "ulid": s = Self.ulid()
             case "nanoid": s = Self.nanoid(length: options.nanoLength, alphabet: options.nanoAlphabet)
@@ -215,8 +215,12 @@ public struct IDGeneratorTool: DevTool {
                 out.append("\(s): unknown")
             }
         }
-        // One identifier is in the box already: its row says what it is instead of repeating it.
-        if lines.count == 1, let first = rows.first { rows[0] = MetaRow("Kind", first.value, style: first.style) }
+        // One ID is in plain sight already, so its answer is what it is rather than the ID over again.
+        if lines.count == 1, let kind = rows.first {
+            rows[0].label = "Kind"
+            for i in rows.indices { rows[i].label = rows[i].label.trimmed() }
+            return ToolOutput(text: kind.value, metadata: rows)
+        }
         return ToolOutput(text: out.joined(separator: "\n"), metadata: rows)
     }
 

@@ -41,7 +41,7 @@ public struct Base64TextTool: DevTool {
             var s = data.base64EncodedString(options: options.wrap ? [.lineLength76Characters, .endLineWithLineFeed] : [])
             if options.variant == "url" { s = s.replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_") }
             if !options.padding { s = s.replacingOccurrences(of: "=", with: "") }
-            return ToolOutput(text: s, metadata: [MetaRow("Input", ByteFormatter.string(data.count)), MetaRow("Output", "\(s.count) chars")])
+            return ToolOutput(text: s, metadata: [MetaRow("Source", ByteFormatter.string(data.count)), MetaRow("Result", "\(s.count) chars")])
         }
         let text = input.text.filter { !$0.isWhitespace }
         guard !text.isEmpty else { throw ToolError.emptyInput }
@@ -103,7 +103,7 @@ public struct Base64ImageTool: DevTool {
     public static let io = ToolIO(input: .image, output: .text, acceptsFiles: true, inputLanguage: .plain, outputLanguage: .plain)
     public static let samples = [ToolSample("Tiny PNG (decode)", "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")]
     public static let optionFields: [OptionField] = [
-        .segmented("output", "Output", [.init("datauri", "Data URI"), .init("raw", "Base64 only"), .init("img", "<img> tag"), .init("css", "CSS url()")], default: "datauri"),
+        .segmented("output", "Convert to", [.init("datauri", "Data URI"), .init("raw", "Base64 only"), .init("img", "<img> tag"), .init("css", "CSS url()")], default: "datauri"),
     ]
     public struct Options: ToolOptions {
         public var output = "datauri"

@@ -37,11 +37,8 @@ public struct SQLFormatTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         if options.minify {
-            var out = text.replacingOccurrences(of: "--[^\\n]*", with: "", options: .regularExpression)
-            out = out.replacingOccurrences(of: "/\\*[\\s\\S]*?\\*/", with: "", options: .regularExpression)
-            out = out.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
-            out = out.replacingOccurrences(of: "\\s*([(),;])\\s*", with: "$1", options: .regularExpression)
-            return ToolOutput(text: out.trimmed(), language: .sql)
+            let short = Minify.sql(text)
+            return ToolOutput(text: short.text, language: .sql, warnings: Minify.commentsLeftOut(short.comments))
         }
         let cfg: [String: Any] = [
             "language": options.dialect,
@@ -55,7 +52,10 @@ public struct SQLFormatTool: DevTool {
             "linesBetweenQueries": options.linesBetweenQueries,
         ]
         let cfgJSON = String(decoding: try JSONSerialization.data(withJSONObject: cfg), as: UTF8.self)
-        let out = try await JSRuntime.shared.evaluate("return sqlFormatter.format(__source, \(cfgJSON));", in: JSBundles.sqlFormatter, arguments: ["__source": text])
+        let out: String
+        do {
+            out = try await JSRuntime.shared.evaluate("return sqlFormatter.format(__source, \(cfgJSON));", in: JSBundles.sqlFormatter, arguments: ["__source": text])
+        } catch let e as ToolError { throw PlainErrors.sql(e) }
         let statements = out.split(separator: ";").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
         return ToolOutput(text: out, language: .sql, metadata: [MetaRow("Statements", "\(statements)")])
     }

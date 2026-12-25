@@ -62,14 +62,12 @@ extension SmartBox {
         "color.convert": .by { input, out in input.trimmingCharacters(in: .whitespaces).hasPrefix("#") && !input.contains("\n") ? ["RGB"] : ["HEX"] },
         "chmod.calc": .by { input, _ in input.contains(where: \.isNumber) ? ["Symbolic"] : ["Octal"] },
         "cidr.calc": .by { input, _ in input.contains("/") || input.contains(" ") ? ["Result", "Address range"] : ["Type"] },
-        "ssh.fingerprint": .row("SHA-256"),
-        "http.reference": .row("Meaning"),
         "mime.lookup": .by { input, _ in input.contains("/") ? ["Extensions", "Description"] : ["MIME type"] },
         "cron.parse": .row("Description"),
         "semver.compare": .row("Answer", "Means", "Highest"),
         "useragent.parse": .row("In short"),
         "cert.x509": .row("Valid until", "Key", "Subject"),
-        "id.generate": .row("  Timestamp", "Kind"),
+        "id.generate": .row("Timestamp", "Kind"),
         "password.hash": .row("Result"),
         "url.parse": .all,
         "string.inspect": .all,
@@ -91,7 +89,7 @@ extension SmartBox {
         case "cron.parse": return ["Description", "Expression", "Next run", "After that", "Interval"]
         case "string.inspect": return ["Characters (", "Letters", "Words", "Lines", "UTF-8 bytes", "Issues"]
         case "cert.x509": return ["Subject", "Issuer", "Valid from", "Valid until", "Subject Alt Names", "Public key"]
-        case "id.generate": return ["Kind", "  Timestamp", "  Unix milliseconds", "  Hex"]
+        case "id.generate": return ["Kind", "Timestamp", "Unix milliseconds", "Hex"]
         case "mime.lookup": return ["MIME type", "Extensions", "Description", "UTI"]
         default: return []
         }

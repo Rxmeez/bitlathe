@@ -18,7 +18,7 @@ public struct JWTTool: DevTool {
                                            .init("PS256", "PS256"), .init("PS384", "PS384"), .init("PS512", "PS512"), .init("ES256", "ES256"), .init("ES384", "ES384"), .init("ES512", "ES512"), .init("EdDSA", "EdDSA")], default: "HS256", visibleWhen: ("mode", ["sign"])),
         .secret("secret", "Secret", placeholder: "HMAC secret (HS*)", help: "Used for HS256/384/512 verification and signing"),
         .toggle("secretBase64", "Secret is Base64", advanced: true),
-        .multiline("key", "Key (PEM / JWK)", placeholder: "-----BEGIN PUBLIC KEY----- … or a JWK — public key to verify, private key to sign"),
+        .multiline("key", "Key (PEM / JWK)", placeholder: "-----BEGIN PUBLIC KEY----- … or a JWK. A public key to verify, a private key to sign"),
         .stepper("expiresIn", "Expires in (s)", min: 0, max: 31_536_000, step: 60, default: 3600, visibleWhen: ("mode", ["sign"])),
         .toggle("setIat", "Add iat", default: true, visibleWhen: ("mode", ["sign"])),
         .text("kid", "kid", placeholder: "key id", visibleWhen: ("mode", ["sign"]), advanced: true),
@@ -65,8 +65,8 @@ public struct JWTTool: DevTool {
     }
 
     static let claimDocs: [String: String] = [
-        "iss": "Issuer — who created the token", "sub": "Subject — whom the token is about", "aud": "Audience — intended recipient(s)", "exp": "Expiration time", "nbf": "Not valid before",
-        "iat": "Issued at", "jti": "JWT ID — unique identifier (replay protection)", "scope": "OAuth scopes granted", "scp": "Scopes (Azure style)", "azp": "Authorized party (client id)",
+        "iss": "Issuer: who created the token", "sub": "Subject: whom the token is about", "aud": "Audience: intended recipient(s)", "exp": "Expiration time", "nbf": "Not valid before",
+        "iat": "Issued at", "jti": "JWT ID: unique identifier (replay protection)", "scope": "OAuth scopes granted", "scp": "Scopes (Azure style)", "azp": "Authorized party (client id)",
         "nonce": "OIDC replay nonce", "at_hash": "Access token hash", "c_hash": "Code hash", "auth_time": "When the user authenticated", "acr": "Authentication context class", "amr": "Authentication methods",
         "email": "Email address", "email_verified": "Email verified", "name": "Full name", "given_name": "Given name", "family_name": "Family name", "preferred_username": "Preferred username", "picture": "Profile picture URL",
         "roles": "Roles", "role": "Role", "groups": "Groups", "permissions": "Permissions", "client_id": "OAuth client id", "sid": "Session id", "typ": "Token type", "cnf": "Confirmation (proof-of-possession)",
@@ -91,7 +91,7 @@ public struct JWTTool: DevTool {
         var rows: [MetaRow] = []
         var warnings: [String] = []
         let alg = d.algorithm
-        rows.append(MetaRow("Algorithm", alg + (Self.algDescription(alg).map { " — \($0)" } ?? ""), style: alg == "none" ? .danger : .plain))
+        rows.append(MetaRow("Algorithm", alg + (Self.algDescription(alg).map { " (\($0))" } ?? ""), style: alg == "none" ? .danger : .plain))
         if alg == "none" { warnings.append("alg=none: this token is unsigned and must not be trusted") }
         if let typ = d.header["typ"]?.stringValue { rows.append(MetaRow("Type", typ)) }
         if let kid = d.header["kid"]?.stringValue { rows.append(MetaRow("Key ID", kid, style: .mono)) }
@@ -109,7 +109,7 @@ public struct JWTTool: DevTool {
                         else { value += "  ⏳ expires in \(Readable.duration((t - now).rounded()))" }
                     }
                     if k == "nbf", let t = v.doubleValue, t > now + 60 { warnings.append("Token is not valid yet (nbf is in the future)") }
-                    if k == "iat", let t = v.doubleValue, t > now + 300 { warnings.append("iat is in the future — check clock skew") }
+                    if k == "iat", let t = v.doubleValue, t > now + 300 { warnings.append("It says it was issued in the future: one of the two clocks may be wrong") }
                 default:
                     value = v.stringValue ?? JSONSerializer.string(v, options: .minified)
                 }
@@ -117,7 +117,7 @@ public struct JWTTool: DevTool {
             }
             if claims.first(where: { $0.key == "exp" }) == nil { warnings.append("No exp claim: the token never expires") }
         }
-        rows.append(MetaRow("Signature", d.signature.isEmpty ? "— (none)" : "\(d.signature.count) bytes · " + d.signature.hexString.prefix(32) + "…", style: .mono))
+        rows.append(MetaRow("Signature", d.signature.isEmpty ? "None" : "\(d.signature.count) bytes · " + d.signature.hexString.prefix(32) + "…", style: .mono))
 
         // Verification
         var verified: Bool?
@@ -132,7 +132,7 @@ public struct JWTTool: DevTool {
             verified = try CryptoKeys.verify(d.signature, message: d.signingInput, algorithm: alg, key: key)
         }
         if let v = verified {
-            rows.insert(MetaRow("Signature check", v ? "Valid — signed with the provided \(alg.hasPrefix("HS") ? "secret" : "key")" : "INVALID — does not match", style: v ? .success : .danger), at: 1)
+            rows.insert(MetaRow("Signature check", v ? "Valid, signed with the provided \(alg.hasPrefix("HS") ? "secret" : "key")" : "Not valid: it does not match", style: v ? .success : .danger), at: 1)
             if !v { warnings.insert("Signature verification failed", at: 0) }
             validity = v
         } else if alg != "none" {

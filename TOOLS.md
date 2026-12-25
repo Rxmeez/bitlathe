@@ -10,14 +10,14 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | ID | Tool | Status | Notes |
 |----|------|--------|-------|
 | json.format | JSON format / validate / minify | ✅ | indent, sort keys, escape non-ASCII, ★ tree view, ★ JSONPath/jq-style query, ★ JSON Schema validation, ★ JSON5/JSONC input |
-| html.format | HTML beautify / minify | ✅ | prettier |
-| css.format | CSS beautify / minify | ✅ | prettier + own minifier |
-| js.format | JavaScript beautify / minify | ✅ | prettier + terser |
-| ts.format | ★ TypeScript beautify | ✅ | prettier |
-| xml.format | XML beautify / minify | ✅ | XMLDocument |
-| scss.format | SCSS beautify | ✅ | prettier |
-| less.format | LESS beautify | ✅ | prettier |
-| erb.format | ERB beautify | ✅ | placeholder-protected HTML formatting |
+| html.format | HTML format / minify | ✅ | prettier |
+| css.format | CSS format / minify | ✅ | prettier + own minifier |
+| js.format | JavaScript format / minify | ✅ | prettier + terser |
+| ts.format | ★ TypeScript format | ✅ | prettier |
+| xml.format | XML format / minify | ✅ | XMLDocument |
+| scss.format | SCSS format | ✅ | prettier |
+| less.format | LESS format | ✅ | prettier |
+| erb.format | ERB format | ✅ | placeholder-protected HTML formatting |
 | sql.format | SQL formatter | ✅ | standard, PostgreSQL, MySQL, ★ BigQuery, ★ Snowflake, ★ SQLite; keyword case |
 | graphql.format | ★ GraphQL formatter | ✅ | prettier |
 | yaml.format | ★ YAML formatter / validator | ✅ | Yams |

@@ -48,7 +48,7 @@ public struct NumberBaseTool: DevTool {
             else if l.range(of: "^[0-9a-f]+h$", options: .regularExpression) != nil { base = 16; text.removeLast() }
             else if l.range(of: "^[0-9a-f]+$", options: .regularExpression) != nil { base = 16 }
             else if l.range(of: "^[0-9a-z]+$", options: .regularExpression) != nil { base = 36 }
-            else { throw ToolError("Not a number", hint: "Use 0x, 0b, 0o prefixes or choose the input base") }
+            else { throw ToolError("Not a number", hint: "Use 0x, 0b, 0o prefixes or choose the base") }
         case "custom": base = options.customBase
         default: base = Int(options.inputBase) ?? 10
         }

@@ -18,7 +18,7 @@ public struct JSONFormatTool: DevTool {
         .segmented("mode", "Mode", [.init("format", "Format"), .init("minify", "Minify"), .init("validate", "Validate")], default: "format"),
         .picker("indent", "Indent", [.init("2", "2 spaces"), .init("4", "4 spaces"), .init("tab", "Tab")], default: "2", visibleWhen: ("mode", ["format"])),
         .toggle("sortKeys", "Sort keys"),
-        .picker("inputMode", "Input", [.init("json", "JSON"), .init("jsonc", "JSONC"), .init("json5", "JSON5"), .init("repair", "Repair")], default: "json", help: "JSONC allows comments and trailing commas; JSON5 also allows unquoted keys, single quotes and hex numbers; Repair mends broken JSON (missing commas, unclosed brackets, cut-off text) and lists what it changed"),
+        .picker("inputMode", "Read as", [.init("json", "JSON"), .init("jsonc", "JSONC"), .init("json5", "JSON5"), .init("repair", "Repair")], default: "json", help: "JSONC allows comments and trailing commas; JSON5 also allows unquoted keys, single quotes and hex numbers; Repair mends broken JSON (missing commas, unclosed brackets, cut-off text) and lists what it changed"),
         .toggle("escapeNonASCII", "Escape non-ASCII", advanced: true),
         .toggle("escapeSlashes", "Escape slashes", advanced: true),
         .text("query", "Query", placeholder: "$.items[*].id or .items[].id", help: "JSONPath or jq-style path", advanced: true),
@@ -92,6 +92,10 @@ public struct JSONFormatTool: DevTool {
             metadata.append(MetaRow("Schema", issues.isEmpty ? "Valid" : "\(issues.count) issue\(issues.count == 1 ? "" : "s")", style: issues.isEmpty ? .success : .danger))
         }
 
+        // JSON has no comments, so what comes out has none of those that went in.
+        if ["jsonc", "json5"].contains(options.inputMode), options.mode != "validate" {
+            warnings += Minify.commentsLeftOut(Minify.commentCount(text, line: ["//"]), because: ", as JSON has none")
+        }
         metadata.append(MetaRow("Type", value.typeName))
         metadata.append(MetaRow("Depth", "\(Self.depth(value))"))
         switch value {

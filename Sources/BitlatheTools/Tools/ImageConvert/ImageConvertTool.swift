@@ -72,8 +72,8 @@ public struct ImageConvertTool: DevTool {
         guard let out = ImageRender.encode(image, format: target, quality: options.quality, properties: extra) else { throw ToolError("Encoding to \(target.rawValue.uppercased()) failed") }
         let change = Double(out.count - data.count) / Double(max(data.count, 1)) * 100
         let rows = [
-            MetaRow("Input", "\(sourceFormat.rawValue.uppercased()) · \(ow) × \(oh) · \(ByteFormatter.string(data.count))"),
-            MetaRow("Output", "\(target.rawValue.uppercased()) · \(image.width) × \(image.height) · \(ByteFormatter.string(out.count))"),
+            MetaRow("Source", "\(sourceFormat.rawValue.uppercased()) · \(ow) × \(oh) · \(ByteFormatter.string(data.count))"),
+            MetaRow("Result", "\(target.rawValue.uppercased()) · \(image.width) × \(image.height) · \(ByteFormatter.string(out.count))"),
             MetaRow("Size change", String(format: "%+.1f%%", change), style: change < 0 ? .success : .plain),
             MetaRow("Metadata", options.stripMetadata ? "Stripped" : "Preserved (EXIF/TIFF/GPS)"),
         ]

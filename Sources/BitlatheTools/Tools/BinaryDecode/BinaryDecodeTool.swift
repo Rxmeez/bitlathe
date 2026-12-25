@@ -4,7 +4,7 @@ import BitlatheCore
 public struct BinaryDecodeTool: DevTool {
     public static let id = "binary.decode"
     public static let name = "MessagePack / CBOR / Protobuf"
-    public static let summary = "Decode MessagePack, CBOR or schemaless Protobuf (hex, Base64 or raw bytes) to JSON — and encode JSON back"
+    public static let summary = "Decode MessagePack, CBOR or schemaless Protobuf (hex, Base64 or raw bytes) to JSON, and encode JSON back"
     public static let category = ToolCategory.encode
     public static let symbol = "shippingbox.circle"
     public static let keywords = ["messagepack", "msgpack", "cbor", "protobuf", "proto", "binary", "decode", "json", "wire"]
@@ -45,7 +45,7 @@ public struct BinaryDecodeTool: DevTool {
             else if options.wrap == "base64" { data = try Base64TextTool.decode(s) }
             else if Detect.isHex(s), let d = Data(hex: s) { data = d }
             else if let d = try? Base64TextTool.decode(s) { data = d }
-            else { throw ToolError("Input is neither hex nor Base64", hint: "Paste bytes as hex (0a 03 …) or Base64, or drop a file") }
+            else { throw ToolError("This is neither hex nor Base64", hint: "Paste bytes as hex (0a 03 …) or Base64, or drop a file") }
         default:
             data = input.data
         }

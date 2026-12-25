@@ -6,7 +6,11 @@ public struct RGBA: Sendable, Equatable {
     public var r: Double, g: Double, b: Double, a: Double   // 0…1, sRGB (may exceed gamut)
     public init(r: Double, g: Double, b: Double, a: Double = 1) { self.r = r; self.g = g; self.b = b; self.a = a }
 
-    public var clamped: RGBA { RGBA(r: min(max(r, 0), 1), g: min(max(g, 0), 1), b: min(max(b, 0), 1), a: min(max(a, 0), 1)) }
+    public var clamped: RGBA {
+        // The larger of zero and NaN is NaN when that comes first.
+        func fit(_ x: Double) -> Double { x.isNaN ? 0 : min(max(x, 0), 1) }
+        return RGBA(r: fit(r), g: fit(g), b: fit(b), a: fit(a))
+    }
     public var inGamut: Bool { (-0.0005...1.0005).contains(r) && (-0.0005...1.0005).contains(g) && (-0.0005...1.0005).contains(b) }
 
     public var hex: String {
@@ -60,6 +64,7 @@ public struct RGBA: Sendable, Equatable {
     }
     public static func fromHSB(h: Double, s: Double, b: Double, a: Double = 1) -> RGBA {
         let hh = (((h.truncatingRemainder(dividingBy: 360)) + 360).truncatingRemainder(dividingBy: 360)) / 60
+        guard hh.isFinite else { return RGBA(r: b, g: b, b: b, a: a) }
         let i = Int(floor(hh)) % 6
         let f = hh - floor(hh)
         let p = b * (1 - s), q = b * (1 - f * s), t = b * (1 - (1 - f) * s)

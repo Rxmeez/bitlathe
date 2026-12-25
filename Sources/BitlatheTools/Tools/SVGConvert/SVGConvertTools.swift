@@ -123,7 +123,7 @@ public struct SVGToCodeTool: DevTool {
         return ToolOutput(text: code, language: .swift, metadata: [MetaRow("Elements", "\(count)")])
     }
 
-    static func num(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(format: "%.3f", d).replacingOccurrences(of: "0+$", with: "", options: .regularExpression) }
+    static func num(_ d: Double) -> String { d == d.rounded() && abs(d) < 1e15 ? String(Int(d)) : String(format: "%.3f", d).replacingOccurrences(of: "0+$", with: "", options: .regularExpression) }
 
     static func collectSwift(_ el: XMLElement, into lines: inout [String], count: inout Int) {
         func attr(_ n: String) -> Double? { el.attribute(forName: n)?.stringValue.flatMap(Double.init) }

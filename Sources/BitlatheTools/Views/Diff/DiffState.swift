@@ -83,6 +83,8 @@ final class DiffState {
         #if DEBUG
         // Screenshot harness: `-BLDiffLayout paths|unified` opens on that layout.
         switch UserDefaults.standard.string(forKey: "BLDiffLayout") { case "paths": chosenLayout = .paths; case "unified": chosenLayout = .unified; default: break }
+        // `-BLDiffHover original|changed` as if the pointer were over that side, which a script cannot do.
+        switch UserDefaults.standard.string(forKey: "BLDiffHover") { case "original": hovered = .original; case "changed": hovered = .changed; default: break }
         #endif
     }
 

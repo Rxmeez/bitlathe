@@ -504,6 +504,18 @@ final class DiffTests: XCTestCase {
         XCTAssertNil(DiffPreview.lineText("a\nb", "a"))
     }
 
+    @MainActor
+    func testThePointerShowsTheSideItIsOver() {
+        let v = DiffPointer.Tracker(frame: NSRect(x: 0, y: 0, width: 400, height: 100))
+        var seen: [DiffSide?] = []
+        v.onChange = { seen.append($0) }
+        for x in [100.0, 300.0] {
+            v.mouseMoved(with: NSEvent.mouseEvent(with: .mouseMoved, location: NSPoint(x: x, y: 50), modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0)!)
+        }
+        XCTAssertEqual(seen, [.original, .changed])
+        XCTAssertNil(v.hitTest(NSPoint(x: 10, y: 10)), "clicks go to what is under it")
+    }
+
     // MARK: Undo
 
     @MainActor

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import BitlatheCore
 import BitlatheUI
@@ -209,6 +210,28 @@ struct DiffHeaders: View {
     }
 }
 
+/// Tells which side the pointer is over, header and text alike. Most of what lies there is AppKit's own views, so it is
+/// AppKit that is asked: a tracking area sees the pointer whatever is on top of it.
+struct DiffPointer: NSViewRepresentable {
+    let onChange: (DiffSide?) -> Void
+
+    func makeNSView(context: Context) -> Tracker { Tracker() }
+    func updateNSView(_ view: Tracker, context: Context) { view.onChange = onChange }
+
+    final class Tracker: NSView {
+        var onChange: (DiffSide?) -> Void = { _ in }
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.forEach(removeTrackingArea)
+            addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+        }
+        override func mouseEntered(with event: NSEvent) { mouseMoved(with: event) }
+        override func mouseMoved(with event: NSEvent) { onChange(convert(event.locationInWindow, from: nil).x < bounds.midX ? .original : .changed) }
+        override func mouseExited(with event: NSEvent) { onChange(nil) }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    }
+}
+
 private struct DiffSideHeader: View {
     @Bindable var state: DiffState
     let side: DiffSide
@@ -292,6 +315,7 @@ private struct DiffSideHeader: View {
             if label { Text(title) }
         }
         .font(.callout)
+        .foregroundStyle(Color.primary)      // the buttons beside the menus would be grey without it
         .frame(minWidth: Space.lg, minHeight: Space.xl)
         .contentShape(Rectangle())
     }

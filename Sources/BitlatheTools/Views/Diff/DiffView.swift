@@ -25,10 +25,7 @@ struct DiffToolView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .onContinuousHover { phase in
-                let side: DiffSide? = if case .active(let p) = phase { p.x < state.width / 2 ? .original : .changed } else { nil }
-                if side != state.hovered { state.hovered = side }
-            }
+            .background(DiffPointer { if state.hovered != $0 { state.hovered = $0 } })
         }
         .background(DiffTheme.background)
         .background(DiffKeys(state: state))

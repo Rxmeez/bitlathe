@@ -117,13 +117,17 @@ public struct ChoiceMenu: View {
 public struct OriginalToggle: View {
     let title: String
     let isOn: Bool
+    /// The text was changed by hand: the other way to see it is formatted again.
+    let formats: Bool
     let action: () -> Void
-    public init(title: String = "Original", isOn: Bool, action: @escaping () -> Void) { self.title = title; self.isOn = isOn; self.action = action }
+    public init(title: String = "Original", isOn: Bool, formats: Bool = false, action: @escaping () -> Void) {
+        self.title = title; self.isOn = isOn; self.formats = formats; self.action = action
+    }
 
     public var body: some View {
         Button(action: action) {
             HStack(spacing: Space.sm) {
-                Text(title)
+                Text(formats ? "Format" : title)
                 Keycap("⌘E")
             }
             .font(.callout)
@@ -131,7 +135,7 @@ public struct OriginalToggle: View {
         }
         .buttonStyle(QuietButtonStyle(isOn: isOn))
         .fixedSize()
-        .help(isOn ? "Back to the answer (⌘E)" : "See and edit the text as you gave it (⌘E)")
+        .help(formats ? "Format the text as you have changed it (⌘E)" : isOn ? "Back to the answer (⌘E)" : "See and edit the text as you gave it (⌘E)")
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }

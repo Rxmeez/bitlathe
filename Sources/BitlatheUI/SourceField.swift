@@ -100,7 +100,7 @@ struct SourceField: View {
         return HStack(alignment: shape == .open ? .top : .center, spacing: Space.sm) {
             CodeEditor(text: Binding(get: { session.inputText }, set: { session.type($0, whole: startsAfresh); startsAfresh = false }),
                        language: isFolded ? .plain : session.inputLanguage, isEditable: true, placeholder: shape == .line ? example : placeholder ?? "",
-                       error: session.settledError, annotations: session.error == nil && !isFolded ? session.output?.annotations.filter { $0.target == .input } ?? [] : [],
+                       error: session.mistake, annotations: session.error == nil && !isFolded ? session.output?.annotations.filter { $0.target == .input } ?? [] : [],
                        config: config, selection: $session.selection, onPaste: { _ in willPaste() }, onDrop: { session.load(urls: $0) },
                        controller: editor, onHeight: onHeight)
                 // Exactly the first line of a folded text: the space under it would show the top of the second.

@@ -194,6 +194,7 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertEqual(MetadataSummary.text([MetaRow("Size", "1200 × 630"), MetaRow("Format", "PNG")]), "1200 × 630  ·  PNG")
         XCTAssertEqual(MetadataSummary.text([MetaRow("Top-level keys", "2")]), "2 top-level keys")
         XCTAssertEqual(MetadataSummary.text([MetaRow("Rows", "1")]), "1 row")
+        XCTAssertEqual(MetadataSummary.text([MetaRow("Matches", "1")]), "1 match")
     }
 
     // MARK: The source folds once there is something better to look at

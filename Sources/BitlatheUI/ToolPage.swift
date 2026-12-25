@@ -46,11 +46,11 @@ public struct ToolPage<Extras: View, Result: View>: View {
                 PageBar(session: session, style: style, extras: extras, hasTitle: hasTitle, isOriginal: swapsInPlace && showsSource,
                         showsError: (swapsInPlace || !hasResult) && !style.showsOwnErrors, onJump: { editor.reveal($0) })
                 ZStack(alignment: .top) {
-                    if hasResult { result(frame, reader).opacity(swapsInPlace && showsSource ? 0 : session.settledError == nil ? 1 : 0.35) }
-                    if !swapsInPlace, hasResult, let error = session.settledError, !style.showsOwnErrors {
+                    if hasResult { result(frame, reader).opacity(swapsInPlace && showsSource ? 0 : session.mistake == nil ? 1 : 0.35) }
+                    if !swapsInPlace, hasResult, let error = session.mistake, !style.showsOwnErrors {
                         ErrorNote(error: error, session: session, onJump: { session.showMistake(); editor.reveal($0) }).frame(width: frame.column)
                     }
-                    if !hasResult, session.settledError == nil, session.inputPayload.isEmpty, shape == .line { hints.frame(width: frame.column) }
+                    if !hasResult, session.mistake == nil, session.inputPayload.isEmpty, shape == .line { hints.frame(width: frame.column) }
                 }
                 .allowsHitTesting(!(swapsInPlace && showsSource))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -235,9 +235,9 @@ private struct PageBar<Extras: View>: View {
                 .padding(.bottom, Space.sm)
             }
             DirectionNote(session: session)
-            if showsError, let error = session.settledError {
+            if showsError, let error = session.mistake {
                 ErrorNote(error, onJump: { onJump(error) }, onFix: { session.setOption($0.option, $0.value) }).padding(.bottom, Space.md).transition(.opacity)
-            } else if let output = session.output, session.settledError == nil, !isOriginal, !output.warnings.isEmpty {
+            } else if let output = session.output, session.mistake == nil, !isOriginal, !output.warnings.isEmpty {
                 WarningNote(output.warnings).padding(.bottom, Space.md)
             }
         }
@@ -279,7 +279,7 @@ private struct PageBar<Extras: View>: View {
 
     private var name: String {
         if session.layout == .document {
-            if showsError, session.settledError != nil, !session.inputPayload.isEmpty, session.option("query").stringValue.isEmpty { return "\(session.labels.source) with a mistake" }
+            if showsError, session.mistake != nil, !session.inputPayload.isEmpty, session.option("query").stringValue.isEmpty { return "\(session.labels.source) with a mistake" }
             if isOriginal { return "Original \(session.labels.source)" }
         }
         return style.title ?? session.labels.result
@@ -292,7 +292,7 @@ private struct PageBar<Extras: View>: View {
     /// A few facts about a text go beside its name; a table of them has its own place.
     private var detail: String? {
         if isOriginal { return SourceFacts.summary(session) }
-        guard !isOwnScreen, let output = session.output, session.settledError == nil, session.selectedFacet == nil else { return nil }
+        guard !isOwnScreen, let output = session.output, session.mistake == nil, session.selectedFacet == nil else { return nil }
         switch form {
         case .image: return output.metadata.first { $0.label == "Result" }?.value ?? MetadataSummary.text(output.metadata)
         case .text, .hero: return MetadataSummary.text(output.metadata)
@@ -397,7 +397,7 @@ struct ResultStatus: View {
     private static let checks: Set<String> = ["jwt.debug", "password.hash"]
 
     var body: some View {
-        if let valid = session.output?.isValid, session.settledError == nil,
+        if let valid = session.output?.isValid, session.mistake == nil,
            Self.checks.contains(session.tool.id) || session.option("mode").stringValue == "validate" {
             let badge = StatusBadge(valid ? "Valid" : "Not valid", valid ? .success : .danger).fixedSize().help(valid ? "Valid" : "Not valid")
             if compact { badge.labelStyle(.iconOnly) } else { badge }
@@ -416,7 +416,7 @@ public enum MetadataSummary {
             if ["Format", "Size", "File size", "Dimensions"].contains(row.label) { return row.value }
             guard let n = Int(row.value), row.label.hasSuffix("s") else { return "\(row.label) \(row.value)" }
             let name = row.label.dropFirst().first?.isLowercase == true ? row.label.prefix(1).lowercased() + row.label.dropFirst() : row.label
-            return "\(row.value) \(n == 1 ? String(name.dropLast()) : name)"
+            return "\(row.value) \(n == 1 ? String(name.dropLast(name.hasSuffix("ches") ? 2 : 1)) : name)"
         }.joined(separator: "  ·  ")
     }
 }

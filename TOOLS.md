@@ -46,7 +46,7 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | hex.text | Hex ⇄ ASCII / ★ UTF-8 bytes / ★ binary | ✅ | |
 | convert.bytesize | ★ Byte-size converter | ✅ | |
 | convert.units | ★ Unit converter | ✅ | durations, length, weight, temperature, volume, area, speed, data rates, px/pt/rem/em |
-| math.calc | ★ Calculator | ✅ | percentages, powers, roots, hex/binary operands, leap years, age |
+| math.calc | ★ Calculator | ✅ | percentages, tips, VAT, averages, a CSV column, powers, roots, hex/binary operands, leap years, age |
 | csv.viewer | ★ CSV table viewer | ✅ | sort, filter, column stats |
 | convert.markdown-html | ★ Markdown ⇄ HTML | ✅ | |
 
@@ -102,6 +102,7 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | id.generate | UUID / ULID / Nano ID / ObjectId | ✅ | v1/v3/v4/v5/★v7, decode |
 | hash.generate | Hash generator | ✅ | MD5, SHA-1/2/3, Keccak, ★ BLAKE2/3, ★ CRC32, ★ HMAC, files |
 | password.hash | ★ Password hashing | ✅ | bcrypt, scrypt, Argon2id |
+| random.number | ★ Random number | ✅ | range, dice, coin |
 | random.string | Random string / password | ✅ | ★ diceware |
 | lorem.ipsum | Lorem ipsum | ✅ | classic + tech |
 | qr.code | QR generator / reader | ✅ | ★ screen region |

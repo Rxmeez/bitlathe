@@ -145,6 +145,10 @@ public struct QueryBar: View {
             if !query.isEmpty, let matches = session.output?.metadata.first(where: { $0.label == "Matches" }), session.error == nil {
                 Text(matches.value == "1" ? "1 match" : "\(matches.value) matches").font(.caption).foregroundStyle(Palette.subtle).monospacedDigit()
             }
+            // Half a path is not a mistake yet, so this waits, and stays quiet. The last result stays up meanwhile.
+            if let error = session.settledError, error.option == "query" {
+                Text(error.message).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1).help(error.hint ?? error.message)
+            }
             Text("⌘/").font(.caption2.monospaced()).foregroundStyle(Palette.subtle)
                 .help("Jump to the filter")
         }

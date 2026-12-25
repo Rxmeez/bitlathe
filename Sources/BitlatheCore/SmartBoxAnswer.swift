@@ -57,6 +57,8 @@ extension SmartBox {
         "convert.bytesize": .first,
         "convert.units": .first,
         "math.calc": .first,
+        // Several dice come to a total; one number is the tool's text.
+        "random.number": .row("Total"),
         "number.base": .by { _, out in fact("Read as", in: out)?.value == "Decimal" ? ["Hex"] : ["Decimal"] },
         // The same hex again would answer nothing.
         "color.convert": .by { input, out in input.trimmingCharacters(in: .whitespaces).hasPrefix("#") && !input.contains("\n") ? ["RGB"] : ["HEX"] },

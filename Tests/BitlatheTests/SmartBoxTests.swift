@@ -224,7 +224,7 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertEqual(a.kind, .data)
         XCTAssertEqual(a.formatName, "JSON with a mistake")
         XCTAssertEqual(a.actions.map(\.title).prefix(2), ["Repair JSON", "JSON Formatter"])
-        XCTAssertEqual(a.actions.first?.reason, "Added a missing comma at character 34, closed a bracket left open")
+        XCTAssertEqual(a.actions.first?.reason, "Added a missing comma at character 34, added the missing } at the end")
         XCTAssertFalse(a.actions.contains { $0.title == "Minify" }, "no point offering modes that cannot run")
         let repair = try XCTUnwrap(a.actions.first)
         let out = try await repair.tool.run(text: broken, options: repair.options)
@@ -257,7 +257,7 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertEqual(fix(#"{"when": 2024-01-05, "ok": yes}"#), #"{"when":"2024-01-05","ok":"yes"}"#)
         XCTAssertEqual(fix("{\"a\": \"line one\nline two\"}"), #"{"a":"line one\nline two"}"#)
         XCTAssertEqual(fix(#"{"a": [1, 2}"#), #"{"a":[1,2]}"#)                                         // wrong closer
-        XCTAssertEqual(fix(#"{"a": 1} trailing words"#), #"{"a":1}"#)
+        XCTAssertNil(fix(#"{"a": 1} trailing words"#), "words are not dropped to make it fit")
         // One value per line: all of them, as an array.
         XCTAssertEqual(fix("{\"a\":1}\n{\"b\":2}\n{\"c\":3}"), #"[{"a":1},{"b":2},{"c":3}]"#)
         XCTAssertEqual(JSONRepair.repair("{\"a\":1}\n{\"b\":2}")?.summary, "Joined 2 values into one array")
@@ -268,7 +268,7 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertNil(fix(""))
         // Strings are left alone: brackets and commas inside them are data.
         XCTAssertEqual(fix(#"{"a": "x, [y] {z}" "b": "it's"}"#), #"{"a":"x, [y] {z}","b":"it's"}"#)
-        XCTAssertEqual(JSONRepair.repair(#"{'a': 1, 'b': 2"#)?.summary, "Closed a bracket left open, changed 2 strings to double quotes at characters 2 and 10")
+        XCTAssertEqual(JSONRepair.repair(#"{'a': 1, 'b': 2"#)?.summary, "Changed 2 strings to double quotes at characters 2 and 10, added the missing } at the end")
     }
 
     func testListsGetTheFixTheyNeed() async throws {

@@ -31,6 +31,8 @@ public final class ToolSession: Identifiable {
     /// The error once it has stood for a moment. Half-typed text is nearly always wrong, so screens show this one:
     /// nothing blinks between keystrokes, and it goes the instant the text is right.
     public private(set) var settledError: ToolError?
+    /// The one that is about the text and its options. The filter under a result says what is wrong with the filter.
+    var mistake: ToolError? { settledError?.option == "query" ? nil : settledError }
     private var settleTask: Task<Void, Never>?
     public static let settleDelay: Duration = .milliseconds(400)
     public private(set) var isRunning = false
@@ -149,8 +151,8 @@ public final class ToolSession: Identifiable {
     /// The mistake is in the text rather than in what was asked of it, or there is nothing else to look at. A filter that
     /// matches nothing is no mistake in the text.
     private var sourceIsWrong: Bool {
-        guard let settledError, option("query").stringValue.isEmpty else { return false }
-        return settledError.location != nil || output == nil
+        guard let mistake, option("query").stringValue.isEmpty else { return false }
+        return mistake.location != nil || output == nil
     }
 
     private func textArrived() {

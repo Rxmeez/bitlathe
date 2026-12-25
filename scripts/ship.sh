@@ -13,7 +13,7 @@
 #
 # What it does:
 #   0. runs the tests, and stops if any fail
-#   1. bumps the version and build number in project.yml
+#   1. bumps the version and build number in project.yml, and the version `bl` gives
 #   2. builds a universal Release app signed as "Bitlathe"
 #   3. zips it and writes the Sparkle update feed (appcast.xml), signed
 #   4. commits, tags vX.Y.Z and pushes
@@ -72,7 +72,7 @@ fi
 say "Running the tests"
 tests_pass() { TEST_LOG=$(swift test 2>&1 || true); [[ "$TEST_LOG" == *"with 0 failures"* && "$TEST_LOG" != *"error:"* ]]; }
 # A few tests assert on wall-clock time and can miss by milliseconds on a busy Mac: one second chance, no more.
-tests_pass || { warn "tests failed once; running them again"; tests_pass; } || { print -r -- "$TEST_LOG" | grep -E "error:|failed" | head -20; die "tests failed"; }
+tests_pass || { warn "tests failed once; running them again:"; print -r -- "$TEST_LOG" | grep -E "error:" | head -5 >&2; tests_pass; } || { print -r -- "$TEST_LOG" | grep -E "error:|failed" | head -20; die "tests failed"; }
 
 # --- Signing certificate into a throwaway keychain -------------------------------------
 IDENTITY="-"
@@ -104,10 +104,12 @@ fi
 
 # --- Version ----------------------------------------------------------------------------
 cp project.yml "$TMPDIR/bitlathe-project.yml.before"
+cp Sources/BitlatheCLI/main.swift "$TMPDIR/bitlathe-cli-main.swift.before"
 BUILD=$(( $(sed -n -E 's/^ *CURRENT_PROJECT_VERSION: *"?([0-9]+)"?.*/\1/p' project.yml | head -1) + 1 ))
 say "Bitlathe $VERSION (build $BUILD)"
 sed -i '' -E "s/^( *MARKETING_VERSION:) .*/\1 \"$VERSION\"/; s/^( *CURRENT_PROJECT_VERSION:) .*/\1 \"$BUILD\"/" project.yml
-restore_version() { cp "$TMPDIR/bitlathe-project.yml.before" project.yml; xcodegen generate --quiet || true; }
+sed -i '' -E "s/^let version = \"[^\"]*\"/let version = \"$VERSION\"/" Sources/BitlatheCLI/main.swift
+restore_version() { cp "$TMPDIR/bitlathe-project.yml.before" project.yml; cp "$TMPDIR/bitlathe-cli-main.swift.before" Sources/BitlatheCLI/main.swift; xcodegen generate --quiet || true; }
 
 # --- Build ------------------------------------------------------------------------------
 say "Building a universal Release app, signed as \"$IDENTITY\""
@@ -195,6 +197,7 @@ fi
 # --- Publish ------------------------------------------------------------------------------
 say "Committing and tagging v$VERSION"
 git add project.yml Bitlathe.xcodeproj 2>/dev/null || git add project.yml
+git add Sources/BitlatheCLI/main.swift
 git commit -q -m "Release $VERSION"
 git tag -a "v$VERSION" -m "Bitlathe $VERSION"
 git push -q && git push -q origin "v$VERSION"

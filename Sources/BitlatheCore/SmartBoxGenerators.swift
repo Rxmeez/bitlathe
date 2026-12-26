@@ -243,7 +243,7 @@ extension SmartBox {
             case .fake: s.isFake = true
             case .each: s.isEach = true
             case .them: if let n = number { guard s.count == nil else { return nil }; s.count = n; s.pending = nil }
-            case .long: if let n = number { guard s.size == nil else { return nil }; s.size = n; s.pending = nil }
+            case .long: if let n = number { guard s.size == nil else { return nil }; s.size = n; s.pending = nil; if s.thing != .passphrase { s.sizeUnit = "characters" } }
             case .thing(let name): return noun(name, at: i, m.length)
             case .unit(let u): return unit(u, m.length)
             case .no: s.polarity = .no
@@ -441,7 +441,8 @@ extension SmartBox {
                 if let j = s.separator { o["separator"] = .string(j) }
                 a = make("random.string", o, plural(n, "Passphrase", "passphrases") + (s.size.map { ", \($0) words" } ?? "") + (s.separator.map { $0 == " " ? ", with spaces" : ", joined with “\($0)”" } ?? ""), "Passphrase")
             case .hex, .base64:
-                guard !hasSets else { return nil }
+                // "25 and 30 in hex" is about the numbers: hex is made at random, by the byte, or as strings.
+                guard s.isRandom || s.bytes != nil || !s.sizeUnit.isEmpty || s.isPlural, !hasSets else { return nil }
                 let size = s.bytes ?? s.size.map { thing == .hex ? ($0 + 1) / 2 : $0 * 3 / 4 } ?? 32
                 guard (1...1024).contains(size), thing != .hex || s.bytes != nil || (s.size ?? 0) % 2 == 0 else { return nil }
                 let name = thing == .hex ? "Random hex" : "Random Base64"

@@ -94,15 +94,17 @@ public struct UnixTimeTool: DevTool {
         return delta < 0 ? said + " ago" : "in " + said
     }
 
-    /// "2023-11-14T22:13:20.123456Z": as many digits after the point as there are, in threes, and at least `least`.
-    static func iso(_ at: DateText.Instant, _ zone: TimeZone, least: Int) -> String {
+    /// "2023-11-14T22:13:20.123Z": to the millisecond, which is as fine as anyone reads a time, and without a point when
+    /// there is nothing after it. The rows of milli-, micro- and nanoseconds have the rest.
+    /// `isWhole`: with every digit, in threes, for data that is decoded.
+    static func iso(_ at: DateText.Instant, _ zone: TimeZone, isWhole: Bool = false) -> String {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
         f.timeZone = zone
         let whole = f.string(from: Date(timeIntervalSince1970: Double(at.seconds)))
-        let digits = String(format: "%09d", at.nanos), kept = at.nanos == 0 ? 0 : at.nanos % 1_000_000 == 0 ? 3 : at.nanos % 1000 == 0 ? 6 : 9
-        let shown = max(least, kept), cut = whole.index(whole.startIndex, offsetBy: whole.count - (whole.hasSuffix("Z") ? 1 : 6))
-        return shown == 0 ? whole : whole[..<cut] + "." + digits.prefix(shown) + whole[cut...]
+        let shown = at.nanos == 0 ? 0 : !isWhole ? (at.nanos < 1_000_000 ? 0 : 3) : at.nanos % 1_000_000 == 0 ? 3 : at.nanos % 1000 == 0 ? 6 : 9
+        let cut = whole.index(whole.startIndex, offsetBy: whole.count - (whole.hasSuffix("Z") ? 1 : 6))
+        return shown == 0 ? whole : whole[..<cut] + "." + String(format: "%09d", at.nanos).prefix(shown) + whole[cut...]
     }
 
     static func rows(for at: DateText.Instant, zone: TimeZone, cities: [TimeZone]) -> [MetaRow] {
@@ -126,8 +128,8 @@ public struct UnixTimeTool: DevTool {
             MetaRow("Local (\(zone.identifier))", human.string(from: date)),
             MetaRow("Time", clock(date, zone)),
             MetaRow("Relative", relative(date)),
-            MetaRow("ISO 8601 (UTC)", Self.iso(at, .gmt, least: 3), style: .mono),
-            MetaRow("ISO 8601 (local)", Self.iso(at, zone, least: 3), style: .mono),
+            MetaRow("ISO 8601 (UTC)", Self.iso(at, .gmt), style: .mono),
+            MetaRow("ISO 8601 (local)", Self.iso(at, zone), style: .mono),
             MetaRow("RFC 2822", rfc.string(from: date), style: .mono),
             MetaRow("Unix seconds", String(at.seconds), style: .mono),
             MetaRow("Unix milliseconds", Self.count(at, 3), style: .mono),
@@ -217,7 +219,7 @@ public struct UnixTimeTool: DevTool {
             for l in lines {
                 do {
                     let p = try Self.read(l, unit: options.unit, zone: zone)
-                    out.append("\(l)  →  \(Self.iso(p.instant, zone, least: 0))  (\(Self.relative(p.date)))")
+                    out.append("\(l)  →  \(Self.iso(p.instant, zone))  (\(Self.relative(p.date)))")
                     for n in p.notes where !notes.contains(n) { notes.append(n) }
                 } catch let e as ToolError {
                     out.append("\(l)  →  ?" + (e.message.hasPrefix("Could not") ? "" : "  (\(e.message))"))
@@ -237,7 +239,7 @@ public struct UnixTimeTool: DevTool {
         var shown = parsed.instant
         // Nobody asks the time to the nanosecond.
         if parsed.source == "now" { shown.nanos = 0 }
-        return ToolOutput(text: "", facets: [OutputFacet("ISO 8601", text: Self.iso(shown, zone, least: 0)), OutputFacet("Unix seconds", text: String(parsed.instant.seconds))], metadata: rows, warnings: parsed.notes)
+        return ToolOutput(text: "", facets: [OutputFacet("ISO 8601", text: Self.iso(shown, zone)), OutputFacet("Unix seconds", text: String(parsed.instant.seconds))], metadata: rows, warnings: parsed.notes)
     }
 
     /// How many thousandths, millionths or billionths of a second since 1970; there are more of the last than an Int64 holds.

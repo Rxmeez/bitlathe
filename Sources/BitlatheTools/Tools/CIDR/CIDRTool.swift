@@ -100,7 +100,7 @@ public struct CIDRTool: DevTool {
             MetaRow("Network", format(net), style: .mono), MetaRow("Broadcast", prefix >= 31 ? "None (point-to-point)" : format(bcast), style: .mono),
             MetaRow("Host range", "\(format(firstHost)) – \(format(lastHost))", style: .mono, copy: "\(format(firstHost)) - \(format(lastHost))"), MetaRow("First host", format(firstHost), style: .mono), MetaRow("Last host", format(lastHost), style: .mono),
             MetaRow("Total addresses", Readable.whole(total), copy: String(total)), MetaRow("Usable hosts", Readable.whole(usable), copy: String(usable)),
-            MetaRow("Class", cls), MetaRow("Type", special.isEmpty ? "Public" : special.joined(separator: ", "), style: special.isEmpty ? .plain : .warning),
+            MetaRow("Class", cls), MetaRow("Type", special.isEmpty ? "Public" : special.joined(separator: ", ")),
             MetaRow("Binary", String(ip, radix: 2).leftPad(32).chunked(8).joined(separator: "."), style: .mono), MetaRow("Hex", String(format: "0x%08X", ip), style: .mono), MetaRow("Integer", String(ip), style: .mono),
             MetaRow("Reverse DNS", format(ip).split(separator: ".").reversed().joined(separator: ".") + ".in-addr.arpa", style: .mono),
         ]

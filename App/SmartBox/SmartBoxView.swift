@@ -50,6 +50,7 @@ struct SmartBoxView: View {
                     // At home the field is drawn by the home screen; this one waits in the same place, unseen.
                     let rect = field.map { proxy[$0] } ?? .zero
                     RoundedRectangle(cornerRadius: Radius.large, style: .continuous).fill(Palette.raised)
+                        .contrastEdge(Radius.large)
                         .frame(width: rect.width, height: rect.height)
                         .opacity(field == nil || model.screen == .home ? 0 : 1)
                         .offset(x: rect.minX, y: rect.minY)
@@ -68,6 +69,7 @@ struct SmartBoxView: View {
         }
         .environment(\.tabStops, model.tabStops)
         .background(surface)
+        .background(SpokenAnswer(model: model))
         .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor)))
         .focusedSceneValue(\.toolSession, model.resultSession)
         .focusedSceneValue(\.smartBox, model)

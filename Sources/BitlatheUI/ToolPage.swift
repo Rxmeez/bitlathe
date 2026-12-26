@@ -251,6 +251,10 @@ private struct PageBar<Extras: View>: View {
                 WarningNote(output.warnings).padding(.bottom, Space.md)
             }
         }
+        .announces(at: session.runCount) {
+            guard session.runCount > 0, session.output != nil || session.mistake != nil, session.layout == .generator || !session.inputPayload.isEmpty else { return nil }
+            return Spoken.answer(name, session)
+        }
     }
 
     private var showsOptions: Bool { !style.hidesOptions && session.layout != .generator && OptionBar.applies(to: session) }

@@ -75,6 +75,7 @@ struct SourceField: View {
                 if place != .inPlace { RoundedRectangle(cornerRadius: Radius.large, style: .continuous).fill(isTargeted ? Palette.accent.opacity(0.14) : Palette.raised) }
             }
             .clipShape(RoundedRectangle(cornerRadius: place == .inPlace ? 0 : Radius.large, style: .continuous))
+            .contrastEdge(Radius.large, if: place != .inPlace)
             .inputDropTarget(session, isTargeted: $isTargeted)
             .animation(Motion.animation(), value: isTargeted)
     }

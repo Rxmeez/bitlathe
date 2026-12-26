@@ -162,5 +162,12 @@ one with the keyboard, or the largest when that is a single line. Views with a t
 of their own take part through `SearchableView`. ⌘E is the source, not "Use
 Selection for Find", which is in the menu without a key.
 
-Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. All
+**VoiceOver** is told of what appears by itself (`announces(at:)`): the title of an
+answer and the line it begins with, once the typing pauses, never at each key; of a
+secret only that it is one. The row the arrows move to, in ⌘K, among the choices and
+the completions, is said at once (`Announcement.post`).
+
+Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. With **Increase Contrast** the tokens in
+`Palette` go to 7:1 for text, and what only a tone tells apart (a field, the chosen
+row) gets a border: `contrastEdge(_:if:)`. All
 signals have text or icon.

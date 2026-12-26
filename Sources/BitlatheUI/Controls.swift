@@ -34,6 +34,7 @@ public struct QuietButtonStyle: ButtonStyle {
                 .opacity(isEnabled ? 1 : 0.5)
                 .frame(minWidth: Layout.iconButton, minHeight: Layout.iconButton)
                 .background(isOn || (hovering && isEnabled) ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .contrastEdge(Radius.small, if: isOn)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
         }

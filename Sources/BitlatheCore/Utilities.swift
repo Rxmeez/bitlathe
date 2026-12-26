@@ -26,6 +26,14 @@ public extension String {
         return utf16.count
     }
 
+    /// One line that stands for the whole text: the first that says something. When that is only a bracket, the lines
+    /// after it are joined to it.
+    var tellingLine: String {
+        let lines = prefix(2_000).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        guard let first = lines.first, !first.contains(where: { $0.isLetter || $0.isNumber }) else { return lines.first ?? "" }
+        return lines.joined(separator: " ")
+    }
+
     var lineCount: Int { isEmpty ? 0 : 1 + newlines() }
 
     /// Line ends, up to a limit. Screens ask while they are being drawn, and going through a megabyte character by

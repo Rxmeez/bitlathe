@@ -25,14 +25,6 @@ enum PipelinePreview {
         }
     }
 
-    /// A step that is folded up shows one line: the first that says something. When that is only a bracket, the lines
-    /// after it are joined to it.
-    static func line(_ text: String) -> String {
-        let lines = text.prefix(2_000).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
-        guard let first = lines.first, !first.contains(where: { $0.isLetter || $0.isNumber }) else { return lines.first ?? "" }
-        return lines.joined(separator: " ")
-    }
-
     static func size(_ output: ToolOutput) -> String {
         switch output.payload {
         case .text(let s): return "\(s.utf8.count) B"
@@ -69,7 +61,7 @@ struct StepCardView: View {
                 optionsRow(tool)
             }
             if !expanded, let out = result?.output, case .text(let s) = out.payload, !s.isEmpty {
-                Text(PipelinePreview.line(s))
+                Text(s.tellingLine)
                     .font(Typography.captionMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
             }
             if expanded { preview }

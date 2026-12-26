@@ -81,6 +81,7 @@ struct OptionsColumn: View {
         }
         .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .contrastEdge(Radius.large)
         .frame(maxHeight: .infinity, alignment: .top)
     }
 

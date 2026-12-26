@@ -107,19 +107,26 @@ public enum Palette {
     public static let appAccentDark = Color(red: 0.36, green: 0.58, blue: 1.0)
     // Status colours are tuned so text in them reaches WCAG AA (>= 4.5:1) on chrome and on their own 14% tint,
     // in light and dark (system green/orange are only ~2.1:1 on white).
-    public static let success = adaptive(light: (0.04, 0.42, 0.16), dark: (0.30, 0.85, 0.45))
-    public static let warning = adaptive(light: (0.60, 0.28, 0.0), dark: (1.0, 0.65, 0.25))
-    public static let danger = adaptive(light: (0.70, 0.07, 0.06), dark: (1.0, 0.50, 0.47))
+    // With Increase Contrast they reach 7:1.
+    public static let success = adaptive(light: (0.04, 0.42, 0.16), dark: (0.30, 0.85, 0.45), contrast: ((0.0, 0.30, 0.10), (0.50, 0.95, 0.62)))
+    public static let warning = adaptive(light: (0.60, 0.28, 0.0), dark: (1.0, 0.65, 0.25), contrast: ((0.44, 0.19, 0.0), (1.0, 0.76, 0.45)))
+    public static let danger = adaptive(light: (0.70, 0.07, 0.06), dark: (1.0, 0.50, 0.47), contrast: ((0.55, 0.02, 0.02), (1.0, 0.68, 0.66)))
     /// Low-emphasis text that still meets AA (system tertiary label is only ~1.9:1 light / 2.3:1 dark).
-    public static let subtle = adaptive(light: (0.38, 0.38, 0.38), dark: (0.66, 0.66, 0.66))
-    private static func adaptive(light: (CGFloat, CGFloat, CGFloat), dark: (CGFloat, CGFloat, CGFloat)) -> Color {
+    public static let subtle = adaptive(light: (0.38, 0.38, 0.38), dark: (0.66, 0.66, 0.66), contrast: ((0.20, 0.20, 0.20), (0.86, 0.86, 0.86)))
+    private typealias RGB = (CGFloat, CGFloat, CGFloat)
+    private static func adaptive(light: RGB, dark: RGB, contrast: (light: RGB, dark: RGB)) -> Color {
         Color(nsColor: NSColor(name: nil) { a in
-            let c = a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            let c = a.hasIncreasedContrast ? (a.isDark ? contrast.dark : contrast.light) : a.isDark ? dark : light
             return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
         })
     }
     public static let editorBackground = Color(nsColor: .textBackgroundColor)
     public static let raised = Color(nsColor: .quaternarySystemFill)
+    /// The border of a field or of the chosen one of several, where a tone alone tells them apart. Only drawn with
+    /// Increase Contrast: see `contrastEdge(_:if:)`.
+    public static let contrastEdge = Color(nsColor: NSColor(name: nil) { a in
+        !a.hasIncreasedContrast ? .clear : a.isDark ? NSColor(white: 1, alpha: 0.6) : NSColor(white: 0, alpha: 0.6)
+    })
     public static let separator = Color(nsColor: .separatorColor)
     /// Solid chrome for header / option bar / status strip (no translucency over content).
     public static let chrome = Color(nsColor: NSColor(name: nil) { a in
@@ -131,13 +138,37 @@ public enum Palette {
 
     /// A hairline: just enough of an edge to tell two things apart.
     public static let edge = Color(nsColor: NSColor(name: nil) { a in
-        a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 1, alpha: 0.09) : NSColor(white: 0, alpha: 0.09)
+        NSColor(white: a.isDark ? 1 : 0, alpha: a.hasIncreasedContrast ? 0.6 : 0.09)
     })
     public static let shadow = Color.black.opacity(0.10)
 
     @MainActor
     public static var accent: Color {
         Settings.shared.useAppAccent ? appAccentLight : .accentColor
+    }
+}
+
+extension NSAppearance {
+    #if DEBUG
+    /// Screenshot harness: `-BLContrast YES` shows the app as Increase Contrast does.
+    private static let isContrastForced = UserDefaults.standard.bool(forKey: "BLContrast")
+    #else
+    private static let isContrastForced = false
+    #endif
+    var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
+    /// "Increase contrast" in System Settings > Accessibility > Display.
+    /// SwiftUI resolves its colours against an appearance of its own, which need not carry the setting, so that is asked too.
+    var hasIncreasedContrast: Bool {
+        if Self.isContrastForced || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast { return true }
+        let best = bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
+        return best == .accessibilityHighContrastAqua || best == .accessibilityHighContrastDarkAqua
+    }
+}
+
+public extension View {
+    /// A border that shows only with Increase Contrast.
+    func contrastEdge(_ radius: CGFloat, if isDrawn: Bool = true) -> some View {
+        overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(isDrawn ? Palette.contrastEdge : .clear).allowsHitTesting(false))
     }
 }
 

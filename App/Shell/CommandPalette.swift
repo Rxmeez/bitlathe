@@ -17,6 +17,8 @@ struct PaletteItem: Identifiable {
     /// Query used to bold matched characters in `title`.
     var highlight = ""
     let perform: @MainActor () -> Void
+
+    var spoken: String { [title, subtitle, shortcut.map { "Shortcut \($0)" }].compactMap { $0 }.joined(separator: ", ") }
 }
 
 struct PaletteSection: Identifiable {
@@ -230,6 +232,7 @@ struct CommandPalette: View {
         guard count > 0 else { return }
         pointer = NSEvent.mouseLocation
         selection = (selection + delta + count) % count
+        Announcement.post(flat[selection].spoken)
     }
 
     private func runSelected() {
@@ -422,9 +425,10 @@ private struct PaletteRow: View {
         .frame(height: PaletteMetrics.rowHeight)
         .background(selected ? AnyShapeStyle(Palette.accent.opacity(0.14)) : AnyShapeStyle(.clear),
                     in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        .contrastEdge(Radius.medium, if: selected)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, item.subtitle, item.shortcut.map { "Shortcut \($0)" }].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel(item.spoken)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityHint("Press Return to open")
     }

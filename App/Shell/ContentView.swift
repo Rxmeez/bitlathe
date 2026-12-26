@@ -187,6 +187,7 @@ private struct SearchButton: View {
             .frame(width: Self.width, height: Space.xl)
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(Palette.separator.opacity(hovering ? 1 : 0)))
+            .contrastEdge(Radius.small)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

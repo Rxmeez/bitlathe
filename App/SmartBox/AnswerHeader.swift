@@ -266,6 +266,7 @@ private struct AlternativeChip: View {
             .padding(.horizontal, Space.sm)
             .frame(height: SmartMetrics.iconButton)
             .background(isSelected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .contrastEdge(Radius.small, if: isSelected)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

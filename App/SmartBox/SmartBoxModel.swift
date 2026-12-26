@@ -576,14 +576,20 @@ final class SmartBoxModel {
         movedHighlight = true
         holdsChoices = false
         highlighted = min(max(highlighted + step, latePick == nil ? 0 : Self.lateRow), count - 1)
+        if let action = highlighted == Self.lateRow ? latePick : analysis?.actions[highlighted] { Announcement.post(ChoiceText.spoken(action)) }
     }
 
     // MARK: Completions
 
     func moveCompletion(_ step: Int) {
         guard !completions.isEmpty else { return }
-        guard let at = completionAt else { completionAt = step > 0 ? 0 : nil; return }
+        guard let at = completionAt else { completionAt = step > 0 ? 0 : nil; sayCompletion(); return }
         completionAt = at + step < 0 ? nil : min(at + step, completions.count - 1)
+        sayCompletion()
+    }
+
+    private func sayCompletion() {
+        if let at = completionAt { Announcement.post("\(completions[at].text), gives \(completions[at].gives)") }
     }
 
     /// Finishes the request: the pointed-at way, or the first.

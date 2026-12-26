@@ -11,6 +11,14 @@ final class SmartBoxPatternTests: XCTestCase {
     static let jwt = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI0MiIsIm5hbWUiOiJBbm4iLCJleHAiOjE3MDAwMDAwMDB9.c2lnbmF0dXJlc2lnbmF0dXJlc2lnbmF0dXJlMTI"
     static let openJWT = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U"
 
+    /// Nothing is done with these, or what was left undone is named beside the answer. Never silently half.
+    func noneOrNamed(_ texts: [String], file: StaticString = #filePath, line: UInt = #line) {
+        for s in texts {
+            guard let a = SmartBox.analyse(s, tools: tools), a.kind == .command, a.actions.first?.unmet?.isEmpty ?? true else { continue }
+            XCTFail("“\(s)” was answered in part without a word: \(a.actions.first?.headline ?? "") (\(a.actions.first?.key ?? ""))", file: file, line: line)
+        }
+    }
+
     func none(_ texts: [String], file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertGreaterThanOrEqual(texts.count, 10, "ten sentences that are not requests", file: file, line: line)
         for s in texts {

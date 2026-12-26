@@ -34,7 +34,7 @@ final class SmartBoxAnswerTests: XCTestCase {
             ("#3366ff in rgb", "rgb(51, 102, 255)", "rgb(51, 102, 255)"),
             ("convert teal to hsl", "hsl(180 100% 25.1%)", "hsl(180 100% 25.1%)"),
             ("rgb(51, 102, 255) to hex", "#3366FF", "#3366FF"),
-            ("colour contrast between #777 and #fff", "4.48:1", "4.48:1"),
+            ("colour contrast between #777 and #fff", "4.48:1, fails AA except for large text", "4.48:1"),
             // Permissions
             ("chmod 755 meaning", "Owner can read, write and run. Group and others can read and run.", "Owner can read, write and run. Group and others can read and run."),
             // Networks

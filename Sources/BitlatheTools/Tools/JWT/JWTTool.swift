@@ -74,6 +74,45 @@ public struct JWTTool: DevTool {
         "cty": "Content type", "x5t": "X.509 thumbprint (SHA-1)", "x5t#S256": "X.509 thumbprint (SHA-256)", "jku": "JWK Set URL", "x5u": "X.509 URL", "crit": "Critical header parameters", "enc": "Encryption algorithm (JWE)", "zip": "Compression",
     ]
 
+    private static let plainClaims: Set<String> = ["name", "email", "email_verified", "given_name", "family_name", "preferred_username", "picture", "roles", "role", "groups", "permissions", "tenant", "typ", "scope"]
+    private static let signatureSizes = ["HS256": 32, "HS384": 48, "HS512": 64, "ES256": 64, "ES384": 96, "ES512": 132, "EdDSA": 64]
+
+    /// The parts of a token whose end was not copied: what can be read, and where it stops. Nil when it is no such thing.
+    static func cutOff(_ token: String) -> ToolOutput? {
+        guard let parts = piecesOfAToken(token) else { return nil }
+        func text(_ part: String) -> String {
+            var data = Data(base64URL: part.count % 4 == 1 ? String(part.dropLast()) : part) ?? Data()
+            for _ in 0..<3 where String(data: data, encoding: .utf8) == nil { data = data.dropLast() }
+            return String(decoding: data, as: UTF8.self)
+        }
+        let header = try? JSONParser.parse(text(parts[0])), payload = parts.count > 1 ? try? JSONParser.parse(text(parts[1])) : nil
+        // Whole in both parts, there is something else wrong with it.
+        if header != nil, payload != nil, parts.count > 2 { return nil }
+        let place = header == nil ? "header" : payload == nil ? "payload" : "signature"
+        var out = "// Header" + (header == nil ? ", breaks off\n" + text(parts[0]) + "…" : "\n" + JSONSerializer.string(header!))
+        if header != nil {
+            let readable = parts.count > 1 ? text(parts[1]) : ""
+            if let payload { out += "\n\n// Payload\n" + JSONSerializer.string(payload) } else if !readable.isEmpty { out += "\n\n// Payload, breaks off\n" + readable + "…" }
+        }
+        var rows: [MetaRow] = []
+        if let alg = header?["alg"]?.stringValue { rows.append(MetaRow("Algorithm", alg + (algDescription(alg).map { " (\($0))" } ?? ""))) }
+        rows.append(MetaRow("Breaks off", place == "signature" ? "Before the signature" : "In the \(place), after \(parts.map(\.count).reduce(parts.count - 1, +)) characters", style: .warning))
+        rows.append(MetaRow("Signature", "Missing", style: .muted))
+        return ToolOutput(text: out, language: .json, metadata: rows, warnings: [place == "signature" ? "The signature is missing, so nobody can tell whether this is genuine" : "The token breaks off in the \(place). Copy it again to see the rest"])
+    }
+
+    /// One to three parts, of which the first begins like the header of a token.
+    static func piecesOfAToken(_ token: String) -> [String]? {
+        var t = token.trimmed()
+        if let r = t.range(of: "^(?:Authorization:\\s*)?Bearer\\s+", options: [.regularExpression, .caseInsensitive]) { t.removeSubrange(r) }
+        guard t.hasPrefix("ey"), t.count >= 16 else { return nil }
+        let parts = t.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        guard (1...3).contains(parts.count), parts.allSatisfy({ $0.isEmpty || Detect.isBase64URL($0, minLength: 1) }) else { return nil }
+        let head = parts[0].prefix(parts[0].count / 4 * 4)
+        guard let start = Data(base64URL: String(head)).map({ String(decoding: $0, as: UTF8.self) }), start.range(of: "^\\{\\s*\"(?:alg|typ|kid|enc|cty|jku|x5t)\"\\s*:", options: .regularExpression) != nil else { return nil }
+        return parts
+    }
+
     static func describeTime(_ v: JSONValue) -> String {
         guard let t = v.doubleValue else { return "" }
         let d = Date(timeIntervalSince1970: t)
@@ -87,7 +126,8 @@ public struct JWTTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         if options.mode == "sign" { return try sign(text, options: options) }
-        let d = try Self.decode(text)
+        let d: Decoded
+        do { d = try Self.decode(text) } catch { if let part = Self.cutOff(text) { return part }; throw error }
         var rows: [MetaRow] = []
         var warnings: [String] = []
         let alg = d.algorithm
@@ -112,13 +152,17 @@ public struct JWTTool: DevTool {
                     if k == "nbf", let t = v.doubleValue, t > now + 60 { warnings.append("Token is not valid yet (nbf is in the future)") }
                     if k == "iat", let t = v.doubleValue, t > now + 300 { warnings.append("It says it was issued in the future: one of the two clocks may be wrong") }
                 default:
-                    value = v.stringValue ?? JSONSerializer.string(v, options: .minified)
+                    // The payload shows the value. What the letters stand for is all there is to add, where a name does not say it.
+                    if let doc, !Self.plainClaims.contains(k) { rows.append(MetaRow(k, doc)) }
+                    continue
                 }
                 rows.append(MetaRow(k + (doc.map { " · \($0)" } ?? ""), value, style: style))
             }
             if claims.first(where: { $0.key == "exp" }) == nil { warnings.append("No exp claim: the token never expires") }
         }
         rows.append(MetaRow("Signature", d.signature.isEmpty ? "None" : "\(d.signature.count) bytes · " + d.signature.hexString.prefix(32) + "…", style: .mono))
+
+        if let whole = Self.signatureSizes[alg], !d.signature.isEmpty, d.signature.count < whole { warnings.append("The signature breaks off after \(d.signature.count) of its \(whole) bytes") }
 
         // Verification
         var verified: Bool?
@@ -203,6 +247,7 @@ public struct JWTTool: DevTool {
         if t.lowercased().hasPrefix("bearer ") { t = String(t.dropFirst(7)) }
         guard Detect.isSingleLine(t), t.hasPrefix("ey") else { return nil }
         let parts = t.split(separator: ".", omittingEmptySubsequences: false)
+        if parts.count < 3 || parts.count == 3 && (try? decode(t)) == nil, cutOff(t) != nil { return DetectionScore(0.95, "JSON Web Token, cut off") }
         guard parts.count == 3, parts.allSatisfy({ $0.isEmpty || Detect.isBase64URL(String($0), minLength: 1) }) else { return nil }
         return (try? decode(t)) != nil ? DetectionScore(0.98, "JSON Web Token") : DetectionScore(0.5, "Looks like a JWT")
     }

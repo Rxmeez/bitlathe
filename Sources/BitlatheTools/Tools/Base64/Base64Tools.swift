@@ -45,6 +45,10 @@ public struct Base64TextTool: DevTool {
         }
         let text = input.text.filter { !$0.isWhitespace }
         guard !text.isEmpty else { throw ToolError.emptyInput }
+        if let part = Self.cutOff(text) {
+            return ToolOutput(text: part.text, metadata: [MetaRow("Decoded", ByteFormatter.string(part.text.utf8.count)), MetaRow("Breaks off", "After \(text.count) characters, in the middle of a byte", style: .warning)],
+                              warnings: ["The Base64 breaks off after \(text.count) characters, so the end is missing"])
+        }
         let data = try Self.decode(text)
         if let s = String(data: data, encoding: enc), !s.contains("\u{0}") || enc != .utf8 {
             return ToolOutput(text: s, metadata: [MetaRow("Decoded", ByteFormatter.string(data.count))])
@@ -72,8 +76,21 @@ public struct Base64TextTool: DevTool {
         return d
     }
 
+    /// Four characters of Base64 make three bytes, and one left over makes nothing: the rest was not copied. What there is
+    /// can still be read, if it is a text.
+    static func cutOff(_ t: String) -> (text: String, isURL: Bool)? {
+        guard t.count >= 17, t.count % 4 == 1, !t.hasPrefix("data:"), t.unicodeScalars.allSatisfy({ Detect.base64Chars.contains($0) || Detect.base64URLChars.contains($0) }), !t.contains("=") else { return nil }
+        guard var data = Data(base64Encoded: t.dropLast().replacingOccurrences(of: "-", with: "+").replacingOccurrences(of: "_", with: "/")) else { return nil }
+        // The last letter may have lost its second half too.
+        for _ in 0..<3 where String(data: data, encoding: .utf8) == nil { data = data.dropLast() }
+        guard let text = String(data: data, encoding: .utf8), !text.unicodeScalars.contains(where: { $0.value < 0x20 && $0 != "\n" && $0 != "\t" && $0 != "\r" }),
+              text.unicodeScalars.count(where: { $0.value < 0x7F }) * 10 >= text.unicodeScalars.count * 8 else { return nil }
+        return (text, t.contains("-") || t.contains("_"))
+    }
+
     public static func detect(_ s: String) -> DetectionScore? {
         let t = s.filter { !$0.isWhitespace }
+        if let part = cutOff(t) { return DetectionScore(0.85, "Base64, cut off", options: ["mode": .string("decode"), "variant": .string(part.isURL ? "url" : "standard")]) }
         // Eight characters are enough with padding ("SGVsbG8="); without it that is just a word.
         guard t.count >= 12 || (t.count >= 8 && t.hasSuffix("=")), !t.contains("."), !t.hasPrefix("0x") else { return nil }
         let isURL = t.contains("-") || t.contains("_")

@@ -73,8 +73,13 @@ private struct AnswerBody: View {
     @ViewBuilder
     private var content: some View {
         let mistake = model.mistake
+        if mistake == nil, !model.showsText, let rest = shown.action.leftOut { QuietNote(rest).frame(width: width).padding(.bottom, Space.md) }
         if let mistake, !model.showsEdited { note(mistake).padding(.bottom, Space.md) }
-        if mistake == nil, !model.showsEdited, let changes = shown.result?.output?.repairs { WarningNote([changes]).frame(width: width).padding(.bottom, Space.md) }
+        if mistake == nil, !model.showsEdited, let changes = shown.result?.output?.repairs {
+            // One value on each line is a format of its own, and nothing was wrong with it.
+            Group { if shown.action.title == "Join into an array" { QuietNote(shown.action.reason) } else { WarningNote([changes]) } }.frame(width: width).padding(.bottom, Space.md)
+        }
+        if mistake == nil, !model.showsText, shown.action.tool.id == "regex.test", shown.action.inputOverride == "", let session = shown.session { TryStrip(session: session).frame(width: width).padding(.bottom, Space.md) }
         if model.showsText {
             original
             // Below, where it moves nothing that is being written.
@@ -238,6 +243,33 @@ private struct FilterStrip: View {
             .allowsHitTesting(open)
             .accessibilityHidden(!open)
             .animation(Motion.animation(), value: open)
+    }
+}
+
+/// Under a pattern pasted by itself: a line of text to try it on.
+private struct TryStrip: View {
+    @Bindable var session: ToolSession
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "text.cursor").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+            TextField("", text: $session.inputText)
+                .textFieldStyle(.plain)
+                .placeholder("Type or paste a text to try it on", isShown: session.inputText.isEmpty)
+                .font(.system(.callout, design: .monospaced))
+                .autocorrectionDisabled()
+                .focused($focused)
+                .onExitCommand { if session.inputText.isEmpty { focused = false } else { session.inputText = "" } }
+                .accessibilityLabel("Text to try the pattern on")
+            if !session.inputText.isEmpty, session.error == nil, let matches = session.output?.metadata.first(where: { $0.label == "Matches" }) {
+                Text(matches.value == "1" ? "1 match" : "\(matches.value) matches").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+            }
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .tabStop("try", order: 10, label: "Text to try it on") { focused = true }
     }
 }
 

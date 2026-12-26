@@ -215,6 +215,7 @@ final class SmartBoxAnswerTests: XCTestCase {
             "semver.compare": [("1.0.0\n2.0.0\n1.5.0", [:], "2.0.0"), ("^1.2.0", ["mode": .string("range")], nil)],
             "useragent.parse": [("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15", [:], nil)],
             "id.generate": [("0190163d-8694-739b-aea5-966c26f8ad91", ["mode": .string("decode")], nil), ("2ed6657d-e927-568b-95e1-2665a8aea6a2", ["mode": .string("decode")], nil)],
+            "http.reference": [("HTTP/1.1 301 Moved Permanently\nServer: nginx", [:], "301 Moved Permanently"), ("404", [:], nil)],
             "password.hash": [], "cert.x509": [], "url.parse": [("https://example.com/a?b=1", [:], nil)], "string.inspect": [("hello", [:], nil)],
         ]
         XCTAssertEqual(Set(cases.keys), Set(SmartBox.picks.keys), "Every tool in the table has a case here")

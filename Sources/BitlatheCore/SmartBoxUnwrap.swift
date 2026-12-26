@@ -16,6 +16,27 @@ extension SmartBox {
         var minimum = 0.6
         /// Tools the inside may lead to. Nil: any.
         var only: Set<String>?
+        /// What was left out, in words. Nil: whatever the text has besides `inner`.
+        var rest: String?
+    }
+
+    /// What stands around the data, to show with the answer: "Rest of the line: 12:00:01 INFO [api] order saved". Nil when
+    /// nothing did but brackets, quotes and code fences.
+    static func rest(of s: String, without inner: String) -> String? {
+        guard let r = s.range(of: inner) else { return nil }
+        return leftOut([s[..<r.lowerBound], s[r.upperBound...]], isLogLine: !s.contains("\n") && Detect.looksLikeLog(s))
+    }
+
+    private static func leftOut(_ pieces: [Substring], isLogLine: Bool) -> String? {
+        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`“”‘’=:,;(>"))
+        let lines = pieces.flatMap { $0.split(whereSeparator: \.isNewline) }.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
+            .map { $0.trimmingCharacters(in: edges) }.filter { $0.contains { $0.isLetter || $0.isNumber } }
+        guard let first = lines.first else { return nil }
+        let name = isLogLine ? "Rest of the line: " : "Left out: "
+        let all = lines.joined(separator: " … ")
+        if all.count <= 160 { return name + all }
+        let start = first.count <= 120 ? first : first.prefix(120).trimmingCharacters(in: .whitespaces) + "…"
+        return name + start + (lines.count > 1 ? " and \(lines.count - 1) more line\(lines.count == 2 ? "" : "s")" : "")
     }
 
     /// Kinds of data worth lifting out of `label: value`. Things that are also ordinary words or numbers ("size: 16px",
@@ -77,12 +98,6 @@ extension SmartBox {
         }
         if s.lowercased().hasPrefix("data:"), !s.hasPrefix("data:image/"), let comma = s.firstIndex(of: ","), s[..<comma].count < 100, s[..<comma].hasSuffix(";base64") {
             out.append(Wrapped(inner: String(s[s.index(after: comma)...]), place: "in a data URI", firm: true, minimum: 0.4, only: ["base64.text", "compress.text"]))
-        }
-        if s.hasPrefix("HTTP/") {
-            let text = s.replacingOccurrences(of: "\r\n", with: "\n")
-            if let gap = text.range(of: "\n\n") {
-                out.append(Wrapped(inner: String(text[gap.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines), place: "in the body of an HTTP response", firm: true, minimum: 0.7))
-            }
         }
         // git show, git format-patch, svn diff: the patch starts further down.
         if !singleLine, let start = s.range(of: "(?m)^(?:diff --git |--- \\S[^\\n]*\\n\\+\\+\\+ )", options: .regularExpression)?.lowerBound, start > s.startIndex {
@@ -184,12 +199,19 @@ extension SmartBox {
             guard startsJSON(bytes, at: i) else { i += 1; continue }
             if let end = balancedEnd(bytes, from: i), isJSON(bytes[i..<end]) { documents.append(i..<end); i = end } else { failures += 1; i += 1 }
         }
-        guard let firstDocument = documents.first else { return nil }
+        let isLog = Detect.looksLikeLog(s)
+        // data["user"]["id"] in a trace, and roles = ["admin"] in a program, are not documents somebody wants to see.
+        if !isLog, Detect.looksLikeStackTrace(s) { return nil }
+        documents = documents.filter { isPayload($0, in: bytes, isLog: isLog) }
+        guard let firstDocument = documents.first, let lastDocument = documents.last else { return nil }
+        var pieces: [Substring] = [], from = 0
+        for d in documents { pieces.append(String(decoding: bytes[from..<d.lowerBound], as: UTF8.self)[...]); from = d.upperBound }
+        pieces.append(String(decoding: bytes[lastDocument.upperBound...], as: UTF8.self)[...])
+        if !isLog, Detect.looksLikeCode(pieces.joined()) { return nil }
         let before = String(decoding: bytes[..<firstDocument.lowerBound], as: UTF8.self)
         let prefix = before.trimmingCharacters(in: .whitespacesAndNewlines)
         // "json {…}": the first word names a tool, which `namedTool` answers.
         if documents.count == 1, !prefix.isEmpty, prefix.allSatisfy({ $0.isLetter || $0.isNumber }), !fillerWords.contains(prefix.lowercased()), names(prefix.lowercased(), aToolIn: tools) { return nil }
-        let isLog = Detect.looksLikeLog(s)
         // Here and there in a log: the log is what was pasted, and lifting the JSON out would drop the other lines.
         if isLog, s.contains("\n"), documents.count * 2 < s.split(separator: "\n").count { return nil }
         let covered = documents.reduce(0) { $0 + $1.count }
@@ -198,13 +220,29 @@ extension SmartBox {
         let texts = documents.map { String(decoding: bytes[$0], as: UTF8.self) }
         let lines = isLog && s.contains("\n") ? "log lines" : isLog ? "a log line" : ""
         if texts.count > 1 {
-            return Wrapped(inner: "[" + texts.joined(separator: ",\n") + "]", place: isLog ? "from \(texts.count) \(lines)" : "from \(texts.count) places in the text", minimum: 0.7)
+            return Wrapped(inner: "[" + texts.joined(separator: ",\n") + "]", place: isLog ? "from \(texts.count) \(lines)" : "from \(texts.count) places in the text", minimum: 0.7,
+                           rest: leftOut(pieces, isLogLine: isLog && !s.contains("\n")))
         }
         var place = isLog ? "inside \(lines)" : "inside other text"
         if !isLog, !prefix.contains("\n"), prefix.count <= 24, let last = prefix.last, last == ":" || last == "=" {
             place = "after “\(prefix.dropLast().trimmingCharacters(in: CharacterSet(charactersIn: " :=\"'")))”"
         }
-        return Wrapped(inner: texts[0], place: place, minimum: 0.7)
+        return Wrapped(inner: texts[0], place: place, minimum: 0.7, rest: leftOut(pieces, isLogLine: isLog && !s.contains("\n")))
+    }
+
+    /// Whether a piece of JSON is what the text carries, and not a scrap that belongs to a sentence or an expression.
+    private static func isPayload(_ r: Range<Int>, in b: [UInt8], isLog: Bool) -> Bool {
+        let before = String(decoding: b[..<r.lowerBound], as: UTF8.self), after = String(decoding: b[r.upperBound...], as: UTF8.self)
+        let label = before.trimmingCharacters(in: .whitespaces)
+        if b[r.lowerBound] == UInt8(ascii: "["), !b[r].contains(UInt8(ascii: "{")) {
+            // items["a"] is a place in a list. A list of plain values counts only as the value of something.
+            guard label.last == ":" || label.last == "=" else { return false }
+            return isLog || label.split(separator: " ").count <= 4 && !label.contains("\n") && !after.contains(where: { $0.isLetter || $0.isNumber })
+        }
+        // "send {"id": 1} to the server and wait": the sentence is what was pasted. A document worth lifting out is most of
+        // the text, or stands on its own line, or ends it.
+        let rest = after.prefix { !$0.isNewline }.split(separator: " ").filter { $0.contains(where: \.isLetter) }
+        return isLog || rest.count < 3 || label.isEmpty || label.hasSuffix("\n") || r.count * 2 >= b.count
     }
 
     static func names(_ word: String, aToolIn tools: [AnyTool]) -> Bool {

@@ -10,6 +10,7 @@ extension SmartBox {
     static func formatName(for result: DetectionResult) -> String {
         if let name = names[result.score.reason] { return name }
         if result.score.reason.hasPrefix("Unix timestamp") { return "Unix timestamp" }
+        if result.score.reason.hasPrefix("HTTP response") { return "HTTP response" }
         return result.score.reason
     }
 
@@ -35,6 +36,11 @@ extension SmartBox {
         if a.opensTool { return nil }
         if a.key.hasSuffix("&lines") { return "Joined into one array" }
         if a.reason == "ISO 8601 duration" { return "Duration" }
+        if a.reason == "HTTP headers" || a.reason == "HTTP request" { return a.reason }
+        // "HTTP response: 200 OK". Without a body the status itself is what is shown large.
+        if a.reason.hasPrefix("HTTP response") { return a.reason.split(separator: ": ", maxSplits: 1).last.map { $0.first?.isNumber == true ? "HTTP \($0)" : String($0) } }
+        if a.reason.hasSuffix(", cut off") { return a.tool.id == "jwt.debug" ? "Decoded part of a token" : "Decoded part of a Base64 text" }
+        if a.tool.id == "regex.test", a.inputOverride == "" { return "What this pattern matches" }
         return headline(a.tool, options: a.options)
     }
 
@@ -140,7 +146,10 @@ extension SmartBox {
         let words = sample.split(whereSeparator: \.isWhitespace).count, lines = sample.split(separator: "\n").filter { $0.contains { !$0.isWhitespace } }.count
         if let refusal = analysis.refusal { return (refusal.title, refusal.detail) }
         if analysis.facts.first == "Secret key" { return (secretName(trimmed), "A credential. It stays on this Mac.") }
-        if let name = analysis.facts.first, !["Plain text", "A list"].contains(name) { return (lines > 1 ? "\(name), \(n(lines, "line"))" : name, choices) }
+        if let name = analysis.facts.first, !["Plain text", "A list"].contains(name) { return (lines > 1 ? "\(name), \(n(lines, "line"))" : name, (name.hasSuffix("rror") || name == "Error message" ? Detect.meaning(ofError: trimmed) : nil) ?? choices) }
+        if case let emoji = Emoji.all(in: trimmed), let first = emoji.first {
+            return (emoji.count == 1 ? "Text with an emoji" : "Text with \(emoji.count) emoji", emoji.count == 1 ? "\(first.character) \(first.name), \(first.codePoints)" : emoji.prefix(3).map { "\($0.character) \($0.name)" }.joined(separator: ", "))
+        }
         if analysis.formatKey == "lines" { return ("List, \(n(lines, "line"))", choices) }
         if analysis.actions.first?.opensTool == true { return ("Looking for a tool?", "These come closest.") }
         if Advisor.reading(of: trimmed, tools: analysis.actions.map(\.tool)) != nil { return ("Not sure what you mean", "Say it another way, or pick one of these.") }
@@ -219,6 +228,7 @@ extension SmartBox {
         case .code: wanted = [compare, escape, countLines, base64]
         case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash]
         case .stackTrace: wanted = [compare, escape, countLines, base64]
+        case .commandError: wanted = s.contains("\n") ? [escape, compare, countLines, base64] : [escape, characters, base64, hash]
         case .errorMessage: wanted = [characters, escape, base64, hash]
         case .log: wanted = s.contains("\n") ? [compare, dedupe, countLines] : [escape, base64, countLines]
         case nil:

@@ -35,7 +35,7 @@ public enum PageColumn {
     /// Whether the result is a text with a table of facts beside it (a decoded token).
     public static func isPair(_ session: ToolSession) -> Bool {
         guard session.error == nil, let output = session.output, case .text = output.payload, session.selectedFacet == nil else { return false }
-        return ResultViewRegistry.builder(for: session.tool.id) == nil && !MetadataStrip.fits(output.metadata)
+        return ResultViewRegistry.builder(for: session.tool.id) == nil && (!MetadataStrip.fits(output.metadata) || session.tool.id == "http.reference" && !output.text.isEmpty && output.metadata.first?.label == "Status")
     }
 
     /// The same for a tool's own screen, where some results are values or an image rather than a document.

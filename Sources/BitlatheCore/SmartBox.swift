@@ -43,6 +43,9 @@ public enum SmartBox {
         /// What a slip of the keys was taken for, to show beside the answer: "Read as “uuids”".
         public var correction: String? = nil
 
+        /// The data was taken out of a longer text: what stood around it, to show with the answer. Nil: nothing was left out.
+        public var leftOut: String? = nil
+
         /// The answer is the same document, tidied: show it once, in place of the source, not underneath it.
         public var formatsInPlace: Bool { (tool.category == .format || tool.isViewer) && then == nil && inputOverride == nil && !opensTool }
 
@@ -208,6 +211,8 @@ public enum SmartBox {
                     let what = "\(inside.formatName) \(wrapped.place)"
                     for i in inside.actions.indices where inside.actions[i].tool.id == inside.formatKey { inside.actions[i].reason = what }
                     inside.facts = [what]
+                    let rest = wrapped.rest ?? Self.rest(of: trimmed, without: wrapped.inner)
+                    for i in inside.actions.indices where !inside.actions[i].opensTool { inside.actions[i].leftOut = rest }
                 }
                 inside.isSensitive = inside.isSensitive || looksSecret(trimmed)
                 return inside
@@ -255,6 +260,16 @@ public enum SmartBox {
                 actions.insert(Action(key: SmartBox.key(best.tool.id, options), tool: best.tool, options: options, then: nil, inputOverride: nil, opensTool: false, title: "As JSON", detail: nil,
                                       reason: "The same names and values as a JSON object", confidence: best.score.confidence - 0.05, learned: 0), at: min(1, actions.count))
             }
+            // A pattern has nothing to be tried on yet. Tried on itself it "matches nothing", which says nothing.
+            for i in actions.indices where actions[i].tool.id == "regex.test" && actions[i].options["pattern"] != nil { actions[i].inputOverride = "" }
+            // What a server sent, on its own, for whoever wants to work with it.
+            if best.tool.id == "http.reference", depth == 0, let body = Detect.httpBody(of: trimmed),
+               let inside = plain(body, trimmed: body, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit, depth: depth + 1), inside.kind == .data, let own = inside.actions.first, !own.opensTool {
+                var alone = Action(key: "body|" + own.key, tool: own.tool, options: own.options, then: own.then, inputOverride: own.inputOverride ?? body, opensTool: false, title: "Only the \(inside.formatName)", detail: nil,
+                                   reason: "\(inside.formatName) in the body", confidence: best.score.confidence - 0.05, learned: 0, headline: own.headline)
+                alone.leftOut = Self.rest(of: trimmed, without: body)
+                actions.insert(alone, at: min(1, actions.count))
+            }
             if best.tool.isViewer { actions += viewerActions(for: trimmed, best: best, tools: byID).filter { !ignoring.contains($0.tool.id) } }
             if let repairAction {
                 // For JSON Lines, and for a piece of an object, the plain formatter can only report an error; the join or
@@ -285,6 +300,13 @@ public enum SmartBox {
             about.answerFact = NumberFacts.names(for: number)
             let others = textActions(for: trimmed, shape: shape, isList: false, tools: byID).filter { !ignoring.contains($0.tool.id) }
             return Analysis(kind: .data, formatKey: "number", formatName: "Number", confidence: 0.75, actions: headlined(rank([about] + others, learned: learned["number"] ?? [:], tools: byID, limit: limit)), isSensitive: false)
+        }
+        let emoji = Emoji.all(in: trimmed)
+        if shape == .emoji, !emoji.isEmpty, emoji.count <= 12, !ignoring.contains("string.inspect"), let tool = byID["string.inspect"] {
+            var about = Action(key: "string.inspect&emoji", tool: tool, options: [:], then: nil, inputOverride: trimmed, opensTool: false, title: "About \(emoji.count == 1 ? "this" : "these") emoji", detail: nil, reason: "Emoji", confidence: 0.75, learned: 0, headline: "Emoji")
+            about.answerFact = emoji.map { String($0.character) }.joined(separator: "\n")
+            let others = textActions(for: trimmed, shape: shape, isList: false, tools: byID).filter { !ignoring.contains($0.tool.id) }
+            return Analysis(kind: .data, formatKey: "emoji", formatName: "Emoji", confidence: 0.75, actions: headlined(rank([about] + others, learned: learned["emoji"] ?? [:], tools: byID, limit: limit)), isSensitive: false)
         }
         let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []

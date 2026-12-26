@@ -148,4 +148,60 @@ final class MeaningTests: XCTestCase {
         let out = try await T.text(XMLFormatTool.self, "<a b='1&#10;2'><t>  two  <i>words</i> </t><!-- a\n b --><u>&#160;</u></a>", ["declaration": .bool(false)])
         XCTAssertEqual(out, "<a b=\"1&#10;2\">\n  <t>  two  <i>words</i> </t>\n  <!-- a\n b -->\n  <u>&#160;</u>\n</a>")
     }
+
+    // MARK: Drawings
+
+    private func optimised(_ inner: String, box: String = "0 0 24 24", _ options: OptionValues = [:]) async throws -> String {
+        let out = try await T.run(SVGOptimizeTool.self, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\(inner)</svg>", options)
+        let text = out.facets.first?.payload.text ?? ""
+        let body = text.firstMatch(of: /<svg[^>]*>([\s\S]*)<\/svg>/).map { String($0.1) } ?? text
+        return body
+    }
+
+    func testOptimisingKeepsTheDigitsThatCount() async throws {
+        // What potrace and font tools write: tiny factors and large numbers.
+        try await AEq(try await optimised("<g transform=\"translate(0,64) scale(0.00234,-0.00234)\"><path d=\"M1000 2000L30.004 5z\"/></g>"),
+                      "<g transform=\"translate(0,64)scale(0.00234,-0.00234)\"><path d=\"M1000 2000L30 5z\"/></g>")
+        try await AEq(try await optimised("<path d=\"M.1234.5678L.9.1z\"/>", box: "0 0 1 1"), "<path d=\"M.123.568L.9.1z\"/>")
+        try await AEq(try await optimised("<g transform=\"scale(100)\"><path d=\"M.0123.05L.2.1z\"/></g>"), "<g transform=\"scale(100)\"><path d=\"M.0123.05L.2.1z\"/></g>")
+        try await AEq(try await optimised("<circle r=\"0.0042\"/>"), "<circle r=\".0042\"/>")
+        try await AEq(try await optimised("<g transform=\"matrix(1 0 0 1 0 0)\"><rect width=\"calc(100% - 2px)\" height=\"2.004px\"/></g>"), "<rect width=\"calc(100% - 2px)\" height=\"2\"/>")
+        // A hundred steps of 0.004 are 0.4, not nothing.
+        let steps = try await optimised("<path d=\"M0 0" + String(repeating: "l.004 0", count: 100) + "\"/>")
+        let path = SVGPath(String(steps.dropFirst(9).dropLast(3)))
+        XCTAssertEqual(path.commands.dropFirst().reduce(0) { $0 + $1.numbers[0] }, 0.4, accuracy: 0.0051)
+    }
+
+    func testOptimisingKeepsWhatIsDrawn() async throws {
+        // A style sheet, a <use> and an inherited value each make a "default" mean something.
+        let sheet = "<style>.a{stroke:red}#b{fill:blue}</style><g class=\"a\"><path id=\"b\" stroke=\"none\" d=\"M0 0h9\"/></g>"
+        try await AEq(try await optimised(sheet), sheet)
+        try await AEq(try await optimised("<path style=\"mix-blend-mode:multiply;fill:red\" d=\"M0 0h9\"/>"), "<path style=\"mix-blend-mode:multiply\" d=\"M0 0h9\" fill=\"red\"/>")
+        try await AEq(try await optimised("<path fill=\"rgba(255,0,0,.5)\" d=\"M0 0h9\"/>"), "<path fill=\"rgba(255,0,0,.5)\" d=\"M0 0h9\"/>")
+        try await AEq(try await optimised("<text xml:space=\"preserve\">a  <tspan>b</tspan> <tspan>c</tspan></text>"), "<text xml:space=\"preserve\">a  <tspan>b</tspan> <tspan>c</tspan></text>")
+    }
+
+    func testSwiftUIShapeFollowsTransforms() async throws {
+        func shape(_ inner: String, box: String = "0 0 24 24") async throws -> ToolOutput {
+            try await T.run(SVGToCodeTool.self, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"\(box)\">\(inner)</svg>")
+        }
+        let turned = try await shape("<g transform=\"translate(12 6)\"><rect x=\"1\" width=\"4\" height=\"2\" transform=\"rotate(90)\"/></g>")
+        XCTAssertTrue(turned.text.contains("transform: CGAffineTransform(a: 0, b: 1, c: -1, d: 0, tx: 12, ty: 6))"), turned.text)
+        let moved = try await shape("<circle cx=\"30\" cy=\"40\" r=\"10.00001\"/>", box: "10 20 40 40")
+        XCTAssertTrue(moved.text.contains("CGRect(x: 20, y: 30, width: 20, height: 20)") && moved.text.contains("tx: -10, ty: -20"), moved.text)
+        XCTAssertFalse(moved.text.contains(". ") && moved.text.contains("10.,") || moved.text.contains("20.,"), "10. is not Swift")
+        let flags = try await shape("<path d=\"M0 0a2 2 0 013.5.5Z5 5\"/><text>x</text>")
+        XCTAssertTrue(flags.text.contains("p.addCurve(to: CGPoint(x: 3.5, y: 0.5)"), flags.text)
+        XCTAssertEqual(flags.warnings.count, 2, "\(flags.warnings)")
+        let used = try await shape("<defs><path id=\"a\" d=\"M0 0h4v4z\"/></defs><use href=\"#a\" x=\"3\" y=\"5\"/>")
+        XCTAssertTrue(used.text.contains("tx: 3, ty: 5"), used.text)
+        XCTAssertEqual(used.metadata.first?.value, "1", "what is in <defs> is drawn only where it is used")
+    }
+
+    func testPathDataIsReadAsTheSpecificationSays() {
+        XCTAssertEqual(SVGPath("M1.04.5a8 8 0 01.5.5-1e-1+3 0 1 1 2,2").commands.map(\.numbers), [[1.04, 0.5], [8, 8, 0, 0, 1, 0.5, 0.5], [-0.1, 3, 0, 1, 1, 2, 2]])
+        XCTAssertEqual(String(SVGPath("m1 1 2 2 3 3z").commands.map(\.letter)), "mllz")
+        XCTAssertFalse(SVGPath("M0 0L5").isWhole)
+        XCTAssertFalse(SVGPath("L5 5").isWhole)
+    }
 }

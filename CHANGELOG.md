@@ -5,6 +5,17 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Changed
+- **`bl` keeps every byte where bytes count.** Hashes, checksums, Base64 and its relatives, hex, compression, AES and the String Inspector include the newline that `echo` adds, as `shasum` does. `--out` writes the rows of a tool that answers in rows, and an option that should be a number and is none is refused.
+
+### Fixed
+- **Argon2id and scrypt hashes are ones other programs accept.** Hashes made by earlier versions are still verified.
+- **Numbers keep their digits** in Sort JSON Keys and JSON to Markdown Table. The scripts in your folder are replaced unless you changed them. A script of your own that rounds a number gets a warning.
+- **Converters keep values.** YAML reads `017`, `.5` and `.inf` and merges `<<`; text that YAML would take for something else is quoted. TOML keeps its order, fractions of a second and long numbers. JSON to XML writes one root, every list and names in any script. What a format cannot hold is said in a warning.
+- **.env** references see the line above them, and Compose output keeps its dollars. **JSON to types** writes Python that imports, and names each language accepts. **PHP** keys `1` and `01` stay apart. **Gzip** files joined together all come out.
+- **Read as written:** `1.000,5 MB`, exact byte counts, mail headers in any charset, and accents in PDF417 and Aztec codes.
+- **Cron** runs in both hours when the clocks go back, says when a schedule never runs, and says that six fields begin with seconds.
+
 ## [0.3.0] - 2026-12-25
 
 Tool screens that look like the home page, and wrong results put right.

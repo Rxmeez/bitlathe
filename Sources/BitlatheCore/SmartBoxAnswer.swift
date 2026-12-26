@@ -91,6 +91,7 @@ extension SmartBox {
             return wants == "Contrast vs " ? ["Normal text (AA 4.5, AAA 7)", "Large text (AA 3, AAA 4.5)", "UI components (3)", "Best text colour"] : ["HEX", "RGB", "HSL", "OKLCH", "SwiftUI", "Tailwind (nearest)"]
         case "cidr.calc": return ["Address range", "Netmask", "Host range", "Usable hosts", "Total addresses", "Type"]
         case "cron.parse": return ["Description", "Expression", "Next run", "After that", "Interval"]
+        case "string.inspect" where wants.map { $0.count == 1 && Emoji.isEmoji(Character($0)) } == true: return ["Code points", "UTF-8 bytes", "UTF-16 units"]
         case "string.inspect": return ["Characters (", "Letters", "Words", "Lines", "UTF-8 bytes", "Issues"]
         case "cert.x509": return ["Subject", "Issuer", "Signed by", "Valid from", "Valid until", "Subject Alt Names", "Public key"]
         case "id.generate": return ["Kind", "Timestamp", "Unix milliseconds", "Hex"]

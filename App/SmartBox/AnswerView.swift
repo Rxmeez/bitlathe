@@ -77,7 +77,7 @@ private struct AnswerBody: View {
         if let mistake, !model.showsEdited { note(mistake).padding(.bottom, Space.md) }
         if mistake == nil, !model.showsEdited, let changes = shown.result?.output?.repairs {
             // One value on each line is a format of its own, and nothing was wrong with it.
-            Group { if shown.action.title == "Join into an array" { QuietNote(shown.action.reason) } else { WarningNote([changes]) } }.frame(width: width).padding(.bottom, Space.md)
+            Group { if shown.action.title == "Join into an array" { QuietNote("JSON Lines: one value after another, here as the items of one array.") } else { WarningNote([changes]) } }.frame(width: width).padding(.bottom, Space.md)
         }
         if mistake == nil, !model.showsText, shown.action.tool.id == "regex.test", shown.action.inputOverride == "", let session = shown.session { TryStrip(session: session).frame(width: width).padding(.bottom, Space.md) }
         if model.showsText {

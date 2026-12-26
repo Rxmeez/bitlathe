@@ -528,6 +528,9 @@ public enum SmartBox {
         // Nor is a letter: a sentence or two between short lines ("Hi Sam," "Best," "Ann").
         guard !lines.contains(where: { $0.split(separator: " ").count > 6 && ".!?".contains($0.last ?? " ") }) else { return nil }
         guard wordy * 4 <= lines.count else { return nil }
+        // "We shipped it, finally." is no item either, however short.
+        let sample = String(s.prefix(Detect.shapeSample))
+        if lines.count(where: { $0.contains(", ") || ".!?".contains($0.last ?? " ") }) * 5 >= lines.count * 3, Detect.isWriting(sample) { return nil }
         let repeated = lines.count - Set(lines).count
         let sorted = zip(lines, lines.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }
         return (lines.count, repeated, sorted)

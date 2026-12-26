@@ -65,6 +65,7 @@ final class ProseOrTableTests: XCTestCase {
             XCTAssertNil(CSVViewerTool.detect(text), text)
             let a = try XCTUnwrap(SmartBox.analyse(text, tools: ToolCatalog.all))
             XCTAssertFalse(a.kind == .data && ["csv.viewer", "convert.json-csv"].contains(a.actions.first?.tool.id), "\(a.actions.first?.tool.id ?? "") for \(text)")
+            XCTAssertNotEqual(a.facts.first, "A list", text)
         }
     }
 

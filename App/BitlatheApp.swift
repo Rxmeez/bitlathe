@@ -75,11 +75,5 @@ enum AppearanceController {
         case .light: NSApp.appearance = NSAppearance(named: .aqua)
         case .dark: NSApp.appearance = NSAppearance(named: .darkAqua)
         }
-        #if DEBUG
-        // Screenshot harness, with `NSAppearance.hasIncreasedContrast`: the system's own colours follow too.
-        if UserDefaults.standard.bool(forKey: "BLContrast") {
-            NSApp.appearance = NSAppearance(named: mode == .dark ? .accessibilityHighContrastDarkAqua : .accessibilityHighContrastAqua)
-        }
-        #endif
     }
 }

@@ -72,7 +72,7 @@ enum DebugSteps {
             window.setFrame(NSRect(x: screen.minX, y: max(screen.maxY - sides[1], screen.minY), width: sides[0], height: sides[1]), display: true)
         case "scroll":
             func largest(_ v: NSView) -> [NSScrollView] { ((v as? NSScrollView).map { [$0] } ?? []) + v.subviews.flatMap(largest) }
-            guard let part = Double(value), let root = mainWindow?.contentView,
+            guard let part = Double(value), let root = (NSApp.keyWindow ?? mainWindow)?.contentView,
                   let scroll = largest(root).filter({ !$0.isHiddenOrHasHiddenAncestor }).max(by: { ($0.documentView?.frame.height ?? 0) < ($1.documentView?.frame.height ?? 0) }), let page = scroll.documentView else { return }
             page.scroll(NSPoint(x: 0, y: (page.frame.height - scroll.contentView.bounds.height) * part))
             scroll.reflectScrolledClipView(scroll.contentView)

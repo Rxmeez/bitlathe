@@ -25,7 +25,8 @@ final class SmartBoxGeneratorTests: XCTestCase {
             for m in made { XCTAssertEqual(m.count, size, s); XCTAssertNotNil(m.range(of: fits, options: .regularExpression), "\(s): \(m)") }
         }
         patterns.none(["We need 3 passwords changed, each on a different server, before Monday.", "passwords must be 12 characters with no symbols", "we lost 3 passwords, 12 characters each", "password policy: 12 characters, no spaces", "my pin has 4 digits", "pin 3 of them to the wall",
-                       "two tokens each for the arcade", "string of pearls, 40 long", "no symbols, letters only", "a word with 5 letters and no vowels", "the uuid column", "3 passwords that rhyme", "25 and 30 in hex", "give me 25 in hex"])
+                       "two tokens each for the arcade", "string of pearls, 40 long", "no symbols, letters only", "a word with 5 letters and no vowels", "the uuid column", "3 passwords that rhyme", "25 and 30 in hex"])
+        XCTAssertEqual(try language.first("give me 25 in hex").tool.id, "number.base")
     }
 
     func testOtherThings() async {

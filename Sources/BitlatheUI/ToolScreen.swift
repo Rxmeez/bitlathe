@@ -39,7 +39,7 @@ public struct FavouriteButton: View {
             if inMenu { Button(title, systemImage: isFavourite ? "star.slash" : "star") { toggle() } } else {
                 Button { toggle() } label: { Image(systemName: isFavourite ? "star.fill" : "star") }
                     .buttonStyle(.borderless)
-                    .foregroundStyle(isFavourite ? Color.yellow : Palette.subtle)
+                    .foregroundStyle(isFavourite ? Palette.star : Palette.subtle)
                     .help(title)
                     .accessibilityLabel(title)
             }

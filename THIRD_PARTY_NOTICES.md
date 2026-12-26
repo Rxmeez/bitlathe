@@ -15,6 +15,11 @@ Bitlathe includes or links the following third-party software and data. Each com
 | Mermaid | 11.17.2 | MIT | Diagram rendering in Markdown preview |
 | highlight.js | 11.12.0 | BSD-3-Clause | Code highlighting in previews |
 | EFF Short Wordlist | 1 | CC BY 3.0 US | Diceware passphrases |
+| Solarized palette | as published, December 2026 | MIT | Colours of the Solarized theme |
+| Gruvbox palette | as published, December 2026 | MIT | Colours of the Gruvbox theme |
+| Catppuccin palette | as published, December 2026 | MIT | Colours of the Catppuccin theme |
+| Nord palette | as published, December 2026 | MIT | Colours of the Nord theme |
+| Dracula palette | as published, December 2026 | MIT | Colours of the Dracula theme |
 
 The JavaScript libraries are bundled unmodified as app resources and executed in the system JavaScriptCore engine. Some of them are themselves bundles of further open-source packages. Those are listed in the section "Packages bundled inside the JavaScript files" below.
 
@@ -361,6 +366,38 @@ File: `Sources/BitlatheTools/Resources/Data/eff_short_wordlist.txt`, used by the
 "EFF's Short Wordlist" by the Electronic Frontier Foundation (Joseph Bonneau, 2016) is licensed under the Creative Commons Attribution 3.0 United States licence (https://creativecommons.org/licenses/by/3.0/us/). Source: https://www.eff.org/deeplinks/2016/07/new-wordlists-random-passphrases. The shipped file contains the 1,296 words of the list with the dice-roll numbers removed (one word per line); no words were added or altered.
 
 You are free to share and adapt the material for any purpose, including commercially, provided you give appropriate credit, provide a link to the licence, and indicate if changes were made. The full legal text is at https://creativecommons.org/licenses/by/3.0/us/legalcode.
+
+---
+
+## Theme palettes (MIT)
+
+The themes Solarized, Gruvbox, Catppuccin, Nord and Dracula use the colours their makers publish, with Bitlathe's own surfaces, and with inks darkened or lightened where they could not be read at 4.5:1. No code or artwork of theirs is included, and none of them has approved or sponsors Bitlathe. The Dracula theme's light side is Alucard, from the same repository; nothing is taken from Dracula PRO. Gruvbox states its licence as "MIT/X11" in its README and has no separate licence file. The theme Linen is Bitlathe's own.
+
+* Solarized: https://github.com/altercation/solarized. Copyright (c) 2011 Ethan Schoonover
+* Gruvbox: https://github.com/morhetz/gruvbox. Copyright (c) Pavel Pertsev (morhetz)
+* Catppuccin: https://github.com/catppuccin/palette. Copyright (c) 2021 Catppuccin
+* Nord: https://github.com/nordtheme/nord. Copyright (c) 2016-present Sven Greb <development@svengreb.de> (https://www.svengreb.de)
+* Dracula: https://github.com/dracula/dracula-theme. Copyright (c) 2023 Dracula Theme
+
+```text
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+```
 
 ---
 

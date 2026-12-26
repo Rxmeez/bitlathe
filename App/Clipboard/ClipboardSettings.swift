@@ -102,7 +102,7 @@ private struct ClipboardExplanationSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Image(systemName: "list.clipboard").font(.system(size: 34)).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Image(systemName: "list.clipboard").font(.system(size: 34)).foregroundStyle(Palette.accent).accessibilityHidden(true)
             Text("Turn on developer clipboard history?").font(Typography.title)
             VStack(alignment: .leading, spacing: Space.md) {
                 point("eye", "Bitlathe will check the clipboard about twice a second while it is running.")

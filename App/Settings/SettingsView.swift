@@ -10,11 +10,11 @@ struct SettingsView: View {
     @State private var tab = UserDefaults.standard.string(forKey: "BLSettingsTab") ?? "General"
 
     var body: some View {
-        // Eight tabs at this width fit the toolbar without an overflow (») menu. Editor options live under
-        // Appearance and update checks under General, rather than in tabs of their own.
+        // Eight tabs at this width fit the toolbar without an overflow (») menu. The look of the app and update checks
+        // are under General, rather than in tabs of their own.
         TabView(selection: $tab) {
-            GeneralSettings().frame(width: SettingsMetrics.width, height: 640).tabItem { Label("General", systemImage: "gearshape") }.tag("General")
-            AppearanceSettings().frame(width: SettingsMetrics.width, height: 560).tabItem { Label("Appearance", systemImage: "paintbrush") }.tag("Appearance")
+            GeneralSettings().frame(width: SettingsMetrics.width, height: 720).tabItem { Label("General", systemImage: "gearshape") }.tag("General")
+            EditorSettings().frame(width: SettingsMetrics.width, height: 440).tabItem { Label("Editor", systemImage: "text.cursor") }.tag("Editor")
             DetectionSettings().frame(width: SettingsMetrics.width, height: 520).tabItem { Label("Detection", systemImage: "wand.and.stars") }.tag("Detection")
             HistorySettings().frame(width: SettingsMetrics.width, height: 640).tabItem { Label("History & Privacy", systemImage: "clock.arrow.circlepath") }.tag("History & Privacy")
             ToolsSettings().frame(width: SettingsMetrics.width, height: 560).tabItem { Label("Tools", systemImage: "wrench.and.screwdriver") }.tag("Tools")
@@ -51,6 +51,14 @@ struct GeneralSettings: View {
     var body: some View {
         @Bindable var s = settings
         Form {
+            Section("Look") {
+                ThemeChoice()
+                Picker("Appearance", selection: Binding { s.appearance } set: { ThemeSwitch.choose($0) }) {
+                    ForEach(AppearanceMode.allCases, id: \.self) { Text($0 == .system ? "Follow the system" : $0.title).tag($0) }
+                }
+                if Theme.shown.isStandard { Toggle("Use Bitlathe accent colour", isOn: $s.useAppAccent) }
+                Toggle("Reduce motion", isOn: $s.reduceMotionOverride)
+            }
             Section {
                 Toggle("Open Bitlathe at login", isOn: Binding(get: { SMAppService.mainApp.status == .enabled }, set: { on in setLaunchAtLogin(on) }))
                 if let loginError { Text(loginError).font(.caption).foregroundStyle(Palette.danger) }
@@ -72,6 +80,7 @@ struct GeneralSettings: View {
             UpdatesSection() // release: update checks (Direct build); nothing in the App Store build
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 
     private func setLaunchAtLogin(_ on: Bool) {
@@ -85,18 +94,51 @@ struct GeneralSettings: View {
     }
 }
 
-struct AppearanceSettings: View {
+/// Every theme as it looks on the side that is showing, light or dark.
+private struct ThemeChoice: View {
+    @State private var settings = Settings.shared
+
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.sm) {
+            ForEach(Theme.all) { theme in
+                let isChosen = theme.id == settings.theme
+                let shape = RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous)
+                Button { ThemeSwitch.choose(theme: theme.id) } label: {
+                    VStack(spacing: Space.xs + Space.xxs) {
+                        ThemePreview(theme)
+                            .clipShape(shape)
+                            .overlay(shape.strokeBorder(Palette.edge))
+                            .overlay(shape.inset(by: -3).strokeBorder(isChosen ? Palette.accent : .clear, lineWidth: Layout.focusRing))
+                        Text(theme.name)
+                            .font(.caption.weight(isChosen ? .semibold : .regular))
+                            .foregroundStyle(isChosen ? Palette.text : Palette.subtle)
+                            .lineLimit(1).fixedSize()
+                    }
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("\(theme.name) theme")
+                .accessibilityAddTraits(isChosen ? .isSelected : [])
+            }
+        }
+        .padding(.vertical, Space.xs)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Theme")
+    }
+}
+
+struct EditorSettings: View {
     @State private var settings = Settings.shared
     var body: some View {
         @Bindable var s = settings
         Form {
             Section {
-                Picker("Appearance", selection: $s.appearance) { ForEach(AppearanceMode.allCases, id: \.self) { Text($0.title).tag($0) } }
-                Toggle("Use Bitlathe accent colour", isOn: $s.useAppAccent)
-                Toggle("Reduce motion", isOn: $s.reduceMotionOverride)
-            }
-            Section("Editor") {
-                Picker("Theme", selection: $s.editorTheme) { ForEach(EditorTheme.all) { Text($0.name).tag($0.id) } }
+                Picker("Code colours", selection: $s.editorTheme) {
+                    Text("Same as theme").tag(EditorTheme.sameAsTheme)
+                    Divider()
+                    ForEach(EditorTheme.all.dropFirst()) { Text($0.name).tag($0.id) }
+                }
                 Picker("Font", selection: $s.editorFontName) {
                     ForEach(["SF Mono", "Menlo", "Monaco", "Courier New", "JetBrains Mono", "Fira Code", "Source Code Pro"], id: \.self) { Text($0).tag($0) }
                 }
@@ -114,7 +156,7 @@ struct AppearanceSettings: View {
             }
         }
         .formStyle(.grouped)
-        .onChange(of: settings.appearance) { _, new in AppearanceController.apply(new) }
+        .themedBackground(.page)
     }
 }
 
@@ -173,6 +215,7 @@ struct DetectionSettings: View {
             }
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 }
 
@@ -217,6 +260,7 @@ struct HistorySettings: View {
             }
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 }
 
@@ -241,6 +285,7 @@ struct ToolsSettings: View {
             Button("Show all tools") { s.hiddenTools = [] }
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 }
 
@@ -255,12 +300,14 @@ struct AdvancedSettings: View {
             }
             Button("Import settings…") {
                 if let url = FilePanels.open().first, let data = try? Data(contentsOf: url) {
-                    do { try settings.importJSON(data); message = "Imported." } catch { message = error.localizedDescription }
+                    ThemeSwitch.change {
+                        do { try settings.importJSON(data); message = "Imported." } catch { message = error.localizedDescription }
+                    }
                 }
             }
             Button("Reset to defaults…", role: .destructive) { confirmReset = true }
                 .confirmationDialog("Reset every setting to its default?", isPresented: $confirmReset) {
-                    Button("Reset", role: .destructive) { settings.resetToDefaults(); message = "Settings reset." }
+                    Button("Reset", role: .destructive) { ThemeSwitch.change { settings.resetToDefaults() }; message = "Settings reset." }
                 } message: {
                     Text("This includes the tools you have hidden, their order and your shortcuts. History, favourites and pipelines are kept.")
                 }
@@ -271,5 +318,6 @@ struct AdvancedSettings: View {
             }
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 }

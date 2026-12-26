@@ -379,7 +379,7 @@ private struct JSONTreeRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
-                .fill(selected ? Palette.accent.opacity(0.22) : (highlighted ? Color.yellow.opacity(0.22) : .clear))
+                .fill(selected ? Palette.accent.opacity(0.22) : (highlighted ? Palette.hue(.yellow).opacity(0.22) : .clear))
                 .padding(.horizontal, Space.xs)
         )
         .contentShape(Rectangle())
@@ -410,7 +410,7 @@ private struct JSONTreeRow: View {
         switch node.value {
         case .string: Palette.success
         case .number: Palette.warning
-        case .bool: .purple
+        case .bool: Palette.hue(.purple)
         default: Palette.subtle
         }
     }
@@ -439,12 +439,12 @@ private struct TypeBadge: View {
 
     private var tint: Color {
         switch value {
-        case .null: .gray
-        case .bool: .purple
+        case .null: Palette.hue(.gray)
+        case .bool: Palette.hue(.purple)
         case .number: Palette.warning
         case .string: Palette.success
-        case .array: .blue
-        case .object: .teal
+        case .array: Palette.hue(.blue)
+        case .object: Palette.hue(.teal)
         }
     }
 }

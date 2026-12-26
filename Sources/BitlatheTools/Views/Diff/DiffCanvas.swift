@@ -170,10 +170,10 @@ private final class DiffDropHint: NSView {
     override func draw(_ dirtyRect: NSRect) {
         let accent = NSColor(Palette.accent)
         let box = NSBezierPath(roundedRect: bounds.insetBy(dx: Space.sm, dy: Space.sm), xRadius: Radius.medium, yRadius: Radius.medium)
-        NSColor.textBackgroundColor.withAlphaComponent(0.85).setFill(); box.fill()
+        DiffTheme.nsBackground.withAlphaComponent(0.85).setFill(); box.fill()
         accent.withAlphaComponent(0.1).setFill(); box.fill()
         accent.setStroke(); box.lineWidth = 2; box.stroke()
-        let label = NSAttributedString(string: text, attributes: [.font: NSFont.preferredFont(forTextStyle: .headline), .foregroundColor: NSColor.labelColor])
+        let label = NSAttributedString(string: text, attributes: [.font: NSFont.preferredFont(forTextStyle: .headline), .foregroundColor: Palette.nsText])
         let size = label.size()
         label.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
     }
@@ -190,16 +190,16 @@ final class DiffMapView: NSView {
         // When everything is on screen the marks line up with the rows themselves.
         let scale = fits ? 1 : bounds.height / doc.contentHeight
         if !fits {
-            NSColor.labelColor.withAlphaComponent(0.1).setFill()
+            Palette.nsText.withAlphaComponent(0.1).setFill()
             let thumb = NSRect(x: 1, y: clip.bounds.minY * scale, width: bounds.width - 2, height: max(Space.lg, clip.bounds.height * scale))
             NSBezierPath(roundedRect: thumb, xRadius: Space.xxs, yRadius: Space.xxs).fill()
         }
         let half = (bounds.width - Space.xs) / 2
         for (i, m) in doc.blockMarks.enumerated() {
             let y = m.rect.minY * scale, h = max(3, m.rect.height * scale)
-            if m.moves { NSColor.systemIndigo.withAlphaComponent(0.6).setFill(); NSRect(x: Space.xxs, y: y, width: half * 2, height: h).fill() }
-            if m.removes { NSColor.systemRed.setFill(); NSRect(x: Space.xxs, y: y, width: half, height: h).fill() }
-            if m.adds { NSColor.systemGreen.setFill(); NSRect(x: Space.xxs + half, y: y, width: half, height: h).fill() }
+            if m.moves { Palette.moved.withAlphaComponent(0.6).setFill(); NSRect(x: Space.xxs, y: y, width: half * 2, height: h).fill() }
+            if m.removes { Palette.removed.setFill(); NSRect(x: Space.xxs, y: y, width: half, height: h).fill() }
+            if m.adds { Palette.added.setFill(); NSRect(x: Space.xxs + half, y: y, width: half, height: h).fill() }
             if i == doc.currentBlock {
                 NSColor(Palette.accent).setStroke()
                 let ring = NSBezierPath(rect: NSRect(x: 1, y: y - 1.5, width: bounds.width - 2, height: h + 3))

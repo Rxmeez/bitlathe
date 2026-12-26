@@ -254,7 +254,7 @@ not either.
 (TextKit 1, non-contiguous layout for large files) with a line-number ruler,
 regex-based syntax highlighting for the ~15 languages tools emit, error
 underlines, invisibles, the system find bar (⌘F / find & replace), bracket
-matching, font zoom and six themes. We evaluated CodeEditSourceEditor
+matching, font zoom and code colours for every theme. We evaluated CodeEditSourceEditor
 (Tree-sitter) and STTextView; both are good but pull in large dependency graphs
 and chase the newest Xcode, and the 100+ tools mostly show *output* where
 Tree-sitter's incremental parsing adds little. The whole editor is behind the

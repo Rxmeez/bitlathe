@@ -66,7 +66,7 @@ final class PaletteContrastTests: XCTestCase {
     func testTheMainButtonsWordsCanBeRead() throws {
         for name in [NSAppearance.Name.aqua, .darkAqua] {
             let look = try XCTUnwrap(NSAppearance(named: name))
-            for accent in [Palette.appAccentLight, Palette.appAccentDark, Color(nsColor: .systemBlue)] {
+            for accent in [StandardPalette.appAccentLight, StandardPalette.appAccentDark, Color(nsColor: .systemBlue)] {
                 let fill = drawn(Color.black.opacity(MainButtonStyle.shade), over: drawn(accent, over: (1, 1, 1), look), look)
                 XCTAssertGreaterThanOrEqual(contrast((1, 1, 1), fill), 4.5, "white on \(accent), \(name.rawValue)")
             }

@@ -132,7 +132,7 @@ extension SmartBox {
             // Not where it holds something back: "with except the first" would look for those words, and "and keep the blank
             // lines" is the opposite of what the rules know about blank lines.
             for link in ["and", "with"] where beside != nil && !holdsBack(clause) {
-                if case let r = reading(whole("\(main) \(link) \(clause)")), let b = r.command?.actions.first ?? r.intent?.actions.first, b.unmet == nil, !b.opensTool, b.key != a.key { return r }
+                if case let r = reading(whole("\(main) \(link) \(clause)")), let b = r.command?.actions.first ?? r.intent?.actions.first, b.unmet == nil, !b.opensTool, b.key != a.key, !looks(for: clause, b) { return r }
             }
             return saying(isSeenTo(clause, by: a) ? nil : clause, r)
         }
@@ -143,6 +143,11 @@ extension SmartBox {
     private static func inline(_ text: String) -> (words: String, data: String)? {
         guard text.utf8.count <= 20_000, text.contains(": "), let m = text.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: /([A-Za-z][^:{}<>=\n]{8,160}):\s+(\S.*)/), !m.1.contains("://") else { return nil }
         return (String(m.1), String(m.2))
+    }
+
+    /// "with drop the ones with foo" is read as lines that have those words in them. What is to be done is never what to look for.
+    private static func looks(for clause: String, _ a: Action) -> Bool {
+        clause.contains(" ") && a.options.values.contains { $0.stringValue.caseInsensitiveCompare(clause) == .orderedSame }
     }
 
     private static func holdsBack(_ clause: String) -> Bool {

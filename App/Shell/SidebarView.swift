@@ -31,52 +31,53 @@ struct SidebarView: View {
                     Section { Label("Clipboard", systemImage: "list.clipboard").tag(ClipboardMonitor.sidebarID) }
                 }
                 if !model.favourites.isEmpty {
-                    Section("Favourites") { toolRows(ids: model.favourites, section: "fav") }
+                    Section { toolRows(ids: model.favourites, section: "fav") } header: { ListHeading("Favourites") }
                 }
                 if model.settings.showFrequentlyUsed, !model.frequent.isEmpty {
-                    Section("Frequently used") { toolRows(ids: model.frequent, section: "freq") }
+                    Section { toolRows(ids: model.frequent, section: "freq") } header: { ListHeading("Frequently used") }
                 }
                 ForEach(ToolCategory.allCases.filter { $0 != .scripting }) { category in
                     let tools = model.tools(in: category)
                     if !tools.isEmpty {
-                        Section(category.title) { ForEach(tools) { ToolRow(tool: $0) } }
+                        Section { ForEach(tools) { ToolRow(tool: $0) } } header: { ListHeading(category.title) }
                     }
                 }
                 // pipelines: saved pipelines + "New Pipeline"
-                Section("Pipelines") {
+                Section {
                     ForEach(model.pipelines.pipelines) { p in
                         if let tool = model.registry.tool(p.toolID) { ToolRow(tool: tool) }
                     }
                     Button { model.pipelines.create() } label: {
                         Label { Text("New Pipeline") } icon: { Image(systemName: "plus").frame(width: Space.xl - Space.xs, alignment: .center) }
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Palette.secondary)
                     }
                     .buttonStyle(.plain)
                     .help("New Pipeline (⌥⌘N)")
-                }
+                } header: { ListHeading("Pipelines") }
                 let extras = model.visibleTools.filter { $0.kind == .script } // pipelines: pipelines have their own section
                 if !extras.isEmpty {
-                    Section("Scripts") { ForEach(extras) { ToolRow(tool: $0) } }
+                    Section { ForEach(extras) { ToolRow(tool: $0) } } header: { ListHeading("Scripts") }
                 }
             } else {
-                Section("Results") {
-                    if model.filteredTools.isEmpty { Text("No tool matches “\(model.searchText)”").foregroundStyle(.secondary) }
+                Section {
+                    if model.filteredTools.isEmpty { Text("No tool matches “\(model.searchText)”").foregroundStyle(Palette.secondary) }
                     ForEach(model.filteredTools) { ToolRow(tool: $0) }
-                }
+                } header: { ListHeading("Results") }
             }
         }
         .listStyle(.sidebar)
+        .themedBackground(.chrome)
         .searchable(text: $model.searchText, placement: .sidebar, prompt: "Search tools")
         .safeAreaInset(edge: .bottom) {
             HStack {
                 Text(model.searchText.isEmpty ? "\(model.visibleTools.count) tools" : "\(model.filteredTools.count) of \(model.visibleTools.count) tools")
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.caption).foregroundStyle(Palette.secondary).monospacedDigit()
                 Spacer()
                 SettingsLink { Image(systemName: "gearshape") }.buttonStyle(.borderless).help("Settings (⌘,)").accessibilityLabel("Settings")
             }
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.xs)
-            .background(.bar)
+            .background(Palette.bar)
         }
     }
 
@@ -102,7 +103,7 @@ struct ToolRow: View {
         Label {
             VStack(alignment: .leading, spacing: 0) {
                 Text(tool.name)
-                if !model.searchText.isEmpty { Text(tool.summary).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if !model.searchText.isEmpty { Text(tool.summary).font(.caption).foregroundStyle(Palette.secondary).lineLimit(1) }
             }
         } icon: {
             // Scaled to fit so wide symbols (e.g. "abc", "123") keep the label column aligned.

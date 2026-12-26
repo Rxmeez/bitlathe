@@ -25,7 +25,7 @@ struct AnswerHeader: View {
             }
             // Over an answer that says it all by itself, only what it is an answer to: enough to notice that it was misread.
             Text(title(error: error, isOriginal: isOriginal, isEdited: isEdited))
-                .font(isQuiet ? .callout.weight(.medium) : Typography.title).foregroundStyle(isQuiet ? Palette.subtle : .primary).lineLimit(1)
+                .font(isQuiet ? .callout.weight(.medium) : Typography.title).foregroundStyle(isQuiet ? Palette.subtle : Palette.text).lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
                 .layoutPriority(1)
             // Of a mistake the title and the note under it say all there is to say.
@@ -247,7 +247,7 @@ private struct FooterButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(title).foregroundStyle(hovering ? Color.primary : Palette.subtle)
+                Text(title).foregroundStyle(hovering ? Palette.text : Palette.subtle)
                 Keycap(keys)
             }
             .font(.callout)
@@ -271,7 +271,7 @@ private struct AlternativeChip: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(title).foregroundStyle(isSelected || hovering ? Color.primary : Palette.subtle).lineLimit(1)
+                Text(title).foregroundStyle(isSelected || hovering ? Palette.text : Palette.subtle).lineLimit(1)
                 Keycap("⌘\(index + 1)")
             }
             .font(.callout)

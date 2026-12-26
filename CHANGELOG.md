@@ -7,9 +7,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [0.3.0] - 2026-12-26
 
-Tool screens that look like the home page, and wrong results put right.
+Seven themes, tool screens that look like the home page, undo that never loses a text, and wrong results put right.
 
 ### Added
+
+- **Themes.** Settings > General shows seven, each as a small picture of itself: Bitlathe, Linen, Solarized, Gruvbox, Catppuccin, Nord and Dracula. A theme changes every window together, with its text, accent, warnings, comparisons and code, and has a light and a dark side, so following the system works with all of them. In `⌘K`, type `theme`, `dark` or a theme's name: each shows while you move through the rows, `↩` keeps it and `Esc` puts back what you had.
 - **A pasted patch is shown like a comparison:** file by file, with what was added and removed in each, changed words marked, and new, deleted and renamed files named. Text Diff shows a patch the same way.
 - **Text Diff knows what only moved.** A block that stands somewhere else is marked "Moved from line 7" in a quiet colour of its own and counted as moved, not as removed and added. The patch you copy is the same as before.
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
@@ -38,7 +40,6 @@ Tool screens that look like the home page, and wrong results put right.
 
 ### Changed
 - **Differences you cannot see are named in a sentence:** "Changed has 2 more spaces at the start of line 2 and a space at the end of line 3".
-- **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
 - **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
 - **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.
 - **CSV is a table and Markdown a page**, on the home page as well. A click on a column's title sorts, and Copy CSV follows. Copy HTML copies the page.
@@ -74,10 +75,24 @@ Tool screens that look like the home page, and wrong results put right.
 - **`bl` keeps every byte where bytes count.** Hashes, checksums, Base64 and its relatives, hex, compression, AES and the String Inspector include the newline that `echo` adds, as `shasum` does. `--out` writes the rows of a tool that answers in rows, and an option that should be a number and is none is refused.
 - **`Tab` moves to Copy, the options and the rest**, and back to the text. It indents only in a source of several lines that you are writing in. `⌃Tab` always moves.
 - **In a small window the inspector makes room** for the tool, so nothing is cut off.
-- **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
+- **The editor theme is now called Code colours** (Settings > Editor) and follows the theme. One that you chose before is kept. Inks in them that were too faint are a little stronger.
+- **Settings:** light or dark, the accent colour and "Reduce motion" are in General, beside the themes. "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
 
+- **`⌘Z` no longer crashes the app** after changing from one screen to another. A text that was replaced as a whole, by Clear or a sample, comes back with it.
+- **No text vanishes without a way back.** `⌘Z` and `⇧⌘Z` work after a visit to a tool, after a tool was cleared, and in a comparison. The text of a window closed with `⌘W` is in the next one, or one `⌘Z` away.
+- **Copy copies the thing itself.** A fake card number comes without its column's name, and answers such as "No matches" have no Copy button.
+- **`⌃⌘S` shows and hides the sidebar**, and is in the View menu. `Esc` closes Find with one press.
+- **A bracket is not a document.** `data["user"]["id"]` in a stack trace, code or a sentence no longer turns into "Formatted JSON". JSON is taken out of a text only when the text carries it, and what was left out, such as the time and level of a log line, is said.
+- **A letter is not a table**, however many commas its lines have. Real CSV with sentences in its cells still is one.
+- **"Self-signed" is a fact, not a fault.** A certificate is "Invalid" when it has expired, is not valid yet, or its signature does not match. Small remarks do not make an `.env` file invalid either, nor JSON Lines suspect.
+- **"2 years 7 months ago"** is no longer "3 years ago", in every tool.
+- The facts beside a token no longer repeat its payload, and a family emoji is no longer reported as hidden characters.
+- **An extra clause no longer loses the request.** The part that is known is done, and the rest is named under "Not done". Words beside pasted data are treated the same way, and every format is understood before or after it: `as yaml pls {…}`.
+- **No quotation marks nobody wrote** around escaped text, and slugs turn accents into plain letters unless told to keep them.
+- **`sha256 of` waits for its text** instead of hashing the word "of".
+- **Addresses are read as browsers read them.** `tags[]=a` no longer leaves `caf%C3%A9` undecoded or encodes it twice, names from other alphabets, IPv6, `mailto:` and `data:` are taken apart, and a name that comes twice keeps both values. One broken code (`%zz`) stays as it is and is named; everything else is decoded, also in URL Decode and in queries.
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **The colours of code.** Built-in types such as `string` and `number` look like every other type, and a raw string or one over several lines is one piece, whatever is in it.
 - **The RegExp Tester's pattern, text and table share their edges**, and matches and groups have the same colours in the text as in the table.

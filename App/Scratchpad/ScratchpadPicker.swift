@@ -69,9 +69,9 @@ struct ScratchpadPicker: View {
             .padding(.vertical, Space.sm)
         }
         .frame(width: PickerMetrics.width)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+        .background(Palette.floating, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.separator))
-        .shadow(color: .black.opacity(PickerMetrics.shadow), radius: Space.xl, y: Space.md)
+        .shadow(color: Palette.shadow(PickerMetrics.shadow), radius: Space.xl, y: Space.md)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Tool picker")
         .onChange(of: query) { selection = 0 }
@@ -120,18 +120,18 @@ struct ScratchpadPicker: View {
             Image(systemName: tool.symbol)
                 .font(.system(size: 13))
                 .frame(width: PickerMetrics.iconSize, height: PickerMetrics.iconSize)
-                .background(selected ? Color.white.opacity(0.2) : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .background(selected ? Palette.onAccent.opacity(0.2) : Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .accessibilityHidden(true)
             Text(tool.name).fontWeight(.medium).lineLimit(1)
-            Text(tool.summary).foregroundStyle(selected ? Color.white.opacity(0.8) : Palette.subtle).lineLimit(1)
+            Text(tool.summary).foregroundStyle(selected ? Palette.onAccent.opacity(0.8) : Palette.subtle).lineLimit(1)
             Spacer(minLength: 0)
-            if tool.id == model.lastToolID { Text("last").font(.caption2).foregroundStyle(selected ? Color.white.opacity(0.8) : Palette.subtle) }
+            if tool.id == model.lastToolID { Text("last").font(.caption2).foregroundStyle(selected ? Palette.onAccent.opacity(0.8) : Palette.subtle) }
         }
         .font(.callout)
-        .foregroundStyle(selected ? Color.white : .primary)
+        .foregroundStyle(selected ? Palette.onAccent : Palette.text)
         .padding(.horizontal, Space.md)
         .frame(height: PickerMetrics.rowHeight)
-        .background(selected ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .background(selected ? Palette.accent : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(selected ? .isSelected : [])

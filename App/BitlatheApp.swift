@@ -12,6 +12,7 @@ struct BitlatheApp: App {
             MainWindowRoot()
                 .frame(minWidth: Layout.minWindow.width, minHeight: Layout.minWindow.height)
                 .toastOverlay()
+                .themed()
                 .background(MainWindowOpenerCapture()) // menubar:
                 .capturesOpenWindow() // url-scheme:
                 // scratchpad: DEBUG screenshot harness hook (no-op in release)
@@ -24,7 +25,7 @@ struct BitlatheApp: App {
 
         // scratchpad: single large autosaved editor with the in-place tool picker
         Window("Scratchpad", id: ScratchpadWindow.id) {
-            ScratchpadView(model: ScratchpadModel.shared)
+            ScratchpadView(model: ScratchpadModel.shared).themedText().themed()
         }
         .defaultSize(ScratchpadView.defaultSize)
         .keyboardShortcut("p", modifiers: [.command, .option])
@@ -34,11 +35,12 @@ struct BitlatheApp: App {
             ToolWindowRoot(value: value)
                 .frame(minWidth: Layout.minWindow.width, minHeight: Layout.minWindow.height)
                 .toastOverlay()
+                .themed()
         }
         .defaultSize(width: 1100, height: 760)
 
         Settings {
-            SettingsView().environment(AppModel.shared)
+            SettingsView().environment(AppModel.shared).themedText().themed()
         }
     }
 }

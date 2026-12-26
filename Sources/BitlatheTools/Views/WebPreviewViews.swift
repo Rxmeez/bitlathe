@@ -273,8 +273,8 @@ extension MarkdownPreviewTool {
     /// The page without margins, on the screen's own background, so that it starts where the title above it does.
     @MainActor
     static func flush(_ page: String, dark: Bool) -> String {
-        let background = String(format: "#%06X", Surface.plain.background(EditorTheme.named(Settings.shared.editorTheme), dark: dark))
-        let style = "<style>html, body { background: \(background) !important; } body { max-width: none; margin: 0; padding: 0 0 \(Int(Space.xl))px; } body > :first-child { margin-top: 0; }</style>"
+        let background = String(format: "#%06X", Surface.plain.background(EditorTheme.current, dark: dark))
+        let style = "<style>html, body { background: \(background) !important; } body { max-width: none; margin: 0; padding: 0 0 \(Int(Space.xl))px; } body > :first-child { margin-top: 0; } \(Theme.shown.css(dark: dark) ?? "")</style>"
         return page.replacingOccurrences(of: "</head>", with: style + "</head>")
     }
 

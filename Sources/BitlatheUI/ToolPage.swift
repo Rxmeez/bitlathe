@@ -526,7 +526,7 @@ public enum MetadataSummary {
     }
 
     /// The same with errors and warnings in their colours.
-    public static func line(_ rows: [MetaRow]) -> Text? {
+    @MainActor public static func line(_ rows: [MetaRow]) -> Text? {
         let facts = facts(rows)
         guard var line = facts.first.map({ coloured($0) }) else { return nil }
         for fact in facts.dropFirst() { line = Text("\(line)\(Text(separator).foregroundStyle(Palette.subtle))\(coloured(fact))") }
@@ -535,7 +535,7 @@ public enum MetadataSummary {
 
     private static let separator = "  ·  "
 
-    private static func coloured(_ fact: (words: String, style: MetaRow.Style)) -> Text {
+    @MainActor private static func coloured(_ fact: (words: String, style: MetaRow.Style)) -> Text {
         Text(fact.words).foregroundStyle(fact.style == .danger ? Palette.danger : fact.style == .warning ? Palette.warning : Palette.subtle)
     }
 

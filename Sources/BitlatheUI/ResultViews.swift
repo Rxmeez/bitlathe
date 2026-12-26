@@ -259,13 +259,13 @@ struct FactLine: View {
 }
 
 extension MetaRow.Style {
-    var color: Color {
+    @MainActor var color: Color {
         switch self {
         case .success: Palette.success
         case .warning: Palette.warning
         case .danger: Palette.danger
         case .muted: Palette.subtle
-        case .plain, .mono: .primary
+        case .plain, .mono: Palette.text
         }
     }
 }

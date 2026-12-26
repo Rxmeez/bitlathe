@@ -187,16 +187,16 @@ struct DiagramGeometry {
 extension Diagram.Tone {
     var color: Color {
         switch self {
-        case .trigger: .purple
+        case .trigger: Palette.hue(.purple)
         case .job: Palette.accent
-        case .network: .teal
-        case .workload: .blue
-        case .config: .orange
-        case .secret: .pink
-        case .storage: .brown
-        case .identity: .green
-        case .policy: .indigo
-        case .other: .gray
+        case .network: Palette.hue(.teal)
+        case .workload: Palette.hue(.blue)
+        case .config: Palette.hue(.orange)
+        case .secret: Palette.hue(.pink)
+        case .storage: Palette.hue(.brown)
+        case .identity: Palette.hue(.green)
+        case .policy: Palette.hue(.indigo)
+        case .other: Palette.hue(.gray)
         }
     }
 }
@@ -338,7 +338,7 @@ struct DiagramCard: View {
             RoundedRectangle(cornerRadius: 2).fill(tone).frame(width: 3).padding(.vertical, DiagramMetrics.padding)
                 .opacity(node.external ? 0.4 : 1)
         }
-        .shadow(color: .black.opacity(selected ? 0.18 : 0.06), radius: selected ? 8 : 3, y: selected ? 3 : 1)
+        .shadow(color: Palette.shadow(selected ? 0.18 : 0.06), radius: selected ? 8 : 3, y: selected ? 3 : 1)
         .contentShape(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
         .onHover { hovering = $0 }
         .help(node.subtitle.map { "\(node.title), \($0)" } ?? node.title)

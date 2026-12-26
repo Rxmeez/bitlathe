@@ -161,6 +161,14 @@ struct QuickPanelView: View {
     var close: () -> Void
 
     var body: some View {
+        Group {
+            // Two of them: a colour for all text, even the usual one, would change symbols that lie on the system's material.
+            if Theme.shown.isStandard { panel } else { panel.foregroundStyle(Palette.text) }
+        }
+        .themed()
+    }
+
+    private var panel: some View {
         VStack(alignment: .leading, spacing: Space.md) {
             if let current = model.current {
                 header(current)
@@ -173,7 +181,7 @@ struct QuickPanelView: View {
         }
         .padding(Space.lg)
         .frame(width: 420)
-        .background(.regularMaterial)
+        .background(Palette.floating)
         .clipShape(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.separator, lineWidth: 0.5))
         // Hidden buttons own the keyboard shortcuts (the panel is key but never activates the app).

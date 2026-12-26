@@ -136,9 +136,9 @@ struct RegexView: View {
             Text(flag)
                 .font(.system(.callout, design: .monospaced).weight(.medium))
                 .frame(width: Space.xl, height: Space.xl)
-                .background(on ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .background(on ? Palette.accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(on ? .clear : Palette.edge))
-                .foregroundStyle(on ? Color.primary : Palette.subtle)
+                .foregroundStyle(on ? Palette.text : Palette.subtle)
         }
         .buttonStyle(.plain)
         .help(help)

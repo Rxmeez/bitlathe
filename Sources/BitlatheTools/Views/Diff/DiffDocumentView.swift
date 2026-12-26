@@ -209,7 +209,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         enum Tone: Int, CaseIterable {
             case plain, old, new, moved
             /// Strong at low strength, behind text.
-            var wash: NSColor { switch self { case .plain: .clear; case .old: .systemRed; case .new: .systemGreen; case .moved: .systemIndigo } }
+            @MainActor var wash: NSColor { switch self { case .plain: .clear; case .old: Palette.removed; case .new: Palette.added; case .moved: Palette.moved } }
         }
         let background, text, quiet, danger, success, accent, filler, separator, fold, selection: NSColor
         /// Token colours on a line of each tone, made to be readable there.
@@ -220,13 +220,13 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             background = NSColor(hex: c.background); text = NSColor(hex: c.text)
             quiet = NSColor(Palette.subtle); danger = NSColor(Palette.danger); success = NSColor(Palette.success)
             accent = NSColor(Palette.accent)
-            filler = NSColor.labelColor.withAlphaComponent(dark ? 0.08 : 0.07)
+            filler = Palette.nsText.withAlphaComponent(dark ? 0.08 : 0.07)
             separator = NSColor(Palette.separator)
-            fold = NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04)
-            selection = active ? .selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor
+            fold = Palette.nsText.withAlphaComponent(dark ? 0.05 : 0.04)
+            selection = active ? Palette.selection : Palette.idleSelection
             let (background, text) = (background, text)
             tokens = Tone.allCases.map { tone in
-                let behind = tone == .plain ? background : background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: tone.wash.usingColorSpace(.sRGB) ?? .gray) ?? background
+                let behind = tone == .plain ? background : background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: tone.wash.usingColorSpace(.sRGB) ?? background) ?? background
                 return Dictionary(uniqueKeysWithValues: Highlighter.Token.allCases.map { t in
                     let own = NSColor(hex: Highlighter.color(for: t, c))
                     // Towards the text colour just as far as reading it takes, so a keyword stays recognisable.
@@ -326,7 +326,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         (hover ? c.accent.withAlphaComponent(0.14) : c.fold).setFill()
         band.fill()
         let label = "\(hover ? "Show " : "")\(count.formatted()) unchanged lines"
-        let text = NSAttributedString(string: label, attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1), .foregroundColor: hover ? NSColor.labelColor : c.quiet])
+        let text = NSAttributedString(string: label, attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1), .foregroundColor: hover ? Palette.nsText : c.quiet])
         let size = text.size()
         let icon = NSImage(systemSymbolName: "chevron.up.chevron.down", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 9, weight: .medium).applying(.init(paletteColors: [hover ? .labelColor : c.quiet])))
@@ -730,7 +730,7 @@ extension DiffDocumentView: SearchableView, @preconcurrency NSTextFinderClient {
     func drawCharacters(in range: NSRange, forContentView view: NSView) {
         guard let (part, line, shown) = place(range), let at = rects(forCharacterRange: range)?.first?.rectValue else { return }
         _ = part
-        NSAttributedString(string: line.text.substring(with: shown), attributes: [.font: measure.font, .foregroundColor: NSColor.black]).draw(at: NSPoint(x: at.minX, y: at.minY + Space.xxs))
+        NSAttributedString(string: line.text.substring(with: shown), attributes: [.font: measure.font, .foregroundColor: Palette.foundText]).draw(at: NSPoint(x: at.minX, y: at.minY + Space.xxs))
     }
 }
 

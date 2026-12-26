@@ -12,7 +12,7 @@ public struct SwatchDot: View {
         RoundedRectangle(cornerRadius: 5, style: .continuous)
             .fill(color)
             .background(CheckerboardBackground().clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous)))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.primary.opacity(0.15)))
+            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(Palette.text.opacity(0.15)))
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }

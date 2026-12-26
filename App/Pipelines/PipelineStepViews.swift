@@ -95,7 +95,7 @@ struct StepCardView: View {
                 .draggable(step.id.uuidString) {
                     Label(tool?.name ?? step.toolID, systemImage: tool?.symbol ?? "questionmark")
                         .padding(Space.sm)
-                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.small))
+                        .background(Palette.floating, in: RoundedRectangle(cornerRadius: Radius.small))
                 }
                 .accessibilityLabel("Reorder handle")
             Text("\(index + 1)")

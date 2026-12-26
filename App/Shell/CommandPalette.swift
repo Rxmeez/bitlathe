@@ -14,6 +14,10 @@ struct PaletteItem: Identifiable {
     var shortcut: String?
     /// Somebody's own text rather than a name: shown monospaced.
     var isText = false
+    /// A theme's colours, shown on its row.
+    var theme: Theme?
+    /// Shows what choosing the row would do, for as long as it is the selected one.
+    var preview: (@MainActor () -> Void)?
     /// Query used to bold matched characters in `title`.
     var highlight = ""
     let perform: @MainActor () -> Void
@@ -52,7 +56,7 @@ struct CommandPaletteOverlay: View {
             if model.showPalette {
                 GeometryReader { geo in
                     ZStack(alignment: .top) {
-                        Color.black.opacity(PaletteMetrics.dim)
+                        Palette.dim(PaletteMetrics.dim)
                             .contentShape(Rectangle())
                             .onTapGesture { model.closePalette() }
                             .accessibilityHidden(true)
@@ -65,6 +69,8 @@ struct CommandPaletteOverlay: View {
             }
         }
         .animation(Motion.animation(Motion.fast), value: model.showPalette)
+        // Closed any way but by choosing: what was only being looked at goes.
+        .onChange(of: model.showPalette) { if !model.showPalette { ThemeSwitch.show() } }
     }
 }
 
@@ -96,7 +102,7 @@ struct CommandPalette: View {
         // Solid, not a material: over the dimmed window a material turns a muddy grey in light mode.
         .background(Palette.chrome, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.separator))
-        .shadow(color: .black.opacity(PaletteMetrics.shadow), radius: Space.xl, y: Space.md)
+        .shadow(color: Palette.shadow(PaletteMetrics.shadow), radius: Space.xl, y: Space.md)
         .background(quickPickButtons(flat))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Search or ask")
@@ -114,8 +120,16 @@ struct CommandPalette: View {
         }
         .onChange(of: query) {
             pointer = NSEvent.mouseLocation
-            sections = buildSections()
-            selection = 0
+            let new = buildSections(), items = new.flatMap(\.items)
+            sections = new
+            // Among all the themes it starts from the one in use, so that looking begins where the person is.
+            selection = items.first?.preview == nil ? 0 : items.firstIndex { $0.preview != nil && $0.subtitle == Self.inUse && Self.names($0, query) } ?? 0
+        }
+        // At once when moving through the rows; after a pause while typing, or each letter could show another theme.
+        .onChange(of: selection) { if NSApp.currentEvent?.type != .keyDown || Self.isArrow(NSApp.currentEvent) { showSelected() } }
+        .task(id: query) {
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+            showSelected()
         }
         .onExitCommand { model.closePalette() }
     }
@@ -198,7 +212,7 @@ struct CommandPalette: View {
     /// What Return does to the selected row, in words.
     private func hints(_ flat: [PaletteItem]) -> some View {
         HStack(spacing: Space.lg) {
-            hint("↩", flat.indices.contains(selection) && flat[selection].id.hasPrefix("ask:") && flat[selection].id != "ask:box" ? "Show the answer" : "Open")
+            hint("↩", flat.indices.contains(selection) && flat[selection].id.hasPrefix("ask:") && flat[selection].id != "ask:box" ? "Show the answer" : flat.indices.contains(selection) && flat[selection].preview != nil ? "Use" : "Open")
             hint("↑↓", "Move")
             hint("esc", "Close")
             Spacer()
@@ -242,7 +256,17 @@ struct CommandPalette: View {
         if items.indices.contains(selection) { run(items[selection]) }
     }
 
+    private static let inUse = "In use"
+    private static func isArrow(_ event: NSEvent?) -> Bool { event.map { [125, 126].contains($0.keyCode) } ?? false }
+
+    private func showSelected() {
+        let items = flat
+        if items.indices.contains(selection), let preview = items[selection].preview { preview() } else { ThemeSwitch.show() }
+    }
+
     private func run(_ item: PaletteItem) {
+        // It is on screen already: chosen before the palette goes, so that nothing changes back in between.
+        if item.preview != nil { item.perform(); model.closePalette(); return }
         model.closePalette(refocus: false)
         // Let the palette finish dismissing before the action (file panels, tool switch) takes over.
         Task { @MainActor in
@@ -288,16 +312,30 @@ struct CommandPalette: View {
         // An action named outright ("settings", "back") goes above tools that only mention the word.
         // Where both are guesses the app's own few names are the safer one: "setings".
         let actionFirst = isGuess ? !actions.isEmpty : Double(actions.first?.score ?? 0) > (hits.first?.score ?? 0) + 200
-        if actionFirst { add("Actions", actions.map(\.item), to: &out) }
+        if actionFirst { addActions(actions, q, to: &out) }
         add(isGuess ? "Perhaps you mean" : "Tools", toolItems, to: &out)
         if let request, namesTool { add("Answer", [request], to: &out) }
-        if !actionFirst { add("Actions", actions.map(\.item), to: &out) }
+        if !actionFirst { addActions(actions, q, to: &out) }
         add("Recent inputs", inputs, to: &out)
         if request == nil, out.isEmpty || q.contains(" ") {
             add(out.isEmpty ? "No tool or action is called that" : "Or", [boxItem(q)], to: &out)
         }
         return out
     }
+
+    /// Themes stand together, in the order they have in Settings: a list to walk through, and not one that is sorted by letters.
+    private func addActions(_ actions: [(score: Int, item: PaletteItem)], _ q: String, to out: inout [PaletteSection]) {
+        let looks = actions.filter { $0.item.preview != nil }, others = actions.filter { $0.item.preview == nil }
+        let order = Dictionary(uniqueKeysWithValues: lookItems.enumerated().map { ($1.0.id, $0) })
+        let inOrder = looks.map(\.item).sorted { (Self.names($0, q) ? 0 : 1, order[$0.id] ?? 0) < (Self.names($1, q) ? 0 : 1, order[$1.id] ?? 0) }
+        let isFirst = (looks.map(\.score).max() ?? 0) >= (others.map(\.score).max() ?? 0)
+        if isFirst { add("Look", inOrder, to: &out) }
+        add("Actions", others.map(\.item), to: &out)
+        if !isFirst { add("Look", inOrder, to: &out) }
+    }
+
+    /// "dark" is in "Dark appearance", and only among the other words for "Light appearance".
+    private static func names(_ item: PaletteItem, _ q: String) -> Bool { item.title.localizedCaseInsensitiveContains(q.trimmed()) }
 
     private func add(_ title: String, _ items: [PaletteItem], to out: inout [PaletteSection]) {
         if !items.isEmpty { out.append(PaletteSection(title: title, items: items)) }
@@ -399,8 +437,28 @@ struct CommandPalette: View {
         if let offer = model.clipboardOffer {
             action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect clipboard") { model.openClipboardInBox() }
         }
+        if isSearching { list += lookItems }
         action("settings", "Settings…", "gearshape", "⌘,", "preferences") { open() }
         return list
+    }
+
+    /// Every theme, and light or dark. Each shows itself while it is selected.
+    private var lookItems: [(PaletteItem, String)] {
+        let settings = Settings.shared
+        let themes = Theme.all.map { theme in
+            (PaletteItem(id: "theme:" + theme.id, title: "\(theme.name) theme", subtitle: theme.id == settings.theme ? Self.inUse : nil, symbol: "paintpalette", theme: theme,
+                         preview: { ThemeSwitch.show(theme: theme.id) }) { ThemeSwitch.choose(theme: theme.id) }, "themes colours colors scheme look skin")
+        }
+        let sides = AppearanceMode.allCases.map { side in
+            let (title, symbol) = switch side {
+            case .system: ("Follow the system’s appearance", "circle.lefthalf.filled")
+            case .light: ("Light appearance", "sun.max")
+            case .dark: ("Dark appearance", "moon")
+            }
+            return (PaletteItem(id: "look:" + side.rawValue, title: title, subtitle: side == settings.appearance ? Self.inUse : nil, symbol: symbol,
+                                preview: { ThemeSwitch.show(appearance: side) }) { ThemeSwitch.choose(side) }, "dark light mode night day theme look")
+        }
+        return themes + sides
     }
 }
 
@@ -429,8 +487,9 @@ private struct PaletteRow: View {
                     .fixedSize(horizontal: item.isText, vertical: false)   // beside a long text, the tool's name stays whole
             }
             Spacer(minLength: Space.sm)
+            if let theme = item.theme { ThemeDots(theme) }
             if let shortcut = item.shortcut { ShellKeyCap(shortcut) }
-            if selected, item.shortcut == nil { ShellKeyCap("↩") }
+            if selected, item.shortcut == nil, item.theme == nil { ShellKeyCap("↩") }
         }
         .padding(.horizontal, Space.sm)
         .frame(height: PaletteMetrics.rowHeight)
@@ -441,7 +500,7 @@ private struct PaletteRow: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(item.spoken)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-        .accessibilityHint("Press Return to open")
+        .accessibilityHint(item.preview == nil ? "Press Return to open" : "Press Return to use")
     }
 
     private var highlighted: AttributedString {

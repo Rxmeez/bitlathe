@@ -40,8 +40,8 @@ public struct ToastOverlay: ViewModifier {
                     .font(.callout.weight(.medium))
                     .padding(.horizontal, Space.lg)
                     .padding(.vertical, Space.sm)
-                    .background(.regularMaterial, in: Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                    .background(Palette.floating, in: Capsule())
+                    .shadow(color: Palette.shadow(0.15), radius: 8, y: 2)
                     .padding(.bottom, Space.xl)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
@@ -138,9 +138,10 @@ public struct CopyButton: View {
 public struct Chip: View {
     let title: String
     let symbol: String?
-    let tint: Color
+    /// Nil for the accent.
+    let tint: Color?
     let action: () -> Void
-    public init(_ title: String, symbol: String? = nil, tint: Color = .accentColor, action: @escaping () -> Void) {
+    public init(_ title: String, symbol: String? = nil, tint: Color? = nil, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
         self.tint = tint
@@ -155,8 +156,8 @@ public struct Chip: View {
             .font(.callout)
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.xs + 1)
-            .background(tint.opacity(0.12), in: Capsule())
-            .foregroundStyle(tint)
+            .background((tint ?? Palette.accent).opacity(0.12), in: Capsule())
+            .foregroundStyle(tint ?? Palette.accent)
         }
         .buttonStyle(.plain)
         .contentShape(Capsule())
@@ -283,7 +284,7 @@ public struct QuietNote: View {
     let text: String
     public init(_ text: String) { self.text = text }
     public var body: some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).lineLimit(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(.callout).foregroundStyle(Palette.secondary).lineLimit(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
@@ -505,7 +506,7 @@ public struct CheckerboardBackground: View {
                 var x: CGFloat = 0
                 while x < size.width {
                     if Int((x + y) / s) % 2 == 0 {
-                        ctx.fill(Path(CGRect(x: x, y: y, width: s, height: s)), with: .color(.gray.opacity(0.15)))
+                        ctx.fill(Path(CGRect(x: x, y: y, width: s, height: s)), with: .color(Palette.hue(.gray).opacity(0.15)))
                     }
                     x += s
                 }

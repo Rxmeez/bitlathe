@@ -87,12 +87,13 @@ struct ClipboardView: View {
                 }
             }
             .listStyle(.inset)
+            .themedBackground(.page)
             .scrollContentBackground(.hidden)
             .overlay(alignment: .bottom) {
                 Text("\(entries.count) item\(entries.count == 1 ? "" : "s")")
                     .font(.caption).foregroundStyle(Palette.subtle).monospacedDigit()
                     .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(Palette.floating, in: Capsule())
                     .padding(Space.md)
             }
         }
@@ -146,8 +147,8 @@ private struct ClipboardRow: View {
                         Label(tool.name, systemImage: tool.symbol)
                             .font(.caption)
                             .padding(.horizontal, Space.sm).padding(.vertical, 1)
-                            .background(Color.accentColor.opacity(0.12), in: Capsule())
-                            .foregroundStyle(Color.accentColor)
+                            .background(Palette.accent.opacity(0.12), in: Capsule())
+                            .foregroundStyle(Palette.accent)
                     }
                     Text(meta(source?.name)).font(.caption).foregroundStyle(Palette.subtle)
                 }

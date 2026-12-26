@@ -262,7 +262,7 @@ struct CSVTableView: View {
         .overlay {
             if model.isWorking {
                 ProgressView().controlSize(.small).padding(Space.md)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.medium))
+                    .background(Palette.floating, in: RoundedRectangle(cornerRadius: Radius.medium))
             }
         }
     }
@@ -355,10 +355,10 @@ private struct StatCard: View {
 
     var tint: Color {
         switch stats.kind {
-        case "integer", "number": .blue
-        case "date": .purple
-        case "boolean": .orange
-        default: .gray
+        case "integer", "number": Palette.hue(.blue)
+        case "date": Palette.hue(.purple)
+        case "boolean": Palette.hue(.orange)
+        default: Palette.hue(.gray)
         }
     }
 
@@ -372,7 +372,7 @@ private struct StatCard: View {
                     .padding(.horizontal, Space.sm)
                     .padding(.vertical, Space.xxs)
                     .background(tint.opacity(0.15), in: Capsule())
-                    .foregroundStyle(tint == .gray ? Palette.subtle : tint)
+                    .foregroundStyle(tint == Palette.hue(.gray) ? Palette.subtle : tint)
             }
             VStack(alignment: .leading, spacing: Space.xs) {
                 ProgressView(value: Double(stats.nonEmpty), total: Double(max(rowCount, 1)))
@@ -704,7 +704,7 @@ struct CSVNSTable: NSViewRepresentable {
                 label.stringValue = ""
             } else {
                 label.stringValue = value
-                label.textColor = .labelColor
+                label.textColor = Palette.nsText
             }
             if isNumeric(c) {
                 label.font = .monospacedSystemFont(ofSize: small, weight: .regular)

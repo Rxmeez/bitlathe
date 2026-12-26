@@ -256,7 +256,7 @@ private struct TryStrip: View {
                 .onExitCommand { if session.inputText.isEmpty { focused = false } else { session.inputText = "" } }
                 .accessibilityLabel("Text to try the pattern on")
             if !session.inputText.isEmpty, session.error == nil, let matches = session.output?.metadata.first(where: { $0.label == "Matches" }) {
-                Text(matches.value == "1" ? "1 match" : "\(matches.value) matches").font(.callout).foregroundStyle(.secondary).monospacedDigit()
+                Text(matches.value == "1" ? "1 match" : "\(matches.value) matches").font(.callout).foregroundStyle(Palette.secondary).monospacedDigit()
             }
         }
         .padding(.horizontal, Space.md).padding(.vertical, Space.sm)

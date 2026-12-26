@@ -108,7 +108,7 @@ public final class TextSearch {
         let isDark = view?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
         NSGraphicsContext.saveGraphicsState()
         if !isDark { NSGraphicsContext.current?.compositingOperation = .multiply }
-        NSColor.findHighlightColor.withAlphaComponent(isDark ? 0.35 : 0.6).setFill()
+        Palette.find.withAlphaComponent(isDark ? 0.35 : 0.6).setFill()
         NSBezierPath(roundedRect: rect, xRadius: Radius.small / 2, yRadius: Radius.small / 2).fill()
         NSGraphicsContext.restoreGraphicsState()
     }
@@ -228,7 +228,7 @@ open class SearchableWebView: WKWebView, SearchableView, NSSearchFieldDelegate {
 
     private func open() {
         if bar == nil {
-            none.textColor = .secondaryLabelColor
+            none.textColor = Palette.nsSecondary
             none.isHidden = true
             field.delegate = self
             field.placeholderString = "Find"

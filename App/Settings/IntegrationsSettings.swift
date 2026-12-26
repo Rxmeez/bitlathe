@@ -105,6 +105,7 @@ struct IntegrationsSettings: View {
             }
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 
     private func integrationRow(_ title: String, folder: String, steps: String) -> some View {

@@ -57,7 +57,7 @@ Editor lines are 1.54 times the type size, with the text centred in the line.
   / `#5B93FF` (dark).
 * Semantic: `success` green, `warning` orange, `danger` red, always paired with
   an icon or text, never colour-only signals.
-* A screen has one background, the editor theme's own (`Surface.plain`), and two
+* A screen has one background, the theme's own (`Surface.plain`), and two
   tones on it: `field` for what was put in and `raised` for menus of choices.
   `inUse` is behind the one that is on screen, in a row of words. Over the
   original of a document none of them is.
@@ -72,9 +72,27 @@ Editor lines are 1.54 times the type size, with the text centred in the line.
   greys are too faint. `PaletteContrastTests` measures every pair in both modes.
 * Other surfaces: `chrome`, `glass` (ultra-thin
   material; Liquid Glass on macOS 26 via `#if` availability).
-* Six editor themes shipped, each defined for light and dark appearance. Every
-  code colour of the default theme reaches 4.5:1 on the page and in the source
-  field (`SurfaceTests`).
+* No view names a colour itself. `Palette` has one for every use, `Palette.hue`
+  one for every kind of thing in a diagram or table, and `ThemeTests` reads the
+  source for any that are written elsewhere.
+
+## Themes
+* A theme (`Themes.swift`) changes the whole app: page, chrome, text, accent,
+  selection, warnings, comparisons and code. Bitlathe's own is made of the system's
+  colours and `StandardPalette`; the others state about twenty colours for each side.
+* Every theme has a light and a dark side. Appearance says which one shows.
+* The rest is worked out. Fields, edges and tints come from the text colour. An ink
+  that cannot be read on what it stands on moves towards black or white just until
+  it can: 4.5:1, or 7:1 with Increase Contrast. `ThemeTests` measures every pair in
+  every theme, on both sides.
+* Code colours follow the theme, or are one of five other sets. Those come onto the
+  theme's page; under Bitlathe's own look they bring their own page.
+* `Palette` reads the theme on screen, so a view that uses it is drawn again when the
+  theme changes. `themed()` goes round everything in a window. `ThemeSwitch` makes the
+  change, and all windows melt from one into the other (`Motion.normal`): only colours
+  differ, nothing moves. With Reduce Motion it is at once.
+* To add one: its two sides in `Themes.swift`, its place in `Theme.all`, its licence in
+  THIRD_PARTY_NOTICES.md. Then run `ThemeTests` and look at both sides.
 
 ## Lines and boxes
 At most one hairline between two regions, and none where a surface already
@@ -90,7 +108,7 @@ separates them. Line numbers have no divider; they are quieter than the text.
 ## Materials
 Sidebar and toolbar use native vibrancy (`.sidebar`, `.bar`). Palette and Quick
 Panel use `.regularMaterial` and, on macOS 26, `glassEffect`. Content areas
-(editors, tables) are solid.
+(editors, tables) are solid. Every theme but Bitlathe's own is solid throughout.
 
 ## Motion
 Two things are never on the same spot at once. What there was goes first and

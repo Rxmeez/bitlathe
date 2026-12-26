@@ -143,7 +143,7 @@ private struct MoreButton: View {
                 Text(isOpen ? "Less" : "More")
                 Image(systemName: "chevron.down").imageScale(.small).rotationEffect(.degrees(isOpen ? 180 : 0))
             }
-            .foregroundStyle(hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.subtle))
+            .foregroundStyle(hovering ? AnyShapeStyle(Palette.text) : AnyShapeStyle(Palette.subtle))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -258,7 +258,7 @@ private struct AnswerRowView: View {
         Button(action: copy) {
             Image(systemName: isCopied ? "checkmark" : "doc.on.doc")
                 .contentTransition(.symbolEffect(.replace))
-                .foregroundStyle(isCopied ? AnyShapeStyle(Palette.success) : hovering ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.subtle))
+                .foregroundStyle(isCopied ? AnyShapeStyle(Palette.success) : hovering ? AnyShapeStyle(Palette.text) : AnyShapeStyle(Palette.subtle))
                 .frame(width: Layout.iconButton, height: Layout.iconButton)
                 .contentShape(Rectangle())
         }

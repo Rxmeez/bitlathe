@@ -98,7 +98,7 @@ final class SmartBoxLooseTests: XCTestCase {
     /// What is to be kept is never taken out, and a condition is not a word to look for.
     func testKeepIsNotDrop() {
         for (text, options) in [("sort and keep the blank lines\nb\n\na", "removeEmpty"), ("keep the blank lines and sort\nb\n\na", "removeEmpty"), ("sort and dedupe but keep the blank lines\nb\n\na\nb", "removeEmpty"),
-                                ("sort these and leave the duplicates in\nb\na\nb", "dedupe"), ("sort but keep the repeats\nb\na\nb", "dedupe"), ("sort the lines except the first\nh\nb\na", "keep")] {
+                                ("sort these and leave the duplicates in\nb\na\nb", "dedupe"), ("sort but keep the repeats\nb\na\nb", "dedupe"), ("sort the lines except the first\nh\nb\na", "keep"), ("trim the lines and drop the ones with foo\n a\nfoo", "match"), ("sort these but put the longest first\nbb\na", "match")] {
             let key = SmartBox.analyse(text, tools: language.tools).flatMap { $0.kind == .command ? $0.actions.first?.key : nil } ?? ""
             XCTAssertFalse(key.contains(options), "\(text): \(key)")
         }

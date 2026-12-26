@@ -27,7 +27,7 @@ struct ScratchpadView: View {
             if model.showPicker {
                 GeometryReader { geo in
                     ZStack(alignment: .top) {
-                        Color.black.opacity(ScratchpadMetrics.dim)
+                        Palette.dim(ScratchpadMetrics.dim)
                             .contentShape(Rectangle())
                             .onTapGesture { model.closePicker() }
                             .accessibilityHidden(true)

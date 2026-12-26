@@ -78,7 +78,7 @@ struct SmartBoxView: View {
 
     /// The editor theme's own background, so a formatted document sits on the window rather than in a box on it.
     private var surface: Color {
-        let theme = EditorTheme.named(Settings.shared.editorTheme)
+        let theme = EditorTheme.current
         return Color(nsColor: NSColor(hex: (scheme == .dark ? theme.dark : theme.light).background))
     }
 

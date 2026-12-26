@@ -1,6 +1,7 @@
 import SwiftUI
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// We know what it is: the source on top, one line saying what happened, the answer, and other things to do with it.
 struct AnswerView: View {

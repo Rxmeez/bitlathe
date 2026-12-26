@@ -20,7 +20,11 @@ extension SmartBox {
         for _ in 0..<4 {
             guard let shorter = peel(rest, into: &f) else { return nil }
             rest = shorter
+            // "without uppercase" is not "in uppercase".
+            if rest.range(of: "(?i)\\b(?:without|no|not|non|any|except|excluding)$", options: .regularExpression) != nil { return nil }
             guard let c = reading(rest) else { continue }
+            // Made-up records are a document, not lines: how they are written is a setting of their own.
+            if c.actions.first?.tool.id == "fake.data" { return reading(text) }
             // "2 uuids in uppercase": a tool that has a setting for it uses that.
             if f.style != nil, f.said.count == 1, let whole = reading(text), let w = whole.actions.first, w.tool.id == c.actions.first?.tool.id, w.key != c.actions.first?.key { return whole }
             guard c.actions.count > 0, let a = c.actions.first, a.tool.io.input == .none || a.inputOverride?.allSatisfy(\.isWhitespace) == true, a.then == nil, !a.opensTool, let made = dressed(a, f, tools: tools) else { return nil }

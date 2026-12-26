@@ -34,6 +34,8 @@ public enum SmartBox {
         public var secondaryInput: String? = nil
         /// A condition of the request this does not meet ("but not the header"). Said wherever the action is offered or shown.
         public var unmet: String? = nil
+        /// The rule that read the request accounted for every word of it: nothing is left to say about what it passed over.
+        var isWhole = false
         /// How the input was read, where the request leaves that open: "101 read as hex".
         public var reading: String? = nil
         /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".

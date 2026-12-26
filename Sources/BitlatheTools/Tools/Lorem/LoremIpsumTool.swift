@@ -12,6 +12,7 @@ public struct LoremIpsumTool: DevTool {
     public static let optionFields: [OptionField] = [
         .segmented("unit", "Unit", [.init("paragraphs", "Paragraphs"), .init("sentences", "Sentences"), .init("words", "Words")], default: "paragraphs"),
         .stepper("count", "Count", min: 1, max: 500, default: 3),
+        .stepper("wordsEach", "Words in each", min: 0, max: 1000, default: 0, help: "0 = as it comes", visibleWhen: ("unit", ["paragraphs", "sentences"])),
         .picker("flavour", "Flavour", [.init("classic", "Classic"), .init("hipster", "Hipster"), .init("tech", "Tech"), .init("corporate", "Corporate"), .init("cupcake", "Cupcake")], default: "classic"),
         .toggle("startClassic", "Start with “Lorem ipsum…”", default: true, visibleWhen: ("flavour", ["classic"])),
         .segmented("format", "Format", [.init("plain", "Plain"), .init("html", "HTML <p>"), .init("markdown", "Markdown")], default: "plain"),
@@ -20,6 +21,8 @@ public struct LoremIpsumTool: DevTool {
     public struct Options: ToolOptions {
         public var unit = "paragraphs"
         public var count = 3
+        /// How many words a paragraph or a sentence has. 0 leaves it to chance.
+        public var wordsEach = 0
         public var flavour = "classic"
         public var startClassic = true
         public var format = "plain"
@@ -44,16 +47,26 @@ public struct LoremIpsumTool: DevTool {
         }
         var rng = SeededGenerator(seed: options.seed == 0 ? UInt64.random(in: 1...UInt64.max) : UInt64(options.seed))
         func word() -> String { pool[Int(rng.next() % UInt64(pool.count))] }
-        func sentence(first: Bool = false) -> String {
-            let n = 6 + Int(rng.next() % 12)
+        func sentence(first: Bool = false, words count: Int? = nil) -> String {
+            let n = count ?? 6 + Int(rng.next() % 12)
             var words = (0..<n).map { _ in word() }
-            if first, options.flavour == "classic", options.startClassic { words = ["lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit"] + words.dropFirst(8) }
+            if first, options.flavour == "classic", options.startClassic { words = Array(["lorem", "ipsum", "dolor", "sit", "amet", "consectetur", "adipiscing", "elit"].prefix(n)) + words.dropFirst(8) }
             if n > 9, rng.next() % 2 == 0 { words[Int(rng.next() % UInt64(n - 4)) + 2] += "," }
             var s = words.joined(separator: " ")
             s = s.prefix(1).uppercased() + s.dropFirst()
             return s + (rng.next() % 10 == 0 ? "!" : ".")
         }
-        func paragraph(first: Bool) -> String { (0..<(3 + Int(rng.next() % 5))).map { sentence(first: first && $0 == 0) }.joined(separator: " ") }
+        func paragraph(first: Bool) -> String {
+            guard options.wordsEach > 0 else { return freeParagraph(first: first) }
+            // Sentences of an ordinary length, and a last one that takes what is left.
+            var left = options.wordsEach, out: [String] = []
+            while left > 0 {
+                let n = left <= 17 ? left : min(6 + Int(rng.next() % 12), left - 4)
+                out.append(sentence(first: first && out.isEmpty, words: n)); left -= n
+            }
+            return out.joined(separator: " ")
+        }
+        func freeParagraph(first: Bool) -> String { (0..<(3 + Int(rng.next() % 5))).map { sentence(first: first && $0 == 0) }.joined(separator: " ") }
         var units: [String]
         switch options.unit {
         case "words":
@@ -61,7 +74,7 @@ public struct LoremIpsumTool: DevTool {
             if options.flavour == "classic", options.startClassic, options.count >= 2 { w = ["lorem", "ipsum"] + w.dropFirst(2) }
             units = [w.joined(separator: " ").capitalizedFirst()]
         case "sentences":
-            units = [(0..<options.count).map { sentence(first: $0 == 0) }.joined(separator: " ")]
+            units = [(0..<options.count).map { sentence(first: $0 == 0, words: options.wordsEach > 0 ? options.wordsEach : nil) }.joined(separator: " ")]
         default:
             units = (0..<options.count).map { paragraph(first: $0 == 0) }
         }

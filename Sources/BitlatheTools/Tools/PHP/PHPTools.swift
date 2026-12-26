@@ -51,26 +51,6 @@ public struct PHPArrayJSONTool: DevTool {
         return first(v).map { ["\($0) is more than a PHP number holds: PHP will round it. Quote it to keep it."] } ?? []
     }
 
-    /// A number as PHP writes it.
-    static func number(_ s: String) -> String {
-        switch s {
-        case "Infinity": "INF"
-        case "-Infinity": "-INF"
-        case "NaN": "NAN"
-        default: s
-        }
-    }
-
-    /// PHP keeps a key that is a whole number, written the usual way, as one. "01" and "-0" stay text.
-    static func isIntegerKey(_ k: String) -> Bool { Int(k).map(String.init) == k }
-
-    /// The entries of a PHP array as JSON has them: a later one replaces an earlier one with the same key, and 0, 1, 2 … make a list.
-    static func json(_ pairs: [(key: String, value: JSONValue)]) -> JSONValue {
-        var at: [String: Int] = [:], out: [(key: String, value: JSONValue)] = []
-        for p in pairs { if let i = at[p.key] { out[i].value = p.value } else { at[p.key] = out.count; out.append(p) } }
-        return out.enumerated().allSatisfy { $0.element.key == String($0.offset) } ? .array(out.map(\.value)) : .object(out)
-    }
-
     static func php(_ v: JSONValue, long: Bool, level: Int) -> String {
         let pad = String(repeating: "    ", count: level + 1)
         let end = String(repeating: "    ", count: level)
@@ -378,8 +358,8 @@ public struct PHPSerializeTool: DevTool {
         }
         if unserialize {
             var p = PHPUnserializer(text)
-            let v = try p.parse()
-            return ToolOutput(text: JSONSerializer.string(v), language: .json, warnings: p.warnings)
+            let (v, missing) = try p.parse().inJSON()
+            return ToolOutput(text: JSONSerializer.string(v), language: .json, warnings: p.warnings + missing)
         }
         let v = try JSONParser.parse(text, options: .json5)
         return ToolOutput(text: Self.serialize(v), language: .php, warnings: PHPArrayJSONTool.rounded(v))
@@ -392,7 +372,7 @@ public struct PHPSerializeTool: DevTool {
         case .number(let s): 
             if PHPKeys.integer(s) != nil { return "i:\(s);" }
             if s.lowercased().hasPrefix("0x"), let n = Int(s.dropFirst(2), radix: 16) { return "i:\(n);" }
-            return "d:\(PHPKeys.number(s));"
+            return s == "-0" ? "d:-0;" : "d:\(PHPKeys.number(s));"
         case .string(let s): return "s:\(s.utf8.count):\"\(s)\";"
         case .array(let a): return "a:\(a.count):{" + a.enumerated().map { "i:\($0.offset);" + serialize($0.element) }.joined() + "}"
         case .object(let all):
@@ -418,7 +398,8 @@ struct PHPUnserializer {
 
     mutating func parse() throws -> JSONValue {
         let v = try value()
-        if pos < bytes.count { throw error("There is more text after the end of the value") }
+        // PHP reads it all the same, and warns.
+        if pos < bytes.count { warnings.append("There is more text after the end of the value, which is left out") }
         return v
     }
 
@@ -465,7 +446,8 @@ struct PHPUnserializer {
         case UInt8(ascii: "d"):
             try expect(UInt8(ascii: ":"))
             let v = try readUntil(UInt8(ascii: ";"))
-            guard Double(v) != nil, !["INF", "-INF", "NAN"].contains(v) else { warnings.append("JSON has no \(v), so it is null"); return .null }
+            if let far = ["INF": "Infinity", "-INF": "-Infinity", "NAN": "NaN"][v] { return .number(far) }
+            guard Double(v) != nil else { throw error("Invalid number \(v)") }
             return .number(v.contains(where: { ".eE".contains($0) }) ? v : v + ".0")
         case UInt8(ascii: "s"):
             try expect(UInt8(ascii: ":"))

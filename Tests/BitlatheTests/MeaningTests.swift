@@ -351,8 +351,8 @@ final class MeaningTests: XCTestCase {
         try await AEq(try await T.text(PHPSerializeTool.self, #"{"5":1,"05":2,"-0":3,"é":1.5}"#, ["mode": .string("serialize")]), #"a:4:{i:5;i:1;s:2:"05";i:2;s:2:"-0";i:3;s:2:"é";d:1.5;}"#)
         let out = try await T.run(PHPSerializeTool.self, #"a:3:{i:0;a:1:{i:0;d:1;}i:1;R:2;i:2;E:11:"Suit:Hearts";}"#)
         XCTAssertEqual(out.text.filter { !$0.isWhitespace }, #"[[1.0],[1.0],"Suit::Hearts"]"#)
-        let e = await T.error(PHPSerializeTool.self, "i:5;i:6;")
-        XCTAssertNotNil(e, "what follows the value is not dropped without a word")
+        let more = try await T.run(PHPSerializeTool.self, "i:5;i:6;")
+        XCTAssertEqual(more.warnings.count, 1, "what follows the value is not dropped without a word")
     }
 
     // MARK: Queries and Markdown

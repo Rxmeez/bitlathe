@@ -66,10 +66,10 @@ public struct SVGOptimizeTool: DevTool {
         func value(_ n: String) -> String { root.attribute(forName: n)?.stringValue ?? "" }
         let seen = SVGPath.numbers(value("viewBox")) ?? []
         let sides: [Double] = seen.count == 4 ? [abs(seen[2]), abs(seen[3])] : ["width", "height"].compactMap { Double(value($0).prefix { $0.isNumber || $0 == "." }) }
-        let box = max(sides.max() ?? 100, 1e-9)
+        let box = min(max(sides.max() ?? 100, 1e-9), 1e15)
         let forSize = max(0, Int(ceil(log10(9 / box))))
         func decimals(_ zoom: Double) -> Int {
-            let forZoom = max(0, Int(ceil(log10(max(zoom, 1e-9)) - 0.01)))
+            let forZoom = max(0, Int(ceil(log10(min(max(zoom, 1e-9), 1e15)) - 0.01)))
             return min(options.precision + forSize + forZoom, 12)
         }
         /// Numbers and perhaps a unit. Anything else, such as calc(100% - 2px), is not for rounding.

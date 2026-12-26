@@ -74,6 +74,10 @@ Tool screens that look like the home page, and wrong results put right.
 - `Esc` closes the welcome, `Return` presses the button of the Quick Panel when it has no answer, and the Window menu lists Scratchpad once.
 - The Quick Panel says what is wrong with JSON that ends in a comma. Settings opens from the menu bar icon on every macOS.
 - A folded pipeline step shows more of its result than a bracket.
+- **Text Diff compares the exact characters**, and names a difference that cannot be seen, such as an accented letter stored in two ways.
+- **cURL to code and back sends the same request**, with uploads and logins, or says what it leaves out.
+- **SVG, JSX and Markdown keep what they are given:** small numbers and transforms in drawings, pages that look the same as JSX, and HTML that reads the same as Markdown.
+- **SQL formatting keeps the case of names** and reads each database's own spellings. **PHP** arrays, serialized data and query strings are read by PHP's own rules.
 
 ## [0.2.0] - 2026-12-25
 

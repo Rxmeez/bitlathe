@@ -8,7 +8,7 @@ public struct Base64TextTool: DevTool {
     public static let category = ToolCategory.encode
     public static let symbol = "b.square"
     public static let keywords = ["base64", "encode", "decode", "url-safe", "b64"]
-    public static let samples = [ToolSample("Encode", "Hello, Bitlathe! 👋"), ToolSample("Decode", "SGVsbG8sIEJpdGxhdGhlISDwn5GL", options: ["mode": .string("decode")])]
+    public static let samples = [ToolSample("Encode", "Hello, Bitlathe!"), ToolSample("Decode", "SGVsbG8sIEJpdGxhdGhlIQ==", options: ["mode": .string("decode")])]
     public static let optionFields: [OptionField] = [
         .encodeDecode,
         .segmented("variant", "Alphabet", [.init("standard", "Standard"), .init("url", "URL-safe")], default: "standard"),

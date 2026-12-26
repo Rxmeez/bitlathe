@@ -139,7 +139,9 @@ struct DiagramResultView: View {
 enum DiagramMetrics {
     static let cardWidth: CGFloat = 200
     static let columnGap: CGFloat = 76
-    static let rowGap: CGFloat = 18
+    static let rowGap: CGFloat = Space.xl
+    /// Between the lines of a card.
+    static let lineGap: CGFloat = 3
     static let margin: CGFloat = 28
     static let padding: CGFloat = 10
     static let lineHeight: CGFloat = 15
@@ -147,9 +149,9 @@ enum DiagramMetrics {
 
     static func height(_ n: Diagram.Node) -> CGFloat {
         var h = padding * 2 + 14 + 3 + 18          // kind row, title
-        if let s = n.subtitle, !s.isEmpty { h += 15 }
+        if let s = n.subtitle, !s.isEmpty { h += 15 + lineGap }
         let lines = min(n.lines.count, maxLines) + (n.lines.count > maxLines ? 1 : 0)
-        if lines > 0 { h += 7 + CGFloat(lines) * lineHeight }
+        if lines > 0 { h += 7 + lineGap + CGFloat(lines) * (lineHeight + lineGap) }
         return h
     }
 }
@@ -299,7 +301,7 @@ struct DiagramCard: View {
 
     var body: some View {
         let tone = node.tone.color
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: DiagramMetrics.lineGap) {
             HStack(spacing: Space.xs) {
                 Image(systemName: node.symbol).font(.caption2.weight(.semibold)).foregroundStyle(tone)
                 Text((node.badge ?? "").uppercased()).font(.caption2.weight(.semibold)).tracking(0.4).foregroundStyle(tone).lineLimit(1)
@@ -309,12 +311,12 @@ struct DiagramCard: View {
             .frame(height: 14)
             Text(node.title).font(.callout.weight(.semibold)).lineLimit(1).truncationMode(.middle).frame(height: 18)
             if let s = node.subtitle, !s.isEmpty {
-                Text(s).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).frame(height: 15)
+                Text(s).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail).frame(height: 15)
             }
             if !node.lines.isEmpty {
                 Divider().padding(.vertical, 3)
                 ForEach(Array(node.lines.prefix(DiagramMetrics.maxLines).enumerated()), id: \.offset) { _, line in
-                    Text(line).font(Typography.captionMono).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+                    Text(line).font(Typography.captionMono).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail)
                         .frame(height: DiagramMetrics.lineHeight, alignment: .leading)
                 }
                 if node.lines.count > DiagramMetrics.maxLines {
@@ -365,7 +367,7 @@ struct DiagramInspector: View {
                     VStack(alignment: .leading, spacing: 2) {
                         if let b = node.badge { Text(b.uppercased()).font(.caption2.weight(.semibold)).tracking(0.4).foregroundStyle(node.tone.color) }
                         Text(node.title).font(.headline).textSelection(.enabled)
-                        if let s = node.subtitle, !s.isEmpty { Text(s).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                        if let s = node.subtitle, !s.isEmpty { Text(s).font(.caption).foregroundStyle(Palette.subtle).textSelection(.enabled) }
                     }
                     Spacer(minLength: 0)
                     Button { select(nil) } label: { Image(systemName: "xmark.circle.fill") }
@@ -375,7 +377,7 @@ struct DiagramInspector: View {
                     VStack(alignment: .leading, spacing: Space.sm) {
                         ForEach(Array(node.details.enumerated()), id: \.offset) { _, d in
                             VStack(alignment: .leading, spacing: 1) {
-                                Text(d.label).font(.caption).foregroundStyle(.secondary)
+                                Text(d.label).font(.caption).foregroundStyle(Palette.subtle)
                                 Text(d.value).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                             }
                         }
@@ -403,7 +405,7 @@ struct DiagramInspector: View {
                     Image(systemName: other.symbol).font(.caption).foregroundStyle(other.tone.color)
                     VStack(alignment: .leading, spacing: 0) {
                         Text(other.title).font(.callout).lineLimit(1)
-                        Text([other.badge, label].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                        Text([other.badge, label].compactMap { $0 }.joined(separator: " · ")).font(.caption2).foregroundStyle(Palette.subtle).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }

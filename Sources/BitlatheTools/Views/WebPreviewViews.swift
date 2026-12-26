@@ -226,14 +226,9 @@ private struct WebPreviewScreen<Badges: View, Menus: View>: View {
 
     private var toolbar: some View {
         HStack(spacing: Space.sm) {
-            Picker("Appearance", selection: Binding(get: { session.option("appearance").stringValue },
-                                                    set: { session.setOption("appearance", .string($0)) })) {
-                Image(systemName: "circle.lefthalf.filled").tag("auto").help("Match the system").accessibilityLabel("Match the system")
-                Image(systemName: "sun.max").tag("light").help("Light").accessibilityLabel("Light")
-                Image(systemName: "moon").tag("dark").help("Dark").accessibilityLabel("Dark")
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
-            .help("Appearance of the preview")
+            ChoiceSegments("Appearance of the preview", [.init("auto", "Match the system", symbol: "circle.lefthalf.filled"),
+                                                         .init("light", "Light", symbol: "sun.max"), .init("dark", "Dark", symbol: "moon")],
+                           selection: Binding(get: { session.option("appearance").stringValue }, set: { session.setOption("appearance", .string($0)) }))
             QuietMenu("Preview options", symbol: "slider.horizontal.3") {
                 optionMenu
                 Divider()

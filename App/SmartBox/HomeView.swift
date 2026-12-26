@@ -209,7 +209,7 @@ private struct HomeField: View {
         .padding(.trailing, Space.lg)
         .frame(height: HomeMetrics.fieldHeight)
         .background(Palette.raised, in: shape)
-        .overlay(shape.strokeBorder(Palette.accent.opacity(hovering ? 0.8 : 0.55), lineWidth: 1.5))
+        .overlay(shape.strokeBorder(Palette.accent.opacity(hovering ? 0.8 : 0.55), lineWidth: Layout.focusRing))
         .contentShape(shape)
         .onTapGesture(perform: focus)
         .onHover { hovering = $0 }

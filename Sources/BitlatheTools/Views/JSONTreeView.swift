@@ -222,11 +222,9 @@ struct JSONFormatterView: View {
         ToolPage(session: session) {
             // While the original is shown there is nothing to choose between.
             if !session.sourceIsOpen, session.output != nil {
-                Picker("Show as", selection: $showsTree) { Text("Text").tag(false); Text("Tree").tag(true) }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                ChoiceSegments("Show as", [.init(false, "Text"), .init(true, "Tree")], selection: $showsTree)
                     .padding(.trailing, Space.xs)
                     .help("Show the JSON as text or as a tree")
-                    .accessibilityLabel("Show as")
             }
         } result: { frame, reader in
             if showsTree {
@@ -284,8 +282,10 @@ private struct JSONTreePane: View {
         VStack(spacing: 0) {
             HStack(spacing: Space.sm) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).accessibilityHidden(true)
-                TextField("Find a key or value", text: $model.query)
+                TextField("", text: $model.query)
                     .textFieldStyle(.plain)
+                    .placeholder("Find a key or value", isShown: model.query.isEmpty)
+                    .accessibilityLabel("Find a key or value")
                 if model.isFiltering {
                     Text("\(model.matchCount) match\(model.matchCount == 1 ? "" : "es")")
                         .font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle)
@@ -302,7 +302,7 @@ private struct JSONTreePane: View {
             .padding(.horizontal, Space.lg).padding(.bottom, Space.sm)
 
             if let parseError {
-                Text(parseError).font(.callout).foregroundStyle(.secondary)
+                Text(parseError).font(.callout).foregroundStyle(Palette.subtle)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if model.root == nil {
                 ProgressView().controlSize(.small)
@@ -324,7 +324,7 @@ private struct JSONTreePane: View {
             }
             if let sel = model.selectedNode {
                 HStack(spacing: Space.sm) {
-                    Text(sel.path).font(Typography.captionMono).foregroundStyle(.secondary)
+                    Text(sel.path).font(Typography.captionMono).foregroundStyle(Palette.subtle)
                         .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
                     Spacer()
                     Button("Copy path") { Clipboard.copy(sel.path, toast: "Path copied") }
@@ -351,7 +351,7 @@ private struct JSONTreeRow: View {
                 if node.isContainer {
                     Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold))
                         .rotationEffect(.degrees(isOpen ? 90 : 0))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.subtle)
                         .frame(width: 14, height: 20)
                         .contentShape(Rectangle())
                         .onTapGesture { model.toggle(node) }
@@ -361,7 +361,7 @@ private struct JSONTreeRow: View {
             }
             Text(node.label ?? "root")
                 .font(Typography.mono)
-                .foregroundStyle(node.label == nil || node.isIndex ? Color.secondary : Palette.accent)
+                .foregroundStyle(node.label == nil || node.isIndex ? Palette.subtle : Palette.accent)
                 .lineLimit(1)
             TypeBadge(value: node.value)
             if node.isContainer {

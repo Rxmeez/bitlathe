@@ -30,7 +30,7 @@ public struct QuietButtonStyle: ButtonStyle {
         @State private var hovering = false
         var body: some View {
             configuration.label
-                .foregroundStyle(isEnabled && (hovering || isOn) ? .primary : .secondary)
+                .foregroundStyle(isEnabled && (hovering || isOn) ? Color.primary : Palette.subtle)
                 .opacity(isEnabled ? 1 : 0.5)
                 .frame(minWidth: Layout.iconButton, minHeight: Layout.iconButton)
                 .background(isOn || (hovering && isEnabled) ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
@@ -113,6 +113,142 @@ public struct ChoiceMenu: View {
     }
 }
 
+/// One of a few, all in view. Of the same family as `ChoiceMenu` and the fields: as tall, on the same tone, no bezel.
+/// ← and → move the choice while it has the keyboard, and VoiceOver hears the system's own picker.
+public struct ChoiceSegments<Value: Hashable>: View {
+    public struct Segment: Identifiable {
+        public let value: Value
+        public let label: String
+        public let symbol: String?
+        public var id: Value { value }
+        /// With a symbol the label is what the pointer and VoiceOver are told.
+        public init(_ value: Value, _ label: String, symbol: String? = nil) { self.value = value; self.label = label; self.symbol = symbol }
+    }
+
+    let title: String
+    let segments: [Segment]
+    @Binding var selection: Value
+    @FocusState private var hasFocus: Bool
+
+    public init(_ title: String, _ segments: [Segment], selection: Binding<Value>) {
+        self.title = title; self.segments = segments; _selection = selection
+    }
+
+    public var body: some View {
+        HStack(spacing: 0) {
+            ForEach(segments) { segment in
+                SegmentButton(segment: segment, isChosen: segment.value == selection) { selection = segment.value }
+            }
+        }
+        .padding(Space.xxs)
+        .frame(height: Layout.iconButton)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .controlRing(hasFocus)
+        .fixedSize()
+        .focusable(interactions: .activate)
+        .focusEffectDisabled()
+        .focused($hasFocus)
+        .onMoveCommand { direction in
+            if direction == .left { move(-1) } else if direction == .right { move(1) }
+        }
+        .accessibilityRepresentation {
+            Picker(title, selection: $selection) { ForEach(segments) { Text($0.label).tag($0.value) } }.pickerStyle(.segmented)
+        }
+    }
+
+    private func move(_ by: Int) {
+        guard let i = segments.firstIndex(where: { $0.value == selection }), segments.indices.contains(i + by) else { return }
+        selection = segments[i + by].value
+    }
+
+    private struct SegmentButton: View {
+        let segment: Segment
+        let isChosen: Bool
+        let choose: () -> Void
+        @State private var hovering = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: Radius.small - Space.xxs, style: .continuous)
+            Button(action: choose) {
+                Group { if let symbol = segment.symbol { Image(systemName: symbol) } else { Text(segment.label) } }
+                    .font(.callout)
+                    .foregroundStyle(isChosen || hovering ? Color.primary : Palette.subtle)
+                    .padding(.horizontal, Space.sm)
+                    .frame(maxHeight: .infinity)
+                    .background { if isChosen { shape.fill(Palette.chosen).overlay(shape.strokeBorder(Palette.edge)) } }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .focusable(false)
+            .onHover { hovering = $0 }
+            .help(segment.symbol == nil ? "" : segment.label)
+        }
+    }
+}
+
+public extension ChoiceSegments where Value == String {
+    init(_ title: String, _ choices: [OptionChoice], selection: Binding<String>) {
+        self.init(title, choices.map { Segment($0.value, $0.label) }, selection: selection)
+    }
+}
+
+extension View {
+    /// Around the control that has the keyboard.
+    public func controlRing(_ isOn: Bool) -> some View {
+        overlay { if isOn { RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(Palette.accent, lineWidth: Layout.focusRing) } }
+    }
+
+    /// Where something is typed: the tone of the other controls, and a line, as a field has to be found while it is empty.
+    public func fieldBox(hasFocus: Bool, height: CGFloat? = Layout.iconButton) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.small, style: .continuous)
+        return frame(height: height)
+            .background(Palette.raised, in: shape)
+            .overlay(shape.strokeBorder(Palette.edge))
+            .controlRing(hasFocus)
+    }
+}
+
+extension View {
+    /// macOS puts a button of its own beside the caret, over whatever is there. Data and patterns are not prose to rewrite.
+    @ViewBuilder
+    public func withoutWritingTools() -> some View {
+        if #available(macOS 15.0, *) { writingToolsBehavior(.disabled) } else { self }
+    }
+
+    /// What an empty field asks for. Drawn here because a field on macOS keeps to its own grey for a prompt, whatever colour
+    /// it is given, and that one is too faint to read (1.8:1 on a light page). The field needs a label of its own.
+    public func placeholder(_ text: String, isShown: Bool) -> some View {
+        background(alignment: .leading) {
+            if isShown { Text(verbatim: text).foregroundStyle(Palette.placeholder).lineLimit(1).accessibilityHidden(true) }
+        }
+    }
+}
+
+/// A line of text among other controls.
+public struct QuietField: View {
+    let title: String
+    let example: String
+    let isSecret: Bool
+    @Binding var text: String
+    @FocusState private var hasFocus: Bool
+    public init(_ title: String, text: Binding<String>, example: String = "", isSecret: Bool = false) {
+        self.title = title; _text = text; self.example = example; self.isSecret = isSecret
+    }
+
+    public var body: some View {
+        Group {
+            if isSecret { SecureField("", text: $text) } else { TextField("", text: $text) }
+        }
+        .textFieldStyle(.plain)
+        .labelsHidden()
+        .placeholder(example, isShown: text.isEmpty)
+        .font(isSecret ? .callout : .system(.callout, design: .monospaced))
+        .focused($hasFocus)
+        .padding(.horizontal, Space.sm)
+        .fieldBox(hasFocus: hasFocus)
+        .accessibilityLabel(title)
+    }
+}
+
 /// "Original ⌘E": the text as it was given, in place of what was made of it.
 public struct OriginalToggle: View {
     let title: String
@@ -150,8 +286,8 @@ public struct SourceToggle: View {
     public var body: some View {
         Button(action: action) {
             HStack(spacing: Space.sm) {
-                Text(size).foregroundStyle(.secondary)
-                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(.secondary)
+                Text(size).foregroundStyle(Palette.subtle)
+                Image(systemName: "chevron.down").imageScale(.small).foregroundStyle(Palette.subtle)
                     .rotationEffect(.degrees(isOpen ? 180 : 0))
                 Keycap("⌘E")
             }
@@ -182,38 +318,27 @@ public struct MainCopyButton: View {
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.compactHeader) private var compact
-    @State private var hovering = false
 
     public init(title: String, isCopied: Bool, action: @escaping () -> Void) {
         self.title = title; self.isCopied = isCopied; self.action = action
     }
 
     public var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous)
         Button(action: action) {
             ZStack {
                 // Both labels are always laid out, so the button keeps its width.
                 HStack(spacing: Space.sm) {
-                    Text(title).fontWeight(.semibold)
-                    if !compact { Text("⌘↩").font(.callout).opacity(0.85) }
+                    Text(title)
+                    if !compact { MainButtonKeys("⌘↩") }
                 }
                 .opacity(isCopied ? 0 : 1)
-                Label("Copied", systemImage: "checkmark").fontWeight(.semibold)
+                Label("Copied", systemImage: "checkmark")
                     .opacity(isCopied ? 1 : 0)
                     .scaleEffect(isCopied ? 1 : 0.9)
             }
-            .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
-            .padding(.horizontal, Space.md)
-            .frame(height: Layout.iconButton + Space.xs)
-            // A shade under the accent, which alone is too light for white text (3.9:1).
-            .background(Color.black.opacity(!isEnabled ? 0 : isCopied ? 0.36 : hovering ? 0.12 : 0.2), in: shape)
-            // Nothing to copy: a plain button, still easy to read.
-            .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
-            .contentShape(shape)
         }
-        .buttonStyle(AsDrawn())
+        .buttonStyle(MainButtonStyle(isDone: isCopied))
         .fixedSize()
-        .onHover { hovering = $0 }
         .animation(Motion.animation(Motion.normal), value: isCopied)
         .animation(Motion.animation(), value: isEnabled)
         .help("Copy the answer (⌘↩)")
@@ -221,9 +346,68 @@ public struct MainCopyButton: View {
     }
 }
 
-/// Leaves the label as it is. The plain style greys out what is disabled, on top of the quiet colours it already has.
-private struct AsDrawn: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { configuration.label.opacity(configuration.isPressed ? 0.85 : 1) }
+/// The one thing a screen is for: Copy, or Paste while there is nothing yet. Drawn here rather than by the system, whose
+/// prominent button is a brighter gradient, and loses its shortcut in a window that is not in front.
+public struct MainButtonStyle: ButtonStyle {
+    let isDone: Bool
+    public init(isDone: Bool = false) { self.isDone = isDone }
+    public func makeBody(configuration: Configuration) -> some View { Drawn(configuration: configuration, isDone: isDone) }
+
+    /// A shade over the accent, which alone is too light for white text (3.9:1).
+    static let shade = 0.22
+
+    private struct Drawn: View {
+        let configuration: Configuration
+        let isDone: Bool
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous)
+            configuration.label
+                .fontWeight(.semibold)
+                .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
+                .padding(.horizontal, Space.md)
+                .frame(minHeight: Layout.mainButton)
+                .background(Color.black.opacity(!isEnabled ? 0 : isDone ? 0.36 : hovering ? 0.3 : MainButtonStyle.shade), in: shape)
+                // Nothing to do yet: a plain button, still easy to read.
+                .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
+                .contentShape(shape)
+                .opacity(configuration.isPressed ? 0.85 : 1)
+                .onHover { hovering = $0 }
+        }
+    }
+}
+
+/// The shortcut written on such a button.
+public struct MainButtonKeys: View {
+    let keys: String
+    public init(_ keys: String) { self.keys = keys }
+    public var body: some View { Text(keys).font(.callout).fontWeight(.regular).opacity(0.85).accessibilityHidden(true) }
+}
+
+/// Beside the main button, as tall as it.
+public struct SecondButtonStyle: ButtonStyle {
+    public init() {}
+    public func makeBody(configuration: Configuration) -> some View { Drawn(configuration: configuration) }
+
+    private struct Drawn: View {
+        let configuration: Configuration
+        @Environment(\.isEnabled) private var isEnabled
+        @State private var hovering = false
+        var body: some View {
+            let shape = RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous)
+            configuration.label
+                .foregroundStyle(isEnabled ? Color.primary : Palette.subtle)
+                .padding(.horizontal, Space.md)
+                .frame(minHeight: Layout.mainButton)
+                .background(hovering && isEnabled ? Palette.raised : .clear, in: shape)
+                .background(Palette.raised, in: shape)
+                .overlay(shape.strokeBorder(Palette.edge))
+                .contentShape(shape)
+                .opacity(configuration.isPressed ? 0.7 : 1)
+                .onHover { hovering = $0 }
+        }
+    }
 }
 
 extension EnvironmentValues {

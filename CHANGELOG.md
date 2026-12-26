@@ -13,9 +13,14 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Changed
 - **An `.env` file is a list of names and values**, with secrets hidden, `DB_PASS` too, also in the folded source above. Copy gives the file as it is; JSON is `⌘2`.
+- **One family of controls.** Menus, segments, fields and numbers in the options look alike and work from the keyboard, and every main button is the same.
+- **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
+- **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
+- **A colour shows its swatch** on the home page as well.
 
 ### Fixed
 - Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
+- Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
 
 ## [0.3.0] - 2026-12-25
 

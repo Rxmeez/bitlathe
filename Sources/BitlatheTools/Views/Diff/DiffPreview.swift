@@ -31,7 +31,7 @@ public struct DiffPreview: View {
             if let report {
                 HStack(spacing: Space.sm) {
                     if report.model.isIdentical { Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.success).accessibilityHidden(true) }
-                    Text(summary(report)).foregroundStyle(.secondary)
+                    Text(summary(report)).foregroundStyle(Palette.subtle)
                 }
                 .font(.callout)
                 DiffCanvas(report: report, unified: isUnified(report), context: 3, expanded: expanded, currentBlock: nil, config: .current, controller: canvas,

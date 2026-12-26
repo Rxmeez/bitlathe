@@ -185,7 +185,7 @@ public struct EnvInspectTool: DevTool {
         let (out, lang) = Self.write(display, as: options.output, name: options.secretName, masked: masks)
         let secrets = entries.filter(\.isSecret).count
         var rows = [MetaRow("Variables", "\(entries.count)"), MetaRow("Secrets detected", "\(secrets)", style: secrets > 0 ? .warning : .plain)]
-        for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value + (e.isSecret ? "  🔒" : ""), style: .mono, copy: real.value)) }
+        for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value, style: .mono, copy: real.value)) }
         var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
         if masks { result.whole = .text(Self.write(entries, as: options.output, name: options.secretName, masked: false).text) }
         return result

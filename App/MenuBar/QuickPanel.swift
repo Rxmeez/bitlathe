@@ -187,7 +187,7 @@ struct QuickPanelView: View {
             Image(systemName: r.tool.symbol).font(.title3).foregroundStyle(Palette.accent).frame(width: 24)
             VStack(alignment: .leading, spacing: 0) {
                 Text(r.headline ?? [r.title, r.detail].compactMap { $0 }.joined(separator: ", ")).font(.headline).lineLimit(1)
-                Text(r.learned > 0 ? "What you usually do with this" : r.reason).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(r.learned > 0 ? "What you usually do with this" : r.reason).font(.caption).foregroundStyle(Palette.subtle).lineLimit(1)
             }
             Spacer()
             if model.isSensitive {
@@ -220,7 +220,7 @@ struct QuickPanelView: View {
             } else if let c = model.computed, !c.rows.isEmpty {
                 facts(c.rows)
             } else if model.computed != nil {
-                Text("This one is not text. Open it in Bitlathe to see it.").font(.callout).foregroundStyle(.secondary)
+                Text("This one is not text. Open it in Bitlathe to see it.").font(.callout).foregroundStyle(Palette.subtle)
             } else {
                 Text(" ").font(Typography.captionMono)
             }
@@ -235,7 +235,7 @@ struct QuickPanelView: View {
         Grid(alignment: .leading, horizontalSpacing: Space.md, verticalSpacing: Space.xs) {
             ForEach(rows.prefix(8)) { row in
                 GridRow {
-                    Text(row.label).font(.caption).foregroundStyle(.secondary).gridColumnAlignment(.trailing)
+                    Text(row.label).font(.caption).foregroundStyle(Palette.subtle).gridColumnAlignment(.trailing)
                     Button {
                         Clipboard.copy(row.copyText, toast: nil)
                         model.copiedRowID = row.id
@@ -261,7 +261,7 @@ struct QuickPanelView: View {
 
     private var alsoTry: some View {
         HStack(spacing: Space.sm) {
-            Text("Also try").font(.caption).foregroundStyle(.secondary).fixedSize()
+            Text("Also try").font(.caption).foregroundStyle(Palette.subtle).fixedSize()
             ForEach(Array(model.alternatives.enumerated()), id: \.element.action.key) { slot, alt in
                 Button { model.select(alt.index) } label: {
                     HStack(spacing: Space.xs) {
@@ -287,11 +287,10 @@ struct QuickPanelView: View {
             Button(action: copy) {
                 HStack(spacing: Space.sm) {
                     Label("Copy", systemImage: "doc.on.doc")
-                    Text("↩").opacity(0.8).accessibilityHidden(true)
+                    MainButtonKeys("↩")
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.regular)
+            .buttonStyle(MainButtonStyle())
             .disabled((model.computed?.copyText ?? "").isEmpty)
             .help("Copy the answer (Return)")
         }
@@ -304,7 +303,7 @@ struct QuickPanelView: View {
             Text(hasText ? "No one answer for this text" : "The clipboard is empty").font(.headline)
             Text(hasText ? "It is not a format Bitlathe knows. The box can still count, change or compare it."
                          : "Copy some JSON, a token, a timestamp or a colour, or a request such as “sha256 hello”.")
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.callout).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
             Button(hasText ? "Put it in the box" : "Open Bitlathe") {
                 if hasText { AppModel.shared.goHome(); AppModel.shared.smartBox.paste(model.clipboardText) }
                 openInApp()

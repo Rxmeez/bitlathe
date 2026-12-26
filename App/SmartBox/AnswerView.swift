@@ -42,7 +42,7 @@ private struct AnswerBody: View {
             VStack(spacing: 0) {
                 content
                 // Under every state of the answer, so that it keeps the caret whatever its filter does to the result.
-                if let session = shown.result, QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
+                if let session = shown.result, QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session, width: width) }
             }
         }
     }
@@ -72,7 +72,7 @@ private struct AnswerBody: View {
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:
-                    DocumentView(model: model, session: session, output: output, isWide: isWide)
+                    DocumentView(model: model, session: session, output: output, isWide: isWide, width: width)
                         .frame(maxWidth: isWide ? .infinity : width)
                         // Already in place behind the formatted text, so ⌘E swaps one for the other without a move.
                         .background { if model.showsInPlace { original } }
@@ -116,6 +116,7 @@ private struct DocumentView: View {
     let session: ToolSession
     let output: ToolOutput
     let isWide: Bool
+    let width: CGFloat
 
     var body: some View {
         let content = Group {
@@ -126,33 +127,25 @@ private struct DocumentView: View {
                     if model.editInPlace() { model.editorOnScreen?.insert(new, at: range) }
                 }
             } else {
-                OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config)
+                OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config, column: width)
             }
         }
-            // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
-            .padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
-            .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         if hasFacts {
-            // A text and what there is to know about it (a decoded JWT), side by side when there is room.
-            GeometryReader { geo in
-                let isRoomy = geo.size.width >= SmartMetrics.columnWidth
-                let side = isRoomy ? min(geo.size.width * 0.46, SmartMetrics.columnWidth * 0.75) : geo.size.width
-                let layout = isRoomy ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-                layout {
-                    content
-                    AnswerRows(output.metadata, column: max(side - Space.xl * 2, 1), copy: model.copyValue)
-                        .frame(width: side, height: isRoomy ? nil : geo.size.height * 0.45)
-                }
-            }
+            // Facts this answer cannot do without, and a text in the column it was asked in, stay in that column.
+            TextWithFacts(output.metadata, copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
         } else {
-            content
+            // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
+            content.padding(.leading, isWide || !isTextView ? 0 : -5)
+                .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         }
     }
 
-    private var hasFacts: Bool {
-        guard case .text = output.payload, session.selectedFacet == nil, ResultViewRegistry.builder(for: session.tool.id) == nil else { return false }
-        return !MetadataStrip.fits(output.metadata)
+    private var isTextView: Bool {
+        guard case .text = session.currentOutputPayload ?? output.payload else { return false }
+        return ResultViewRegistry.builder(for: session.tool.id) == nil
     }
+
+    private var hasFacts: Bool { PageColumn.isPair(session) }
 
     private var trimmed: ToolOutput {
         guard case .text = output.payload else { return output }
@@ -170,7 +163,7 @@ private struct DocumentView: View {
         }
         // Lines picked out of a log have other numbers there than here.
         if session.outputLanguage == .log, session.outputText != session.inputText { c.lineNumbers = false; c.horizontalInset = isWide ? Space.xl - 5 : 0 }
-        return c
+        return hasFacts ? c.inPair : c
     }
 }
 
@@ -179,9 +172,10 @@ private struct DocumentView: View {
 private struct FilterStrip: View {
     let model: SmartBoxModel
     let session: ToolSession
+    let width: CGFloat
     var body: some View {
         let open = model.showsFilter || !session.option("query").stringValue.isEmpty
-        QueryBar(session: session)
+        QueryBar(session: session, column: width)
             .frame(height: open ? nil : 0, alignment: .top)
             .clipped()
             .opacity(open ? 1 : 0)
@@ -213,10 +207,10 @@ private struct OpenToolInvitation: View {
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text(action.awaitsTwoTexts ? "Paste one text and then the other. The differences are marked side by side." : action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(action.awaitsTwoTexts ? "Paste one text and then the other. The differences are marked side by side." : action.tool.summary).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.md) {
                 Button("Open \(action.tool.name)", action: open)
-                    .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
+                    .buttonStyle(MainButtonStyle())
                 Keycap("↩")
                 if action.awaitsTwoTexts {
                     HStack(spacing: Space.sm) {

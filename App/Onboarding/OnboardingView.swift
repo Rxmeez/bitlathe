@@ -50,7 +50,7 @@ struct OnboardingView: View {
                     if page == 0 { onFinish() } else { withAnimation(Motion.animation(Motion.normal)) { page -= 1 } }
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.subtle)
                 Spacer()
                 HStack(spacing: Space.sm) {
                     ForEach(0..<pageCount, id: \.self) { i in
@@ -62,8 +62,7 @@ struct OnboardingView: View {
                 Spacer()
                 Button(page == pageCount - 1 ? "Get started" : "Continue") { advance() }
                     .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
+                    .buttonStyle(MainButtonStyle())
             }
             .padding(Space.xl)
         }
@@ -100,7 +99,7 @@ private struct PageHeader: View {
                     .accessibilityHidden(true)
             }
             Text(title).font(.title.weight(.semibold)).multilineTextAlignment(.center)
-            Text(subtitle).font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(subtitle).font(.body).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -134,7 +133,7 @@ private struct DetectionDemoPage: View {
                     .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).strokeBorder(Palette.accent.opacity(0.55)))
                 Label(demo.answer, systemImage: demo.symbol).font(.headline)
                 Text(demo.result)
-                    .font(Typography.captionMono).foregroundStyle(.secondary)
+                    .font(Typography.captionMono).foregroundStyle(Palette.subtle)
                     .lineLimit(4, reservesSpace: true)
             }
             .id(index)
@@ -215,7 +214,7 @@ private struct PrivacyPage: View {
         Toggle(isOn: isOn) {
             VStack(alignment: .leading, spacing: Space.xxs) {
                 Text(title).font(.body)
-                Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(detail).font(.caption).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)   // keep both rows on one leading edge
         }

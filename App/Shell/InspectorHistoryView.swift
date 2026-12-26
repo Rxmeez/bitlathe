@@ -52,10 +52,12 @@ struct InspectorHistoryView: View {
 
     private var searchField: some View {
         HStack(spacing: Space.xs) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search history", text: $query).textFieldStyle(.plain)
+            Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle)
+            TextField("", text: $query).textFieldStyle(.plain)
+                .placeholder("Search history", isShown: query.isEmpty)
+                .accessibilityLabel("Search history")
             if !query.isEmpty {
-                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(.tertiary) }
+                Button { query = "" } label: { Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.subtle) }
                     .buttonStyle(.plain).accessibilityLabel("Clear search")
             }
         }
@@ -103,7 +105,7 @@ struct InspectorHistoryView: View {
             if let symbol { Image(systemName: symbol).font(.caption2) }
             Text(title.uppercased()).font(.caption.weight(.semibold))
         }
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Palette.subtle)
         .padding(.horizontal, Space.md)
         .padding(.top, Space.md)
         .padding(.bottom, Space.xs)
@@ -113,11 +115,11 @@ struct InspectorHistoryView: View {
     private var emptyState: some View {
         VStack(spacing: Space.sm) {
             Image(systemName: query.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass")
-                .font(.system(size: 28, weight: .light)).foregroundStyle(.tertiary)
+                .font(.system(size: 28, weight: .light)).foregroundStyle(Palette.subtle)
             Text(query.isEmpty ? (enabled ? "No history yet" : "Nothing is being recorded") : "No matches")
                 .font(Typography.headline)
             Text(emptyMessage)
-                .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.callout).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
         }
         .padding(Space.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -151,7 +153,7 @@ struct InspectorHistoryView: View {
             Text(settings.historyEnabled
                  ? "Inputs are stored only on this Mac. Tools that handle secrets (JWT, AES, password hashing) are off by default so tokens, keys and passwords are never saved."
                  : "History is turned off for every tool in Settings.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(Palette.subtle)
             Button(role: .destructive) { confirmClear = true } label: {
                 Label("Clear history for this tool\u{2026}", systemImage: "trash")
             }
@@ -265,18 +267,18 @@ private struct HistoryRow: View {
                         Text(t).font(.callout.weight(.semibold)).lineLimit(1)
                     }
                     Text(preview).font(Typography.monoSmall).lineLimit(2).truncationMode(.tail)
-                        .foregroundStyle(entry.title.map { !$0.isEmpty } ?? false ? .secondary : .primary)
+                        .foregroundStyle(entry.title.map { !$0.isEmpty } ?? false ? Palette.subtle : Color.primary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: Space.xs) {
                         Text(entry.createdAt, format: .relative(presentation: .named))
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.caption2).foregroundStyle(Palette.subtle)
                         ForEach(chips.prefix(3), id: \.self) { c in
                             Text(c).font(.caption2).lineLimit(1)
                                 .padding(.horizontal, Space.xs + Space.xxs).padding(.vertical, 1)
                                 .background(Palette.raised, in: Capsule())
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Palette.subtle)
                         }
-                        if chips.count > 3 { Text("+\(chips.count - 3)").font(.caption2).foregroundStyle(.secondary) }
+                        if chips.count > 3 { Text("+\(chips.count - 3)").font(.caption2).foregroundStyle(Palette.subtle) }
                     }
                 }
                 .padding(.horizontal, Space.sm + Space.xxs)

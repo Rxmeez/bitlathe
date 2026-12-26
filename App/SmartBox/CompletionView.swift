@@ -16,7 +16,7 @@ struct WaitingView: View {
                 // Where the answer's title will be, so finishing the document only changes the words.
                 HStack(alignment: .firstTextBaseline, spacing: Space.md) {
                     Text(model.text.drop(while: \.isWhitespace).first == "<" ? "Unfinished markup" : "Unfinished JSON")
-                        .font(Typography.title).foregroundStyle(.secondary)
+                        .font(Typography.title).foregroundStyle(Palette.subtle)
                         .accessibilityAddTraits(.isHeader)
                     HStack(spacing: Space.xs + Space.xxs) {
                         Text("Still to close:")
@@ -58,7 +58,7 @@ struct CompletionView: View {
                 KeyHint(keys: "↑↓", label: "Choose")
                 KeyHint(keys: "⇥", label: "Complete")
                 Button("Use it as plain text") { model.treatAsText() }
-                    .buttonStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                    .buttonStyle(.plain).font(.callout).foregroundStyle(Palette.subtle)
                     .help("Count, change the case, hash and more")
                 Spacer(minLength: 0)
                 KeyHint(keys: "⌘K", label: "Every tool")
@@ -89,7 +89,7 @@ private struct CompletionRow: View {
                     .foregroundStyle(isPointedAt ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Palette.subtle))
                     .frame(width: SmartMetrics.iconButton)
                 // What is there already steps back, so the eye lands on what would be added.
-                (Text(completion.text.prefix(completion.typed)).foregroundStyle(.secondary) + Text(completion.text.dropFirst(completion.typed)))
+                (Text(completion.text.prefix(completion.typed)).foregroundStyle(Palette.subtle) + Text(completion.text.dropFirst(completion.typed)))
                     .lineLimit(1)
                     .layoutPriority(1)
                 Spacer(minLength: Space.md)
@@ -116,7 +116,7 @@ private struct KeyHint: View {
     var body: some View {
         HStack(spacing: Space.xs + Space.xxs) {
             Keycap(keys)
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(Palette.subtle)
         }
         .font(.callout)
         .accessibilityElement(children: .combine)

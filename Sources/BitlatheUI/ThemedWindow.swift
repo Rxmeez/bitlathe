@@ -22,16 +22,20 @@ private struct Themed: ViewModifier {
         let theme = Theme.shown
         ZStack {
             content
-            // Beside the content and not on it: asking for a colour at all, even the usual one, changes the system's bar.
-            if !theme.isStandard {
-                Color.clear.frame(width: 0, height: 0)
-                    .toolbarBackground(theme.colors.chrome, for: .windowToolbar)
-                    .toolbarBackground(.visible, for: .windowToolbar)
-                    .accessibilityHidden(true)
-            }
+            bar(theme)
         }
         .tint(theme.isStandard ? nil : theme.colors.accent)
         .background(WindowColours(id: theme.id, colour: theme.isStandard ? nil : NSColor(theme.colors.chrome)))
+    }
+
+    /// Beside the content and not on it, and of no fixed type: a view that could ask for a colour of the toolbar is enough
+    /// to take the system's own away, even while it does not ask.
+    private func bar(_ theme: Theme) -> AnyView {
+        guard !theme.isStandard else { return AnyView(EmptyView()) }
+        return AnyView(Color.clear.frame(width: 0, height: 0)
+            .toolbarBackground(theme.colors.chrome, for: .windowToolbar)
+            .toolbarBackground(.visible, for: .windowToolbar)
+            .accessibilityHidden(true))
     }
 }
 

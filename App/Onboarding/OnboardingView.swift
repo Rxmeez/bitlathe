@@ -136,7 +136,7 @@ private struct DetectionDemoPage: View {
                     .lineLimit(1).truncationMode(.middle)
                     .padding(Space.md)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+                    .background(Surface.plain.color, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).strokeBorder(Palette.accent.opacity(0.55)))
                 Label(demo.answer, systemImage: demo.symbol).font(.headline)
                 Text(demo.result)

@@ -507,8 +507,8 @@ public struct CodeEditor: NSViewRepresentable {
             for a in p.annotations where NSMaxRange(NSRange(a.range)) <= len {
                 let r = NSRange(a.range)
                 let color: NSColor = switch a.style {
-                case .match: NSColor.systemYellow.withAlphaComponent(0.28)
-                case .group: NSColor.systemBlue.withAlphaComponent(0.20)
+                case .match: Palette.matchMark
+                case .group: Palette.groupMark
                 case .error: NSColor.systemRed.withAlphaComponent(0.22)
                 case .warning: NSColor.systemOrange.withAlphaComponent(0.22)
                 case .added: NSColor.systemGreen.withAlphaComponent(0.22)

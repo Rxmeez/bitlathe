@@ -127,7 +127,7 @@ struct AnswerHeader: View {
     private var status: some View {
         HStack(spacing: Space.md) {
             // A misspelt request was answered as if it had been spelled right: say as what.
-            if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("This is how the request was read.") }
+            if let correction = shown.action.correction { Text(correction).foregroundStyle(Palette.subtle).help("This is how the request was read.") }
             if model.mistake == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
                 Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
@@ -165,7 +165,8 @@ struct AnswerHeader: View {
         return HStack(spacing: Space.xs) {
             QuietIconButton("Open \(tool.name)", symbol: "arrow.up.forward.app", help: "Open in \(tool.name) (⌥↩)") { model.openTool() }.tabStop("open", order: 4, label: "Open \(tool.name)")
             QuietMenu {
-                Button("Use as the text (⇧⌘↩)", systemImage: "arrow.turn.left.up") { model.replace() }.disabled(!model.canAccept)
+                Button("Continue with this result", systemImage: "arrow.turn.left.up") { model.replace() }
+                    .keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(!model.canAccept)
                 if let output = result?.output, !output.facets.isEmpty {
                     Menu("Copy as") {
                         ForEach(output.facets.filter { $0.payload.text?.isEmpty == false && $0.title != "Diagram" }) { facet in
@@ -189,7 +190,7 @@ private struct NotRight: View {
         HStack(spacing: Space.xs) {
             Text(action.reason == SmartBox.Advisor.reason ? "A guess by the model on this Mac."
                  : action.tool.kind == .script ? "A guess, by your own script." : "Probably \(AnswerText.noun(action.tool)).")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.subtle)
             Button("Not right?") { model.reconsider() }.buttonStyle(.link).help("See what else this could be")
         }
     }
@@ -230,21 +231,23 @@ struct AnswerFooter: View {
         // The one in use is always among those that show.
         var visible = Array(actions.prefix(count))
         if count < actions.count, model.selected >= count, let chosen = actions.first(where: { $0.offset == model.selected }) { visible[count - 1] = chosen }
+        // Over the text as it came, none of these is what is on screen.
+        let isOriginal = model.showsText && !model.showsEdited
         let rest = actions.filter { action in !visible.contains { $0.offset == action.offset } }
         return HStack(spacing: Space.xs) {
             ForEach(visible, id: \.element.key) { i, action in
-                AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected) { model.choose(i) }.tabStop("choice \(i)", order: 10 + i, label: titles[i])
+                AlternativeChip(action: action, title: titles[i], index: i, isSelected: i == model.selected && !isOriginal) { model.choose(i) }.tabStop("choice \(i)", order: 10 + i, label: titles[i])
             }
             if !rest.isEmpty {
                 Menu {
-                    ForEach(rest, id: \.element.key) { i, _ in Button("\(titles[i]) (⌘\(i + 1))") { model.choose(i) } }
+                    ForEach(rest, id: \.element.key) { i, _ in Button(titles[i]) { model.choose(i) }.keyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) }
                 } label: {
                     HStack(spacing: Space.xs) {
                         Text("\(rest.count) more")
                         Image(systemName: "chevron.down").imageScale(.small)
                     }
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.subtle)
                     .padding(.horizontal, Space.sm)
                     .frame(height: SmartMetrics.iconButton)
                     .contentShape(Rectangle())
@@ -275,7 +278,7 @@ private struct FooterButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(title).foregroundStyle(hovering ? .primary : .secondary)
+                Text(title).foregroundStyle(hovering ? Color.primary : Palette.subtle)
                 Keycap(keys)
             }
             .font(.callout)
@@ -299,13 +302,13 @@ private struct AlternativeChip: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(title).foregroundStyle(isSelected || hovering ? .primary : .secondary).lineLimit(1)
+                Text(title).foregroundStyle(isSelected || hovering ? Color.primary : Palette.subtle).lineLimit(1)
                 Keycap("⌘\(index + 1)")
             }
             .font(.callout)
             .padding(.horizontal, Space.sm)
             .frame(height: SmartMetrics.iconButton)
-            .background(isSelected ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .background(isSelected ? Palette.inUse : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             .contrastEdge(Radius.small, if: isSelected)
             .contentShape(Rectangle())
         }

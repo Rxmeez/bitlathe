@@ -80,7 +80,7 @@ struct OptionsColumn: View {
             list
             ScrollView { list }.scrollBounceBehavior(.basedOnSize)
         }
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .fieldSurface()
         .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .contrastEdge(Radius.large)
         .frame(maxHeight: .infinity, alignment: .top)

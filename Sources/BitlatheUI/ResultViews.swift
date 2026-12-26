@@ -34,10 +34,10 @@ enum ResultForm: Equatable {
                 if let rows = AnswerRows.rows(for: output, tool: session.tool) { return .rows(rows) }
                 if text.isEmpty { return output.metadata.isEmpty ? .nothing : .facts(headline: session.answer?.headline ?? output.headline) }
                 // A lookup: the text repeats the facts line by line.
-                if output.metadata.count == text.lineCount, output.metadata.allSatisfy({ text.contains($0.label) }) { return .facts(headline: nil) }
+                if !output.metadata.isEmpty, output.metadata.count == text.newlines(upTo: output.metadata.count) + 1, output.metadata.allSatisfy({ text.contains($0.label) }) { return .facts(headline: nil) }
                 if hasTextVariant(output, tool: session.tool) { return .facts(headline: nil) }
             }
-            let short = !text.isEmpty && !text.contains("\n") && text.count <= 240 && [.plain, .hex].contains(output.language)
+            let short = !text.isEmpty && text.utf8.count <= 1_000 && !text.hasNewline && text.count <= 240 && [.plain, .hex].contains(output.language)
                 && !output.annotations.contains { $0.target == .output }
             if short { return !chosen && (output.metadata.count > 3 || output.metadata.first?.label == "Meaning" || !MetadataStrip.fits(output.metadata)) ? .facts(headline: text) : .hero(text) }
             return output.metadata.isEmpty || chosen || session.tool.id == "fake.data" || MetadataStrip.fits(output.metadata) ? .text : .textAndFacts

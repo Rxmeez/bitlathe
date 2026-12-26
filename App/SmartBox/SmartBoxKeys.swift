@@ -1,6 +1,7 @@
 import SwiftUI
 import AppKit
 import WebKit
+import BitlatheCore
 import BitlatheUI
 
 /// Every key the Smart Box answers to, decided in one place.
@@ -160,7 +161,7 @@ struct SmartBoxKeys {
     /// Return picks the highlighted choice, or copies the answer to a one-line request. In data it is a new line,
     /// as is ⇧↩ anywhere.
     private func plainReturn() -> Bool {
-        let oneLine = !model.text.utf8.contains(10)
+        let oneLine = !model.text.hasNewline
         switch model.screen {
         case .completing:
             // Return takes what the arrows are on. Before they are used it only points at the first.
@@ -177,7 +178,7 @@ struct SmartBoxKeys {
     }
 
     private var choicesHaveArrows: Bool {
-        model.screen == .unsure && (!model.isEditingSource || !model.text.utf8.contains(10))
+        model.screen == .unsure && (!model.isEditingSource || !model.text.hasNewline)
     }
 
     /// A selection wins; without one, ⌘C is the answer.
@@ -215,7 +216,7 @@ struct SmartBoxKeys {
         guard let new = Clipboard.string else { return false }
         // Into the formatted document: over what is selected there, or a word or a value at the caret. A whole document is
         // new material there too.
-        if inDocument, model.document.hasSelection || (!new.contains(where: \.isNewline) && !(new.first.map { "{[<".contains($0) } ?? true)), model.editInPlace() {
+        if inDocument, model.document.hasSelection || (!new.hasNewline && !(new.first.map { "{[<".contains($0) } ?? true)), model.editInPlace() {
             self.insert(new)
             return true
         }

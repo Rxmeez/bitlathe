@@ -270,8 +270,9 @@ public final class ToolSession: Identifiable {
     /// The ID generator reads an ID it is given whatever its mode says. The mode follows, so the screen shows the ID and
     /// calls the answer what it is.
     private func readGivenID() {
+        guard tool.id == "id.generate", inputText.utf8.count < 1_000 else { return }
         let id = inputText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard tool.id == "id.generate", option("mode").stringValue == "generate", id.count >= 20, !id.contains("\n"),
+        guard option("mode").stringValue == "generate", id.count >= 20, !id.hasNewline,
               !["uuid5", "uuid3"].contains(option("kind").stringValue) else { return }
         isBatching = true
         options["mode"] = .string("decode")

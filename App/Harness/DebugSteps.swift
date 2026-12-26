@@ -22,6 +22,8 @@ import BitlatheUI
 ///     menu:<title>      print a menu's items, shortcuts and whether they are on
 ///     web:              print what the preview's page holds, and whether other windows cover it: a covered page is not
 ///                       drawn, so its picture is blank though the page is there
+///     long:<MB>         paste one line of JSON that long, wherever the keyboard is
+///     watch:            from here on, print every time the main thread did not answer for more than 150 ms
 ///     refocus           look at the clipboard as if the app had just come forward
 @MainActor
 enum DebugSteps {
@@ -88,6 +90,11 @@ enum DebugSteps {
             }
         case "seed": if value == "none" { try? await DataStore.shared.clearHistory(toolID: nil, includePinned: true); await app.smartBox.refreshRecent() } else { await seedRecents(app) }
         case "web": await web()
+        case "long":
+            let item = #"{"id":12345,"name":"A person with a name","tags":["one","two"],"ok":true},"#
+            Clipboard.copy("[" + String(repeating: item, count: Int((Double(value) ?? 1) * 1_000_000) / item.utf8.count) + "0]", toast: nil)
+            NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
+        case "watch": watch()
         case "wait": try? await Task.sleep(for: .milliseconds(Int(value) ?? 500))
         case "log": log(to: value, app)
         default: NSLog("DebugSteps: unknown step \(step)")
@@ -117,6 +124,23 @@ enum DebugSteps {
         guard let window = mainWindow, let page = find(window.contentView) else { return say("no web page") }
         let text = try? await page.evaluateJavaScript("document.visibilityState + ' | ' + document.body.innerText.slice(0, 200) + ' | svg ' + document.querySelectorAll('svg').length")
         say("web covered=\(!window.occlusionState.contains(.visible)) \(text ?? "nil")".replacingOccurrences(of: "\n", with: " / "))
+    }
+
+    /// Asks the main thread every 20 ms whether it is still there.
+    private static func watch() {
+        Thread.detachNewThread {
+            let start = Date.now
+            while true {
+                let asked = Date.now
+                DispatchQueue.main.sync {}
+                let took = Date.now.timeIntervalSince(asked)
+                if took > 0.15 {
+                    let line = String(format: "stall: %.0f ms, %.1f s in\n", took * 1000, asked.timeIntervalSince(start))
+                    FileHandle.standardOutput.write(Data(line.utf8))
+                }
+                Thread.sleep(forTimeInterval: 0.02)
+            }
+        }
     }
 
     private static func say(_ line: String) { FileHandle.standardOutput.write(Data((line + "\n").utf8)) }

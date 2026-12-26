@@ -26,7 +26,24 @@ public extension String {
         return utf16.count
     }
 
-    var lineCount: Int { isEmpty ? 0 : reduce(into: 1) { if $1 == "\n" || $1 == "\r\n" { $0 += 1 } } }
+    var lineCount: Int { isEmpty ? 0 : 1 + newlines() }
+
+    /// Line ends, up to a limit. Screens ask while they are being drawn, and going through a megabyte character by
+    /// character takes a second: this looks for the bytes.
+    func newlines(upTo limit: Int = .max) -> Int {
+        func count(_ b: UnsafeBufferPointer<UInt8>) -> Int {
+            guard var at = b.baseAddress.map({ UnsafeRawPointer($0) }) else { return 0 }
+            let end = at + b.count
+            var n = 0
+            while n < limit, at < end, let next = memchr(at, 10, end - at) { n += 1; at = UnsafeRawPointer(next) + 1 }
+            return n
+        }
+        if let n = utf8.withContiguousStorageIfAvailable(count) { return n }
+        var native = self
+        return native.withUTF8(count)
+    }
+
+    var hasNewline: Bool { newlines(upTo: 1) > 0 }
 
     var nsRange: NSRange { NSRange(location: 0, length: utf16.count) }
 

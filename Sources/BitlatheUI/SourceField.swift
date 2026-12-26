@@ -34,11 +34,11 @@ enum SourceShape: Equatable {
     }
 
     private static func isLine(_ text: String, typed: Bool) -> Bool {
-        text.utf8.count <= (typed ? typedLine : shortLine) && !text.utf8.contains(10)
+        text.utf8.count <= (typed ? typedLine : shortLine) && !text.hasNewline
     }
 
     private static func isShort(_ text: String) -> Bool {
-        text.utf8.count <= typedLine && text.utf8.lazy.filter { $0 == 10 }.count < fewLines
+        text.utf8.count <= typedLine && text.newlines(upTo: fewLines) < fewLines
     }
 
     /// `text` is how tall the text is when all of it is laid out.
@@ -105,7 +105,7 @@ struct SourceField: View {
                        controller: editor, onHeight: onHeight)
                 // Exactly the first line of a folded text: the space under it would show the top of the second.
                 .frame(height: isFolded ? config.lineHeight + config.verticalInset : shape == .line ? config.lineHeight + config.verticalInset * 2 : nil)
-                .frame(maxHeight: shape == .line && session.inputText.count > 60 ? .infinity : nil)
+                .frame(maxHeight: shape == .line && session.inputText.utf8.count > 60 ? .infinity : nil)
                 .padding(.bottom, isFolded ? Space.sm : 0)
                 // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
                 .padding(.leading, inColumn ? -5 : 0)

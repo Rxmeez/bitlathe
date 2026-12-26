@@ -36,7 +36,7 @@ public final class EditorController {
 
     public func setSelectedRanges(_ ranges: [NSRange]) {
         guard let tv = textView else { return }
-        let length = (tv.string as NSString).length
+        let length = tv.length
         let valid = ranges.filter { NSMaxRange($0) <= length }
         guard !valid.isEmpty else { return }
         tv.setSelectedRanges(valid.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)

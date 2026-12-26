@@ -34,6 +34,8 @@ public enum SmartBox {
         public var secondaryInput: String? = nil
         /// A condition of the request this does not meet ("but not the header"). Said wherever the action is offered or shown.
         public var unmet: String? = nil
+        /// How the input was read, where the request leaves that open: "101 read as hex".
+        public var reading: String? = nil
         /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".
         public var answerFact: String? = nil
         /// What a slip of the keys was taken for, to show beside the answer: "Read as “uuids”".
@@ -85,6 +87,8 @@ public enum SmartBox {
         /// Short true statements for the "not sure" screen ("Stack trace", "12 lines"), what it looks like first. For
         /// data that was lifted out of something, one entry saying so ("JSON inside a log line").
         public var facts: [String] = []
+        /// Said instead of "not sure" when nothing here can do what was asked.
+        public var refusal: Refusal? = nil
 
         /// Confidence means the same everywhere: 0.9 and up parsed or could not be anything else, 0.7 and up strong,
         /// 0.5 and up probable. Fainter matches are never an answer: they become choices for unrecognised text.
@@ -332,7 +336,7 @@ public enum SmartBox {
 
     /// "qr" and "js" name tools. "OK" only shares letters with some.
     private static func startsAName(_ word: String, of tool: AnyTool) -> Bool {
-        ([tool.id, tool.name] + tool.keywords).contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0.hasPrefix(word.lowercased()) } }
+        ([tool.id, tool.name] + tool.keywords).contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0 == word.lowercased() || word.count > 2 && $0.hasPrefix(word.lowercased()) } }
     }
 
     /// Fills in the title of each answer that does not have one.

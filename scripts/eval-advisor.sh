@@ -8,6 +8,7 @@
 #   ALL=1 scripts/eval-advisor.sh      ask the model about every line, also those the rules answer first in the app
 #   DRY=1 scripts/eval-advisor.sh      only the shortlist; no model, a few seconds
 #   scripts/eval-advisor.sh whole:tune  rules and model together, as the screen shows it (MODEL=0: the rules alone)
+#   scripts/eval-advisor.sh show:lines.txt  what the screen says for each line of a file, without the model
 # ADVISOR=path uses that helper instead of building one from Sources/BitlatheAdvisor.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,5 +29,6 @@ BUNDLE="$(swift build --show-bin-path)/BitlathePackageTests.xctest"
 release_build_slot
 TEST=AdvisorEvalTests/testAdvisorEval
 if [[ "$SET" == whole:* ]]; then TEST=AdvisorEvalTests/testWholeSystem; SET="${SET#whole:}"; export BL_WHOLE_EVAL="$ADVISOR" BL_WHOLE_MODEL="${MODEL:-1}"; fi
+if [[ "$SET" == show:* ]]; then TEST=AdvisorEvalTests/testShow; export BL_SHOW="${SET#show:}"; fi
 BL_ADVISOR_EVAL="${ADVISOR:-/nonexistent}" BL_ADVISOR_CORPUS="$PWD/scripts/advisor-corpus.txt" BL_ADVISOR_SET="$SET" BL_ADVISOR_QUIET="${QUIET:-0}" BL_ADVISOR_DRY="${DRY:-0}" BL_ADVISOR_ALL="${ALL:-0}" \
   xcrun xctest -XCTest "BitlatheTests.$TEST" "$BUNDLE" 2>&1 | grep -E "^EVAL|error:" | sed 's/^EVAL //'

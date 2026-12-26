@@ -359,7 +359,7 @@ final class SmartBoxLanguageTests: XCTestCase {
         let byID = Dictionary(tools.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let short = ["give me 2 uuids", "what time is it in tokyo", "hash hello with sha256", "the quick brown fox jumps over the lazy dog", "I need to give two weeks notice", "convert 1.5 gb to mib", "turn this into yaml {\"a\":1}"] + Self.notRequests
         for s in short { _ = SmartBox.request(in: s, tools: byID) }
-        func fastest(_ body: () -> Void) -> Double { (0..<5).map { _ in let t = ContinuousClock.now; body(); return Double((ContinuousClock.now - t).components.attoseconds) / 1e15 }.min() ?? 0 }
+        func fastest(_ body: () -> Void) -> Double { (0..<5).map { _ in Double(WorkClock().measure(body).components.attoseconds) / 1e15 }.min() ?? 0 }
         let each = fastest { for s in short { _ = SmartBox.request(in: s, tools: byID) } } / Double(short.count)
         print("request, short text: \(each) ms on average")
         XCTAssertLessThan(each, 2)

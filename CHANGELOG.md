@@ -7,6 +7,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [0.3.0] - 2026-12-26
 
+
 Tool screens that look like the home page, and wrong results put right.
 
 ### Added
@@ -39,6 +40,11 @@ Tool screens that look like the home page, and wrong results put right.
 - **One field.** What you type on the home page slides to the top and stays the same field. Screens change without lying on top of each other, and Copy tints only what was copied.
 - **The answer comes first.** A title that only repeated your request is gone.
 - **An answer has to match its title.** If the number a tool worked with is not the one in your question, the box says it is not sure.
+- **A condition is not dropped.** Any part of a request that a tool passes over ("only rows where age > 30", "comma separated", "and sum them") is named: the row says "Not done:" with those words before you choose it, and the result keeps the note. A QR code for an address holds only the address.
+- **It says what it can't do.** `is github down` gets "Bitlathe works offline", `translate this into french` "Bitlathe can't translate languages", and other requests that no tool fits "No tool here does that". A hash can't be reversed, so the box offers to check a password against it.
+- **A tool opens with what you said.** `replace foo with bar`, `10 random numbers between 1 and 6` and a hash to check are filled in.
+- **A number that can be read two ways is offered both ways:** `hex of 101 in binary` lists "101 read as hex" and "101 read as binary".
+- **Keys are named.** An AWS access key ID is called that, with a fingerprint and a comparison before anything else.
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.

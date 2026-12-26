@@ -110,7 +110,7 @@ extension SmartBox.Advisor {
         "string.inspect": Entry(about: "count characters, words and lines; find invisible characters", words: "text odd count length long character characters letter word words line lines byte size limit tweet hidden invisible weird odd strange zero width whitespace unicode inspect many", phrases: ["how long", "how many", "word count", "character count"], means: ["view=issues": "hidden invisible weird odd strange", "view=chars": "codepoint codepoints"], takesWords: true),
         "color.convert": Entry(about: "a colour as HEX, RGB, HSL, OKLCH; contrast and shades", words: "hue saturation lightness paint color colour hex rgb hsl hsv oklch cmyk shade tint palette contrast swatch lighter darker accessible wcag tailwind"),
         "html.preview": Entry(about: "see HTML rendered as a page", words: "html preview render see page browser email view looks"),
-        "markdown.preview": Entry(about: "see Markdown rendered", words: "markdown md readme preview render see view looks mermaid"),
+        "markdown.preview": Entry(about: "see Markdown rendered", words: "markdown md readme preview render rendered see view look looks github mermaid"),
         // Generate
         "id.generate": Entry(about: "make unique identifiers for records: UUID, ULID, Nano ID", words: "objectid primary key decode uuid guid ulid nanoid objectid id ids identifier unique primary key database row generate new random", phrases: ["unique id", "primary key"], means: ["kind=uuid7": "time sort sorted sortable ordered order chronological", "kind=objectid": "mongo mongodb", "kind=ulid": "ulids", "mode=decode": "decode inspect"]),
         "hash.generate": Entry(about: "hash, checksum or fingerprint of a text: MD5, SHA-256, CRC32", words: "blake3 hash md5 sha sha1 sha256 sha512 sha3 blake2 blake3 crc32 hmac digest checksum fingerprint sum", takesWords: true),
@@ -203,7 +203,10 @@ extension SmartBox.Advisor {
         case "json.to-code": return ("Types", "\(label("language")) types")
         case "curl.to-code": return ("Code", "Request in \(label("target"))")
         case "text.diff": return ("Compare", "Changes")
-        case "regex.test": return ("Matches", "Matches")
+        case "regex.test":
+            let from = option("pattern"), to = option("replacement")
+            guard !from.isEmpty, !to.isEmpty else { return ("Matches", "Matches") }
+            return ("Replaced", "“\(Given.plain(from))” replaced with “\(Given.plain(to))”")
         default: break
         }
         // "YAML ⇄ JSON" works both ways: say which way it went.

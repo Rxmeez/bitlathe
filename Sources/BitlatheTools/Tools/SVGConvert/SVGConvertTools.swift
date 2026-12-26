@@ -82,17 +82,18 @@ public struct SVGToCodeTool: DevTool {
         let text = input.text.trimmed()
         guard text.contains("<svg") else { throw ToolError("This is not an SVG") }
         let doc: XMLDocument
-        do { doc = try XMLDocument(xmlString: text, options: []) } catch { throw XMLFormatTool.translate(error, text: text) }
+        do { doc = try XMLDocument(xmlString: text, options: [.nodePreserveWhitespace]) } catch { throw XMLFormatTool.translate(error, text: text) }
         guard let root = doc.rootElement() else { throw ToolError("No <svg> root") }
         let name = options.name.isEmpty ? "IconShape" : options.name
         if options.target == "react" {
-            var out = ""
-            Self.renderReact(root, into: &out, level: 2)
+            guard case .element("svg", let attributes, let children)? = JSXNode(root) else { throw ToolError("This is not an SVG") }
+            var writer = JSXWriter()
+            // The properties come last, so that whoever uses the icon has the last word on its size and colour.
+            let body = writer.write([.element(name: "svg", attributes: attributes + [("{...props}", nil)], children: children)], level: 2)
             let sig = options.typescript ? "export function \(name)(props: React.SVGProps<SVGSVGElement>) {" : "export function \(name)(props) {"
-            let body = out.trimmingCharacters(in: .newlines)
-            let code = "\(sig)\n  return (\n\(body.replacingOccurrences(of: "<svg", with: "<svg {...props}"))\n  );\n}"
-            return ToolOutput(text: code, language: options.typescript ? .typescript : .javascript)
+            return ToolOutput(text: "\(sig)\n  return (\n\(body)\n  );\n}", language: options.typescript ? .typescript : .javascript, warnings: writer.warnings)
         }
+
         // SwiftUI
         var pen = SwiftPen(root)
         pen.draw(root, SVGTransform(e: -pen.box.minX, f: -pen.box.minY))
@@ -250,27 +251,6 @@ public struct SVGToCodeTool: DevTool {
             for case let c as XMLElement in el.children ?? [] { if let found = find(id, in: c) { return found } }
             return nil
         }
-    }
-
-    static func renderReact(_ el: XMLElement, into out: inout String, level: Int) {
-        let pad = String(repeating: "  ", count: level)
-        var attrs = ""
-        for a in el.attributes ?? [] {
-            let raw = a.name ?? ""
-            if raw.hasPrefix("xmlns:") { continue }
-            let name = HTMLToJSXTool.attributeMap[raw.lowercased()] ?? (raw.contains("-") ? TypeModel.camel(raw) : raw)
-            if raw == "style" { attrs += " style={{\(HTMLToJSXTool.styleObject(a.stringValue ?? ""))}}"; continue }
-            attrs += " \(name)=\"\(a.stringValue ?? "")\""
-        }
-        let children = (el.children ?? []).compactMap { $0 as? XMLElement }
-        if children.isEmpty {
-            if let t = el.stringValue?.trimmed(), !t.isEmpty { out += "\(pad)<\(el.name ?? "g")\(attrs)>\(t)</\(el.name ?? "g")>\n" }
-            else { out += "\(pad)<\(el.name ?? "g")\(attrs) />\n" }
-            return
-        }
-        out += "\(pad)<\(el.name ?? "g")\(attrs)>\n"
-        for c in children { renderReact(c, into: &out, level: level + 1) }
-        out += "\(pad)</\(el.name ?? "g")>\n"
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

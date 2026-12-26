@@ -273,4 +273,36 @@ final class MeaningTests: XCTestCase {
         let unknown = try await T.run(CodeToCurlTool.self, #"fetch("https://x.y", { headers: { Authorization: `Bearer ${token}` } })"#)
         XCTAssertTrue(unknown.text.contains("Bearer ${token}") && unknown.warnings.first?.contains("${token}") == true, "\(unknown.warnings)")
     }
+
+    // MARK: JSX
+    // Checked by drawing with React 19 and comparing the elements, text and form values with the original in WebKit.
+
+    func testJSXDrawsWhatTheHTMLDraws() async throws {
+        func jsx(_ html: String) async throws -> String { try await T.text(HTMLToJSXTool.self, html, ["component": .bool(false)]) }
+        for (html, want) in [
+            ("<p>{x} &lt; &amp;lt; y</p>", #"<p>{"{x} < &lt; y"}</p>"#),
+            ("<p>Hi &amp; bye&nbsp;now</p>", "<p>Hi & bye&nbsp;now</p>"),
+            ("<p>one <b>two</b> <i>three</i>,\n four<em> five</em></p>", "<p>one <b>two</b> <i>three</i>, four<em> five</em></p>"),
+            ("<div><a>x</a> <a>y</a></div>", "<div>\n  <a>x</a>{\" \"}\n  <a>y</a>\n</div>"),
+            ("<pre>\na  {b}\n c</pre>", "<pre>{`a  {b}\n c`}</pre>"),
+            ("<svg viewbox=\"0 0 1 1\"><lineargradient id=a><stop stop-color=red /></lineargradient></svg>", "<svg viewBox=\"0 0 1 1\">\n  <linearGradient id=\"a\">\n    <stop stopColor=\"red\" />\n  </linearGradient>\n</svg>"),
+            ("<style>a > b { c: \"\\201C\" }</style>", #"<style dangerouslySetInnerHTML={{ __html: "a > b { c: \"\\201C\" }" }} />"#),
+            ("<textarea>a\n {b}</textarea>", "<textarea defaultValue={`a\n {b}`} />"),
+            ("<select><option>a<option selected value=2>b</select>", "<select defaultValue=\"2\">\n  <option>a</option>\n  <option value=\"2\">b</option>\n</select>"),
+            ("<input value='a \"b\"' checked type=checkbox>", #"<input value={"a \"b\""} defaultChecked type="checkbox" />"#),
+            ("<p style=\"background:url(data:a;b);width:5;line-height:1.5;-ms-flex:1\">x</p>", "<p style={{background: 'url(data:a;b)', width: '5', lineHeight: 1.5, msFlex: '1'}}>x</p>"),
+            ("<a onkeydown=\"go('x')\" ondblclick=\"b()\">x</a>", "<a onKeyDown={(event) => { go('x') }} onDoubleClick={(event) => { b() }}>x</a>"),
+            ("just {text}", "<>\n  {\"just {text}\"}\n</>"),
+            ("<ul><li>a<li>b</ul><!-- */ -->", "<>\n  <ul>\n    <li>a</li>\n    <li>b</li>\n  </ul>\n  {/* * / */}\n</>"),
+        ] { try await AEq(try await jsx(html), want) }
+        let named = try await T.run(HTMLToJSXTool.self, "<p @click=\"x\" style=\"color:red !important\" onclick=\"return false\">y</p><script>z()</script>")
+        XCTAssertEqual(named.warnings.count, 4, "\(named.warnings)")
+    }
+
+    func testAnIconInReactKeepsItsWords() async throws {
+        let svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"><text>a &lt; {b} <tspan>c</tspan> d</text><svg x=\"1\"/><title>&quot;q&quot;</title></svg>"
+        let out = try await T.text(SVGToCodeTool.self, svg, ["target": .string("react")])
+        XCTAssertTrue(out.contains(#"<text>{"a < {b}"} <tspan>c</tspan> d</text>"#), out)
+        XCTAssertEqual(out.components(separatedBy: "{...props}").count, 2, "only the outer <svg> takes them: \(out)")
+    }
 }

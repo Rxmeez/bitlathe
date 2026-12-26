@@ -177,9 +177,15 @@ final class AppModel {
     var currentSession: ToolSession? { selectedTool.map(session(for:)) }
 
     /// Opens a tool, with text for it if there is any. `secondary` fills the second side of a tool that takes two.
-    func open(toolID: String, input: String? = nil, secondary: String? = nil, options: OptionValues = [:]) {
+    /// `answer`: a session of the same tool that has already done this. It is taken over as it is, not worked out again.
+    func open(toolID: String, input: String? = nil, secondary: String? = nil, options: OptionValues = [:], answer: ToolSession? = nil) {
         guard let tool = registry.tool(toolID) else { return }
         let s = session(for: tool)
+        if let answer, s.adopt(answer) {
+            openedFromBox.insert(toolID)
+            selectedToolID = toolID
+            return
+        }
         var options = options
         let secondary = secondary ?? ToolSession.takeSecond(from: &options)     // a comparison from the history has it with its options
         for (k, v) in options { s.setOption(k, v) }
@@ -222,8 +228,20 @@ final class AppModel {
         id == Self.homeID || registry.tool(id) != nil || (id == ClipboardMonitor.sidebarID && settings.clipboardHistoryEnabled)
     }
 
+    /// The same answer is on both screens, home and the tool, as we go from one to the other: it stays where it is, and
+    /// only the tool's options come or go. This is the tool's session.
+    private(set) var sharedAnswer: ToolSession?
+
+    private func answerShared(between old: String?, and new: String?) -> ToolSession? {
+        guard old == Self.homeID || new == Self.homeID, let id = old == Self.homeID ? new : old, let session = sessions[id],
+              smartBox.screen == .answer, let shown = smartBox.shown?.result, smartBox.shown?.chain == nil, shown.tool.id == id,
+              shown.error == nil, session.error == nil, session.inputText == shown.inputText, shown.output != nil, shown.outputText == session.outputText, shown.output?.metadata == session.output?.metadata else { return nil }
+        return session
+    }
+
     private func screenChanged(from old: String?) {
         toolSuggestion = nil
+        sharedAnswer = answerShared(between: old, and: selectedToolID)
         rememberOutgoingEditors()
         guard !isTravelling, let old else { return }
         backStack.append(old)

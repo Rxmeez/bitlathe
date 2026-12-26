@@ -55,14 +55,14 @@ struct CompletionView: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             HStack(spacing: Space.lg) {
-                KeyHint(keys: "↑↓", label: "Choose")
-                KeyHint(keys: "⇥", label: "Complete")
+                KeyHint("Choose", keys: "↑↓")
+                KeyHint("Complete", keys: "⇥")
                 Button("Use it as plain text") { model.treatAsText() }
                     .buttonStyle(.plain).font(.callout).foregroundStyle(Palette.subtle)
                     .help("Count, change the case, hash and more")
                 Spacer(minLength: 0)
-                KeyHint(keys: "⌘K", label: "Every tool")
-                KeyHint(keys: "esc", label: "Clear")
+                KeyHint("Every tool", keys: "⌘K")
+                KeyHint("Clear", keys: "esc")
             }
             .frame(width: width, height: SmartMetrics.footerHeight)
         }
@@ -110,13 +110,15 @@ private struct CompletionRow: View {
     }
 }
 
-private struct KeyHint: View {
-    let keys: String
+/// What a key does, for the foot of a screen: first what, then the key, as on every button.
+struct KeyHint: View {
     let label: String
+    let keys: String
+    init(_ label: String, keys: String) { self.label = label; self.keys = keys }
     var body: some View {
         HStack(spacing: Space.xs + Space.xxs) {
-            Keycap(keys)
             Text(label).foregroundStyle(Palette.subtle)
+            Keycap(keys)
         }
         .font(.callout)
         .accessibilityElement(children: .combine)

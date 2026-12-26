@@ -3,15 +3,40 @@ import BitlatheCore
 import BitlatheUI
 import BitlatheTools
 
-/// One row: what the answer is, anything about it that matters, and Copy.
+/// An answer that stands in the title's place.
+struct Lead: Equatable {
+    let text: String
+    let isInWords: Bool
+    let size: CGFloat
+    /// Room for the buttons on the same row.
+    private static let controls: CGFloat = 270
+
+    /// Nil when the title has something to say, or the answer is too long for a title.
+    @MainActor
+    init?(_ model: SmartBoxModel, _ shown: SmartBoxModel.Shown, width: CGFloat) {
+        guard model.answerLeads, model.mistake == nil, shown.error == nil, !model.showsText, let session = shown.result, let output = session.output else { return nil }
+        switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
+        case .values(let values) where values.count == 1: (text, isInWords) = (values[0], false)
+        case .facts(let headline?, let rows, _): (text, isInWords) = (headline, rows.first { $0.value == headline }.map { $0.style != .mono } ?? false)
+        default: return nil
+        }
+        guard let size = Typography.leadSize(of: text, width: width - Self.controls, inWords: isInWords) else { return nil }
+        self.size = size
+    }
+}
+
+/// One row: what the answer is, anything about it that matters, and Copy. Where the title would only say the request again,
+/// the answer itself stands there.
 struct AnswerHeader: View {
     let model: SmartBoxModel
     let shown: SmartBoxModel.Shown
+    let lead: Lead?
     @State private var showsOptions = false
 
     var body: some View {
         let result = shown.result
-        let error = model.mistake
+        // On its way out it still says what it said, whatever has become of the text.
+        let error = model.screen == .answer ? model.mistake : shown.error
         let isEdited = model.showsEdited
         let isOriginal = model.showsText && !isEdited
         HStack(spacing: Space.sm) {
@@ -19,11 +44,25 @@ struct AnswerHeader: View {
                 Image(systemName: verdict.isGood ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(Typography.title).foregroundStyle(verdict.isGood ? Palette.success : Palette.danger).accessibilityHidden(true)
             }
-            Text(title(error: error, isOriginal: isOriginal, isEdited: isEdited))
-                .font(Typography.title).lineLimit(1)
-                .accessibilityAddTraits(.isHeader)
+            if let lead {
+                HStack(spacing: Space.md) {
+                    if let colour = SwatchDot.color(in: lead.text) { SwatchDot(color: colour, size: lead.size) }
+                    Text(lead.text)
+                        .font(.system(size: lead.size, design: lead.isInWords ? .default : .monospaced)).lineLimit(1)
+                        .textSelection(.enabled)
+                        .accessibilityLabel("\(AnswerText.title(shown.action)): \(lead.text)")
+                        .accessibilityAddTraits(.isHeader)
+                }
+                .tintedWhenCopied()
                 .layoutPriority(1)
-            status(error: error)
+            } else {
+                Text(title(error: error, isOriginal: isOriginal, isEdited: isEdited))
+                    .font(Typography.title).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .layoutPriority(1)
+            }
+            // Of a mistake the title and the note under it say all there is to say.
+            if error == nil { status }
             Spacer(minLength: Space.md)
             if !shown.action.opensTool || shown.session != nil {
                 HStack(spacing: Space.xs) {
@@ -41,7 +80,7 @@ struct AnswerHeader: View {
                     more(result)
                 }
                 MainCopyButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
-                    .disabled(!model.canAccept)
+                    .disabled(!model.canAccept && !model.isComing)
                     .padding(.leading, Space.sm)
             }
         }
@@ -83,14 +122,14 @@ struct AnswerHeader: View {
     }
 
     @ViewBuilder
-    private func status(error: ToolError?) -> some View {
+    private var status: some View {
         HStack(spacing: Space.md) {
             // A misspelt request was answered as if it had been spelled right: say as what.
             if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("The request had a spelling mistake. This is how it was read.") }
-            if error == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
+            if verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
                 Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
-            if error == nil, let line = MetadataSummary.line(detail) { line }
+            if let line = MetadataSummary.line(detail) { line }
             if model.analysis?.isSensitive == true {
                 Label("Contains a secret", systemImage: "lock.fill").foregroundStyle(Palette.warning)
                     .help("Looks like a credential or key. It stays on this Mac; Bitlathe never sends anything anywhere.")

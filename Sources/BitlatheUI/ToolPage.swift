@@ -247,6 +247,8 @@ private struct PageBar<Extras: View>: View {
     let isOriginal: Bool
     let showsError: Bool
     let onJump: (ToolError) -> Void
+    @Environment(\.bringsInOptions) private var bringsInOptions
+    @State private var hasArrived = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -270,6 +272,9 @@ private struct PageBar<Extras: View>: View {
                 }
                 .frame(minHeight: Layout.optionBarHeight)
                 .padding(.bottom, Space.sm)
+                // The answer came along from the home page, and stood where this row is going to be.
+                .modifier(OptionRowMotion(isShown: hasArrived, moves: bringsInOptions))
+                .onAppear { withAnimation(Motion.animation(Motion.options)) { hasArrived = true } }
             }
             DirectionNote(session: session)
             if showsError, let error = session.mistake {
@@ -278,6 +283,7 @@ private struct PageBar<Extras: View>: View {
                 WarningNote(output.warnings).padding(.bottom, Space.md)
             }
         }
+        .onChange(of: showsOptions, initial: true) { session.hasOptionRow = showsOptions }
     }
 
     private var showsOptions: Bool { !style.hidesOptions && session.layout != .generator && OptionBar.applies(to: session) }
@@ -362,6 +368,25 @@ private struct PageBar<Extras: View>: View {
         if session.selectedFacet == nil, ResultForm.hasTextVariant(output, tool: session.tool) { return "Copy as \(ToolSession.asText)" }
         return "Copy"
     }
+}
+
+/// The row of options opens under the title, or closes, and what is below it moves along.
+public struct OptionRowMotion: ViewModifier {
+    let isShown: Bool
+    let moves: Bool
+    public init(isShown: Bool, moves: Bool = true) { self.isShown = isShown; self.moves = moves }
+    public func body(content: Content) -> some View {
+        content
+            .frame(height: moves ? (isShown ? Layout.optionBarHeight + Space.sm : 0) : nil, alignment: .top)
+            .opacity(moves && !isShown ? 0 : 1)
+            // What is below comes up over the place of the row, never over the row.
+            .mask { Rectangle().padding(.horizontal, moves ? -Space.sm : -Space.xxl).padding(.vertical, moves ? 0 : -Space.xxl) }
+    }
+}
+
+public extension EnvironmentValues {
+    /// The screen opens with an answer that was on the home page a moment ago.
+    @Entry var bringsInOptions = false
 }
 
 /// Everything about a tool that does not need a button of its own.

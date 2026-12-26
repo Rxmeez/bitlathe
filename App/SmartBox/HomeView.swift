@@ -4,27 +4,10 @@ import BitlatheCore
 import BitlatheUI
 
 private enum HomeMetrics {
-    static let fieldHeight: CGFloat = 56
-    /// One line of text in the field: the box's real editor sits here.
-    static let lineHeight: CGFloat = 24
     static let rowHeight: CGFloat = 36
     static let iconWidth: CGFloat = 20
     /// Names line up in a column, so the previews do too.
     static let nameWidth: CGFloat = 148
-    static let minWidth: CGFloat = 620
-    static let maxWidth: CGFloat = 880
-    /// Of the window's height: the page grows with the window, and stays in proportion.
-    static let widthForHeight: CGFloat = 0.88
-    /// The field sits in the upper part of the window, where the eye lands, and does not move when the list grows.
-    static let topFraction: CGFloat = 0.22
-    static let exampleTime: Duration = .milliseconds(3600)
-}
-
-/// Where the box's one real text editor belongs on the home page: the text area inside the drawn field. The first letter
-/// goes at its leading edge and one line fits its height. SmartBoxView places the editor there.
-struct HomeFieldFrameKey: PreferenceKey {
-    static var defaultValue: Anchor<CGRect>? { nil }
-    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
 
 // MARK: - Home page
@@ -33,8 +16,7 @@ struct HomeFieldFrameKey: PreferenceKey {
 /// the arrows move through the list and Return takes a row.
 struct HomeEmptyState: View {
     let model: SmartBoxModel
-    /// The visible height, which sets how far down the field sits and how wide it is.
-    let minHeight: CGFloat
+    let window: CGSize
     let focus: () -> Void
     @Environment(AppModel.self) private var app
     /// The row the arrow keys are on. Nil: the keyboard is in the field, and Return takes the clipboard if it is on offer.
@@ -45,25 +27,26 @@ struct HomeEmptyState: View {
 
     var body: some View {
         let rows = self.rows
-        ScrollViewReader { proxy in
-            ScrollView {
-                VStack(spacing: Space.xl) {
-                    Text("Paste anything, or just ask")
-                        .font(.largeTitle.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                    VStack(spacing: Space.lg) {
-                        HomeField(examples: examples, showsExamples: model.text.isEmpty, focus: focus) { app.openClipboardInBox() }
-                        list(rows)
-                    }
+        let field = FieldPlace.home(window)
+        VStack(spacing: 0) {
+            Text("Paste anything, or just ask")
+                .font(.largeTitle.weight(.semibold))
+                .frame(height: FieldPlace.headlineHeight)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.top, FieldPlace.headlineTop(window))
+                // The field is drawn over this page, in the room left for it here.
+                .padding(.bottom, Space.xl + field.height)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    list(rows)
+                        .frame(width: field.width)
+                        .padding(.top, Space.lg)
+                        .padding(.bottom, Space.xl)
+                        .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: min(max(minHeight * HomeMetrics.widthForHeight, HomeMetrics.minWidth), HomeMetrics.maxWidth))
-                .padding(.horizontal, Space.xxl)
-                .padding(.top, max(minHeight * HomeMetrics.topFraction, Space.xxl))
-                .padding(.bottom, Space.xxl)
-                .frame(maxWidth: .infinity)
+                .scrollBounceBehavior(.basedOnSize)
+                .onChange(of: selection) { _, new in if let new { proxy.scrollTo(new) } }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .onChange(of: selection) { _, new in if let new { proxy.scrollTo(new) } }
         }
         // Clicks between the controls go through to the editor underneath, so you can just start typing.
         .background(Palette.editorBackground.allowsHitTesting(false))
@@ -173,75 +156,6 @@ struct HomeEmptyState: View {
         switch row.use {
         case .paste(let text): model.paste(text); focus()
         case .tool(let entry): app.open(toolID: entry.toolID, input: entry.input, options: entry.options)
-        }
-    }
-}
-
-// MARK: - The field
-
-private struct HomeField: View {
-    let examples: [HomeExample]
-    /// Off while there is anything at all in the box, blank space included: the caret has moved on.
-    let showsExamples: Bool
-    let focus: () -> Void
-    let paste: () -> Void
-    @State private var hovering = false
-
-    var body: some View {
-        HStack(spacing: Space.md) {
-            ZStack(alignment: .leading) {
-                if showsExamples { HomePlaceholder(examples: examples) }
-            }
-            .frame(maxWidth: .infinity, minHeight: HomeMetrics.lineHeight, maxHeight: HomeMetrics.lineHeight, alignment: .leading)
-            .anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 }
-            Button(action: paste) {
-                HStack(spacing: Space.xs + Space.xxs) {
-                    Text("Paste").font(.callout).foregroundStyle(Palette.subtle)
-                    ShellKeyCap("⌘V")
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help("Paste the clipboard (⌘V)")
-            .accessibilityLabel("Paste the clipboard")
-        }
-        .padding(.leading, Space.xl - Space.xs)
-        .padding(.trailing, Space.lg)
-        .frame(height: HomeMetrics.fieldHeight)
-        .background(Palette.raised, in: shape)
-        .overlay(shape.strokeBorder(Palette.accent.opacity(hovering ? 0.8 : 0.55), lineWidth: Layout.focusRing))
-        .contentShape(shape)
-        .onTapGesture(perform: focus)
-        .onHover { hovering = $0 }
-    }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Radius.large, style: .continuous) }
-}
-
-/// Teaches what can be said, one example at a time. With Reduce Motion it stays on the first.
-private struct HomePlaceholder: View {
-    let examples: [HomeExample]
-    @State private var index = 0
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            if examples.indices.contains(index) {
-                Text("Try “\(examples[index].phrase)”")
-                    .id(index)
-                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: Space.sm)), removal: .opacity.combined(with: .offset(y: -Space.sm))))
-            }
-        }
-        .font(.title3)
-        .foregroundStyle(Palette.subtle)
-        .lineLimit(1)
-        .accessibilityHidden(true)
-        .task(id: examples.count) {
-            index = 0
-            while !Task.isCancelled, examples.count > 1 {
-                try? await Task.sleep(for: HomeMetrics.exampleTime)
-                guard !Task.isCancelled, let animation = Motion.animation(Motion.normal) else { return }
-                withAnimation(animation) { index = (index + 1) % examples.count }
-            }
         }
     }
 }

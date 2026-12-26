@@ -332,9 +332,10 @@ public struct MainCopyButton: View {
                     if !compact { MainButtonKeys("⌘↩") }
                 }
                 .opacity(isCopied ? 0 : 1)
-                Label("Copied", systemImage: "checkmark")
+                .animation(isCopied ? Motion.animation(Motion.leave) : Motion.arrive, value: isCopied)
+                Label("Copied", systemImage: "checkmark").fontWeight(.semibold)
                     .opacity(isCopied ? 1 : 0)
-                    .scaleEffect(isCopied ? 1 : 0.9)
+                    .animation(isCopied ? Motion.arrive : Motion.animation(Motion.leave), value: isCopied)
             }
         }
         .buttonStyle(MainButtonStyle(isDone: isCopied))

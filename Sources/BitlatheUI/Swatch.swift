@@ -18,7 +18,7 @@ public struct SwatchDot: View {
     }
 
     /// The colour of a value that is exactly a hex colour: #RGB, #RRGGBB or #RRGGBBAA.
-    static func color(in value: String) -> Color? {
+    public static func color(in value: String) -> Color? {
         guard value.hasPrefix("#"), [4, 7, 9].contains(value.count) else { return nil }
         let digits = value.dropFirst()
         let hex = digits.count == 3 ? digits.map { "\($0)\($0)" }.joined() : String(digits)

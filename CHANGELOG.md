@@ -54,6 +54,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
+- **Addresses are read as browsers read them.** `tags[]=a` no longer leaves `caf%C3%A9` undecoded or encodes it twice, names from other alphabets, IPv6, `mailto:` and `data:` are taken apart, and a name that comes twice keeps both values. One broken code (`%zz`) stays as it is and is named; everything else is decoded, also in URL Decode and in queries.
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
 - **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.

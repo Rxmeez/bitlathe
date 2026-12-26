@@ -381,4 +381,39 @@ final class MeaningTests: XCTestCase {
             ("<a href=u><h3>T</h3></a>", "### [T](u)"),
         ] { try await AEq(try await T.text(MarkdownHTMLTool.self, html, ["direction": .string("html2md")]), want) }
     }
+
+    // MARK: Addresses
+
+    /// What `new URL(…).href` gives in node.
+    func testAddressesAreReadAsBrowsersReadThem() {
+        for (url, want) in [
+            ("https://example.com/search?q=caf%C3%A9+au+lait&tags[]=a&tags[]=b#results", "https://example.com/search?q=caf%C3%A9+au+lait&tags[]=a&tags[]=b#results"),
+            ("HTTPS://us er:p@ss@EXAMPLE.com:443/a/../b c/%2e/d?x y=é#f g", "https://us%20er:p%40ss@example.com/b%20c/d?x%20y=%C3%A9#f%20g"),
+            ("http://[2001:DB8:0:0:1:0:0:1]:8080/", "http://[2001:db8::1:0:0:1]:8080/"), ("http://[::ffff:1.2.3.4]/", "http://[::ffff:102:304]/"),
+            ("http://0x7f.1/", "http://127.0.0.1/"), ("https://例え。テスト/?a=100%", "https://xn--r8jz45g.xn--zckzah/?a=100%"), ("https:/a.com\\b", "https://a.com/b"),
+            ("mailto:ada@example.com?subject=1+1", "mailto:ada@example.com?subject=1+1"), ("data:,Hi%20there", "data:,Hi%20there"), ("file://localhost/etc", "file:///etc"),
+            ("postgres://u:p%23@DB.x:5432/app?a[b]=c", "postgres://u:p%23@DB.x:5432/app?a[b]=c"),
+        ] { XCTAssertEqual(WebAddress(url)?.href, want, url) }
+        for bad in ["https://a b.com/", "https://a.com:99999/", "https://[1:2]/", "http://1.2.3.256/", "https://", "http://user@/x"] { XCTAssertNil(WebAddress(bad), bad) }
+    }
+
+    func testOneBrokenCodeDoesNotStopTheRest() async throws {
+        let query = "phone=%2B441234&name=caf%C3%A9&bad=%zz&old=%E9&t[]=50%"
+        let parts = try await T.run(URLParseTool.self, "https://a.com/?" + query)
+        for (name, want) in [("phone", "+441234"), ("name", "café"), ("bad", "%zz"), ("old", "%E9"), ("t[]", "50%")] { XCTAssertEqual(parts.metadata.first { $0.label == "  " + name }?.value, want) }
+        let decoded = try await T.run(URLEncodeTool.self, query, ["mode": .string("decode")])
+        XCTAssertEqual(decoded.text, "phone=+441234&name=café&bad=%zz&old=%E9&t[]=50%")
+        let json = try await T.run(JSONQueryStringTool.self, query, ["direction": .string("query2json")])
+        XCTAssertTrue(json.text.contains("\"phone\": 441234") || json.text.contains("+441234"), json.text)
+        XCTAssertTrue(json.text.contains("café") && json.text.contains("%zz"), json.text)
+        for out in [parts, decoded, json] { XCTAssertEqual(out.warnings.count, 1); XCTAssertTrue(out.warnings.first?.hasPrefix("%zz, %E9") == true, "\(out.warnings)") }
+        XCTAssertEqual(PercentDecoded("%ED%A0%80%C3%A9%F0%9F%98%80%C0%80").text, "%ED%A0%80é😀%C0%80")
+    }
+
+    func testANameThatComesTwiceKeepsBothValues() async throws {
+        let out = try await T.text(URLParseTool.self, "https://www.example.co.uk/?a=1&a=2&b=")
+        XCTAssertTrue(out.filter { !$0.isWhitespace }.contains(#""query":{"a":["1","2"],"b":""}"#), out)
+        // Foundation would make %25C3 of it.
+        XCTAssertEqual(URL(string: WebAddress.strict("https://a.com/x?t[]=caf%C3%A9&b=ü|#a[1]"))?.absoluteString, "https://a.com/x?t%5B%5D=caf%C3%A9&b=%C3%BC%7C#a%5B1%5D")
+    }
 }

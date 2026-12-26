@@ -373,17 +373,23 @@ public struct JSONQueryStringTool: DevTool {
             if let q = text.firstIndex(of: "?"), text.contains("://") || text.hasPrefix("?") { text = String(text[text.index(after: q)...]) }
             if let h = text.firstIndex(of: "#") { text = String(text[..<h]) }
             if text.contains(/^\w+:\/\/[^=&]*$/) { throw ToolError("This address has no query", hint: "A query comes after a ?, as in ?page=2") }
+            var broken: [String] = []
+            func read(_ s: Substring) -> String {
+                let d = PercentDecoded(s.replacing("+", with: " "))
+                broken += d.broken.filter { !broken.contains($0) }
+                return d.text
+            }
             var root: [(key: String, value: JSONValue)] = []
             for pair in text.split(separator: "&") {
                 let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-                let key = Self.decode(String(kv[0]))
-                let raw = kv.count > 1 ? Self.decode(String(kv[1])) : ""
+                let key = read(kv[0])
+                let raw = kv.count > 1 ? read(kv[1]) : ""
                 // "a=" is an empty text. Only "a" on its own has no value.
                 let value: JSONValue = kv.count > 1 && raw.isEmpty ? .string("") : options.typed ? CSV.typed(raw) : .string(raw)
                 Self.insert(path: Self.parseKey(key), value: value, into: &root)
             }
             root = root.map { ($0.key, Self.listed($0.value)) }
-            return ToolOutput(text: JSONSerializer.string(.object(root)), language: .json, metadata: [MetaRow("Parameters", "\(text.split(separator: "&").count)")])
+            return ToolOutput(text: JSONSerializer.string(.object(root)), language: .json, metadata: [MetaRow("Parameters", "\(text.split(separator: "&").count)")], warnings: PercentDecoded.warning(broken))
         }
         let v = try JSONParser.parse(text, options: .json5)
         guard case .object(let o) = v else { throw ToolError("Expected a JSON object") }
@@ -405,11 +411,6 @@ public struct JSONQueryStringTool: DevTool {
         }
     }
 
-    /// A % that starts no code, as in "100%", stays, and what follows it is still read.
-    static func decode(_ s: String) -> String {
-        let plain = s.replacingOccurrences(of: "+", with: " ")
-        return plain.removingPercentEncoding ?? plain.replacing(/%(?![0-9a-fA-F]{2})/, with: "%25").removingPercentEncoding ?? plain
-    }
     static func encode(_ s: String) -> String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")

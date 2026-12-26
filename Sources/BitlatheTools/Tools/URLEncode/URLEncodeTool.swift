@@ -37,7 +37,8 @@ public struct URLEncodeTool: DevTool {
         let text = input.text
         guard !text.isEmpty else { throw ToolError.emptyInput }
         let pieces = options.perLine ? text.components(separatedBy: "\n") : [text]
-        let out = try pieces.map { piece -> String in
+        var broken: [String] = []
+        let out = pieces.map { piece -> String in
             if options.mode == "encode" {
                 switch options.scope {
                 case "full": return piece.addingPercentEncoding(withAllowedCharacters: Self.fullURLAllowed) ?? piece
@@ -47,25 +48,20 @@ public struct URLEncodeTool: DevTool {
                 }
             }
             let source = options.scope == "form" ? piece.replacingOccurrences(of: "+", with: " ") : piece
-            guard let d = source.removingPercentEncoding else {
-                // Find the first bad escape for a helpful error.
-                if let r = source.range(of: "%(?![0-9A-Fa-f]{2})", options: .regularExpression) {
-                    let off = source.distance(from: source.startIndex, to: r.lowerBound)
-                    throw ToolError("Invalid percent escape at offset \(off)", hint: "% must be followed by two hex digits")
-                }
-                throw ToolError("Invalid percent-encoded UTF-8")
-            }
-            return d
+            let d = PercentDecoded(source)
+            broken += d.broken.filter { !broken.contains($0) }
+            return d.text
         }.joined(separator: "\n")
+        if out == text, let first = broken.first { throw ToolError("Nothing here can be decoded: \(first) is not a percent code for text", hint: "% must be followed by two hex digits, and the bytes must be UTF-8") }
         var meta: [MetaRow] = []
-        if options.mode == "decode", let url = URL(string: text.trimmed()), let host = url.host { meta.append(MetaRow("Host", host)) }
-        return ToolOutput(text: out, metadata: meta)
+        if options.mode == "decode", let host = WebAddress(text)?.host, !host.isEmpty { meta.append(MetaRow("Host", host)) }
+        return ToolOutput(text: out, metadata: meta, warnings: PercentDecoded.warning(broken))
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
         let n = s.prefix(16 * 1024).matches(of: /%[0-9A-Fa-f]{2}/).count
         // One is enough in text without spaces: "hello%20world". "50% of" and "100%" have none at all.
-        guard n >= 2 || (n == 1 && !s.contains(where: \.isWhitespace)), s.removingPercentEncoding != nil || s.utf8.count > DetectionEngine.sampleLimit - 4 else { return nil }
+        guard n >= 2 || (n == 1 && !s.contains(where: \.isWhitespace)), s.removingPercentEncoding != nil || n >= 2 && !s.contains(where: \.isWhitespace) || s.utf8.count > DetectionEngine.sampleLimit - 4 else { return nil }
         return DetectionScore(min(0.6 + Double(n) * 0.05, 0.88), "Percent-encoded text", options: ["mode": .string("decode")])
     }
 }

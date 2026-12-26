@@ -20,37 +20,7 @@ public struct URLParseTool: DevTool {
     }
     public init() {}
 
-    public struct Parsed: Sendable, Equatable {
-        public var scheme: String?
-        public var user: String?
-        public var password: String?
-        public var host: String?
-        public var port: Int?
-        public var path: String
-        public var query: [(key: String, value: String)]
-        public var fragment: String?
-
-        public static func == (l: Parsed, r: Parsed) -> Bool { l.build() == r.build() }
-
-        public func build() -> String {
-            var c = URLComponents()
-            c.scheme = scheme
-            c.user = user
-            c.password = password
-            c.host = host
-            c.port = port
-            c.path = path
-            c.queryItems = query.isEmpty ? nil : query.map { URLQueryItem(name: $0.key, value: $0.value.isEmpty ? nil : $0.value) }
-            c.fragment = fragment
-            if let s = c.string { return s }
-            var out = (scheme.map { $0 + "://" } ?? "") + (host ?? "") + (port.map { ":\($0)" } ?? "") + path
-            if !query.isEmpty { out += "?" + query.map { "\(JSONQueryStringTool.encode($0.key))=\(JSONQueryStringTool.encode($0.value))" }.joined(separator: "&") }
-            if let f = fragment { out += "#" + f }
-            return out
-        }
-    }
-
-    public static func parse(_ text: String) throws -> Parsed {
+    static func parse(_ text: String) throws -> WebAddress {
         var s = text.trimmed()
         let notURL = ToolError("This is not a web address", hint: "One looks like https://example.com/page?id=1")
         // "mailto:" and "urn:" have a scheme too; the colon of "localhost:3000" is before a port.
@@ -64,20 +34,11 @@ public struct URLParseTool: DevTool {
         if bare {
             if s.hasPrefix("//") { s = "https:" + s } else if s.hasPrefix("/") || s.hasPrefix("?") { s = "https://localhost" + s } else { s = "https://" + s }
         }
-        guard let c = URLComponents(string: s) ?? URLComponents(string: s.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.union(CharacterSet(charactersIn: "#"))) ?? s) else {
+        guard let address = WebAddress(s) else {
+            if let m = s.firstMatch(of: /:(\d{5,9})(?=$|[\/?#])/), let n = Int(m.1), n > 65_535 { throw ToolError("\(n) is not a port", hint: "Ports go up to 65535") }
             throw notURL
         }
-        if let host = c.host, host.contains(where: { $0 == " " || $0 == "<" || $0 == ">" }) { throw notURL }
-        var query: [(key: String, value: String)] = []
-        if let raw = c.percentEncodedQuery {
-            for pair in raw.split(separator: "&", omittingEmptySubsequences: true) {
-                let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-                let k = String(kv[0]).replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? String(kv[0])
-                let v = kv.count > 1 ? (String(kv[1]).replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? String(kv[1])) : ""
-                query.append((key: k, value: v))
-            }
-        }
-        return Parsed(scheme: c.scheme, user: c.user, password: c.password, host: c.host, port: c.port, path: c.path, query: query, fragment: c.fragment)
+        return address
     }
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
@@ -90,35 +51,57 @@ public struct URLParseTool: DevTool {
             return ToolOutput(text: urls, metadata: [MetaRow("Address", urls, style: .mono), MetaRow("Removed", removed.isEmpty ? "Nothing" : removed.joined(separator: ", "))])
         }
         let p = try Self.parse(text)
-        var rows: [MetaRow] = []
-        if let s = p.scheme { rows.append(MetaRow("Scheme", s, style: .mono)) }
-        if let u = p.user { rows.append(MetaRow("User", u, style: .mono)) }
-        if let pw = p.password { rows.append(MetaRow("Password", pw, style: .mono)) }
-        if let h = p.host {
-            rows.append(MetaRow("Host", h, style: .mono))
-            let labels = h.split(separator: ".")
-            if labels.count >= 2, h.range(of: "^[\\d.]+$", options: .regularExpression) == nil {
-                rows.append(MetaRow("Domain", labels.suffix(2).joined(separator: "."), style: .mono))
-                if labels.count > 2 { rows.append(MetaRow("Subdomain", labels.dropLast(2).joined(separator: "."), style: .mono)) }
-                rows.append(MetaRow("TLD", String(labels.last!), style: .mono))   // swiftlint:disable:this force_unwrapping
+        let query = p.parameters
+        func shown(_ s: String) -> String { options.decode ? PercentDecoded(s).text : s }
+        var rows = [MetaRow("Scheme", p.scheme, style: .mono)]
+        if !p.user.isEmpty { rows.append(MetaRow("User", shown(p.user), style: .mono)) }
+        if let pw = p.password, !pw.isEmpty { rows.append(MetaRow("Password", shown(pw), style: .mono)) }
+        if let host = p.host, !host.isEmpty {
+            rows.append(MetaRow("Host", host, style: .mono))
+            // The name people read, beside the one the network uses.
+            if host.contains("xn--"), let name = try? Punycode.decodeDomain(host) { rows.append(MetaRow("Unicode host", name)) }
+            let labels = host.split(separator: ".")
+            if labels.count >= 2, !host.hasPrefix("["), host.wholeMatch(of: /[\d.]+/) == nil {
+                let own = Self.isShared(labels) ? 3 : 2
+                rows.append(MetaRow("Domain", labels.suffix(own).joined(separator: "."), style: .mono))
+                if labels.count > own { rows.append(MetaRow("Subdomain", labels.dropLast(own).joined(separator: "."), style: .mono)) }
+                rows.append(MetaRow("TLD", labels.suffix(own - 1).joined(separator: "."), style: .mono))
             }
-            if h.contains("xn--"), let decoded = try? Punycode.decodeDomain(h) { rows.append(MetaRow("Unicode host", decoded)) }
+            rows.append(MetaRow("Port", p.port.map(String.init) ?? Self.defaultPort(p.scheme).map { "\($0) (default)" } ?? "None", style: .mono))
         }
-        rows.append(MetaRow("Port", p.port.map(String.init) ?? Self.defaultPort(p.scheme).map { "\($0) (default)" } ?? "None", style: .mono))
-        rows.append(MetaRow("Path", p.path.isEmpty ? "/" : p.path, style: .mono))
-        let segments = p.path.split(separator: "/").map(String.init)
-        if !segments.isEmpty { rows.append(MetaRow("Path segments", segments.enumerated().map { "[\($0.offset)] \($0.element.removingPercentEncoding ?? $0.element)" }.joined(separator: "  "), style: .mono)) }
-        if let last = segments.last, let dot = last.lastIndex(of: "."), dot != last.startIndex { rows.append(MetaRow("Extension", String(last[last.index(after: dot)...]), style: .mono)) }
-        rows.append(MetaRow("Query parameters", "\(p.query.count)"))
-        for (k, v) in p.query { rows.append(MetaRow("  \(k)", options.decode ? v : (v.addingPercentEncoding(withAllowedCharacters: URLEncodeTool.componentAllowed) ?? v), style: .mono)) }
-        if let f = p.fragment { rows.append(MetaRow("Fragment", f, style: .mono)) }
-        rows.append(MetaRow("Normalised", p.build(), style: .mono))
+        if p.isOpaque {
+            if p.scheme == "data", let comma = p.path.firstIndex(of: ",") {
+                let head = p.path[..<comma]
+                rows.append(MetaRow("Type", head.isEmpty || head.hasPrefix(";") ? "text/plain" + head : String(head), style: .mono))
+                rows.append(MetaRow("Data", String(p.path[p.path.index(after: comma)...]), style: .mono))
+            } else { rows.append(MetaRow(p.scheme == "mailto" ? "To" : "Path", shown(p.path), style: .mono)) }
+        } else {
+            rows.append(MetaRow("Path", options.decode ? p.shownPath : p.path, style: .mono))
+            let segments = p.path.split(separator: "/").map { shown(String($0)) }
+            if !segments.isEmpty { rows.append(MetaRow("Path segments", segments.enumerated().map { "[\($0.offset)] \($0.element)" }.joined(separator: "  "), style: .mono)) }
+            if let last = segments.last, let dot = last.lastIndex(of: "."), dot != last.startIndex { rows.append(MetaRow("Extension", String(last[last.index(after: dot)...]), style: .mono)) }
+        }
+        if !p.isOpaque || !query.isEmpty { rows.append(MetaRow("Query parameters", "\(query.count)")) }
+        for (k, v) in query { rows.append(MetaRow("  \(k)", options.decode ? v : (v.addingPercentEncoding(withAllowedCharacters: URLEncodeTool.componentAllowed) ?? v), style: .mono)) }
+        if let f = p.fragment { rows.append(MetaRow("Fragment", shown(f), style: .mono)) }
+        rows.append(MetaRow("Normalised", p.href, style: .mono))
+        // A name that comes twice is a list: in an object the second would hide the first.
+        var values: [(key: String, value: JSONValue)] = []
+        for (k, v) in query {
+            guard let i = values.firstIndex(where: { $0.key == k }) else { values.append((k, .string(v))); continue }
+            if case .array(let list) = values[i].value { values[i].value = .array(list + [.string(v)]) } else { values[i].value = .array([values[i].value, .string(v)]) }
+        }
         let json = JSONSerializer.string(.object([
-            (key: "scheme", value: p.scheme.map { .string($0) } ?? .null), (key: "host", value: p.host.map { .string($0) } ?? .null),
-            (key: "port", value: p.port.map { .number($0) } ?? .null), (key: "path", value: .string(p.path)),
-            (key: "query", value: .object(p.query.map { (key: $0.key, value: .string($0.value)) })), (key: "fragment", value: p.fragment.map { .string($0) } ?? .null),
+            (key: "scheme", value: .string(p.scheme)), (key: "host", value: p.host.map { .string($0) } ?? .null),
+            (key: "port", value: p.port.map { .number($0) } ?? .null), (key: "path", value: .string(p.shownPath)),
+            (key: "query", value: .object(values)), (key: "fragment", value: p.fragment.map { .string(PercentDecoded($0).text) } ?? .null),
         ]))
-        return ToolOutput(text: json, language: .json, facets: [OutputFacet("Rebuilt URL", text: p.build())], metadata: rows)
+        return ToolOutput(text: json, language: .json, facets: [OutputFacet("Rebuilt URL", text: p.href)], metadata: rows, warnings: options.decode ? PercentDecoded.warning(p.broken) : [])
+    }
+
+    /// In example.co.uk the part anyone can register under is co.uk.
+    private static func isShared(_ labels: [Substring]) -> Bool {
+        labels.count > 2 && labels[labels.count - 1].count == 2 && ["co", "com", "org", "net", "ac", "gov", "edu", "ne", "or", "go", "gob", "gouv", "mil", "nom", "sch", "ltd", "plc", "web", "gen", "firm", "ind"].contains(labels[labels.count - 2])
     }
 
     /// Parameters that only say where a click came from.
@@ -157,7 +140,7 @@ public struct URLParseTool: DevTool {
     public static func detect(_ s: String) -> DetectionScore? {
         guard Detect.isSingleLine(s), !s.contains(" "), s.utf8.count < 32 * 1024 else { return nil }
         if s.range(of: "^[a-z][a-z0-9+.-]*://[^\\s]+$", options: [.regularExpression, .caseInsensitive]) != nil {
-            return DetectionScore(URLComponents(string: s)?.host?.isEmpty == false ? 0.95 : 0.75, "URL")
+            return DetectionScore(WebAddress(s)?.host?.isEmpty == false ? 0.95 : 0.75, "URL")
         }
         if s.range(of: "^(www\\.)[a-z0-9-]+(\\.[a-z0-9-]+)+([/?#]\\S*)?$", options: [.regularExpression, .caseInsensitive]) != nil { return DetectionScore(0.85, "URL without scheme") }
         if s.range(of: "^(localhost|(\\d{1,3}\\.){3}\\d{1,3})((:\\d{2,5})/\\S*|/([^\\d\\s]\\S*)?)$|^localhost:\\d{2,5}$", options: [.regularExpression, .caseInsensitive]) != nil { return DetectionScore(0.8, "URL without scheme") }

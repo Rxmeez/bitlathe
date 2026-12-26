@@ -34,11 +34,20 @@ public struct EnvInspectTool: DevTool {
         public var comment: String?
         /// Single-quoted values are literal: no `$VAR` expansion.
         public var literal = false
+        /// The value with a NUL before each `$` that was escaped, where there is one.
+        var template: String?
+        /// A later line sets the same key. It still counts for the lines between the two.
+        var isReplaced = false
     }
 
     static let secretPattern = "(?i)(secret|password|passwd|pwd|token|api[_-]?key|private[_-]?key|auth|credential|access[_-]?key|client[_-]?secret|signing|salt|dsn|connection[_-]?string|_url$|^url$)"
 
     public static func parse(_ text: String) -> (entries: [Entry], warnings: [(line: Int, message: String)]) {
+        let all = parseAll(text)
+        return (all.entries.filter { !$0.isReplaced }, all.warnings)
+    }
+
+    static func parseAll(_ text: String) -> (entries: [Entry], warnings: [(line: Int, message: String)]) {
         var entries: [Entry] = []
         var warnings: [(Int, String)] = []
         let lines = text.components(separatedBy: "\n")
@@ -59,6 +68,7 @@ public struct EnvInspectTool: DevTool {
             var value = rawValue.trimmed()
             var quoted = false
             var literal = false
+            var template: String?
             var comment: String?
             if value.hasPrefix("\"") {
                 // Multi-line double-quoted value
@@ -70,6 +80,10 @@ public struct EnvInspectTool: DevTool {
                     body = String(body[..<end])
                 } else { warnings.append((lineNo, "Unterminated double quote")) }
                 value = BackslashTool.unescape(body)
+                if body.contains("\\$") {
+                    template = BackslashTool.unescape(body.replacingOccurrences(of: "(?<!\\\\)((?:\\\\\\\\)*)\\\\\\$", with: "$1\\\\0\\$", options: .regularExpression))
+                    value = template?.replacingOccurrences(of: "\0", with: "") ?? value
+                }
                 quoted = true
             } else if value.hasPrefix("'") {
                 var body = String(value.dropFirst())
@@ -89,12 +103,12 @@ public struct EnvInspectTool: DevTool {
             rawValue = ""
             let isSecret = key.range(of: secretPattern, options: .regularExpression) != nil || value.range(of: "^(sk|pk|rk|ghp|gho|xox[abp]|AKIA|AIza|ya29)[_-]?[A-Za-z0-9]{8,}", options: .regularExpression) != nil
                 || value.range(of: "://[^/:@]+:[^@/]+@", options: .regularExpression) != nil
-            if let dup = entries.firstIndex(where: { $0.key == key }) {
+            if let dup = entries.firstIndex(where: { $0.key == key && !$0.isReplaced }) {
                 warnings.append((lineNo, "Duplicate key \(key) (first defined on line \(entries[dup].line)); last value wins"))
-                entries.remove(at: dup)
+                entries[dup].isReplaced = true
             }
             if value.isEmpty { warnings.append((lineNo, "\(key) is empty")) }
-            entries.append(Entry(key: key, value: value, line: lineNo, quoted: quoted, isSecret: isSecret, comment: comment, literal: literal))
+            entries.append(Entry(key: key, value: value, line: lineNo, quoted: quoted, isSecret: isSecret, comment: comment, literal: literal, template: template))
         }
         return (entries, warnings)
     }
@@ -110,33 +124,56 @@ public struct EnvInspectTool: DevTool {
         return nil
     }
 
-    public static func expand(_ entries: [Entry]) -> [Entry] {
-        var map: [String: String] = [:]
+    public static func expand(_ entries: [Entry]) -> [Entry] { expanding(entries).entries }
+
+    /// Fills in the references from the lines above each, as a shell does, and says which ones nothing was found for.
+    static func expanding(_ entries: [Entry]) -> (entries: [Entry], missing: [(line: Int, message: String)]) {
+        var map: [String: String] = [:], missing: [(line: Int, message: String)] = []
         var out = entries
-        for (idx, e) in entries.enumerated() {
-            var result = ""
-            var i = e.value.startIndex
-            let s = e.value
+        func filled(_ s: String, line: Int, depth: Int = 0) -> String {
+            var result = "", i = s.startIndex
             while i < s.endIndex {
-                if s[i] == "$", s.index(after: i) < s.endIndex {
-                    let n = s.index(after: i)
-                    if s[n] == "{", let close = s[n...].firstIndex(of: "}") {
-                        let inner = String(s[s.index(after: n)..<close])
-                        let parts = inner.components(separatedBy: ":-")
-                        result += map[parts[0]] ?? (parts.count > 1 ? parts[1] : "")
-                        i = s.index(after: close)
-                        continue
+                let n = s.index(after: i)
+                if s[i] == "\0", n < s.endIndex, s[n] == "$" { result += "$"; i = s.index(after: n); continue }
+                guard s[i] == "$", n < s.endIndex else { result.append(s[i]); i = n; continue }
+                if s[n] == "{", let close = closingBrace(s, from: n) {
+                    let inner = s[s.index(after: n)..<close], name = String(inner.prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                    let rest = inner.dropFirst(name.count), value = map[name]
+                    // With a colon an empty value counts as none.
+                    let isSet = rest.hasPrefix(":") ? value?.isEmpty == false : value != nil
+                    let sign = rest.drop { $0 == ":" }.first, other = depth < 20 ? { filled(String(rest.drop { $0 == ":" }.dropFirst()), line: line, depth: depth + 1) } : { "" }
+                    switch sign {
+                    case "-", "=": result += isSet ? value ?? "" : other()
+                    case "+": result += isSet ? other() : ""
+                    default:
+                        if value == nil { missing.append((line, "${\(name)} is not set above this line, so it is empty")) }
+                        result += value ?? ""
                     }
-                    let name = String(s[n...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
-                    if !name.isEmpty, let val = map[name] { result += val; i = s.index(n, offsetBy: name.count); continue }
+                    i = s.index(after: close)
+                    continue
                 }
-                result.append(s[i])
-                i = s.index(after: i)
+                let name = String(s[n...].prefix { $0.isLetter || $0.isNumber || $0 == "_" })
+                if let value = map[name] { result += value; i = s.index(n, offsetBy: name.count); continue }
+                if name.first.map({ !$0.isNumber }) == true { missing.append((line, "$\(name) is not set above this line and stays as it is; a shell would leave it out")) }
+                result.append("$")
+                i = n
             }
-            out[idx].value = e.literal ? e.value : result
-            map[e.key] = out[idx].value
+            return result
         }
-        return out
+        for (i, e) in entries.enumerated() {
+            if !e.literal { out[i].value = filled(e.template ?? e.value, line: e.line) }
+            map[e.key] = out[i].value
+        }
+        return (out, missing)
+    }
+
+    /// The brace that ends `${A:-${B}}`, with those inside it passed over.
+    private static func closingBrace(_ s: String, from open: String.Index) -> String.Index? {
+        var depth = 0
+        for i in s[open...].indices {
+            if s[i] == "{" { depth += 1 } else if s[i] == "}" { depth -= 1; if depth == 0 { return i } }
+        }
+        return nil
     }
 
     public static func mask(_ v: String) -> String {
@@ -147,8 +184,13 @@ public struct EnvInspectTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        var (entries, warns) = Self.parse(text)
-        if options.expand { entries = Self.expand(entries) }
+        var (entries, warns) = Self.parseAll(text)
+        if options.expand {
+            let filled = Self.expanding(entries)
+            entries = filled.entries
+            warns += filled.missing
+        }
+        entries.removeAll(where: \.isReplaced)
         let masks = options.mask && entries.contains(where: \.isSecret)
         // Secrets are hidden from whoever is looking over a shoulder, not from the file they are being copied into.
         let display = entries.map { e -> Entry in
@@ -156,7 +198,7 @@ public struct EnvInspectTool: DevTool {
             if masks, e.isSecret { e.value = Self.mask(e.value) }
             return e
         }
-        let (out, lang) = Self.write(display, as: options.output, name: options.secretName, masked: masks)
+        let (out, lang) = Self.write(display, as: options.output, name: options.secretName, masked: masks, expanded: options.expand)
         let secrets = entries.filter(\.isSecret).count
         var rows = [MetaRow("Variables", "\(entries.count)"), MetaRow("Secrets detected", "\(secrets)", style: secrets > 0 ? .warning : .plain)]
         for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value + (e.isSecret ? "  🔒" : ""), style: .mono, copy: real.value)) }
@@ -167,18 +209,19 @@ public struct EnvInspectTool: DevTool {
             annotations.append(Annotation(.input, range: start..<max(start + 1, end - 1), style: .warning, tooltip: w.message))
         }
         var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: annotations, warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
-        if masks { result.whole = .text(Self.write(entries, as: options.output, name: options.secretName, masked: false).text) }
+        if masks { result.whole = .text(Self.write(entries, as: options.output, name: options.secretName, masked: false, expanded: options.expand).text) }
         return result
     }
 
     /// The variables in the chosen form. `masked` says their secrets are already hidden, which Base64 would undo.
-    static func write(_ entries: [Entry], as output: String, name: String, masked: Bool) -> (text: String, language: CodeLanguage) {
+    static func write(_ entries: [Entry], as output: String, name: String, masked: Bool, expanded: Bool = true) -> (text: String, language: CodeLanguage) {
         let name = name.isEmpty ? "app-secrets" : name
         func lines(_ separator: String = "\n", _ line: (Entry) -> String) -> String { entries.map(line).joined(separator: separator) }
         switch output {
         case "docker":
             return ("docker run \\\n" + lines(" \\\n") { "  --env \($0.key)=\(CurlParser.shellQuote($0.value))" } + " \\\n  image:tag", .shell)
-        case "compose": return ("environment:\n" + lines { "  \($0.key): \(JSONSerializer.quoted($0.value))" }, .yaml)
+        // Compose fills in $X itself, and takes $$ for a dollar. A reference that was left alone is meant to be one.
+        case "compose": return ("environment:\n" + lines { "  \($0.key): \(JSONSerializer.quoted(expanded || $0.literal ? $0.value.replacingOccurrences(of: "$", with: "$$") : $0.template?.replacingOccurrences(of: "\0$", with: "$$") ?? $0.value))" }, .yaml)
         case "shell": return (lines { "export \($0.key)=\(CurlParser.shellQuote($0.value))" }, .shell)
         case "k8s":
             return ("apiVersion: v1\nkind: Secret\nmetadata:\n  name: \(name)\ntype: Opaque\ndata:\n"
@@ -187,8 +230,11 @@ public struct EnvInspectTool: DevTool {
             return ("apiVersion: v1\nkind: ConfigMap\nmetadata:\n  name: \(name)\ndata:\n" + lines { "  \($0.key): \(JSONSerializer.quoted($0.value))" }, .yaml)
         case "dotenv":
             return (lines { e in
-                let needsQuotes = e.value.contains(" ") || e.value.contains("#") || e.value.contains("\n") || e.value.isEmpty || e.value.contains("\"")
-                return "\(e.key)=\(needsQuotes ? JSONSerializer.quoted(e.value) : e.value)" + (e.comment.map { "  # \($0)" } ?? "")
+                // A dollar that is one, and not a reference, has to say so to whoever reads this next.
+                let isPlain = expanded || e.literal
+                let needsQuotes = e.value.isEmpty || e.value.contains { " #\n\r\t\"'`".contains($0) } || e.template != nil || isPlain && e.value.contains("$")
+                let quoted = isPlain ? JSONSerializer.quoted(e.value).replacingOccurrences(of: "$", with: "\\$") : JSONSerializer.quoted(e.template ?? e.value).replacingOccurrences(of: "\\u0000$", with: "\\$")
+                return "\(e.key)=\(needsQuotes ? quoted : e.value)" + (e.comment.map { "  # \($0)" } ?? "")
             }, .dotenv)
         case "github": return ("env:\n" + lines { "  \($0.key): \($0.isSecret ? "${{ secrets.\($0.key) }}" : JSONSerializer.quoted($0.value))" }, .yaml)
         default: return (JSONSerializer.string(.object(entries.map { (key: $0.key, value: .string($0.value)) })), .json)

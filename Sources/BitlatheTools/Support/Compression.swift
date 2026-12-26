@@ -44,15 +44,24 @@ enum Compressor {
         }
     }
 
-    static func decompress(_ data: Data, algorithm: Algorithm) throws -> Data {
+    static func decompress(_ data: Data, algorithm: Algorithm) throws -> Data { try decompressing(data, algorithm: algorithm).data }
+
+    /// The data, how many joined gzip files it came from, and how many bytes after the end were no part of it.
+    static func decompressing(_ data: Data, algorithm: Algorithm) throws -> (data: Data, members: Int, rest: Int) {
         switch algorithm {
         case .gzip: return try zlibDecompress(data, windowBits: 15 + 16)
         case .deflate: return try zlibDecompress(data, windowBits: -15)
         case .zlib: return try zlibDecompress(data, windowBits: 15)
+        default: return (try appleDecompress(data, algorithm: algorithm), 1, 0)
+        }
+    }
+
+    private static func appleDecompress(_ data: Data, algorithm: Algorithm) throws -> Data {
+        switch algorithm {
         case .brotli: return try apple(data, encode: false, COMPRESSION_BROTLI)
         case .lzfse: return try apple(data, encode: false, COMPRESSION_LZFSE)
         case .lz4: return try apple(data, encode: false, COMPRESSION_LZ4)
-        case .lzma: return try apple(data, encode: false, COMPRESSION_LZMA)
+        default: return try apple(data, encode: false, COMPRESSION_LZMA)
         }
     }
 
@@ -79,7 +88,7 @@ enum Compressor {
         return output
     }
 
-    private static func zlibDecompress(_ input: Data, windowBits: Int32) throws -> Data {
+    private static func zlibDecompress(_ input: Data, windowBits: Int32) throws -> (data: Data, members: Int, rest: Int) {
         guard !input.isEmpty else { throw ToolError.emptyInput }
         var stream = z_stream()
         var status = inflateInit2_(&stream, windowBits, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size))
@@ -87,6 +96,8 @@ enum Compressor {
         defer { inflateEnd(&stream) }
         var output = Data()
         var inputCopy = input
+        var members = 1
+        let kind = windowBits < 0 ? "deflate" : (windowBits > 15 ? "gzip" : "zlib")
         let chunk = 64 * 1024
         var buffer = [UInt8](repeating: 0, count: chunk)
         try inputCopy.withUnsafeMutableBytes { inPtr in
@@ -99,16 +110,22 @@ enum Compressor {
                     status = inflate(&stream, Z_NO_FLUSH)
                     switch status {
                     case Z_OK, Z_STREAM_END, Z_BUF_ERROR: break
-                    case Z_DATA_ERROR: throw ToolError("Data is not valid \(windowBits < 0 ? "deflate" : (windowBits > 15 ? "gzip" : "zlib"))", hint: stream.msg.map { String(cString: $0) })
+                    case Z_DATA_ERROR: throw ToolError("Data is not valid \(kind)", hint: stream.msg.map { String(cString: $0) })
                     case Z_NEED_DICT: throw ToolError("Stream needs a preset dictionary")
                     default: throw ToolError("Decompression failed (\(status))")
                     }
                     output.append(buf.baseAddress!, count: chunk - Int(stream.avail_out))   // swiftlint:disable:this force_unwrapping
                 }
                 if output.count > 512 * 1024 * 1024 { throw ToolError("Decompressed data exceeds 512 MB") }
+                // Files joined with cat, and what bgzip and many log tools write, are gzip after gzip: gunzip gives all of them.
+                if status == Z_STREAM_END, windowBits > 15, stream.avail_in > 1, let next = stream.next_in, next[0] == 0x1F, next[1] == 0x8B {
+                    status = inflateReset(&stream)
+                    members += 1
+                }
             } while status != Z_STREAM_END && stream.avail_in > 0 || (status == Z_OK && stream.avail_out == 0)
         }
-        return output
+        guard status == Z_STREAM_END else { throw ToolError("The \(kind) data stops before its end", hint: "\(output.count) bytes came out before that") }
+        return (output, members, Int(stream.avail_in))
     }
 
     private static func apple(_ input: Data, encode: Bool, _ algo: compression_algorithm) throws -> Data {

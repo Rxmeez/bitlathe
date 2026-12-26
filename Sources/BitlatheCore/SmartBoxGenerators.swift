@@ -18,7 +18,10 @@ extension SmartBox {
         return reader.command()
     }
 
-    private static let nouns = ["pass", "pin", "string", "code", "hex", "base64", "base 64", "token", "secret", "uuid", "guid", "ulid", "nano", "object", "random", "unique", "identifier", "numbers", "decimal", "integer", "lorem", "placeholder", "filler", "dummy", "fake", "mock", "test", "sample", "fictional", "made", "example"]
+    /// What the tool makes at once, for the title. Asked for more, the tool itself says so.
+    static let mostIDs = 100_000
+
+    private static let nouns = ["prime", "multiple", "pass", "pin", "string", "code", "hex", "base64", "base 64", "token", "secret", "uuid", "guid", "ulid", "nano", "object", "random", "unique", "identifier", "numbers", "decimal", "integer", "lorem", "placeholder", "filler", "dummy", "fake", "mock", "test", "sample", "fictional", "made", "example"]
 
     // MARK: Permissions
 
@@ -98,6 +101,7 @@ extension SmartBox {
             case noise, copula, ask, random, each, them, long, thing(String), unit(String), fake
             case no, yes, only, and, but
             case letters, lower, upper, digits, symbols, ambiguous, vowels, hyphens, braces, repeats, decimals, places
+            case least, kind(String), multiple
             case range, upTo, under, field(String), format(String), locale(String), character, separated
         }
 
@@ -110,6 +114,9 @@ extension SmartBox {
             var only: Set<String> = [], without: Set<String> = [], with: Set<String> = [], bare: Set<String> = []
             var leftOut = "", leftOutSaid: [String] = [], keepsAmbiguous = false, alphabet: String?
             var low: Decimal?, high: Decimal?, decimals: Int?, isUnique = false
+            /// "at least 3 digits": how many of a kind there have to be.
+            var least: [String: Int] = [:], isLeast = false
+            var only1: String?, multipleOf: Int?, except: [String] = []
             var uppercase: Bool?, noHyphens = false, braces = false, separator: String?
             var unit: String?, wordsEach: Int?, fields: [String] = [], noFields: [String] = [], format: String?, locale: String?
             var isAsked = false, isRandom = false, isFake = false, isEach = false, isCode = false
@@ -121,8 +128,8 @@ extension SmartBox {
         init(sentence: Sentence, tools: [String: AnyTool]) { self.sentence = sentence; self.tools = tools }
 
         private static let list = Lexicon<Meaning>([
-            ("a|an|some|new|of|the|me|please|value|cryptographically|very|really|strong|secure|good|safe|unique|fresh|another|exactly|minimum|min|about|around|made|up|which|whole|having|long|total|also|all|every|worth|data|info|details|column|columns|field|fields|their|its|as|in|text|copy|any|used", .noise), ("should|must|be|have|has|is|are|it|they|them|use", .copula),
-            ("at least|most", .noise), ("that|which is|are|have|has", .noise), ("made up", .fake), ("made out of", .yes), ("made of|from", .only), ("consisting of", .only), ("out of", .noise),
+            ("a|an|some|new|of|the|me|please|value|cryptographically|very|really|strong|secure|good|safe|unique|fresh|another|exactly|about|around|made|up|which|whole|having|long|total|also|all|every|worth|data|info|details|column|columns|field|fields|their|its|as|in|text|copy|any|used", .noise), ("should|must|be|have|has|is|are|it|they|them|use", .copula),
+            ("at least", .least), ("minimum|min of?", .least), ("no|not less|fewer than", .least), ("or more", .least), ("at most", .noise), ("even", .kind("even")), ("odd", .kind("odd")), ("prime|primes", .kind("prime")), ("multiple|multiples of", .multiple), ("divisible by", .multiple), ("dividable by", .multiple), ("that|which is|are|have|has", .noise), ("made up", .fake), ("made out of", .yes), ("made of|from", .only), ("consisting of", .only), ("out of", .noise),
             ("give|make|get|show|create|generate|produce|print|build|roll|output|write|pick|choose|draw me|us?", .ask), ("random|randomly", .random), ("at random", .random), ("each|apiece|per", .each), ("each one", .each), ("of them|those|each", .them), ("in total", .them), ("times", .them),
             ("long", .long), ("length", .long), ("of length", .long), ("in length", .long), ("with a? length of", .long), ("size", .long),
             ("password", .thing("password")), ("passphrase", .thing("passphrase")), ("diceware", .thing("passphrase")), ("pin code|number?", .thing("pin")), ("string|strings", .thing("string")), ("code|codes", .thing("code")), ("alphanumeric string|strings|code|codes?", .thing("alnum")),
@@ -137,7 +144,7 @@ extension SmartBox {
             ("lowercase|small letter|letters|character|char?", .lower), ("lower letters", .lower), ("lowercase", .lower), ("uppercase|capital letter|letters|character|char?", .upper), ("capitals|caps", .upper),
             ("ambiguous|confusing|similar|lookalike|look-alike|confusable character|char|letter|letters?", .ambiguous), ("similar looking character|char|letter|letters?", .ambiguous), ("vowel|vowels", .vowels), ("hyphen|dash", .hyphens), ("brace|curly|brackets braces?", .braces),
             ("repeat|repeats|duplicate|repetition|repetitions|doubles", .repeats), ("repeated|repeating|duplicate number|numbers|value|values", .repeats), ("different|distinct", .repeats), ("decimal place|places|points", .places), ("decimals places", .places),
-            ("no|without|excluding|except|minus|not|nor|avoid|avoiding|omit|omitting|exclude|skip", .no), ("with no|out", .no), ("but no|not|without", .no), ("leaving|leave|left out", .no), ("free of", .no), ("not any", .no), ("without any|the", .no), ("don't include|use", .no),
+            ("no|without|excluding|except|minus|not|nor|avoid|avoiding|omit|omitting|exclude|skip", .no), ("with no|out", .no), ("but no|not|without", .no), ("leaving|leave|left out", .no), ("free of", .no), ("not any", .no), ("without any|the", .no), ("don't include|use", .no), ("isn't|aren't", .no), ("other than", .no),
             ("with|including|include|includes|using|containing|contains|plus", .yes), ("only|just|purely", .only), ("nothing but", .only), ("with only|just", .only), ("using only|just", .only), ("containing only|just", .only), ("and|or", .and), ("but", .but), ("only|just with", .only),
             ("between", .range), ("from", .range), ("in the? range of?", .range), ("within", .range), ("up to", .upTo), ("no more|higher than", .upTo), ("under|below", .under), ("less than", .under),
             ("character|letter|char", .character), ("the letter|letters|character|digit|number", .character),
@@ -151,7 +158,7 @@ extension SmartBox {
         private static let conditions: Set<String> = ["that", "which", "starting", "starts", "beginning", "begins", "ending", "ends", "where", "whose"]
         private static let reasons: Set<String> = ["for", "so", "because", "to"]
         /// What can be said of a made thing before its name. Of anything else in that place nothing is known.
-        private static func isQuality(_ w: String) -> Bool { w.count > 5 && (w.hasSuffix("able") || w.hasSuffix("ible")) || ["odd", "even", "prime", "negative", "sequential", "consecutive", "rhyming"].contains(w) }
+        private static func isQuality(_ w: String) -> Bool { w.count > 5 && (w.hasSuffix("able") || w.hasSuffix("ible")) || ["negative", "sequential", "consecutive", "rhyming"].contains(w) }
 
         private func endsWithComma(_ i: Int) -> Bool { let w = words[i]; return sentence.source[w.core.upperBound..<w.range.upperBound].contains(where: { ",;:".contains($0) }) }
         private func isPlural(_ i: Int, _ n: Int) -> Bool { let t = sentence.typed(i..<(i + n)).lowercased(); return t.hasSuffix("s") || t.contains("s ") || t.hasSuffix("people") }
@@ -225,6 +232,7 @@ extension SmartBox {
         /// Takes in what stands at `i` and says how many words it was. Nil when it means nothing here.
         private mutating func take(at i: Int) -> Int? {
             if s.thing == .number || s.thing == nil, let n = range(at: i) { return n }
+            if s.polarity == .no, s.thing == .number, let n = exceptions(at: i) { return n }
             // "no 0", "without the letter e": single characters to leave out.
             if s.polarity == .no, let c = single(at: i) { s.leftOut += c.0; s.leftOutSaid.append("no " + c.1); return 1 }
             if let n = words[i].number, !sentence.typed(i).contains("."), n > 0 {
@@ -255,13 +263,21 @@ extension SmartBox {
             case .and: break
             case .but: s.polarity = .none
             case .letters:
-                if number != nil { return measure("letters", m.length) }
+                if number != nil {
+                    if s.isLeast, s.polarity == .yes || s.size != nil { return tooFine(i, m.length) }
+                    return measure("letters", m.length)
+                }
                 sort(["lower", "upper"])
             case .digits:
-                if number != nil { return measure("digits", m.length) }
+                if let n = number {
+                    if s.polarity == .no { return nil }
+                    if s.thing != .pin, s.isLeast || isLeast(at: i + m.length) || s.polarity == .yes && (s.size != nil || n <= 5) { return one("digits", m.length) }
+                    return measure("digits", m.length)
+                }
                 sort(["digits"])
             case .lower, .upper:
                 let isLower = if case .lower = m.meaning { true } else { false }
+                if number != nil, s.polarity != .no { return isLower ? tooFine(i, m.length) : one("upper", m.length) }
                 let plain = m.length == 1 && !sentence.typed(i).lowercased().hasSuffix("s")
                 if case .id? = s.thing { guard s.polarity != .no else { return nil }; s.uppercase = !isLower; break }
                 // "12 letter lowercase strings", "in uppercase": the letters it has are of that size.
@@ -279,6 +295,17 @@ extension SmartBox {
             case .repeats: guard s.thing == .number, s.polarity == .no || words[i].text == "different" || words[i].text == "distinct" else { return nil }; s.isUnique = true
             case .decimals, .places: guard s.thing == .number, let n = number, n <= 6 else { return nil }; s.decimals = n; s.pending = nil
             case .range, .upTo, .under: return nil
+            // "3 digits minimum": the word before has seen to it.
+            case .least: s.isLeast = true; if s.polarity == .no { s.polarity = .yes }
+            case .kind(let k):
+                guard s.thing == nil || s.thing == .number, s.only1 == nil, s.polarity != .no || k != "prime" else { return nil }
+                s.only1 = s.polarity == .no ? (k == "even" ? "odd" : "even") : k
+                if s.thing == nil, words[i].text == "primes" || isPlural(i, m.length) { return noun("number", at: i, m.length) }
+            case .multiple:
+                guard s.thing == nil || s.thing == .number, s.multipleOf == nil, s.polarity != .no, i + m.length < words.count, let n = words[i + m.length].number, n > 0 else { return nil }
+                s.multipleOf = n
+                if s.thing == nil { guard noun("number", at: i, m.length) != nil else { return nil }; s.isPlural = words[i].text == "multiples" }
+                return m.length + 1
             case .character: guard s.polarity == .no || s.polarity == .only, i + m.length < words.count else { return nil }
             case .separated: return separated(at: i + m.length).map { $0 + m.length }
             case .field(let f):
@@ -345,14 +372,38 @@ extension SmartBox {
 
         private mutating func measure(_ unit: String, _ n: Int) -> Int? {
             guard s.size == nil, let p = s.pending else { return nil }
-            s.size = p.n; s.sizeUnit = unit; s.pending = nil; s.polarity = .none
+            s.size = p.n; s.sizeUnit = unit; s.pending = nil; s.polarity = .none; s.isLeast = false
             return n
         }
 
-        /// "at least one symbol" holds anyway. "3 symbols" is not something the tool can promise.
+        /// "3 and 7", "13": numbers that are not to come up.
+        private mutating func exceptions(at i: Int) -> Int? {
+            var k = i
+            while k < words.count {
+                let t = sentence.typed(k).replacingOccurrences(of: ",", with: "")
+                guard t.wholeMatch(of: /-?\d+(\.\d+)?/) != nil || words[k].number != nil else { break }
+                s.except.append(words[k].number.map(String.init) ?? t)
+                k += 1
+                if k + 1 < words.count, ["and", "or", "nor"].contains(words[k].text), words[k + 1].number != nil { k += 1 }
+            }
+            return k > i ? k - i : nil
+        }
+
+        private func isLeast(at i: Int) -> Bool { if i < words.count, case .least? = Self.list.match(words, at: i)?.meaning { true } else { false } }
+
+        /// "at least 5 letters": nothing here counts those. Said, and never taken for the length.
+        private mutating func tooFine(_ i: Int, _ n: Int) -> Int? {
+            guard let p = s.pending else { return nil }
+            unmet.append((s.isLeast ? "at least " : "") + sentence.typed(p.at..<(i + n)))
+            s.pending = nil; s.isLeast = false; s.isAsked = true
+            return n
+        }
+
+        /// So many of a kind. "at least one symbol" holds anyway.
         private mutating func one(_ set: String, _ n: Int) -> Int? {
-            guard s.pending?.n == 1, s.polarity != .no else { return nil }
-            s.pending = nil; s.with.insert(set)
+            guard let p = s.pending, s.polarity != .no, p.n <= 64 else { return nil }
+            s.pending = nil; s.isLeast = false; s.with.insert(set)
+            if p.n > 1 { s.least[set] = p.n }
             return n
         }
 
@@ -422,7 +473,7 @@ extension SmartBox {
             guard let thing = s.thing else { return nil }
             // Settings that only other things have were meant for something, so they are not passed over.
             let hasSets = !s.only.isEmpty || !s.without.isEmpty || !s.with.isEmpty || !s.leftOut.isEmpty || !s.bare.isEmpty
-            if s.low != nil || s.isUnique || s.decimals != nil { guard thing == .number else { return nil } }
+            if s.low != nil || s.isUnique || s.decimals != nil || s.only1 != nil || s.multipleOf != nil || !s.except.isEmpty { guard thing == .number else { return nil } }
             if !s.fields.isEmpty || !s.noFields.isEmpty || s.locale != nil || s.format != nil { guard thing == .people else { return nil } }
             if s.unit != nil || s.wordsEach != nil { guard thing == .lorem else { return nil } }
             if s.uppercase != nil || s.noHyphens || s.braces { guard case .id = thing else { return nil } }
@@ -436,7 +487,7 @@ extension SmartBox {
             case .password, .string, .pin: a = characters(thing, n)
             case .passphrase:
                 guard !hasSets, s.bytes == nil, s.sizeUnit == "words" || s.size == nil || s.sizeUnit.isEmpty else { return nil }
-                var o: OptionValues = ["kind": .string("passphrase"), "count": .int(min(n, 100))]
+                var o: OptionValues = ["kind": .string("passphrase"), "count": .int(n)]
                 if let w = s.size { guard (2...20).contains(w) else { return nil }; o["words"] = .int(w) }
                 if let j = s.separator { o["separator"] = .string(j) }
                 a = make("random.string", o, plural(n, "Passphrase", "passphrases") + (s.size.map { ", \($0) words" } ?? "") + (s.separator.map { $0 == " " ? ", with spaces" : ", joined with “\($0)”" } ?? ""), "Passphrase")
@@ -446,7 +497,7 @@ extension SmartBox {
                 let size = s.bytes ?? s.size.map { thing == .hex ? ($0 + 1) / 2 : $0 * 3 / 4 } ?? 32
                 guard (1...1024).contains(size), thing != .hex || s.bytes != nil || (s.size ?? 0) % 2 == 0 else { return nil }
                 let name = thing == .hex ? "Random hex" : "Random Base64"
-                a = make("random.string", ["kind": .string(thing == .hex ? "hex" : "base64"), "bytes": .int(size), "count": .int(min(n, 100))], (n == 1 ? name : "\(n) × \(name)") + ", \(size) bytes", name)
+                a = make("random.string", ["kind": .string(thing == .hex ? "hex" : "base64"), "bytes": .int(size), "count": .int(n)], (n == 1 ? name : "\(n) × \(name)") + ", \(size) bytes", name)
             case .id(let kind): a = identifier(kind, n)
             case .number:
                 guard !hasSets, s.bytes == nil else { return nil }
@@ -456,11 +507,15 @@ extension SmartBox {
                 // "four digit numbers"
                 if let d = s.size { guard s.sizeUnit == "digits", s.low == nil, (1...15).contains(d) else { return nil }; low = d == 1 ? 0 : pow(Decimal(10), d - 1); high = pow(Decimal(10), d) - 1 }
                 let k = s.count ?? (s.isPlural ? 5 : 1)
-                guard low <= high, k <= 1000 else { return nil }
+                guard low <= high else { return nil }
                 var o: OptionValues = ["kind": .string("number"), "low": .string("\(low)"), "high": .string("\(high)"), "count": .int(k)]
                 if let d = s.decimals, d > 0 { o["decimals"] = .int(d) }
                 if s.isUnique { o["unique"] = .bool(true) }
-                a = make("random.number", o, plural(k, "Random number", "random numbers") + ", \(Reckoning.grouped("\(low)")) to \(Reckoning.grouped("\(high)"))" + (s.decimals.map { $0 > 0 ? ", \($0) decimal\($0 == 1 ? "" : "s")" : "" } ?? "") + (s.isUnique ? ", no repeats" : ""), "Random")
+                if let only = s.only1 { o["only"] = .string(only) }
+                if let m = s.multipleOf { o["multipleOf"] = .int(m) }
+                if !s.except.isEmpty { o["except"] = .string(s.except.joined(separator: ", ")) }
+                let kind = s.only1.map { $0 + " " } ?? ""
+                a = make("random.number", o, (k == 1 ? "Random \(kind)number" : "\(Reckoning.grouped("\(min(k, 10_000))")) random \(kind)numbers") + ", \(Reckoning.grouped("\(low)")) to \(Reckoning.grouped("\(high)"))" + (s.decimals.map { $0 > 0 ? ", \($0) decimal\($0 == 1 ? "" : "s")" : "" } ?? "") + (s.multipleOf.map { ", \(k == 1 ? "a multiple" : "multiples") of \($0)" } ?? "") + (s.isUnique ? ", no repeats" : "") + (s.except.isEmpty ? "" : ", without \(SmartBox.list(s.except))"), "Random")
             case .lorem:
                 guard !hasSets, s.size == nil, s.bytes == nil, n <= 500 else { return nil }
                 let u = s.unit ?? "paragraphs"
@@ -507,32 +562,35 @@ extension SmartBox {
         }
 
         private func characters(_ thing: Thing, _ n: Int) -> Action? {
-            guard s.bytes == nil, s.sizeUnit != "words", n <= 100 else { return nil }
+            guard s.bytes == nil, s.sizeUnit != "words" else { return nil }
             // "code" by itself is anything; one of six digits is a PIN.
             guard !s.isCode || s.sizeUnit == "digits" else { return nil }
             let isPIN = thing == .pin, usual: Set<String> = isPIN ? ["digits"] : thing == .string ? ["lower", "upper", "digits"] : Self.every
             guard let (set, said) = sets(usual) else { return nil }
             // Everyday words: a string has to be asked for as a random one, or with a size.
             if thing == .string { guard s.isRandom || s.size != nil else { return nil } }
-            let size = s.size ?? (isPIN ? 6 : 20)
+            let fewest = s.least.values.reduce(0, +), size = s.size ?? max(isPIN ? 6 : 20, fewest)
+            guard fewest <= size else { return nil }
             guard (1...1024).contains(size) else { return nil }
             var o: OptionValues = ["count": .int(n), "length": .int(size)]
             if isPIN { guard set == ["digits"] else { return nil }; o["kind"] = .string("pin") }
-            else if thing == .string, set == usual { o["kind"] = .string("alnum") }
+            else if thing == .string, set == usual, s.least.isEmpty { o["kind"] = .string("alnum") }
             else { o["kind"] = .string("password"); for k in Self.every where !set.contains(k) { o[k] = .bool(false) } }
+            let least = [("digits", "minDigits", "digits"), ("symbols", "minSymbols", "symbols"), ("upper", "minCapitals", "capitals")].compactMap { set, key, name in s.least[set].map { (key, $0, name) } }
+            for (key, n, _) in least { o[key] = .int(n) }
             if s.keepsAmbiguous { o["excludeAmbiguous"] = .bool(false) }
             if !s.leftOut.isEmpty { o["without"] = .string(s.leftOut) }
             let name = isPIN ? "PIN" : thing == .string ? "Random string" : "Password"
-            let head = n == 1 ? name : "\(n) \(isPIN ? "PINs" : name.lowercased() + "s")"
-            return make("random.string", o, ([head, "\(size) \(isPIN || set == ["digits"] ? "digits" : "characters")"] + said.filter { !(set == ["digits"] && $0 == "digits only") }).joined(separator: ", "), name)
+            let head = n == 1 ? name : "\(Reckoning.grouped("\(min(n, 1000))")) \(isPIN ? "PINs" : name.lowercased() + "s")"
+            return make("random.string", o, ([head, "\(size) \(isPIN || set == ["digits"] ? "digits" : "characters")"] + said.filter { !(set == ["digits"] && $0 == "digits only") } + (least.isEmpty ? [] : ["at least " + SmartBox.list(least.map { "\($0.1) \($0.2)" })])).joined(separator: ", "), name)
         }
 
         private func identifier(_ kind: String, _ n: Int) -> Action? {
-            guard s.bytes == nil, n <= 1000 else { return nil }
+            guard s.bytes == nil else { return nil }
             let isUUID = kind.hasPrefix("uuid")
             var o: OptionValues = ["mode": .string("generate"), "kind": .string(kind), "count": .int(n)]
             let name = isUUID ? "UUID" : ["ulid": "ULID", "nanoid": "Nano ID"][kind] ?? "ObjectId"
-            var said = [plural(n, name, name + "s")]
+            var said = [n == 1 ? name : "\(Reckoning.grouped("\(min(n, SmartBox.mostIDs))")) \(name)s"]
             if isUUID { said.append("version \(kind.dropFirst(4))") }
             // Only UUIDs have a setting for it; for the others it is a step of its own (`finished`).
             if let up = s.uppercase { guard isUUID else { return nil }; o["uppercase"] = .bool(up); said.append(up ? "in uppercase" : "in lowercase") }

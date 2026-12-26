@@ -167,7 +167,8 @@ extension SmartBox {
             // "time ordered" by itself says nothing about ids; the noun has to be there.
             guard words.contains(where: { ["uuid", "uuid1", "uuid4", "uuid7", "ulid", "nanoid", "objectid", "identifier", "id"].contains($0.text) }) else { return nil }
             count = count ?? pending
-            let n = min(max(count ?? 1, 1), 1000)
+            // More than the tool makes at once: it says so beside what it made.
+            let n = max(count ?? 1, 1)
             let isUUID = kind == "uuid4"
             guard isUUID || version == nil else { return nil }
             if let length { guard kind == "nanoid", (2...128).contains(length) else { return nil }; options["nanoLength"] = .int(length) }
@@ -181,7 +182,7 @@ extension SmartBox {
                 o["mode"] = .string("generate"); o["kind"] = .string(k); o["count"] = .int(n)
                 let name = k.hasPrefix("uuid") ? "UUID v\(k.dropFirst(4))" : k == "ulid" ? "ULID" : k == "nanoid" ? "Nano ID" : "ObjectId"
                 let noun = (k.hasPrefix("uuid") ? "UUID" : name) + (n == 1 ? "" : "s")
-                var headline = n == 1 ? noun : "\(n) \(noun)"
+                var headline = n == 1 ? noun : "\(Reckoning.grouped("\(min(n, SmartBox.mostIDs))")) \(noun)"
                 if k.hasPrefix("uuid") { headline += ", version \(k.dropFirst(4))" }
                 if o["uppercase"] == .bool(true) { headline += ", in uppercase" }
                 if let length { headline += ", \(length) characters" }
@@ -279,7 +280,7 @@ extension SmartBox {
                 }
             }
             if wordCount != nil, kind == "password" { kind = "passphrase" }
-            let n = min(max(count ?? 1, 1), 100)
+            let n = max(count ?? 1, 1)
             var said: String
             var noun: String
             switch kind {
@@ -1024,7 +1025,7 @@ extension SmartBox.Kit {
     private enum Fact: Sendable { case noise, asks, mode, http, header, mime, cron, runs, version }
     private static let factWords = Lexicon<Fact>([
         ("the|a|an|of|for|this|to|in|as|is|me|on|it|that|do|does|at|will|be|and|its|my|from|are|octal|symbolic|numeric|notation|linux|file|files|unix", .noise), ("stand|stands|got|getting|get|see|seeing|keep|returns|returned", .asks), ("mean|means|explain|describe|what|when|show|tell|parse|read|meaning|which|decode|translate|convert", .asks), ("look up", .asks),
-        ("permission|chmod|perms|mode|rwx", .mode), ("rwx form|format|notation|letters|style", .mode), ("form", .noise), ("file permission", .mode), ("http|https status? codes|code?", .http), ("status codes|code?", .http), ("error codes|code?", .http), ("response codes|code", .http), ("code", .http), ("header|headers", .header),
+        ("permission|chmod|perms|mode|rwx", .mode), ("permission|chmod|perms|mode number|code|value|bits|digits", .mode), ("number|numbers|digits", .noise), ("rwx form|format|notation|letters|style", .mode), ("form", .noise), ("file permission", .mode), ("http|https status? codes|code?", .http), ("status codes|code?", .http), ("error codes|code?", .http), ("response codes|code", .http), ("code", .http), ("header|headers", .header),
         ("mime type|types?", .mime), ("contenttype", .mime), ("content|media type|types", .mime), ("file? extension|extensions", .mime), ("cron expression|schedule|string|syntax|line?", .cron), ("expression|schedule", .noise), ("next", .runs), ("run|runs|fire|fires|execute|times|dates", .runs),
     ])
     /// The codes in use: "code 128" is a barcode.
@@ -1068,7 +1069,7 @@ extension SmartBox.Kit {
             // "chmod 755" by itself is a command someone pasted; it is recognised as one.
             guard words.count > 2 || !words.contains(where: { $0.text == "chmod" }) else { return nil }
             var found = action("chmod.calc", [:], input: typed, title: "Permissions", headline: "Permissions \(typed)", reason: "Who may read, write and run")
-            found?.answerFact = words.contains { ["octal", "numeric"].contains($0.text) } ? "Octal" : words.contains { $0.text == "symbolic" } ? "Symbolic" : asked ? "Meaning" : nil
+            found?.answerFact = words.contains { ["octal", "numeric"].contains($0.text) || bits && ["number", "numbers", "digits", "code", "value", "bits"].contains($0.text) } ? "Octal" : words.contains { $0.text == "symbolic" } ? "Symbolic" : asked ? "Meaning" : nil
             return command("chmod", found, exact: true)
         }
         if let n = words[rest[0]].number, typed.count == 3, Self.statuses.contains(n) || words.contains(where: { ["http", "status"].contains($0.text) }) && (100...599).contains(n), http || asked, !mode, !mime {

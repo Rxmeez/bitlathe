@@ -13,6 +13,8 @@ extension SmartBox {
 
     /// Everything the box understands as a request: a command, or an instruction with its data. Both nil for data and prose.
     static func request(in text: String, tools: [String: AnyTool]) -> (command: Command?, intent: Intent?) {
+        // "wats http 429": put right for every rule, some of which read the text and not its words.
+        if let first = text.prefix(8).split(separator: " ").first, let word = questions[first.lowercased()] { return request(in: word + text.dropFirst(first.count), tools: tools) }
         // Said on their own these are data: "sha256:ba78…" is a digest with its label and "SHA256:nThb…" a key's
         // fingerprint, not text to hash; "10:30" may be a time, a duration or a score.
         if text.utf8.count <= 200, text.contains(":"), !text.contains("\n") {
@@ -25,6 +27,8 @@ extension SmartBox {
         if leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) { return (nil, nil) }
         return (answer.command.map { withBothDates($0, for: text) { understood($0, tools: tools).command } }, answer.intent)
     }
+
+    private static let questions = ["wats": "what is", "wat's": "what is", "whts": "what is", "wots": "what is", "wat": "what", "wut": "what", "wht": "what", "whta": "what", "waht": "what"]
 
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Understood {
         if let c = each(text, reading: { Command.chance($0, tools: tools) ?? reading(of: $0, tools: tools)?.command }) { return (c, nil) }
@@ -39,11 +43,11 @@ extension SmartBox {
 
     /// The exact rules, and the one for things that are made with conditions: whichever took in more of what was said.
     private static func making(of text: String, tools: [String: AnyTool]) -> Understood? {
-        let r = reading(of: text, tools: tools)
+        let r = intoFormat(text, tools: tools) ?? reading(of: text, tools: tools) ?? theWord(text, tools: tools)
         if let c = generated(text, tools: tools), let made = c.actions.first {
             // The rules for passwords and ids know fewer conditions, and other kinds to offer beside the answer.
             guard let known = r?.command, let first = known.actions.first else { return (c, nil) }
-            if first.tool.id == made.tool.id, made.unmet != nil || ["count", "lower", "upper", "digits", "symbols", "without", "nanoAlphabet"].contains(where: { made.options[$0] != first.options[$0] }) {
+            if first.tool.id == made.tool.id, made.unmet != nil || ["count", "length", "lower", "upper", "digits", "symbols", "minDigits", "minSymbols", "minCapitals", "without", "nanoAlphabet"].contains(where: { made.options[$0] != first.options[$0] }) {
                 return (Command(name: known.name, actions: [made] + known.actions.dropFirst(), isExact: true), nil)
             }
         }
@@ -296,9 +300,9 @@ extension SmartBox {
                                                  "paragraphs", "sentence", "sentences", "line", "lines", "row", "rows", "space", "spaces", "am", "pm", "col", "column"]
 
         private static let contractions: [String: [String]] = [
-            "what's": ["what", "is"], "whats": ["what", "is"], "when's": ["when", "is"], "whens": ["when", "is"], "how's": ["how", "is"],
+            "what's": ["what", "is"], "whats": ["what", "is"],  "when's": ["when", "is"], "whens": ["when", "is"], "how's": ["how", "is"],
             "it's": ["it", "is"], "i'd": ["i", "would"], "i'm": ["i", "am"], "i've": ["i", "have"], "let's": ["let", "us"], "gimme": ["give", "me"],
-            "lemme": ["let", "me"], "today's": ["today"], "todays": ["today"], "tomorrow's": ["tomorrow"], "urlencode": ["url", "encode"], "urldecode": ["url", "decode"], "unbase64": ["base64", "decode"], "debase64": ["base64", "decode"], "b64decode": ["base64", "decode"], "b64encode": ["base64", "encode"], "wanna": ["want", "to"], "gonna": ["going", "to"], "that's": ["that", "is"], "json->yaml": ["json", "to", "yaml"],
+            "lemme": ["let", "me"], "today's": ["today"], "todays": ["today"], "tomorrow's": ["tomorrow"], "urlencode": ["url", "encode"], "urldecode": ["url", "decode"], "unbase64": ["base64", "decode"], "debase64": ["base64", "decode"], "b64decode": ["base64", "decode"], "b64encode": ["base64", "encode"], "wanna": ["want", "to"], "gonna": ["going", "to"], "that's": ["that", "is"], "thats": ["that", "is"], "json->yaml": ["json", "to", "yaml"],
         ]
 
         // MARK: Courtesies
@@ -371,6 +375,7 @@ extension SmartBox {
             "pasword": "password", "passwrod": "password", "pssword": "password", "passord": "password", "passwd": "password", "pwd": "password", "passcode": "pin", "paswword": "password",
             "guuid": "uuid", "uudi": "uuid", "uiid": "uuid", "uuids": "uuid", "guids": "uuid", "guid": "uuid", "md5sum": "md5", "sha1sum": "sha1", "sha256sum": "sha256", "sha512sum": "sha512", "uuidv4": "uuid4", "v4s": "v4", "v7s": "v7", "uuidv7": "uuid7", "uuidv1": "uuid1",
             "jason": "json", "jsno": "json", "josn": "json", "jsn": "json", "yml": "yaml", "ymal": "yaml", "yamel": "yaml", "xlm": "xml", "cvs": "csv", "md": "markdown", "querystrings": "querystring",
+            "hsh": "hash", "hahs": "hash", "hsah": "hash", "haash": "hash", "chmd": "chmod", "chomd": "chmod",
             "fromat": "format", "escpae": "escape", "esacpe": "escape", "ecsape": "escape", "formt": "format", "foramt": "format", "covnert": "convert", "conver": "convert", "convet": "convert", "covert": "convert", "converty": "convert",
             "deocde": "decode", "decod": "decode", "dcode": "decode", "endcode": "encode", "enocde": "encode", "encod": "encode", "lorum": "lorem", "loerm": "lorem", "ipsom": "ipsum",
             "hexadecimal": "hex", "hexidecimal": "hex", "hexa": "hex", "color": "colour", "colors": "colour", "colours": "colour", "timestmap": "timestamp", "timestap": "timestamp",
@@ -387,7 +392,7 @@ extension SmartBox {
             "dupes": "duplicate", "duplicated": "duplicate", "companies": "company", "countries": "country", "cities": "city", "currencies": "currency", "utc": "utc", "&": "and", "+": "and", "→": "to", "->": "to", "=>": "to",
         ]
         static let misspelt: Set<String> = Set("""
-            pasword passwrod pssword passord paswword guuid uudi uiid jason jsno josn jsn ymal yamel xlm cvs fromat formt foramt covnert conver convet covert converty deocde decod dcode endcode enocde encod lorum loerm ipsom hexidecimal \
+            hsh hahs hsah haash chmd chomd pasword passwrod pssword passord paswword guuid uudi uiid jason jsno josn jsn ymal yamel xlm cvs fromat formt foramt covnert conver convet covert converty deocde decod dcode endcode enocde encod lorum loerm ipsom hexidecimal \
             timestmap timestap timstamp bas64 bse64 base46 sha265 sah256 barcod genrate generat genarate valdiate validte minfy prettyfy prettifiy beutify upercase placeholer placehodler epoc adress adresses
             """.split(whereSeparator: \.isWhitespace).map(String.init))
         /// Nouns whose plural means the same to every rule. ("lines", "words" and "keys" have their own meanings.)

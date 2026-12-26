@@ -14,10 +14,12 @@ public struct CaseConverterTool: DevTool {
                                    .init("constant", "CONSTANT_CASE"), .init("title", "Title Case"), .init("sentence", "Sentence case"), .init("dot", "dot.case"), .init("path", "path/case"),
                                    .init("upper", "UPPER CASE"), .init("lower", "lower case"), .init("header", "Header-Case"), .init("swap", "sWAP cASE"), .init("slug", "slug"), .init("reverse", "Reversed"), .init("rot13", "ROT13")], default: "all"),
         .toggle("perLine", "Convert each line", default: true),
+        .toggle("accents", "Keep accents", help: "é stays é, in place of e", visibleWhen: ("target", ["slug"])),
     ]
     public struct Options: ToolOptions {
         public var target = "all"
         public var perLine = true
+        public var accents = false
         public init() {}
     }
     public init() {}
@@ -32,11 +34,12 @@ public struct CaseConverterTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let lines = options.perLine ? text.components(separatedBy: "\n") : [text]
+        func convert(_ s: String, _ v: String) -> String { v == "slug" ? Self.slug(s, keepsAccents: options.accents) : Self.convert(s, to: v) }
         func apply(_ v: String) -> String {
             lines.map { line in
                 // "userId, createdAt, isActive" is three names, and stays a list of three.
-                if !["upper", "lower", "swap", "reverse", "rot13", "sentence"].contains(v), let list = InlineList.read(line), list.isOfNames { return list.map { Self.convert($0, to: v) } }
-                return Self.convert(line, to: v)
+                if !["upper", "lower", "swap", "reverse", "rot13", "sentence"].contains(v), let list = InlineList.read(line), list.isOfNames { return list.map { convert($0, v) } }
+                return convert(line, v)
             }.joined(separator: "\n")
         }
         if options.target == "all" {
@@ -45,6 +48,15 @@ public struct CaseConverterTool: DevTool {
             return ToolOutput(text: listing, facets: facets, metadata: [MetaRow("Words", "\(Self.words(text).count)")])
         }
         return ToolOutput(text: apply(options.target))
+    }
+
+    /// For an address: plain letters, digits and hyphens. "Héllo Wörld: the Sequel!" → "hello-world-the-sequel".
+    static func slug(_ s: String, keepsAccents: Bool = false) -> String {
+        let plain = keepsAccents ? s : s.applyingTransform(StringTransform("Any-Latin; Latin-ASCII"), reverse: false) ?? s
+        let bare = plain.filter { $0 != "'" && $0 != "’" }
+        // "userProfileURL" is a name of three words; in a title "iPhone" is one.
+        let isName = !s.trimmed().contains(where: \.isWhitespace)
+        return (isName ? words(bare) : bare.split { !$0.isLetter && !$0.isNumber }.map(String.init)).map { $0.lowercased() }.joined(separator: "-")
     }
 
     static func words(_ s: String) -> [String] {
@@ -91,7 +103,8 @@ public struct CaseConverterTool: DevTool {
         case "camel": return lower.enumerated().map { $0.offset == 0 ? $0.element : $0.element.capitalizedFirst() }.joined()
         case "pascal": return lower.map { $0.capitalizedFirst() }.joined()
         case "snake": return lower.joined(separator: "_")
-        case "kebab", "slug": return lower.joined(separator: "-")
+        case "kebab": return lower.joined(separator: "-")
+        case "slug": return slug(s)
         case "constant": return lower.map { $0.uppercased() }.joined(separator: "_")
         case "title": return lower.map { $0.capitalizedFirst() }.joined(separator: " ")
         case "sentence": return lower.enumerated().map { $0.offset == 0 ? $0.element.capitalizedFirst() : $0.element }.joined(separator: " ")

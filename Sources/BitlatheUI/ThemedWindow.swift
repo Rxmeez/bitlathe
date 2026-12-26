@@ -20,11 +20,18 @@ public enum ThemedSurface { case page, chrome }
 private struct Themed: ViewModifier {
     func body(content: Content) -> some View {
         let theme = Theme.shown
-        content
-            .tint(theme.isStandard ? nil : theme.colors.accent)
-            .toolbarBackground(theme.isStandard ? AnyShapeStyle(.bar) : AnyShapeStyle(theme.colors.chrome), for: .windowToolbar)
-            .toolbarBackground(theme.isStandard ? .automatic : .visible, for: .windowToolbar)
-            .background(WindowColours(id: theme.id, colour: theme.isStandard ? nil : NSColor(theme.colors.chrome)))
+        ZStack {
+            content
+            // Beside the content and not on it: asking for a colour at all, even the usual one, changes the system's bar.
+            if !theme.isStandard {
+                Color.clear.frame(width: 0, height: 0)
+                    .toolbarBackground(theme.colors.chrome, for: .windowToolbar)
+                    .toolbarBackground(.visible, for: .windowToolbar)
+                    .accessibilityHidden(true)
+            }
+        }
+        .tint(theme.isStandard ? nil : theme.colors.accent)
+        .background(WindowColours(id: theme.id, colour: theme.isStandard ? nil : NSColor(theme.colors.chrome)))
     }
 }
 

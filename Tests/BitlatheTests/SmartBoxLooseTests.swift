@@ -95,6 +95,26 @@ final class SmartBoxLooseTests: XCTestCase {
                        "count and check the money", "sort, fold and iron: shirts", "upper and lower: both decks"])
     }
 
+    /// Two wishes look like YAML, and a password is not to be tidied up.
+    func testWhatWasMadeIsLeftAsItIs() async throws {
+        for text in ["a uuid and a 16 char password", "give me 2 uuids", "random password 24 chars"] {
+            let a = try XCTUnwrap(SmartBox.analyse(text, tools: language.tools)?.actions.first, text)
+            XCTAssertNil(SmartBox.chain(after: a, output: "UUID: 9dfab251-4b39-4380-836b-b8bdc9c8fa36\nPassword: 9{5LqnG4fBmj#8.!", tools: language.tools), text)
+        }
+        let base64 = try XCTUnwrap(SmartBox.analyse("eyJhIjoxLCJiIjpbMSwyXX0=", tools: language.tools)?.actions.first { $0.tool.id == "base64.text" })
+        XCTAssertNotNil(SmartBox.chain(after: base64, output: "{\"a\":1,\"b\":[1,2]}", tools: language.tools))
+    }
+
+    /// The last line of a patch reads like a wish, and is none.
+    func testAPatchAsksForNothing() async throws {
+        let patch = "diff --git a/app.py b/app.py\nindex 1..2 100644\n--- a/app.py\n+++ b/app.py\n@@ -1,3 +1,3 @@\n import os\n-port = 80\n+port = 8080\n print(port)\ndiff --git a/old.txt b/new.txt\nsimilarity index 100%\nrename from old.txt\nrename to new.txt"
+        let analysis = try XCTUnwrap(SmartBox.analyse(patch, tools: language.tools))
+        XCTAssertEqual(analysis.actions.map(\.tool.id), ["text.diff"])
+        let more = await SmartBox.Advisor.withSuggestions(analysis, for: patch, tools: language.tools)
+        XCTAssertEqual(more.actions.map(\.tool.id), ["text.diff"])
+        XCTAssertNil(SmartBox.Advisor.query(for: patch, analysis: analysis, tools: language.tools))
+    }
+
     /// What is to be kept is never taken out, and a condition is not a word to look for.
     func testKeepIsNotDrop() {
         for (text, options) in [("sort and keep the blank lines\nb\n\na", "removeEmpty"), ("keep the blank lines and sort\nb\n\na", "removeEmpty"), ("sort and dedupe but keep the blank lines\nb\n\na\nb", "removeEmpty"),

@@ -412,6 +412,8 @@ public enum SmartBox {
     public static func chain(after action: Action, output: String, tools: [AnyTool]) -> Action? {
         // Someone who asked for YAML has YAML: tidying what was asked for is a step nobody mentioned.
         guard action.then == nil, !action.opensTool, action.tool.category != .convert, !output.isEmpty, output.utf8.count < DetectionEngine.maxInputBytes else { return nil }
+        // What was just made is as it was asked for. "Password: x#1" is no YAML with a remark at its end.
+        guard !isMade(action) else { return nil }
         // "[]" or "{}" is valid JSON with nothing in it: formatting it adds a step and shows nothing.
         guard output.trimmingCharacters(in: .whitespacesAndNewlines).count > 2 else { return nil }
         let structured: Set<String> = ["json.format", "yaml.format", "xml.format", "toml.format"]

@@ -124,6 +124,11 @@ extension SmartBox.Advisor {
     }
 
     /// The words of a short text that is an order: its one line, or the line above or below the data.
+    private static func opensPatch(_ text: String) -> Bool {
+        let start = text.prefix(200).drop(while: \.isWhitespace)
+        return ["diff ", "--- ", "@@ ", "Index: "].contains(where: start.hasPrefix)
+    }
+
     private static func requestLine(of text: String) -> String? {
         let lines = text.prefix(20_000).split(whereSeparator: \.isNewline).filter { $0.contains { !$0.isWhitespace } }
         let ends = [lines.first, lines.last].compactMap { $0 }.map(String.init)
@@ -147,6 +152,8 @@ extension SmartBox.Advisor {
     /// The analysis with the tools a request speaks of put where they are seen: first among choices, second beside data that
     /// has an answer of its own. Unchanged when the text asks for nothing.
     public static func withSuggestions(_ analysis: SmartBox.Analysis, for text: String, tools: [AnyTool], limit: Int = 6) async -> SmartBox.Analysis {
+        // "rename to new.txt" at the end of a patch is a line of the patch, and asks for nothing.
+        if analysis.kind == .data, analysis.actions.first?.tool.id == "text.diff", opensPatch(text) { return analysis }
         var analysis = withoutTheRequest(analysis, in: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)
         // "prettify this except the nested part": the order was understood, and a part of the request passed over.
         if analysis.kind != .words, let answer = analysis.actions.first, !answer.isWhole, let line = requestLine(of: text), let condition = condition(in: line),

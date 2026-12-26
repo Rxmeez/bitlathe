@@ -40,13 +40,6 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertFalse(session("json.format").adopt(ids))
     }
 
-    func testTheAnswerInTheTitlesPlaceIsAsLargeAsFits() {
-        XCTAssertEqual(Typography.leadSize(of: "36", width: 590, inWords: false), 34)
-        XCTAssertEqual(Typography.leadSize(of: String(repeating: "0", count: 32), width: 590, inWords: false), 28)
-        XCTAssertNil(Typography.leadSize(of: String(repeating: "0", count: 64), width: 590, inWords: false))
-        XCTAssertNil(Typography.leadSize(of: "a\nb", width: 590, inWords: false))
-    }
-
     // MARK: Two-way tools
 
     func testEncodedTextTurnsEveryTwoWayToolRound() throws {

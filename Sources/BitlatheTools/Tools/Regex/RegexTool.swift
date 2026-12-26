@@ -183,7 +183,9 @@ public struct RegexTool: DevTool {
         facets.append(OutputFacet("Matches only", text: result.matches.map(\.text).joined(separator: "\n")))
         if !result.groupNames.isEmpty { facets.append(OutputFacet("Groups as CSV", text: CSV.write(header: result.groupNames.enumerated().map { $0.element ?? "group\($0.offset + 1)" }, rows: result.matches.map { $0.groups.map { $0.text ?? "" } }))) }
         let body = result.replaced ?? (lines.isEmpty ? "No matches" : lines.joined(separator: "\n"))
-        return ToolOutput(text: body, facets: facets, metadata: rows, annotations: annotations, isValid: nil)
+        var out = ToolOutput(text: body, facets: facets, metadata: rows, annotations: annotations, isValid: nil)
+        out.isNotice = result.replaced == nil && lines.isEmpty
+        return out
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

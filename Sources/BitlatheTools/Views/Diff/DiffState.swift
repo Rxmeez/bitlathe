@@ -272,15 +272,7 @@ final class DiffState {
         if text(side).isEmpty { notice[side] = message } else { ToastCenter.shared.show(message, symbol: "exclamationmark.triangle.fill") }
     }
 
-    /// UTF-8, or UTF-16 with its mark. Anything else with a zero byte in it is not text.
-    static func read(_ url: URL) -> String? {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return String(data: data, encoding: .utf16) }
-        if let s = String(data: data, encoding: .utf8) { return s.contains("\0") ? nil : s }
-        return data.contains(0) ? nil : String(data: data, encoding: .windowsCP1252)
-    }
+    static func read(_ url: URL) -> String? { TextFile.read(url) }
 
     // MARK: Editing
 

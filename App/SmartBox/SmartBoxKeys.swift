@@ -224,7 +224,8 @@ struct SmartBoxKeys {
         let selection = editor.selectedRanges
         let isComposing = model.text.last.map { $0.isWhitespace || $0 == ":" } ?? false
         let isOpen = model.isEditingSource && !SourceLayout(model: model).isOneLine
-        let insert = inSource && !model.isEmpty && (selection.contains { $0.length > 0 } || isComposing || isOpen || model.screen != .answer)
+        let isEverything = selection.contains { $0.length == (editor.string as NSString).length }
+        let insert = inSource && !model.isEmpty && !isEverything && (selection.contains { $0.length > 0 } || isComposing || isOpen || model.screen != .answer)
         if insert {
             self.insert(new)
         } else {

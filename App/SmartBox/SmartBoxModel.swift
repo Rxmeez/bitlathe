@@ -120,6 +120,10 @@ final class SmartBoxModel {
     /// ⌘↩ pressed before the answer to the latest text was in: done as soon as it is.
     @ObservationIgnored private var pending: Accept?
     @ObservationIgnored private var arrivesByPaste = false
+    /// The new text finishes what was being typed.
+    @ObservationIgnored private var isCompleting = false
+    /// Going back to an earlier text.
+    @ObservationIgnored private var isReturning = false
     /// The caret and the scroll position of the document when someone began to write in it.
     @ObservationIgnored private var leftAt: (selection: [NSRange], top: CGFloat)?
     /// The text is changing only because the formatted document takes the place of what was pasted.
@@ -155,14 +159,6 @@ final class SmartBoxModel {
     /// Worth a quiet "Not right?": a guess of ours, or of the on-device model, that the person has not confirmed.
     var isGuess: Bool { !userChose && (showsModelPick || analysis?.certainty == .likely) }
 
-    /// The answer stands where its title would, as that title would only say the request again.
-    var answerLeads: Bool {
-        guard let shown, let title = shown.action.headline, analysis?.kind == .command, !isGuess, shown.action.correction == nil, shown.action.unmet == nil,
-              shown.chain == nil, shown.result?.output?.warnings.isEmpty != false else { return false }
-        return SmartBox.repeats(title: title, request: shown.request)
-    }
-
-    /// The answer is the source itself, tidied, and the source came in one piece: show the document once.
     /// The first line of an .env file that was pasted, with the secret in it hidden. Nil when none is there to hide.
     var maskedFirstLine: String? {
         guard screen == .answer, !isTyped, shown?.action.tool.id == EnvInspectTool.id else { return nil }
@@ -172,6 +168,7 @@ final class SmartBoxModel {
     /// Asked for several times in every redraw.
     @ObservationIgnored private var maskedLine: (text: String, line: String?)?
 
+    /// The answer is the source itself, tidied, and the source came in one piece: show the document once.
     var showsInPlace: Bool { !isTyped && shown?.action.formatsInPlace == true }
 
     /// The session whose output is the final result (the second step for chains).
@@ -209,7 +206,20 @@ final class SmartBoxModel {
     /// The error on screen, once it is worth showing: not while the text is still being typed.
     var mistake: ToolError? { isTypingNow ? nil : shown?.error }
 
+    /// The first text of each kind takes a few times as long as the next, while patterns are compiled and formatters
+    /// loaded. That is done before there is one.
+    private static let warmUp: Void = {
+        Task.detached(priority: .utility) {
+            let tools = await ToolRegistry.shared.tools
+            for sample in [#"{"a":1,"b":[true]}"#, "select id from t where a = 1", "name,qty\nwidget,2\ngear,5", "<a><b>1</b></a>", "a: 1\nb:\n  - 2", "1700000000", "some words and no more"] {
+                guard let first = SmartBox.analyse(sample, tools: tools)?.actions.first, !first.opensTool else { continue }
+                _ = try? await first.tool.run(text: first.inputOverride ?? sample, options: first.options)
+            }
+        }
+    }()
+
     init() {
+        _ = Self.warmUp
         Task { await reloadMemory() }
         // Asking starts a process, so find out before it is needed: the "not sure" screen then knows from its first
         // frame whether to keep a place for the model's suggestion.
@@ -230,7 +240,8 @@ final class SmartBoxModel {
         let change = abs(text.utf8.count - old.utf8.count)
         let wasEmpty = !old.contains { !$0.isWhitespace }
         if change > 4 || isEmpty { keep(old) }
-        if isUndoing?() == true, restore() { return }
+        if isUndoing?() == true { app?.textUndone(text) } else if !old.isEmpty, !wasEmpty, !isCompleting, pasted || isEmpty && change > 4 { app?.textLeft(old) }
+        if isUndoing?() == true || isReturning, restore() { return }
         // Text that appears all at once in an empty box (a paste from the menu, a drop, undoing a clear) is a paste.
         let arrived = pasted || (wasEmpty && change > 4)
         if arrived {
@@ -335,9 +346,20 @@ final class SmartBoxModel {
     private func setText(_ new: String, typed: Bool = false) {
         guard new != text else { return }
         arrivesByPaste = true
+        isCompleting = typed
         defer { if typed { isTyped = true; isEditingSource = true } }
         if replaceInEditor?(new) != true { text = new }
         arrivesByPaste = false
+        isCompleting = false
+    }
+
+    /// Back to a text that was here before, and to its answer as it was.
+    func bringBack(_ old: String) {
+        userChose = false
+        isReconsidering = false
+        isReturning = true
+        setText(old)
+        isReturning = false
     }
 
     // MARK: Analysis
@@ -610,11 +632,12 @@ final class SmartBoxModel {
         guard index != selected || onChoices else { return }
         adviseTask?.cancel()
         stopAsking()
+        // One that needs its own screen opens there at once, with this text in it. What shows here is here on the way back.
+        if a.actions[index].opensTool, !a.actions[index].isComparison { open(a.actions[index]); return }
+        copiedRow = nil
         selected = index
         userChose = true
         isReconsidering = false
-        // From the choices, one key is enough: a tool that needs its own screen opens at once.
-        if onChoices, a.actions[index].opensTool { runCurrent(keepSession: false); openTool(); return }
         if session != nil, shown?.action.key == a.actions[index].key { return }
         runCurrent(keepSession: false)
     }
@@ -685,7 +708,7 @@ final class SmartBoxModel {
             if !filtered.isEmpty, abs(input.count - s.inputText.count) > max(16, s.inputText.count / 5) {
                 filtered.forEach { $0.setOption("query", .string("")) }
             }
-            feed(s, input, second: action.secondaryInput)              // same action, new text: the session debounces and re-runs
+            feed(s, input, second: action.secondaryInput)              // same action, new text
         } else {
             // What was set by hand (an indent of 4) holds for the next text too; a filter does not.
             var options = action.options
@@ -726,6 +749,8 @@ final class SmartBoxModel {
         awaited[ObjectIdentifier(s)] = s.runCount
         s.inputText = input
         if let second { s.secondaryText = second }
+        // Waiting for more is for what is being typed. A paste is whole.
+        if !isTypingNow { s.scheduleRun(immediate: true) }
     }
 
     private func startChain(_ step: SmartBox.Step, input: String) {
@@ -858,17 +883,20 @@ final class SmartBoxModel {
         }
     }
 
-    private func openCurrent() {
-        guard let action = current, let app else { return }
-        learn()
-        if let step = action.then, let first = session {
+    private func openCurrent() { if let current { open(current) } }
+
+    private func open(_ action: SmartBox.Action) {
+        guard let app else { return }
+        learn(action)
+        let isShown = action.key == current?.key
+        if let step = action.then, let first = session, isShown {
             app.open(toolID: step.tool.id, input: first.outputText, options: step.options, answer: isCurrent ? chainSession : nil)
             return
         }
         // An earlier comparison would stand where the two texts are to go.
         if action.awaitsTwoTexts { app.open(toolID: action.tool.id, input: "", secondary: ""); return }
-        app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
-                 options: action.screenOptions, answer: isCurrent && !action.isComparison ? session : nil)
+        app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput ?? (action.tool.io.dualInput ? "" : nil),
+                 options: action.screenOptions, answer: isShown && isCurrent && !action.isComparison ? session : nil)
     }
 
     func clear() {
@@ -914,8 +942,10 @@ final class SmartBoxModel {
     func editSource() { if !isEmpty { isEditingSource = true } }
 
     /// Counts the accepted action for this kind of data, so it ranks higher next time.
-    private func learn() {
-        guard let a = analysis, let action = current, a.kind != .words || !action.opensTool else { return }
+    private func learn() { if let current { learn(current) } }
+
+    private func learn(_ action: SmartBox.Action) {
+        guard let a = analysis, a.kind != .words || !action.opensTool else { return }
         learned[a.formatKey, default: [:]][action.key, default: 0] += 1
         let format = a.formatKey, key = action.key
         Task {

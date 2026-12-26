@@ -489,10 +489,10 @@ extension SmartBox {
             // "test email" can be anything; "give me a test email", "5 test emails" and "test emails as csv" are requests.
             let wanted = count != nil || format != nil || sentence.isPolite || Self.asks.match(words, at: 0) != nil || words[0].text == "some"
             guard fake || (weak || words.contains { $0.text == "random" }) && (wanted || fields == ["creditCard"]) || whole && words.contains(where: { $0.text == "data" }) else { return nil }
-            let many = words.contains { source($0).lowercased().hasSuffix("s") && Self.personWords.contains($0.text) }
+            let many = words.contains { source($0).lowercased().hasSuffix("s") && !source($0).lowercased().hasSuffix("ss") && Self.personWords.contains($0.text) }
             let n = min(max(count ?? (whole && fields.isEmpty ? (many || words.contains { $0.text == "data" } ? 10 : 1) : many ? 5 : 1), 1), 10_000)
-            // One column reads best as a plain list, and CSV is the closest the tool has.
-            let shape = format ?? (fields.count == 1 && !whole ? "csv" : "json")
+            // One column is a plain list: nobody who wants a card number wants "creditCard" copied along with it.
+            let shape = format ?? (fields.count == 1 && !whole ? "list" : "json")
             // Seed 0: new people each time, as "give me" suggests. The tool's own default repeats itself.
             var options: OptionValues = ["count": .int(n), "format": .string(shape), "seed": .int(0)]
             if !fields.isEmpty { options["fields"] = .string(fields.joined(separator: ", ")) }
@@ -502,7 +502,7 @@ extension SmartBox {
             let one = whole || fields.count > 1 ? "fake record" : (fields[0] == "creditCard" ? "" : "fake ") + (names[fields[0]] ?? fields[0])
             let plural = one.hasSuffix("ss") ? one + "es" : one.hasSuffix("y") ? one.dropLast() + "ies" : one + "s"
             let headline = n == 1 ? one.prefix(1).uppercased() + one.dropFirst() : "\(n) \(plural)"
-            return command("fake", action("fake.data", options, input: nil, title: "Fake data", detail: shape.uppercased(), headline: headline + (format == nil ? "" : " as \(shape.uppercased())"), reason: "Made up on this Mac"))
+            return command("fake", action("fake.data", options, input: nil, title: "Fake data", detail: shape == "list" ? nil : shape.uppercased(), headline: headline + (format == nil ? "" : " as \(shape.uppercased())"), reason: "Made up on this Mac"))
         }
         private func source(_ w: Word) -> Substring { sentence.source[w.core] }
 

@@ -97,12 +97,7 @@ struct BitlatheCommands: Commands {
 
     /// At home the file goes in the box, which works out what it is.
     private func openFile() {
-        guard let smartBox else { session?.openFile(); return }
-        guard let url = FilePanels.open().first else { return }
-        if let text = try? String(contentsOf: url, encoding: .utf8) {
-            smartBox.paste(text)
-        } else {
-            ToastCenter.shared.show("\(url.lastPathComponent) is not a text file", symbol: "doc.questionmark")
-        }
+        guard smartBox != nil else { session?.openFile(); return }
+        model.openInBox(FilePanels.open(multiple: true))
     }
 }

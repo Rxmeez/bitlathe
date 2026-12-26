@@ -54,6 +54,13 @@ enum DebugSteps {
         switch step {
         case "clip": Clipboard.copy(value, toast: nil)
         case "paste": app.smartBox.paste(value)
+        // How long from a paste to its answer, or from a clear to an empty box.
+        case "drop": app.openInBox(value.split(separator: ",").map { URL(filePath: String($0)) })
+        case "timed":
+            let box = app.smartBox, clock = ContinuousClock(), start = clock.now, old = box.shown?.request
+            if value.isEmpty { box.clear() } else { box.paste(value) }
+            while box.screen != (value.isEmpty ? .home : .answer) || !value.isEmpty && (box.shown?.request == old || !box.canAccept), clock.now - start < .seconds(3) { try? await Task.sleep(for: .milliseconds(1)) }
+            say("timed \(clock.now - start) \(value.prefix(20))")
         case "type": for c in value { HarnessFocus.update(); key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(12)) }
         case "slow": for c in value { HarnessFocus.update(); key(String(c), code: 0, flags: []); try? await Task.sleep(for: .milliseconds(260)) }
         case "key": await combo(value)

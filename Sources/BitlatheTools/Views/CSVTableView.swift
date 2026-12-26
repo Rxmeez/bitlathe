@@ -528,6 +528,8 @@ struct CSVNSTable: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        scroll.contentView.postsBoundsChangedNotifications = true
+        context.coordinator.watch(scroll)
         return scroll
     }
 
@@ -551,6 +553,38 @@ struct CSVNSTable: NSViewRepresentable {
         private var shownOrderID: UUID?
         private var suppressSort = false
         private var menuColumn = 0
+
+        private let fade = CAGradientLayer()
+        private var watching: [NSObjectProtocol] = []
+
+        /// Columns past the edge fade out there. Without that, a table that happens to end between two columns looks whole.
+        func watch(_ scroll: NSScrollView) {
+            fade.startPoint = CGPoint(x: 0, y: 0.5)
+            fade.endPoint = CGPoint(x: 1, y: 0.5)
+            fade.colors = [NSColor.clear, .black, .black, .clear].map(\.cgColor)
+            scroll.wantsLayer = true
+            scroll.postsFrameChangedNotifications = true
+            tableView?.postsFrameChangedNotifications = true
+            for (name, object) in [(NSView.boundsDidChangeNotification, scroll.contentView), (NSView.frameDidChangeNotification, scroll), (NSView.frameDidChangeNotification, tableView)] as [(Notification.Name, NSView?)] {
+                watching.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { [weak self, weak scroll] _ in
+                    MainActor.assumeIsolated { if let self, let scroll { self.fadeEdges(of: scroll) } }
+                })
+            }
+        }
+
+        private func fadeEdges(of scroll: NSScrollView) {
+            guard let tv = tableView, scroll.bounds.width > 0 else { return }
+            let seen = scroll.contentView.bounds, last = tv.numberOfColumns > 0 ? tv.rect(ofColumn: tv.numberOfColumns - 1).maxX : 0
+            let before = seen.minX > 1, after = last - seen.maxX > Space.md
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            guard before || after else { scroll.layer?.mask = nil; return }
+            let part = NSNumber(value: Double(min(Space.xxl * 2 / scroll.bounds.width, 0.4))), rest = NSNumber(value: 1 - part.doubleValue)
+            fade.frame = scroll.bounds
+            fade.locations = [0, before ? part : 0, after ? rest : 1, 1]
+            scroll.layer?.mask = fade
+        }
 
         static let rowNumberID = NSUserInterfaceItemIdentifier("#")
         func isNumeric(_ c: Int) -> Bool {

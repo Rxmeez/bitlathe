@@ -3,34 +3,11 @@ import BitlatheCore
 import BitlatheUI
 import BitlatheTools
 
-/// An answer that stands in the title's place.
-struct Lead: Equatable {
-    let text: String
-    let isInWords: Bool
-    let size: CGFloat
-    /// Room for the buttons on the same row.
-    private static let controls: CGFloat = 270
-
-    /// Nil when the title has something to say, or the answer is too long for a title.
-    @MainActor
-    init?(_ model: SmartBoxModel, _ shown: SmartBoxModel.Shown, width: CGFloat) {
-        guard model.answerLeads, model.mistake == nil, shown.error == nil, !model.showsText, let session = shown.result, let output = session.output else { return nil }
-        switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
-        case .values(let values) where values.count == 1: (text, isInWords) = (values[0], false)
-        case .facts(let headline?, let rows, _): (text, isInWords) = (headline, rows.first { $0.value == headline }.map { $0.style != .mono } ?? false)
-        default: return nil
-        }
-        guard let size = Typography.leadSize(of: text, width: width - Self.controls, inWords: isInWords) else { return nil }
-        self.size = size
-    }
-}
-
-/// One row: what the answer is, anything about it that matters, and Copy. Where the title would only say the request again,
-/// the answer itself stands there.
+/// One row: what the answer is, anything about it that matters, and Copy. A document has its name there. Over a value or a
+/// few facts it is small and quiet, but always there and always in the same place.
 struct AnswerHeader: View {
     let model: SmartBoxModel
     let shown: SmartBoxModel.Shown
-    let lead: Lead?
     @State private var showsOptions = false
 
     var body: some View {
@@ -38,29 +15,19 @@ struct AnswerHeader: View {
         // On its way out it still says what it said, whatever has become of the text.
         let error = model.screen == .answer ? model.mistake : shown.error
         let isEdited = model.showsEdited
-        let isOriginal = model.showsText && !isEdited
+        // A log or code that is open for editing is the same text, with nothing left out of it.
+        let isOriginal = model.showsText && !isEdited && (!shown.action.tool.isViewer || model.isFiltering)
+        let isQuiet = error == nil && verdict == nil && AnswerShape.isShort(shown)
         HStack(spacing: Space.sm) {
             if let verdict {
                 Image(systemName: verdict.isGood ? "checkmark.circle.fill" : "xmark.circle.fill")
                     .font(Typography.title).foregroundStyle(verdict.isGood ? Palette.success : Palette.danger).accessibilityHidden(true)
             }
-            if let lead {
-                HStack(spacing: Space.md) {
-                    if let colour = SwatchDot.color(in: lead.text) { SwatchDot(color: colour, size: lead.size) }
-                    Text(lead.text)
-                        .font(.system(size: lead.size, design: lead.isInWords ? .default : .monospaced)).lineLimit(1)
-                        .textSelection(.enabled)
-                        .accessibilityLabel("\(AnswerText.title(shown.action)): \(lead.text)")
-                        .accessibilityAddTraits(.isHeader)
-                }
-                .tintedWhenCopied()
+            // Over an answer that says it all by itself, only what it is an answer to: enough to notice that it was misread.
+            Text(title(error: error, isOriginal: isOriginal, isEdited: isEdited))
+                .font(isQuiet ? .callout.weight(.medium) : Typography.title).foregroundStyle(isQuiet ? Palette.subtle : .primary).lineLimit(1)
+                .accessibilityAddTraits(.isHeader)
                 .layoutPriority(1)
-            } else {
-                Text(title(error: error, isOriginal: isOriginal, isEdited: isEdited))
-                    .font(Typography.title).lineLimit(1)
-                    .accessibilityAddTraits(.isHeader)
-                    .layoutPriority(1)
-            }
             // Of a mistake the title and the note under it say all there is to say.
             if error == nil { status }
             Spacer(minLength: Space.md)
@@ -71,7 +38,7 @@ struct AnswerHeader: View {
                         OriginalToggle(isOn: isOriginal, formats: isEdited) { model.toggleSource() }.tabStop("original", order: 1, label: isEdited ? "Format" : "Original")
                     }
                     if canRunAgain, let result {
-                        QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.run() }.tabStop("again", order: 2, label: "New ones")
+                        QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { result.again() }.tabStop("again", order: 2, label: "New ones")
                     }
                     if let session = shown.session, shown.chain == nil, !shown.action.isComparison, !optionKeysToHide.isSuperset(of: session.tool.optionFields.filter { !$0.advanced }.map(\.key)) {
                         QuietIconButton("Options", symbol: "slider.horizontal.3") { showsOptions = true }
@@ -80,10 +47,12 @@ struct AnswerHeader: View {
                     }
                     more(result)
                 }
-                MainCopyButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
-                    .tabStop("copy", order: 0, label: copyTitle(isOriginal: isOriginal && error == nil))
-                    .disabled(!model.canAccept && !model.isComing)
-                    .padding(.leading, Space.sm)
+                if result?.output?.isNotice != true || error != nil {
+                    MainCopyButton(title: copyTitle(isOriginal: isOriginal && error == nil), isCopied: model.copiedRow == SmartBoxModel.wholeAnswer) { model.copy() }
+                        .tabStop("copy", order: 0, label: copyTitle(isOriginal: isOriginal && error == nil))
+                        .disabled(!model.canAccept && !model.isComing)
+                        .padding(.leading, Space.sm)
+                }
             }
         }
     }
@@ -157,7 +126,7 @@ struct AnswerHeader: View {
 
     /// Something random: the same request again gives different values.
     private var canRunAgain: Bool {
-        ["id.generate", "random.string", "fake.data", "lorem.ipsum", "key.generate"].contains(shown.action.tool.id) && shown.action.options["mode"]?.stringValue != "decode"
+shown.chain == nil && shown.result.map { ToolLayout.isRandom($0.tool, options: $0.options, input: $0.inputText) } == true
     }
 
     private func more(_ result: ToolSession?) -> some View {

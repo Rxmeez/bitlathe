@@ -111,12 +111,6 @@ public enum Typography {
         return .system(size: size, design: inWords ? .default : .monospaced)
     }
 
-    /// The size of an answer that stands in the title's place, or nil when it is too long to.
-    public static func leadSize(of text: String, width: CGFloat, inWords: Bool) -> CGFloat? {
-        guard !text.contains(where: \.isNewline) else { return nil }
-        return [34, 28, 22].first { CGFloat(Double(text.count) * (inWords ? 0.5 : 0.62)) * $0 <= width }
-    }
-
     @MainActor
     public static var mono: Font {
         .system(size: Settings.shared.effectiveMonoSize, design: .monospaced)

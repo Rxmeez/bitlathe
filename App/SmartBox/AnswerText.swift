@@ -107,6 +107,12 @@ enum AnswerShape: Equatable {
         }
     }
 
+    /// A value or a few facts, rather than a document, a table or a picture.
+    static func isShort(_ shown: SmartBoxModel.Shown) -> Bool {
+        guard let session = shown.result, let output = session.output, !shown.action.isComparison else { return false }
+        return of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) != .document
+    }
+
     /// Lines that are all "label, a gap, value", with the values in one column.
     private static func pairs(in lines: [String]) -> [MetaRow]? {
         guard lines.count > 2 else { return nil }
@@ -124,7 +130,7 @@ enum AnswerShape: Equatable {
 
     /// What Copy puts on the clipboard: what the screen shows as the answer.
     static func copyText(_ session: ToolSession, wants fact: String? = nil) -> String {
-        guard SmartBoxModel.mistake(in: session) == nil, let output = session.output else { return "" }
+        guard SmartBoxModel.mistake(in: session) == nil, let output = session.output, !output.isNotice else { return "" }
         if session.tool.id == "text.diff", let lines = DiffPreview.lineText(session.inputText, session.secondaryText) { return lines }
         if session.selectedFacet == nil, let answer = SmartBox.answer(output, tool: session.tool, input: session.inputText, wants: fact) { return answer.copyText }
         let facts = output.metadata.filter { !$0.value.isEmpty }

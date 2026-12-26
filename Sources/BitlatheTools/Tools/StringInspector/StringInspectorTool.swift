@@ -115,7 +115,9 @@ public struct StringInspectorTool: DevTool {
         default:
             body = outputText
         }
-        return ToolOutput(text: body, metadata: rows, annotations: annotations, warnings: options.view == "summary" ? issues.prefix(8).map(\.1) : [], isValid: issues.isEmpty ? true : nil)
+        var out = ToolOutput(text: body, metadata: rows, annotations: annotations, warnings: options.view == "summary" ? issues.prefix(8).map(\.1) : [], isValid: issues.isEmpty ? true : nil)
+        out.isNotice = options.view == "issues" && issues.isEmpty
+        return out
     }
 
     static func isPalindrome(_ s: String) -> Bool {

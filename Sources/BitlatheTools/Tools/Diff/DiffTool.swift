@@ -34,6 +34,14 @@ public struct DiffTool: DevTool {
     public init() {}
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
+        var out = try compare(input, options)
+        out.isNotice = out.text == Self.same
+        return out
+    }
+
+    private static let same = "No differences"
+
+    private func compare(_ input: ToolInput, _ options: Options) throws -> ToolOutput {
         let a = input.text
         let b = input.secondary?.text ?? ""
         guard !a.isEmpty || !b.isEmpty else { throw ToolError.emptyInput }
@@ -63,7 +71,7 @@ public struct DiffTool: DevTool {
                 }
                 return MetaRow("\(c.kind.rawValue)  \(c.path)", value, style: style)
             }
-            let text = changes.isEmpty ? "No differences" : changes.map { c in
+            let text = changes.isEmpty ? Self.same : changes.map { c in
                 switch c.kind {
                 case .added: "+ \(c.path) = \(c.after ?? "")"
                 case .removed: "- \(c.path) = \(c.before ?? "")"
@@ -113,7 +121,7 @@ public struct DiffTool: DevTool {
                 }
             }
             let rows = [MetaRow("Inserted", "\(added) \(options.granularity == "word" ? "words" : "characters")", style: .success), MetaRow("Deleted", "\(removed)", style: .danger)]
-            return ToolOutput(text: added + removed == 0 ? "No differences" : out, language: .plain, metadata: rows, annotations: annotationsA, warnings: unseen(a, b, options), isValid: added + removed == 0 ? true : nil)
+            return ToolOutput(text: added + removed == 0 ? Self.same : out, language: .plain, metadata: rows, annotations: annotationsA, warnings: unseen(a, b, options), isValid: added + removed == 0 ? true : nil)
         default:
             let unified = DiffEngine.unified(a, b, nameA: input.fileName ?? "Input A", nameB: "Input B", context: options.context, ignoreWhitespace: options.ignoreWhitespace, ignoreCase: options.ignoreCase)
             let la = DiffEngine.lines(a), lb = DiffEngine.lines(b)
@@ -127,7 +135,7 @@ public struct DiffTool: DevTool {
                     annotations.append(Annotation(.input, range: start..<(start + la[i].utf16.count), style: .removed))
                 }
             }
-            return ToolOutput(text: unified.isEmpty ? "No differences" : unified, language: .diff, metadata: rows, annotations: annotations, warnings: unseen(a, b, options), isValid: unified.isEmpty ? true : nil)
+            return ToolOutput(text: unified.isEmpty ? Self.same : unified, language: .diff, metadata: rows, annotations: annotations, warnings: unseen(a, b, options), isValid: unified.isEmpty ? true : nil)
         }
     }
 
@@ -148,7 +156,7 @@ public struct DiffTool: DevTool {
         if isSameJSON { text = "" }       // 1.0 and 1
         // The screen has its own words for "identical", and then there is nothing to copy.
         if options.surface { return ToolOutput(text: text, language: .diff) }
-        return ToolOutput(text: text.isEmpty ? "No differences" : text, language: .diff, warnings: unseen(ta, tb, options), isValid: text.isEmpty ? true : nil)
+        return ToolOutput(text: text.isEmpty ? Self.same : text, language: .diff, warnings: unseen(ta, tb, options), isValid: text.isEmpty ? true : nil)
     }
 
     /// Differences a reader would look for in vain.

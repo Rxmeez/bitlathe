@@ -12,14 +12,13 @@ struct AnswerView: View {
     var body: some View {
         if let shown = model.shown {
             let width = AnswerColumn.width(model: model, available: available.width)
-            let lead = Lead(model, shown, width: width)
             VStack(spacing: 0) {
                 if !model.showsInPlace { SourceSlot(model: model, available: available) }
-                AnswerHeader(model: model, shown: shown, lead: lead)
+                AnswerHeader(model: model, shown: shown)
                     .frame(width: width, height: SmartMetrics.headerHeight)
                     .padding(.top, model.showsInPlace ? Space.xs : Space.sm)
                 if let tool = app.sharedAnswer { LeavingOptions(tool: tool).frame(width: width) }
-                AnswerBody(model: model, shown: shown, lead: lead, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
+                AnswerBody(model: model, shown: shown, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 AnswerFooter(model: model, shown: shown)
                     .frame(width: width, height: SmartMetrics.footerHeight)
@@ -50,8 +49,6 @@ private struct LeavingOptions: View {
 private struct AnswerBody: View {
     let model: SmartBoxModel
     let shown: SmartBoxModel.Shown
-    /// The answer that already stands above, in the title's place.
-    let lead: Lead?
     let width: CGFloat
     let isWide: Bool
     let jumpToError: () -> Void
@@ -88,11 +85,10 @@ private struct AnswerBody: View {
                 switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
                     // One value stands on its own: the button above copies it.
-                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 && lead == nil ? values[0] : nil,
+                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 ? values[0] : nil,
                                notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
                 case .facts(let headline, let rows, let more):
-                    AnswerRows(lead == nil ? rows : rows.beside(headline, request: shown.request), more: more, headline: lead == nil ? headline : nil, column: width, copy: model.copyValue)
-                        .environment(\.copies, lead == nil ? model.copies : 0)
+                    AnswerRows(rows.beside(AnswerText.title(shown.action), headline: headline, request: shown.request), more: more, headline: headline, column: width, copy: model.copyValue)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:
@@ -125,16 +121,14 @@ private struct AnswerBody: View {
     /// A few facts worth knowing (a password's strength); a lone "Generated 2" is not.
     private func notes(_ facts: [MetaRow], besides values: [String]) -> [MetaRow] {
         let extra = facts.filter { !values.contains($0.value) }
-        return extra.count > 1 ? Array(extra.prefix(3)) : []
+        return extra.count > 1 || extra.first?.label == "Note" ? Array(extra.prefix(3)) : []
     }
 }
 
 private extension [MetaRow] {
-    /// Under an answer in the title's place: not that fact again, nor the request ("Sum: 3 + 4 × 2").
-    func beside(_ lead: String?, request: String) -> [MetaRow] {
-        var rows = self
-        if let i = rows.firstIndex(where: { $0.value == lead }) { rows.remove(at: i) }
-        return rows.filter { !($0.style == .plain && $0.value.contains(" ") && SmartBox.repeats(title: $0.value, request: request)) }
+    /// Without the fact that only says the heading or the request again ("Sum: 3 + 4 × 2").
+    func beside(_ title: String, headline: String?, request: String) -> [MetaRow] {
+        filter { $0.value == headline || !($0.style == .plain && $0.value.contains(" ") && ($0.value == title || SmartBox.repeats(title: $0.value, request: request))) }
     }
 }
 

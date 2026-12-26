@@ -262,6 +262,8 @@ public struct ToolOutput: Sendable, Equatable {
     /// What Copy, Save and "use as the source" hand over, where the screen shows something less: secrets are masked in
     /// `payload` and whole here. Nil when they are the same.
     public var whole: ToolPayload?
+    /// It only says that there is nothing to give ("No matches"), so there is nothing to copy either.
+    public var isNotice = false
 
     public init(_ payload: ToolPayload, language: CodeLanguage = .plain, facets: [OutputFacet] = [],
                 metadata: [MetaRow] = [], annotations: [Annotation] = [], warnings: [String] = [],

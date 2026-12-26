@@ -141,7 +141,11 @@ public struct UnitConverterTool: DevTool {
         var text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
         if options.kind == "auto" || options.kind == "duration", let iso = ISODuration(text) { return try iso.output { try quantity($0, .duration, to: options.to) } }
-        if let e = Currency.exchange(in: text + (options.to.isEmpty ? "" : " in " + options.to)) { return ToolOutput(text: "", metadata: Currency.rows(for: e)) }
+        if let e = Currency.exchange(in: text + (options.to.isEmpty ? "" : " in " + options.to)) {
+            var out = ToolOutput(text: "", metadata: Currency.rows(for: e))
+            out.isNotice = true
+            return out
+        }
         text = try WrittenNumber.normalised(text)
         let m = text.captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/%]*)$")
         let value = m.flatMap { Double($0[1]) }, unit = m?[2].lowercased() ?? ""

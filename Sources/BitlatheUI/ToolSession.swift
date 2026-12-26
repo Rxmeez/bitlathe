@@ -411,7 +411,7 @@ public final class ToolSession: Identifiable {
     /// What Copy puts on the clipboard. Tools that answer with a list of facts have no text of their own, so it is the
     /// value shown large at the top. Nil while there is an error: the last good result belongs to other text.
     public var copyPayload: ToolPayload? {
-        guard error == nil, let output, let payload = currentOutputPayload else { return nil }
+        guard error == nil, let output, !output.isNotice, let payload = currentOutputPayload else { return nil }
         if let whole = output.whole, payload == output.payload { return whole }
         if !payload.isEmpty { return payload }
         // A screen of the tool's own does not show that value, so there an empty result is nothing to copy.

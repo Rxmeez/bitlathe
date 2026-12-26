@@ -34,6 +34,7 @@ extension SmartBox {
     public static func headline(_ a: Action) -> String? {
         if a.opensTool { return nil }
         if a.key.hasSuffix("&lines") { return "Joined into one array" }
+        if a.reason == "ISO 8601 duration" { return "Duration" }
         return headline(a.tool, options: a.options)
     }
 
@@ -104,7 +105,7 @@ extension SmartBox {
         "ssh.fingerprint": "Key fingerprint", "regex.test": "Regular expression", "text.diff": "Changes", "string.inspect": "Text details", "id.generate": "Identifier details",
         "hash.generate": "Hashes", "password.hash": "Password hash", "qr.code": "QR code", "barcode": "Barcode", "image.placeholder": "Placeholder image",
         "svg.optimize": "Optimised SVG", "svg.to-css": "SVG as CSS", "svg.to-code": "SVG as code", "html.to-jsx": "HTML as JSX", "html.preview": "Page preview",
-        "markdown.preview": "Rendered Markdown", "convert.markdown-html": "Markdown as HTML", "csv.viewer": "Table", "convert.json-csv": "Rows as JSON",
+        "markdown.preview": "Rendered Markdown", "convert.markdown-html": "Markdown as HTML", "csv.viewer": "Table", "data.pick": "Picked rows", "convert.json-csv": "Rows as JSON",
         "convert.yaml-json": "Converted between YAML and JSON", "convert.json-plist": "Property list as JSON", "convert.json-query": "Query as JSON", "convert.json-toml": "TOML as JSON",
         "convert.json-xml": "XML as JSON", "json.to-code": "Types from JSON", "php.array-json": "PHP array as JSON", "php.serialize": "Unserialised PHP",
         "curl.to-code": "Request as code", "code.to-curl": "As a curl command", "text.case": "Every case", "number.base": "Number in every base",
@@ -198,12 +199,13 @@ extension SmartBox {
         case .path: wanted = [url, s.contains("\\") ? escape : nil, cases, base64, hash, characters]
         case .digest, .keyFingerprint: wanted = [compare, characters, cases]
         case .gitRemote: wanted = [characters, url, base64, qr, cases]
-        case .secret: wanted = [characters, hash, base64, url]
+        case .secret, .credential: wanted = [characters, hash, base64, url]
         case .emoji: wanted = [look, make("unicode.escape", "Show code points", ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")]), url, make("html.entities", "Encode for HTML"), base64]
         case .command: wanted = [escape, countLines, base64, url]
         case .code: wanted = [compare, escape, countLines, base64]
         case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash]
         case .stackTrace: wanted = [compare, escape, countLines, base64]
+        case .errorMessage: wanted = [characters, escape, base64, hash]
         case .log: wanted = s.contains("\n") ? [compare, dedupe, countLines] : [escape, base64, countLines]
         case nil:
             if isList { wanted = [countLines, sort, join, cases, dedupe, base64, hash] }

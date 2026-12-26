@@ -1,5 +1,4 @@
 import Foundation
-import BitlatheCore
 
 /// Order-preserving JSON value. Numbers keep their source text so precision survives round trips.
 public indirect enum JSONValue: Sendable, Equatable {
@@ -52,7 +51,7 @@ public indirect enum JSONValue: Sendable, Equatable {
     }
 
     /// Tables of a TOML document: its headings at the top level, and every one of a [[repeated]] table.
-    var tableCount: Int {
+    public var tableCount: Int {
         guard case .object(let members) = self else { return 0 }
         return members.reduce(0) { n, member in
             switch member.value {

@@ -18,7 +18,8 @@ final class SmartBoxLanguageTests: XCTestCase {
     /// Runs the first action as the app does, and returns everything the person would see.
     func answer(_ action: SmartBox.Action, typed: String) async throws -> String {
         let input = ToolInput(.text(action.inputOverride ?? typed), secondary: action.secondaryInput.map { .text($0) })
-        let out = try await action.tool.run(input, options: action.options)
+        var out = try await action.tool.run(input, options: action.options)
+        if let step = action.then { out = try await step.tool.run(ToolInput(text: out.text), options: step.options) }
         let forms = out.facets.map { "\($0.title): \($0.payload.text ?? "")" }
         let facts = out.metadata.flatMap { ["\($0.label): \($0.value)", "\($0.label): \($0.copyText)"] }
         return ([out.text] + forms + facts).joined(separator: "\n")
@@ -199,7 +200,7 @@ final class SmartBoxLanguageTests: XCTestCase {
             Ask("make this uppercase: hello there", "text.case", "HELLO THERE", headline: "Uppercase"), Ask("title case the quick brown fox", "text.case", "The Quick Brown Fox", headline: "Title Case"), Ask("slug for My Blog Post", "text.case", "my-blog-post", headline: "URL slug"), Ask("helloWorld to snake case", "text.case", "hello_world", headline: "snake_case"), Ask("convert user name to camelCase", "text.case", "userName"), Ask("lowercase HELLO please", "text.case", "hello"),
             Ask("can you make \"some title\" title case", "text.case", "Some Title"), Ask("kebab-case fooBarBaz", "text.case", "foo-bar-baz"),
             Ask("count the words in the quick brown fox", "string.inspect", "Words: 4"), Ask("how many characters in hello", "string.inspect", "5"), Ask("how many words are in this: one two three", "string.inspect", "Words: 3"), Ask("how many characters is \"hello\"", "string.inspect", "5"), Ask("how long is \"hello\"", "string.inspect", "5"),
-            Ask("remove duplicate lines \na\nb\na", "text.lines", "a\nb", headline: "Without duplicate lines"), Ask("sort these alphabetically \npear\napple", "text.lines", "apple\npear", headline: "Sorted lines"), Ask("sort these: pear, apple, fig", "text.lines", "apple\nfig\npear"), Ask("sort in reverse order\na\nb", "text.lines", "b\na", headline: "Sorted lines, Z to A"), Ask("please dedupe this list\nx\nx\ny", "text.lines", "x\ny"),
+            Ask("remove duplicate lines \na\nb\na", "text.lines", "a\nb", headline: "Without duplicate lines"), Ask("sort these alphabetically \npear\napple", "text.lines", "apple\npear", headline: "Sorted lines"), Ask("sort these: pear, apple, fig", "text.lines", "apple, fig, pear"), Ask("sort in reverse order\na\nb", "text.lines", "b\na", headline: "Sorted lines, Z to A"), Ask("please dedupe this list\nx\nx\ny", "text.lines", "x\ny"),
             Ask("put these in alphabetical order\nb\na", "text.lines", "a\nb"), Ask("reverse these lines\n1\n2", "text.lines", "2\n1"), Ask("remove blank lines\na\n\nb", "text.lines", "a\nb"), Ask("join these lines with commas\na\nb", "text.lines", "a, b", headline: "Joined lines"), Ask("split this by commas: a,b,c", "text.lines", "a\nb\nc", headline: "Split into lines"), Ask("sort these by length\nccc\na\nbb", "text.lines", "a\nbb\nccc"),
         ])
     }

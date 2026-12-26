@@ -209,7 +209,7 @@ final class SmartBoxAnswerTests: XCTestCase {
             "number.base": [("255", [:], "0xFF"), ("0xff", [:], "255")],
             "color.convert": [("#fff", [:], "rgb(255, 255, 255)"), ("teal", [:], "#008080")],
             "chmod.calc": [("755", [:], "rwxr-xr-x"), ("u=rwx,go=rx", [:], "755")],
-            "cidr.calc": [("10.0.0.0/30", [:], "10.0.0.0 – 10.0.0.3"), ("8.8.8.8", [:], "Public"), ("::1", [:], "Loopback (::1)")],
+            "cidr.calc": [("10.0.0.0/30", [:], "10.0.0.0 – 10.0.0.3"), ("8.8.8.8", [:], "Public"), ("::1", [:], "IPv6 loopback address (::1)"), ("2001:db8::1", [:], "IPv6 address for documentation (2001:db8::/32)")],
             "mime.lookup": [(".json", [:], "application/json"), ("application/json", [:], ".json")],
             "cron.parse": [("0 * * * *", [:], nil)],
             "semver.compare": [("1.0.0\n2.0.0\n1.5.0", [:], "2.0.0"), ("^1.2.0", ["mode": .string("range")], nil)],

@@ -59,7 +59,8 @@ private struct Context {
         if tool.id == "text.lines" {
             let done = ["sort": "Sorted lines", "dedupe": "Unique lines", "reverse": "Reversed lines", "shuffle": "Shuffled lines",
                         "trim": "Trimmed lines", "removeEmpty": "Lines without blanks", "number": "Numbered lines",
-                        "affix": "Lines with additions", "join": "Joined lines", "split": "Split lines", "stats": "Line counts"]
+                        "affix": "Lines with additions", "join": "Joined lines", "split": "Split lines", "stats": "Line counts", "array": "JSON array", "keep": "Matching lines", "drop": "Remaining lines",
+                        "first": "First lines", "last": "Last lines", "skip": "Remaining lines", "skipLast": "Remaining lines", "replace": "Changed lines"]
             return PaneLabels(source: "Lines", result: done[value("operation")] ?? "Lines")
         }
         // SCSS, LESS and ERB are highlighted as their nearest language, so the name says more than the language does.
@@ -153,6 +154,7 @@ private struct Context {
         case "convert.bytesize": return pair("Size", "Every unit")
         case "convert.units": return pair("Measurement", "Every unit")
         case "csv.viewer": return pair("CSV", "Table")
+        case "data.pick": return pair("Data", ["keys": "Names", "values": "Values"][value("show")] ?? "Picked rows")
         case "log.view": return pair("Log text", ["errors": "Errors", "warnings": "Warnings"][value("level")] ?? "Log")
         case "code.view": return pair("Code", output?.metadata.first.map { $0.value == "Not recognised" ? "Coloured code" : Detect.codeName(language: $0.value) } ?? "Coloured code")
         case "base64.image": return output?.payload.kindName.hasPrefix("image") == true ? pair("Base64", "Image") : pair("Image", ["datauri": "Data URI", "raw": "Base64", "img": "HTML image", "css": "CSS"][value("output")] ?? "Base64")

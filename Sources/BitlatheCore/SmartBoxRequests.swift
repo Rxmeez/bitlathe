@@ -326,6 +326,7 @@ extension SmartBox {
                 let name = "U+" + String(format: "%04X", code)
                 return command("char", SmartBox.requested(tools["unicode.escape"], ["mode": .string("decode")], input: name, title: "Character", headline: scalar.properties.name.map { "\(name), \($0.lowercased())" } ?? "Character \(name)", reason: "The character with that code"))
             }
+            if let c = named(words) { return c }
             var last = String(pieces[pieces.count - 1])
             let quotes = CharacterSet(charactersIn: "\"'“”‘’`")
             if last.count > 1, last.hasSuffix("?") { last.removeLast() }
@@ -338,6 +339,27 @@ extension SmartBox {
             }
             return command("char", SmartBox.requested(tools["unicode.escape"], ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")], input: last, title: "Code point", headline: "Code point of “\(last)”", reason: "The character's number"))
         }
+        /// "ascii code for tilde", "char code of a space": the character by its name.
+        private func named(_ words: [Word]) -> Command? {
+            for k in (1...min(4, words.count)).reversed() where k < words.count {
+                let name = words.suffix(k).map(\.text).joined(separator: " ")
+                guard let c = Self.characters[name] ?? (k == 2 && ["lowercase", "small", "uppercase", "capital"].contains(words[words.count - 2].text) && words[words.count - 1].text.count == 1 ? (["lowercase", "small"].contains(words[words.count - 2].text) ? words[words.count - 1].text : words[words.count - 1].text.uppercased()) : nil),
+                      let tags = SmartBox.tags(Self.characterWords, Array(words.dropLast(k))), tags.contains("code") || tags.contains("unicode") else { continue }
+                let shown = c.count == 1 && c.first.map { !$0.isWhitespace && $0.isASCII && $0 > " " && $0 != "\u{7F}" } ?? false ? "“\(c)”" : "a \(name)"
+                if !tags.contains("unicode"), c.unicodeScalars.allSatisfy(\.isASCII) {
+                    return command("char", SmartBox.requested(tools["hex.text"], ["mode": .string("encode"), "format": .string("decimal")], input: c, title: "ASCII code", headline: "ASCII code of \(shown)", reason: "The character's number"))
+                }
+                return command("char", SmartBox.requested(tools["unicode.escape"], ["mode": .string("encode"), "format": .string("codepoint"), "scope": .string("all")], input: c, title: "Code point", headline: "Code point of \(shown)", reason: "The character's number"))
+            }
+            return nil
+        }
+        private static let characters: [String: String] = [
+            "tilde": "~", "at sign": "@", "at symbol": "@", "hash": "#", "hash sign": "#", "pound sign": "£", "number sign": "#", "ampersand": "&", "and sign": "&", "asterisk": "*", "star": "*", "space": " ", "newline": "\n", "new line": "\n", "line feed": "\n", "linefeed": "\n", "carriage return": "\r", "tab": "\t", "escape": "\u{1B}", "bell": "\u{07}", "backspace": "\u{08}",
+            "backslash": "\\", "slash": "/", "forward slash": "/", "pipe": "|", "vertical bar": "|", "caret": "^", "backtick": "`", "grave accent": "`", "underscore": "_", "dash": "-", "hyphen": "-", "minus": "-", "minus sign": "-", "plus": "+", "plus sign": "+", "equals": "=", "equals sign": "=", "equal sign": "=", "percent": "%", "percent sign": "%", "dollar": "$", "dollar sign": "$",
+            "exclamation mark": "!", "exclamation point": "!", "question mark": "?", "colon": ":", "semicolon": ";", "comma": ",", "full stop": ".", "period": ".", "dot": ".", "apostrophe": "'", "single quote": "'", "quote": "\"", "double quote": "\"", "quotation mark": "\"", "less than": "<", "less than sign": "<", "greater than": ">", "greater than sign": ">",
+            "open paren": "(", "left paren": "(", "opening bracket": "(", "close paren": ")", "right paren": ")", "open bracket": "[", "left bracket": "[", "close bracket": "]", "right bracket": "]", "open brace": "{", "left brace": "{", "opening curly": "{", "close brace": "}", "right brace": "}", "closing curly": "}", "euro": "€", "euro sign": "€", "degree sign": "°", "section sign": "§", "copyright sign": "©",
+        ]
+
         private static let characterWords = Lexicon<String>([
             ("is|the|a|an|for|of|with|does|do|mean|show|me|give|get|find|has|have|in|it|number|value|name|to|as|look|like|point", ""), ("what|which|whats", "asks"), ("character|char|letter|symbol|glyph|emoji|sign", "char"),
             ("ascii code|value|number|character?", "code"), ("character|char code|value|number", "code"), ("character|char with|for|from the? code|number", "code"), ("unicode", "unicode"), ("unicode character|char|symbol|emoji", "unicode"), ("unicode code? point|value|number|codepoint", "unicode"), ("code point", "unicode"), ("codepoint", "unicode"),

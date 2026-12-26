@@ -305,7 +305,8 @@ public struct CurlToCodeTool: DevTool {
         return ToolOutput(text: code, language: lang, metadata: meta)
     }
     public static func detect(_ s: String) -> DetectionScore? {
-        s.hasPrefix("curl ") || s.hasPrefix("curl\n") ? DetectionScore(0.95, "curl command") : nil
+        // "curl to post json to localhost" is about a command and is not one: a command goes on with an option or an address.
+        s.range(of: "^curl(?:\\.exe)?\\s+(?:\\\\\\s*)?(?:-|[\"'$]|https?:|\\{\\{|<|localhost\\b|\\d+\\.\\d+\\.|\\[|[\\w-]+(?:\\.[\\w-]+)+|[\\w.-]+(?::\\d+|/))", options: .regularExpression) != nil ? DetectionScore(0.95, "curl command") : nil
     }
 }
 

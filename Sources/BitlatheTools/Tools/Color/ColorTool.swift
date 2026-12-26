@@ -12,10 +12,12 @@ public struct ColorTool: DevTool {
     public static let optionFields: [OptionField] = [
         .text("against", "Contrast vs", placeholder: "#FFFFFF", default: "#FFFFFF", help: "Background colour for the WCAG contrast check"),
         .picker("paletteKind", "Palette", [.init("tints", "Tints & shades"), .init("harmony", "Harmonies"), .init("scale", "Tailwind-style scale")], default: "tints"),
+        EachItem.field,
     ]
     public struct Options: ToolOptions {
         public var against = "#FFFFFF"
         public var paletteKind = "tints"
+        public var each = ""
         public init() {}
     }
     public init() {}
@@ -100,6 +102,10 @@ public struct ColorTool: DevTool {
     }
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
+        if let list = try await EachItem.output(input.text, row: options.each, read: { item in
+            var one = options; one.each = ""
+            return try await run(ToolInput(text: item), options: one)
+        }) { return list }
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
         let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }

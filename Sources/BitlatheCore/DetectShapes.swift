@@ -255,7 +255,9 @@ public extension Detect {
             if wholeMatch("(~|\\.{1,2})?/[^\\s:*?\"<>|][^:*?\"<>|\\n]*|[A-Za-z]:\\\\[^:*?\"<>|\\n]*|[\\w.@-]+(/[\\w.@ -]+)+\\.\\w{1,8}", head), !head.hasPrefix("//") { return .path }
             if wholeMatch("[\\w.-]+@[\\w.-]+:[\\w./~-]+", head) { return .gitRemote }
             if wholeMatch("SHA256:[A-Za-z0-9+/]{43}=?", head) { return .keyFingerprint }
+            if let name = credential(head) { return .credential(name) }
             if SmartBox.looksSecret(head), !head.contains(" ") { return .secret }
+            if matches(errorLine, head) { return .errorMessage }
             if wholeMatch("([a-z0-9]([a-z0-9-]*[a-z0-9])?\\.)+(com|org|net|io|dev|app|co|uk|de|fr|eu|gov|edu|info|ai|me|example)", head.lowercased()) { return .domain }
             if head.unicodeScalars.contains(where: { $0.properties.isEmojiPresentation || $0.value == 0xFE0F }), !head.contains(where: { $0.isLetter || $0.isNumber }) { return .emoji }
             if matches("^(\\$ |% )?(sudo )?(npm|npx|yarn|pnpm|git|docker|kubectl|helm|brew|pip3?|apt(-get)?|terraform|aws|gcloud|gh|cargo|ssh|scp|rsync|wget|chown|systemctl|xcodebuild|swift) [\\w./-]", head)
@@ -275,6 +277,23 @@ public extension Detect {
         if matches("(?m)^[ \\t]*\\[[^\\]\\n]+\\][ \\t]*$", head), matches("(?m)^[ \\t]*[\\w.-]+[ \\t]*=", head) { return .ini }
         return nil
     }
+
+    /// "TypeError: Cannot read properties of undefined", "java.lang.NullPointerException: …": the first line of a trace.
+    private static let errorLine = "^(?:Uncaught |Unhandled |Exception in thread \\S+ )?(?:[a-z_]\\w*\\.)*[A-Z]\\w*(?:Error|Exception|Warning)(?: \\[\\w+\\])?: \\S"
+
+    /// Keys that say themselves whose they are.
+    static func credential(_ s: String) -> String? {
+        guard s.count <= 300, s.count >= 16, !s.contains(where: \.isWhitespace) else { return nil }
+        return credentials.first { wholeMatch($0.0, s) }?.1
+    }
+    private static let credentials: [(String, String)] = [
+        ("AKIA[0-9A-Z]{16}", "AWS access key ID"), ("ASIA[0-9A-Z]{16}", "AWS access key ID, temporary"), ("(AROA|AIDA|AGPA|ANPA)[0-9A-Z]{16,17}", "AWS IAM identifier"),
+        ("ghp_[A-Za-z0-9]{30,}", "GitHub personal access token"), ("github_pat_[A-Za-z0-9_]{40,}", "GitHub personal access token"), ("gho_[A-Za-z0-9]{30,}", "GitHub OAuth token"), ("gh[us]_[A-Za-z0-9]{30,}", "GitHub app token"), ("ghr_[A-Za-z0-9]{30,}", "GitHub refresh token"), ("glpat-[\\w-]{20,}", "GitLab personal access token"),
+        ("sk_live_[A-Za-z0-9]{6,}", "Stripe secret key, live"), ("sk_test_[A-Za-z0-9]{6,}", "Stripe secret key, test"), ("rk_(live|test)_[A-Za-z0-9]{6,}", "Stripe restricted key"), ("pk_(live|test)_[A-Za-z0-9]{6,}", "Stripe publishable key"), ("whsec_[A-Za-z0-9]{16,}", "Webhook signing secret"),
+        ("xoxb-[A-Za-z0-9-]{10,}", "Slack bot token"), ("xoxp-[A-Za-z0-9-]{10,}", "Slack user token"), ("xapp-[A-Za-z0-9-]{10,}", "Slack app token"), ("xox[ars]-[A-Za-z0-9-]{10,}", "Slack token"),
+        ("AIza[\\w-]{35}", "Google API key"), ("ya29\\.[\\w-]{20,}", "Google OAuth token"), ("sk-ant-[\\w-]{20,}", "Anthropic API key"), ("sk-(proj-)?[\\w-]{20,}", "API key, in the form OpenAI uses"), ("hf_[A-Za-z0-9]{30,}", "Hugging Face token"),
+        ("npm_[A-Za-z0-9]{36}", "npm access token"), ("pypi-[\\w-]{40,}", "PyPI token"), ("SG\\.[\\w-]{20,}\\.[\\w-]{40,}", "SendGrid API key"), ("dop_v1_[a-f0-9]{64}", "DigitalOcean token"),
+    ]
 
     private static let emailPattern = "[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+"
 
@@ -300,7 +319,9 @@ public extension Detect {
 
     enum Shape: Sendable, Equatable {
         case number, money, percentage, phone, email, emailList, urlList, path, macAddress, gitRemote, keyFingerprint, secret, domain, emoji, command
-        case stackTrace, log, headers, emailMessage, ini
+        case stackTrace, log, headers, emailMessage, ini, errorMessage
+        /// A key with a well-known shape, by the name its maker gives it.
+        case credential(String)
         case code(String), digest(String)
 
         /// A noun for people.
@@ -326,7 +347,8 @@ public extension Detect {
             case .headers: "HTTP headers"
             case .emailMessage: "Email message"
             case .ini: "INI settings"
-            case .code(let n), .digest(let n): n
+            case .errorMessage: "Error message"
+            case .code(let n), .digest(let n), .credential(let n): n
             }
         }
     }

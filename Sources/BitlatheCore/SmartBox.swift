@@ -146,6 +146,8 @@ public enum SmartBox {
                             actions: rank(offered, learned: counts, tools: byID, limit: limit), isSensitive: looksSecret(intent.data))
         }
         let whole = plain(text, trimmed: trimmed, tools: tools, byID: byID, ignoring: ignoring, learned: learned, limit: limit)
+        if whole?.actions.first.map({ $0.inputOverride == nil || $0.options["inputMode"] != nil }) ?? true, whole?.confidence ?? 0 < 0.95 || whole?.formatName.contains("mistake") == true,
+           let inside = lifted(trimmed, reading: { plain($0, trimmed: $0, tools: tools, byID: byID, ignoring: ignoring, learned: learned, limit: limit) }) { return inside }
         // A tool's name, then data for it ("jwt eyJ…", "qr https://…"), when the text as a whole is not data.
         if whole?.kind != .data,
            let named = namedTool(trimmed, tools: tools, rest: { plain($0, trimmed: $0, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit) }) {

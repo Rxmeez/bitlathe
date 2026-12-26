@@ -73,7 +73,8 @@ public struct ColorTool: DevTool {
         }
         let normal = grade(ratio, 4.5, 7), large = grade(ratio, 3, 4.5), ui = grade(ratio, 3, 3)
         return [
-            MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f:1", ratio), style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger)),
+            MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f:1", ratio) + (ratio >= 7 ? ", passes AAA" : ratio >= 4.5 ? ", passes AA" : ratio >= 3 ? ", fails AA except for large text" : ", fails AA"),
+                    style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger), copy: String(format: "%.2f:1", ratio)),
             MetaRow("Normal text (AA 4.5, AAA 7)", normal.0, style: normal.1),
             MetaRow("Large text (AA 3, AAA 4.5)", large.0, style: large.1),
             MetaRow("UI components (3)", ui.0 == "Fail" ? "Fail" : "AA", style: ui.1),

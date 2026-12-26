@@ -235,6 +235,8 @@ extension SmartBox {
             if s.polarity == .no, s.thing == .number, let n = exceptions(at: i) { return n }
             // "no 0", "without the letter e": single characters to leave out.
             if s.polarity == .no, let c = single(at: i) { s.leftOut += c.0; s.leftOutSaid.append("no " + c.1); return 1 }
+            // "a password but one that rhymes": no number.
+            if words[i].text == "one", s.thing != nil, i + 1 < words.count, ["that", "which", "i", "for", "to", "with"].contains(words[i + 1].text) { return 1 }
             if let n = words[i].number, !sentence.typed(i).contains("."), n > 0 {
                 if let p = s.pending { guard s.count == nil else { return nil }; s.count = p.n }
                 s.pending = (n, i)

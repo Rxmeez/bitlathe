@@ -25,6 +25,9 @@ Tool screens that look like the home page, and wrong results put right.
 - **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
 - **VoiceOver says the answer** once you pause: its title and first line, or only that it holds a secret. It also says the row the arrows move to, in `⌘K` and among the choices.
 - **Increase Contrast** gives darker text, and borders to fields and to what is chosen.
+- **Two wishes give two answers**: `a uuid and a 16 char password`, `md5 of cat and a uuid`, `5 km in miles and 10 kg in pounds`.
+- **Random numbers and passwords take conditions**: even, odd, primes, multiples of 5, not 7; at least 3 digits, 2 symbols or 4 capitals. Up to 100,000 IDs at once, and a note where a limit cuts in.
+- **Colours can be changed**: `lighten #3b82f6 by 20%`, `#333 at 50% opacity`, `mix red and blue`. An answer about contrast says whether it passes AA or AAA.
 
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
@@ -54,6 +57,9 @@ Tool screens that look like the home page, and wrong results put right.
 - **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
+- **An extra clause no longer loses the request.** The part that is known is done, and the rest is named under "Not done". Words beside pasted data are treated the same way, and every format is understood before or after it: `as yaml pls {…}`.
+- **No quotation marks nobody wrote** around escaped text, and slugs turn accents into plain letters unless told to keep them.
+- **`sha256 of` waits for its text** instead of hashing the word "of".
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
 - **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.

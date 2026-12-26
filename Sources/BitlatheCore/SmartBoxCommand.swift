@@ -26,7 +26,7 @@ extension SmartBox {
                 if let make = makers[word.text], let made = make(kit) { return made }
             }
             // In two steps: one chain of nine is more than the compiler's type checker likes.
-            if let made = kit.time() ?? kit.schedule() ?? kit.measure() ?? kit.numberBase() ?? kit.colour() { return made }
+            if let made = kit.time() ?? kit.schedule() ?? kit.measure() ?? kit.numberBase() ?? kit.shade() ?? kit.colour() { return made }
             return kit.reference() ?? kit.network() ?? kit.versions() ?? kit.numbers()
         }
 
@@ -964,8 +964,38 @@ extension SmartBox.Kit {
     private static let hueWords = Lexicon<Hue>([
         ("what|is|the|a|an|of|for|this|convert|turn|change|show|give|get|make|me|to|in|into|as|from|value|code|css|does|look|like|between|with|it|please|format|version|equivalent|and|readable|legible|accessible|text|background|page|website|site|button|label|link|words|writing|person|users|user|someone|i|can|could|would|be|enough|good|ok|okay|fine|easy|hard|any|still|use|put|if|have", .noise), ("read|see", .noise), ("colour", .colour), ("hex colour|code|value?", .space("hex")),
         ("but? just? a? bit|little|touch|shade? lighter|darker|brighter|paler", .palette("tints")), ("rgb|rgba", .space("RGB")), ("hsl|hsla", .space("HSL")), ("hsb|hsv", .space("HSB")), ("cmyk", .space("CMYK")), ("oklch", .space("OKLCH")), ("oklab", .space("OKLab")), ("lab", .space("Lab")), ("display? p3", .space("Display P3")), ("swiftui", .space("SwiftUI")), ("tailwind", .space("Tailwind")),
-        ("contrast ratio?", .contrast), ("wcag contrast?", .contrast), ("on|against|vs|versus|over", .on), ("tint|shade", .palette("tints")), ("tints and shade", .palette("tints")), ("palette", .palette("tints")), ("complementary|harmony|harmonies|harmonious|matching", .palette("harmony")), ("tailwind? scale", .palette("scale")),
+        ("contrast ratio?", .contrast), ("wcag contrast?", .contrast), ("pass|passes|meet|meets wcag|aa|aaa|accessibility?", .contrast), ("aa|aaa|passes|pass|fail", .noise), ("on|against|vs|versus|over", .on), ("tint|shade", .palette("tints")), ("tints and shade", .palette("tints")), ("palette", .palette("tints")), ("complementary|harmony|harmonies|harmonious|matching", .palette("harmony")), ("tailwind? scale", .palette("scale")),
     ])
+    /// "lighten #3b82f6 by 20%", "#3b82f6 at 50% opacity", "mix red and blue": another colour, made out of the one given.
+    func shade() -> Command? {
+        let text = sentence.source
+        guard text.utf8.count <= 120, !text.contains(where: \.isNewline), case let low = text.lowercased(), ["lighte", "darke", "satur", "opacity", "opaque", "alpha", "mix ", "blend "].contains(where: low.contains) else { return nil }
+        let tone = "(#[0-9a-f]{3,8}|(?:rgb|hsl|oklch)a?\\([^)]*\\)|[a-z]{3,20})", much = "(?:\\s+(?:by|with|to|at)?\\s*(\\d{1,3})\\s*(?:%|percent|pct))"
+        let start = "(?i)^(?:please |can you |could you |make |give me |show me |what is |what's |i need |i want )*(?:the |a )?(?:colou?r )?", end = "(?:,?\\s+(?:please|pls|plz|thanks|thx))*[.?!]?$"
+        func match(_ p: String) -> [String?]? {
+            guard let regex = try? NSRegularExpression(pattern: start + p + end), let m = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+            return (1..<m.numberOfRanges).map { Range(m.range(at: $0), in: text).map { String(text[$0]) } }
+        }
+        func made(_ kind: String, _ colour: String?, _ amount: String?, _ said: String, with other: String? = nil) -> Command? {
+            guard let colour, Self.isColour(colour, tools: tools), other.map({ Self.isColour($0, tools: tools) }) ?? true else { return nil }
+            let n = amount.flatMap { Int($0) } ?? (kind == "mix" || kind == "opacity" ? 50 : 20)
+            guard n <= 100 else { return nil }
+            var options: OptionValues = ["adjust": .string(kind), "amount": .int(n)]
+            if let other { options["mixWith"] = .string(other) }
+            var a = action("color.convert", options, input: colour, title: "Colour", headline: said.replacingOccurrences(of: "$", with: "\(n)%"), reason: "In every colour space")
+            a?.answerFact = "HEX"
+            return command("colour", a, exact: true)
+        }
+        let kinds = [("lighten", "lighter"), ("darken", "darker"), ("saturate", "more saturated"), ("desaturate", "less saturated")]
+        for (verb, form) in kinds {
+            if let m = match("\(verb)\\s+(?:the colou?r )?\(tone)\(much)?") { return made(verb, m[0], m[1], "\(m[0] ?? ""), $ \(form)") }
+            if let m = match("\(tone)\\s+(\\d{1,3})\\s*(?:%|percent)\\s+\(form)") ?? match("\(tone)\\s+\(form)\(much)") { return made(verb, m[0], m[1], "\(m[0] ?? ""), $ \(form)") }
+            if let m = match("(\\d{1,3})\\s*(?:%|percent)\\s+\(form)\\s+(?:version of |than |shade of )?\(tone)") { return made(verb, m[1], m[0], "\(m[1] ?? ""), $ \(form)") }
+        }
+        if let m = match("\(tone)\\s+(?:at|with|in)\\s+(\\d{1,3})\\s*(?:%|percent)\\s+(?:opacity|alpha|opaque)") ?? match("\(tone)\\s+(?:at|with|and)\\s+(?:an? )?(?:opacity|alpha)\\s+(?:of |at )?(\\d{1,3})\\s*(?:%|percent)") { return made("opacity", m[0], m[1], "\(m[0] ?? "") at $ opacity") }
+        if let m = match("(?:mix|blend)\\s+(?:of )?\(tone)\\s+(?:and|with|into|&|\\+)\\s+\(tone)\(much)?") { return made("mix", m[0], m[2], "\(m[0] ?? "") mixed with $ \(m[1] ?? "")", with: m[1]) }
+        return nil
+    }
     func colour() -> Command? {
         var found: [String] = [], spaces: [String] = [], spacesEnd = 0, isAsked = false, saysColour = false, contrast = false, palette: String?, i = 0
         while i < words.count {

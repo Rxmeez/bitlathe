@@ -45,12 +45,31 @@ extension SmartBox {
         return pair(t[..<newline], t[newline...]) ?? lastLine(of: t).flatMap { pair($0.line, $0.above) }
     }
 
+    /// `url encode a "b" c`: the quotation marks belong to the text. Nobody quotes the middle of what they mean.
+    static func quotedInside(_ text: String, tools: [String: AnyTool]) -> Reading? {
+        guard text.utf8.count <= 2000, !text.contains(where: \.isNewline), text.contains("\""), text.last != "\"" || text.filter({ $0 == "\"" }).count > 2,
+              let m = text.wholeMatch(of: /(?i)((?:url|html|base64|uri|percent)[ -]?(?:en|es)cod?e?|url encode|html escape|escape for \w+|md5|sha\d+|base64)(?:\s+(?:of|this|the text|this text))?:?\s+([^"\s].*)/) else { return nil }
+        let data = String(m.2)
+        guard let r = forward("\(m.1): \(data.filter { $0 != "\"" })", tools: tools), let i = r.intent else { return nil }
+        // Read without them, which settles what is to be done, and run with them.
+        return (nil, Intent(name: i.name, data: data, actions: i.actions.map { a in var a = a; if a.inputOverride != nil { a.inputOverride = data }; return a.renamed(from: i.data, to: data) }))
+    }
+
     /// "md5 hash the word password": what follows "the word" is the text, whatever else that word can mean.
     static func theWord(_ text: String, tools: [String: AnyTool]) -> Reading? {
-        guard text.utf8.count <= 200, !text.contains(where: \.isNewline),
+        guard text.utf8.count <= 200, !text.contains(where: \.isNewline), text.contains("the word ") || text.contains("the string ") || text.contains("the text ") || text.contains("the phrase "),
               let m = text.trimmingCharacters(in: .whitespaces).wholeMatch(of: /(?i)(\S.*?)\s+(?:of |for )?the (?:word|string|text|phrase)\s+["'“]?(\S+?)["'”]?(?:[,\s]+(?:please|pls|plz|thanks|thx|ty|for me))*[.?!]?/) else { return nil }
         let data = String(m.2)
         guard let r = forward("\(m.1): \(data)", tools: tools), r.intent?.data == data else { return nil }
         return r
+    }
+}
+
+extension SmartBox.Action {
+    /// The title quotes what it works on.
+    func renamed(from old: String, to new: String) -> SmartBox.Action {
+        var a = self
+        a.headline = headline?.replacingOccurrences(of: SmartBox.quote(old), with: SmartBox.quote(new))
+        return a
     }
 }

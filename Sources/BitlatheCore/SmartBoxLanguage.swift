@@ -23,9 +23,34 @@ extension SmartBox {
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
             }
         }
+        // Both of two wishes, before one of them is taken for more of the other: "md5 of cat and a uuid".
+        if let both = wishes(text, tools: tools, reading: { understood($0, tools: tools) }), generated(text, tools: tools)?.actions.first.map({ $0.unmet != nil }) ?? true { return (both, nil) }
         let answer = understood(text, tools: tools)
-        if leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) { return (nil, nil) }
+        if isWaiting(answer) { return (nil, nil) }
+        if answer.command == nil && answer.intent == nil || leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) {
+            return clauses(text, tools: tools, reading: { part in
+                let r = understood(part, tools: tools)
+                return leavesSomethingOut(part, r, reading: { understood($0, tools: tools) }) ? (nil, nil) : r
+            }) ?? (nil, nil)
+        }
+        if let i = answer.intent, i.actions.first?.unmet == nil {
+            // "sha256 of hello, as base64": the comma belongs to the sentence.
+            if i.data.count > 1, i.data.hasSuffix(","), !i.data.contains("\n"), let r = text.range(of: i.data), text[r.upperBound...].contains(where: \.isLetter) {
+                let again = understood(text.replacingCharacters(in: r, with: i.data.dropLast()), tools: tools)
+                if again.intent?.data == String(i.data.dropLast()) { return again }
+            }
+            // "format this and explain it {…}": a second order that no tool takes is not passed over.
+            if let words = beside(text)?.words, let m = words.firstMatch(of: /(?i)(?:\b(?:and|then|but|also)|,)\s+((?:explain|translate|summari[sz]e|email|send|post|upload|save|review|improve|describe|publish|commit|share|tell)\b.*)$/) {
+                return saying(String(m.1), answer)
+            }
+        }
         return (answer.command.map { withBothDates($0, for: text) { understood($0, tools: tools).command } }, answer.intent)
+    }
+
+    /// "sha256 of": the text is still to come. The word that leads to it is not the text.
+    private static func isWaiting(_ answer: Understood) -> Bool {
+        guard let data = answer.intent?.data.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " :.")) else { return false }
+        return ["of", "for", "of the", "of this", "the", "of a", "encode", "decode", "hash", "from", "into"].contains(data)
     }
 
     private static let questions = ["wats": "what is", "wat's": "what is", "whts": "what is", "wots": "what is", "wat": "what", "wut": "what", "wht": "what", "whta": "what", "waht": "what"]
@@ -43,7 +68,7 @@ extension SmartBox {
 
     /// The exact rules, and the one for things that are made with conditions: whichever took in more of what was said.
     private static func making(of text: String, tools: [String: AnyTool]) -> Understood? {
-        let r = intoFormat(text, tools: tools) ?? reading(of: text, tools: tools) ?? theWord(text, tools: tools)
+        let r = intoFormat(text, tools: tools) ?? reading(of: text, tools: tools) ?? theWord(text, tools: tools) ?? quotedInside(text, tools: tools)
         if let c = generated(text, tools: tools), let made = c.actions.first {
             // The rules for passwords and ids know fewer conditions, and other kinds to offer beside the answer.
             guard let known = r?.command, let first = known.actions.first else { return (c, nil) }

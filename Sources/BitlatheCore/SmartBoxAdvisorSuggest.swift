@@ -165,6 +165,7 @@ extension SmartBox.Advisor {
         // A picture of "https://… in green" leads nowhere. The address is what it is of, and the colour is not done.
         if analysis.kind == .command, let answer = analysis.actions.first, ["qr.code", "barcode"].contains(answer.tool.id), let input = answer.inputOverride,
            let m = input.wholeMatch(of: /(?i)((?:https?:\/\/|www\.)\S+)\s+((?:in|with|as|at|and|but|without|on)\s.+)/) {
+            analysis.actions[0] = answer.renamed(from: input, to: String(m.output.1))
             analysis.actions[0].inputOverride = String(m.output.1)
             analysis.actions[0].unmet = String(m.output.2)
         }

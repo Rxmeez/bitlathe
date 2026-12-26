@@ -637,18 +637,18 @@ extension SmartBox {
 
             // MARK: Questions
 
-            /// Type of data → the tool that takes it apart, and what its answer is called.
-            private static let readers: [String: (tool: String, options: OptionValues, headline: String)] = [
-                "jwt": ("jwt.debug", [:], "Decoded token"), "cert": ("cert.x509", [:], "Certificate details"), "url": ("url.parse", [:], "Parts of the URL"), "useragent": ("useragent.parse", [:], "Browser and system"), "uuid": ("id.generate", ["mode": .string("decode")], "What the ID says"),
-                "sshkey": ("ssh.fingerprint", [:], "SSH key fingerprint"), "env": ("env.inspect", ["output": .string("values")], "Variables"), "csv": ("csv.viewer", [:], "Table"), "cron": ("cron.parse", [:], "Cron schedule"), "timestamp": ("time.unix", [:], "Date & time"), "colour": ("color.convert", [:], "Colour"), "query": ("convert.json-query", ["direction": .string("query2json")], "Query parameters"),
-                "k8s": ("k8s.visualize", [:], "Kubernetes diagram"), "workflow": ("gha.visualize", [:], "Workflow diagram"),
+            /// Type of data → the tool that takes it apart.
+            private static let readers: [String: (tool: String, options: OptionValues)] = [
+                "jwt": ("jwt.debug", [:]), "cert": ("cert.x509", [:]), "url": ("url.parse", [:]), "useragent": ("useragent.parse", [:]), "uuid": ("id.generate", ["mode": .string("decode")]),
+                "sshkey": ("ssh.fingerprint", [:]), "env": ("env.inspect", ["output": .string("values")]), "csv": ("csv.viewer", [:]), "cron": ("cron.parse", [:]), "timestamp": ("time.unix", [:]), "colour": ("color.convert", [:]), "query": ("convert.json-query", ["direction": .string("query2json")]),
+                "k8s": ("k8s.visualize", [:]), "workflow": ("gha.visualize", [:]),
             ]
             private func explain() -> Answer? {
                 if let type = order.mentioned.first ?? order.source {
                     if let r = Self.readers[type] {
                         // Named and marked is enough; otherwise it has to look like one.
                         guard detected(r.tool) != nil || clear || type == "uuid" && data.count >= 20 && !data.contains(" ") else { return nil }
-                        return Answer(name: "tool", actions: [act(r.tool, r.options, tools[r.tool]?.name ?? "", r.headline)])
+                        return Answer(name: "tool", actions: [act(r.tool, r.options, tools[r.tool]?.name ?? "", tools[r.tool].flatMap { SmartBox.headline($0, options: r.options) } ?? "")])
                     }
                     if Self.formatters[type] != nil { return tidy("format") }
                     if Self.codecs[type] != nil { return order.verb == .explain ? codec(type, "decode") : nil }
@@ -657,7 +657,7 @@ extension SmartBox {
                 // "what is this: …", "explain …": whatever the data is recognised as, when that is beyond doubt.
                 let usable = tools.values.filter { $0.io.input == .text && !$0.sideEffects && $0.kind == .native }.sorted { $0.id < $1.id }
                 guard data.utf8.count <= 64_000, let best = DetectionEngine.detect(data, tools: usable, minimumConfidence: 0.6).best else { return nil }
-                return Answer(name: "tool", actions: [act(best.tool.id, best.score.options, best.tool.name, Self.readers.values.first { $0.tool == best.tool.id }?.headline ?? best.score.reason)], exact: false)
+                return Answer(name: "tool", actions: [act(best.tool.id, best.score.options, best.tool.name, Self.readers.values.contains { $0.tool == best.tool.id } ? SmartBox.headline(best.tool, options: best.score.options) ?? best.score.reason : best.score.reason)], exact: false)
             }
         }
 
@@ -803,15 +803,13 @@ extension SmartBox {
         let preview = data.count > 28 ? data.prefix(28).replacingOccurrences(of: "\n", with: " ") + "…" : data.replacingOccurrences(of: "\n", with: " ")
         let action = Action(key: key(tool.id, options), tool: tool, options: options, then: nil, inputOverride: data, opensTool: false,
                             title: tool.name, detail: modeLabel(tool, options), reason: "You named the tool: runs on “\(preview)”", confidence: 0.96, learned: 0,
-                            headline: headlines[tool.id] ?? "\(tool.name): \(quote(data))")
+                            headline: (named.contains(tool.id) ? headline(tool, options: options) : nil) ?? "\(tool.name): \(quote(data))")
         return (action, data, reading?.kind == .data ? reading?.actions ?? [] : [])
     }
 
-    /// What the answer is called when a tool is named in front of its data ("jwt eyJ…").
-    private static let headlines: [String: String] = [
-        "jwt.debug": "Decoded token", "cron.parse": "Cron schedule", "url.parse": "Parts of the URL", "cert.x509": "Certificate details", "useragent.parse": "Browser and system",
-        "json.format": "Formatted JSON", "yaml.format": "Formatted YAML", "xml.format": "Formatted XML", "html.format": "Formatted HTML", "sql.format": "Formatted SQL", "css.format": "Formatted CSS", "color.convert": "Colour", "time.unix": "Date and time",
-    ]
+    /// Tools whose answer has a name that says enough when the tool is named in front of its data ("jwt eyJ…").
+    private static let named: Set<String> = ["jwt.debug", "cron.parse", "url.parse", "cert.x509", "useragent.parse", "json.format", "yaml.format", "xml.format",
+                                             "html.format", "sql.format", "css.format", "color.convert", "time.unix"]
 
     /// Filler in a request ("convert this to yaml please"): dropped before searching tools by name.
     static let fillerWords: Set<String> = ["convert", "this", "that", "it", "to", "into", "as", "a", "an", "the", "please", "me", "my", "make",

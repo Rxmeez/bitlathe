@@ -115,7 +115,8 @@ public struct ToolPage<Extras: View, Result: View>: View {
     private func settleWidth() {
         guard session.isWhole || !session.sourceIsOpen || session.layout == .generator || session.runCount <= 1 else { return }
         isWide = style.isWide ?? PageColumn.isWide(session)
-        isPair = session.output.map { ResultForm.of($0, payload: session.currentOutputPayload ?? $0.payload, session: session) == .textAndFacts } ?? false
+        // A screen with a width of its own keeps to it, whatever its result would be elsewhere.
+        isPair = style.isWide == nil && session.output.map { ResultForm.of($0, payload: session.currentOutputPayload ?? $0.payload, session: session) == .textAndFacts } ?? false
     }
 
     /// The keyboard goes with what is shown: ⌘C copies the result, ⌘V over it starts afresh.
@@ -354,7 +355,7 @@ private struct PageBar<Extras: View>: View {
             if showsError, session.mistake != nil, !session.inputPayload.isEmpty, session.option("query").stringValue.isEmpty { return "\(session.labels.source) with a mistake" }
             if isOriginal { return session.tool.isViewer ? "Original \(session.tool.id == "log.view" ? "log" : "code")" : "Original \(session.labels.source)" }
         }
-        return style.title ?? session.labels.result
+        return style.title ?? session.labels.title
     }
 
     private var form: ResultForm? {
@@ -418,7 +419,8 @@ struct ToolMenu: View {
                 Divider()
             }
             if session.tool.io.input == .text, session.tool.io.output == .text {
-                Button("Use as the text (⇧⌘↩)", systemImage: "arrow.turn.left.up") { session.swapInputOutput() }.disabled(session.copyPayload == nil)
+                Button("Continue with this result", systemImage: "arrow.turn.left.up") { session.swapInputOutput() }
+                    .keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(session.copyPayload == nil)
             }
             if !forms.isEmpty {
                 Menu("Copy as", systemImage: "doc.on.doc") {

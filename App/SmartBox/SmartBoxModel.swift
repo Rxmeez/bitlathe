@@ -636,6 +636,8 @@ final class SmartBoxModel {
         let onChoices = screen == .unsure
         // Return, pressed while the choices are not on screen yet, is not a choice.
         if onChoices, holdsChoices { return }
+        // Over the original nothing is chosen, so the one that was brings its answer back.
+        if index == selected, !onChoices, showsText, !showsEdited, mistake == nil { toggleSource() }
         guard index != selected || onChoices else { return }
         adviseTask?.cancel()
         stopAsking()

@@ -49,7 +49,7 @@ struct HomeEmptyState: View {
             }
         }
         // Clicks between the controls go through to the editor underneath, so you can just start typing.
-        .background(Palette.editorBackground.allowsHitTesting(false))
+        .background(Surface.plain.color.allowsHitTesting(false))
         .background(ListKeys { press($0) })
         .onChange(of: rows.map(\.id)) { _, ids in if let selection, !ids.contains(selection) { self.selection = nil } }
         .task {

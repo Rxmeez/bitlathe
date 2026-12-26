@@ -71,13 +71,7 @@ struct SourceField: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .background {
-                if place != .inPlace {
-                    let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
-                    // The tone alone is all but the page's own in light mode: the line says where the field is.
-                    shape.fill(isTargeted ? Palette.accent.opacity(0.14) : Palette.raised).overlay(shape.strokeBorder(Palette.edge))
-                }
-            }
+            .background { if place != .inPlace { Color.clear.fieldSurface(isTargeted: isTargeted) } }
             .clipShape(RoundedRectangle(cornerRadius: place == .inPlace ? 0 : Radius.large, style: .continuous))
             .contrastEdge(Radius.large, if: place != .inPlace)
             .inputDropTarget(session, isTargeted: $isTargeted)

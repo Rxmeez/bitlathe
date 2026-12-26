@@ -67,7 +67,7 @@ struct StepCardView: View {
             if expanded { preview }
         }
         .padding(Space.md)
-        .background(failed ? Palette.danger.opacity(0.06) : Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium))
+        .background(failed ? Palette.danger.opacity(0.06) : Surface.plain.color, in: RoundedRectangle(cornerRadius: Radius.medium))
         .overlay(
             RoundedRectangle(cornerRadius: Radius.medium)
                 .strokeBorder(dropTargeted ? Palette.accent : (failed ? Palette.danger.opacity(0.7) : Palette.separator),

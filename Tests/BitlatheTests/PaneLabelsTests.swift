@@ -23,7 +23,7 @@ final class PaneLabelsTests: XCTestCase {
         try assert("base64.text", "Text", "Base64")
         try assert("base64.text", "Base64", "Text", ["mode": .string("decode")])
         try assert("hash.generate", "Text", "SHA-256", ["algorithm": .string("sha256")])
-        try assert("jwt.debug", "Token", "Decoded")
+        try assert("jwt.debug", "Token", "Decoded token")
         try assert("jwt.debug", "Claims", "Signed token", ["mode": .string("sign")])
         try assert("curl.to-code", "cURL", "Swift URLSession")
         try assert("compress.text", "Text", "Gzip")
@@ -45,6 +45,22 @@ final class PaneLabelsTests: XCTestCase {
             XCTAssertFalse(["Input", "Output", "Source", "Plain text"].contains(l.source), "\(tool.id) has no name for its source")
             // Two-way tools do not know which way they are going until there is something to go on.
             if l.reversal == nil { XCTAssertFalse(["Input", "Output", "Result", "Plain text"].contains(l.result), "\(tool.id) has no name for its result") }
+        }
+    }
+
+    /// The page over a tool's result says what the home page says over the same one.
+    func testTitlesAreThoseOfTheHomePage() throws {
+        let yaml = ToolOutput(text: "a: 1", language: .yaml)
+        for (id, options, output, title) in [
+            ("time.unix", [:], nil, "Date and time"), ("cert.x509", [:], nil, "Certificate"), ("string.inspect", [:], nil, "Text details"), ("chmod.calc", [:], nil, "Permissions"),
+            ("url.parse", [:], nil, "Parts of the URL"), ("color.convert", [:], nil, "Colour"), ("cidr.calc", [:], nil, "Network details"), ("jwt.debug", [:], nil, "Decoded token"),
+            ("base64.text", [:], nil, "Encoded as Base64"), ("base64.text", ["mode": .string("decode")], nil, "Decoded Base64"), ("text.lines", ["operation": .string("dedupe")], nil, "Without duplicates"),
+            ("convert.yaml-json", [:], yaml, "Converted to YAML"), ("convert.json-plist", ["direction": .string("json2plist")], nil, "Converted to a property list"),
+            ("aes.gcm", [:], nil, "Encrypted text"), ("semver.compare", [:], nil, "Sorted versions"), ("string.inspect", ["view": .string("chars")], nil, "Characters"), ("hash.generate", ["algorithm": .string("md5")], nil, "MD5"),
+        ] as [(String, OptionValues, ToolOutput?, String)] { XCTAssertEqual(try labels(id, options, output: output).title, title, id) }
+        for tool in ToolCatalog.all {
+            let title = PaneLabels(tool: tool, options: tool.optionFields.defaults).title
+            XCTAssertFalse(["Decoded", "Parts", "Every format", "Details", "Mode"].contains(title), "\(tool.id): \(title)")
         }
     }
 
@@ -133,9 +149,9 @@ final class SurfaceTests: XCTestCase {
         let theme = EditorTheme.named("bitlathe")
         for dark in [false, true] {
             let c = dark ? theme.dark : theme.light
-            // The source field is a tint of the page (`Palette.raised`): 2.5% black, or 6% white when dark.
+            // The source field is a tint of the page (`Palette.field`): 2.5% black, or 7.5% white when dark.
             let page = Surface.plain.background(theme, dark: dark)
-            for (surface, back) in [("the page", page), ("the source field", mix(page, dark ? 255 : 0, dark ? 0.06 : 0.025))] {
+            for (surface, back) in [("the page", page), ("the source field", mix(page, dark ? 255 : 0, dark ? 0.075 : 0.025))] {
                 for (name, colour) in [("text", c.text), ("keyword", c.keyword), ("string", c.string), ("number", c.number), ("comment", c.comment),
                                        ("key", c.key), ("punctuation", c.punctuation), ("tag", c.tag), ("attribute", c.attribute)] {
                     XCTAssertGreaterThanOrEqual(contrast(colour, back), 4.5, "\(name) on \(surface), dark: \(dark)")
@@ -176,6 +192,38 @@ final class SyntaxColourTests: XCTestCase {
         XCTAssertEqual(colour("0 3", in: yaml, .yaml), c.string)
         XCTAssertEqual(colour("7", in: yaml, .yaml), c.text)
         for n in ["80", "18", "20"] { XCTAssertEqual(colour(n, in: yaml, .yaml), c.number, n) }
+    }
+
+    func testTypesALanguageComesWithLookLikeAnyOtherType() {
+        let c = EditorTheme.named("bitlathe").light
+        let ts = "interface User { a: string; b: number; c: boolean; d: unknown; e: Record<any, never>; f?: Date }\nconst object = row.symbol"
+        for type in ["string", "number", "boolean", "unknown", "any", "never", "Date", "User"] { XCTAssertEqual(colour(type, in: ts, .typescript), c.tag, type) }
+        for name in ["object", "symbol"] { XCTAssertEqual(colour(name, in: ts, .typescript), c.text, name) }
+        XCTAssertEqual(colour("number", in: "x = { number: 1 }", .typescript), c.text)
+        for (type, text, language) in [("Int", "let a: Int = 1", CodeLanguage.swift), ("String", "let a: String", .swift), ("Bool", "let a: Bool", .swift), ("float64", "A float64", .go), ("string", "A string", .go),
+                                       ("u8", "a: u8", .rust), ("str", "a: &str", .rust), ("str", "def f() -> str:", .python), ("int", "public int A;", .csharp), ("boolean", "boolean a;", .java),
+                                       ("void", "void f(void)", .c), ("size_t", "size_t n;", .c), ("string", "public ?string $a;", .php)] {
+            XCTAssertEqual(colour(type, in: text, language), c.tag, "\(type) in \(language)")
+        }
+        XCTAssertEqual(colour("return", in: "return nil", .swift), c.keyword)
+        XCTAssertEqual(colour("void", in: "void 0", .javascript), c.keyword)
+    }
+
+    func testAStringIsOnePieceHoweverItIsWritten() {
+        let c = EditorTheme.named("bitlathe").light
+        let json = #"{"id": 7, // "true"}"#
+        let written: [(CodeLanguage, String, String)] = [
+            (.swift, "let a = #\"\(json)\"#", " + 1"), (.swift, "let a = ##\"\"\"\n\(json)\n\"#\n\"\"\"##", " + 1"), (.swift, "let a = \"\"\"\n\(json)\n\"\"\"", " + 1"),
+            (.rust, "let a = r#\"\(json)\n\"#", "; 1"), (.python, "a = r'''\(json)\n'''", " + 1"), (.python, "a = f\"\"\"\n\(json)\"\"\"", " + 1"),
+            (.csharp, "var a = @\"\(json.replacingOccurrences(of: "\"", with: "\"\""))\n\"", " + 1"), (.csharp, "var a = \"\"\"\n\(json)\n\"\"\"", " + 1"),
+            (.kotlin, "val a = \"\"\"\n\(json)\n\"\"\"", " + 1"), (.go, "a := `\(json)\n\\`", " + 1"), (.typescript, "const a = `\(json)\n`", " + 1"),
+            (.c, "auto a = R\"x(\(json)\n)\")x\"", " + 1"), (.php, "$a = <<<EOT\n\(json)\nEOT", "; 1"), (.ruby, "a = <<~EOT\n\(json)\nEOT", "\n1"),
+        ]
+        for (language, text, rest) in written {
+            for part in ["id", "7", "//", "true", "}"] { XCTAssertEqual(colour(part, in: text + rest, language), c.string, "\(part) in \(language): \(text)") }
+            let last = Highlighter.runs(in: text + rest, language: language).last
+            XCTAssertEqual(last?.token, .number, "what follows in \(language): \(text)")
+        }
     }
 }
 

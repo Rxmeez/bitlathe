@@ -172,15 +172,24 @@ struct DiffBar: View {
 struct DiffHeaders: View {
     @Bindable var state: DiffState
 
+    /// One column of text has one line over it, not the headers of two.
+    private var isOneColumn: Bool { state.mode == .comparing && state.layout != .sideBySide }
+
     var body: some View {
-        HStack(spacing: 0) {
-            DiffSideHeader(state: state, side: .original)
-            // One column below has no divider to continue.
-            Rectangle().fill(state.mode == .comparing && state.layout != .sideBySide ? Color.clear : Palette.separator).frame(width: 1)
-            DiffSideHeader(state: state, side: .changed)
+        Group {
+            if isOneColumn { DiffOneHeader(state: state) } else { sides }
         }
         .frame(height: Space.xxl)
         .background(Palette.paneTitle)
+        .overlay(alignment: .bottom) { Rectangle().fill(Palette.separator).frame(height: 1) }
+    }
+
+    private var sides: some View {
+        HStack(spacing: 0) {
+            DiffSideHeader(state: state, side: .original)
+            Rectangle().fill(Palette.separator).frame(width: 1)
+            DiffSideHeader(state: state, side: .changed)
+        }
         .overlay {
             if !(state.text(.original).isEmpty && state.text(.changed).isEmpty) {
                 Button { state.swap() } label: {
@@ -195,7 +204,74 @@ struct DiffHeaders: View {
                 .help("Swap the two sides").accessibilityLabel("Swap the two sides")
             }
         }
-        .overlay(alignment: .bottom) { Rectangle().fill(Palette.separator).frame(height: 1) }
+    }
+}
+
+/// "Original 8 lines → Changed 9 lines", and at the end, while the pointer is in there, what can be done with either.
+private struct DiffOneHeader: View {
+    let state: DiffState
+    @FocusState private var hasFocus: Bool
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+
+    var body: some View {
+        let showsActions = state.hovered != nil || hasFocus || voiceOver
+        HStack(spacing: Space.sm) {
+            name(.original)
+            Image(systemName: "arrow.right").imageScale(.small).foregroundStyle(Palette.subtle).accessibilityLabel("to")
+            name(.changed)
+            Spacer(minLength: Space.md)
+            HStack(spacing: Space.md) {
+                Button("Swap", systemImage: "arrow.left.arrow.right") { state.swap() }.help("Swap the two texts")
+                ForEach(DiffSide.allCases, id: \.self) { side in
+                    Menu(side.title) {
+                        Button("Edit") { state.edit(side) }
+                        Button("Paste") { state.paste(into: side) }
+                        Button("Open file…") { state.open(into: side) }
+                        Divider()
+                        DiffSideCommands(state: state, side: side)
+                    }
+                    .menuStyle(.button).help("What can be done with the \(side.title.lowercased()) text")
+                }
+            }
+            .fixedSize()
+            .focused($hasFocus)
+            .opacity(showsActions ? 1 : 0.011)      // see DiffSideHeader
+            .animation(Motion.animation(), value: showsActions)
+        }
+        .font(.callout)
+        .foregroundStyle(Color.primary)
+        .buttonStyle(.borderless)
+        .padding(.horizontal, Space.xl)
+        .frame(maxHeight: .infinity)
+    }
+
+    @ViewBuilder private func name(_ side: DiffSide) -> some View {
+        Text(state.title(side)).fontWeight(.semibold).lineLimit(1).truncationMode(.middle)
+        if let size = state.size(side) { Text(size).foregroundStyle(Palette.subtle).fixedSize() }
+    }
+}
+
+private struct DiffSideCommands: View {
+    let state: DiffState
+    let side: DiffSide
+    var body: some View {
+        let word = side.title.lowercased()
+        Button("Copy \(word)") { state.copy(side) }
+        if state.isJSON, let r = state.report {
+            Button("Copy \(word), formatted") { Clipboard.copy(side == .original ? r.left : r.right) }
+        }
+        Divider()
+        Button("Clear \(word)") { state.clear(side) }
+        Button("Clear both") { state.clearBoth() }
+    }
+}
+
+private extension DiffState {
+    /// How long a side is. Not for JSON: the rows there are the formatted text, so the number would contradict them.
+    func size(_ side: DiffSide) -> String? {
+        guard mode != .comparing || report?.basis == .text else { return nil }
+        let known = report.flatMap { $0.basis == .text ? (side == .original ? $0.model.leftCount : $0.model.rightCount) : nil }
+        return DiffWording.lines(known ?? DiffEngine.lines(text(side)).count)
     }
 }
 
@@ -236,7 +312,7 @@ private struct DiffSideHeader: View {
                 .help(state.name(side).map { "\(side.title): \($0)" } ?? side.title)
             if !text.isEmpty {
                 ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.sm) { count(text); Spacer(minLength: 0); actions(labels: true) }
+                    HStack(spacing: Space.sm) { count; Spacer(minLength: 0); actions(labels: true) }
                     HStack(spacing: Space.sm) { Spacer(minLength: 0); actions(labels: false) }
                 }
             } else { Spacer(minLength: 0) }
@@ -249,12 +325,8 @@ private struct DiffSideHeader: View {
         .accessibilityLabel(side.title)
     }
 
-    /// Not for JSON: the rows there are the formatted text, so the number would contradict them.
-    @ViewBuilder private func count(_ text: String) -> some View {
-        if state.mode != .comparing || state.report?.basis == .text {
-            let known = state.report.flatMap { $0.basis == .text ? (side == .original ? $0.model.leftCount : $0.model.rightCount) : nil }
-            Text(DiffWording.lines(known ?? DiffEngine.lines(text).count)).font(.callout).foregroundStyle(Palette.subtle).fixedSize()
-        }
+    @ViewBuilder private var count: some View {
+        if let size = state.size(side) { Text(size).font(.callout).foregroundStyle(Palette.subtle).fixedSize() }
     }
 
     private func actions(labels: Bool) -> some View {
@@ -273,13 +345,7 @@ private struct DiffSideHeader: View {
             .help("Replace the \(word) text").accessibilityLabel("Replace \(word)")
             button("Clear", "xmark", false, "Clear the \(word) text") { state.clear(side) }
             Menu {
-                Button("Copy \(word)") { state.copy(side) }
-                if state.isJSON, let r = state.report {
-                    Button("Copy \(word), formatted") { Clipboard.copy(side == .original ? r.left : r.right) }
-                }
-                Divider()
-                Button("Clear \(word)") { state.clear(side) }
-                Button("Clear both") { state.clearBoth() }
+                DiffSideCommands(state: state, side: side)
             } label: { look("More", "ellipsis", false) }
                 .menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
                 .help("More for the \(word) text").accessibilityLabel("More for \(word)")

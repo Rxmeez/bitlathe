@@ -42,14 +42,16 @@ extension SmartBox {
         let mode = (options["mode"] ?? options["direction"] ?? options["operation"])?.stringValue
         if options["inputMode"]?.stringValue == "repair" { return "Repaired JSON" }
         switch mode {
-        case "json2csv": return "Converted to CSV"
-        case "json2yaml": return "Converted to YAML"
-        case "json2toml": return "Converted to TOML"
-        case "json2xml": return "Converted to XML"
-        case "json2plist": return "Converted to a property list"
-        case "json2query": return "Converted to a query string"
-        case let m? where m.hasSuffix("2json"): return "Converted to JSON"
+        case "json2csv": return converted(to: "CSV")
+        case "json2yaml": return converted(to: "YAML")
+        case "json2toml": return converted(to: "TOML")
+        case "json2xml": return converted(to: "XML")
+        case "json2plist": return converted(to: "Property list")
+        case "json2query": return converted(to: "Query string")
+        case let m? where m.hasSuffix("2json"): return converted(to: "JSON")
+        case "sort" where tool.id == "semver.compare": return "Sorted versions"
         case "sort": return "Sorted lines"
+        case "encrypt": return "Encrypted text"
         case "dedupe": return "Without duplicates"
         case "join": return "On one line"
         case "split": return "One per line"
@@ -76,6 +78,12 @@ extension SmartBox {
         return headlines[tool.id] ?? (tool.io.input == .none ? tool.name : nil)
     }
 
+    /// "Converted to YAML". `format` is a name on its own, as beside a field: "Property list".
+    public static func converted(to format: String) -> String {
+        let inSentence = ["Property list": "a property list", "Query string": "a query string", "PHP array": "a PHP array", "Serialised PHP": "serialised PHP"]
+        return "Converted to \(inSentence[format] ?? format)"
+    }
+
     /// The outcome of a check, which is the answer: "Valid JSON", "Not valid YAML". Nil unless a check was asked for.
     public static func verdict(_ tool: AnyTool, options: OptionValues, output: ToolOutput?, failed: Bool) -> (title: String, isGood: Bool)? {
         guard options["mode"]?.stringValue == "validate", failed || output?.isValid != nil else { return nil }
@@ -100,8 +108,8 @@ extension SmartBox {
     ]
     private static let headlines = [
         "jwt.debug": "Decoded token", "time.unix": "Date and time", "cron.parse": "Schedule", "color.convert": "Colour", "url.parse": "Parts of the URL",
-        "useragent.parse": "Browser and device", "http.reference": "HTTP reference", "mime.lookup": "File type", "chmod.calc": "File permissions",
-        "cidr.calc": "Network details", "semver.compare": "Version details", "env.inspect": "Environment variables", "cert.x509": "Certificate details",
+        "useragent.parse": "Browser and device", "http.reference": "HTTP reference", "mime.lookup": "File type", "chmod.calc": "Permissions",
+        "cidr.calc": "Network details", "semver.compare": "Version details", "env.inspect": "Environment variables", "cert.x509": "Certificate",
         "ssh.fingerprint": "Key fingerprint", "regex.test": "Regular expression", "text.diff": "Changes", "string.inspect": "Text details", "id.generate": "Identifier details",
         "hash.generate": "Hashes", "password.hash": "Password hash", "qr.code": "QR code", "barcode": "Barcode", "image.placeholder": "Placeholder image",
         "svg.optimize": "Optimised SVG", "svg.to-css": "SVG as CSS", "svg.to-code": "SVG as code", "html.to-jsx": "HTML as JSX", "html.preview": "Page preview",

@@ -37,6 +37,7 @@ enum ResultForm: Equatable {
                 if !output.metadata.isEmpty, output.metadata.count == text.newlines(upTo: output.metadata.count) + 1, output.metadata.allSatisfy({ text.contains($0.label) }) { return .facts(headline: nil) }
                 if hasTextVariant(output, tool: session.tool) { return .facts(headline: nil) }
             }
+            if let headline = session.answer?.headline { return .facts(headline: headline) }
             let short = !text.isEmpty && text.utf8.count <= 1_000 && !text.hasNewline && text.count <= 240 && [.plain, .hex].contains(output.language)
                 && !output.annotations.contains { $0.target == .output }
             if short { return !chosen && (output.metadata.count > 3 || output.metadata.first?.label == "Meaning" || !MetadataStrip.fits(output.metadata)) ? .facts(headline: text) : .hero(text) }
@@ -86,7 +87,7 @@ public struct OutputContent: View {
         case .image:
             if case .image(let data, _) = payload {
                 VStack(spacing: 0) {
-                    PayloadImageView(data, column: column)
+                    PayloadImageView(data, column: column, isMade: ["qr.code", "barcode"].contains(session.tool.id))
                     facts
                 }
             }

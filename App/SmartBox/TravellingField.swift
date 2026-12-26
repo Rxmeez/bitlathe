@@ -18,6 +18,9 @@ enum FieldPlace {
     /// The line over it, "Paste anything, or just ask".
     static let headlineHeight: CGFloat = 40
 
+    /// What stands after the text of an answer: Clear, and before it the way to open a long one.
+    static let endWidth = Layout.iconButton + Space.sm
+
     static func headlineTop(_ window: CGSize) -> CGFloat { max((window.height * homeFraction).rounded(), Space.xxl) }
 
     static func home(_ window: CGSize) -> CGRect {
@@ -29,7 +32,7 @@ enum FieldPlace {
     static func top(_ model: SmartBoxModel, _ window: CGSize) -> CGRect {
         let width = AnswerColumn.width(model: model, available: window.width)
         let layout = SourceLayout(model: model)
-        let text = layout.height(of: model.text, width: width, limit: window.height * SmartMetrics.maxSourceShare)
+        let text = layout.height(of: model.text, width: width - endWidth, limit: window.height * SmartMetrics.maxSourceShare)
         return CGRect(x: (window.width - width) / 2, y: Space.md, width: width, height: max(SmartMetrics.fieldHeight, text + Space.xs * 2))
     }
 }
@@ -55,7 +58,7 @@ struct TravellingField: View {
     @State private var wasDocument = false
     /// The screen has only just come up.
     @State private var arrives = false
-    @State private var toggleWidth: CGFloat = 0
+    @State private var endWidth: CGFloat = 0
     @State private var hovering = false
 
     private struct Stage: Equatable { let screen: SmartBoxModel.Screen, isOpen: Bool, width: CGFloat }
@@ -74,7 +77,7 @@ struct TravellingField: View {
         let isTextShown = masked == nil && (isDocument ? document != nil && layout.isVisible && !isChanging : !(isChanging && wasDocument))
         ZStack(alignment: .topLeading) {
             shape.fill(Surface.plain.color)
-                .overlay(shape.fill(Palette.raised))
+                .overlay(Color.clear.fieldSurface(line: !isHome))
                 // Only what is said here moves at a pace of its own: where these stand, they share with the field.
                 .overlay(shape.strokeBorder(Palette.accent.opacity(hovering || isTargeted ? 0.8 : 0.55), lineWidth: Layout.focusRing)
                     .animation(isHome ? Motion.arrive : Motion.animation(Motion.leave)) { $0.opacity(isHome || isTargeted ? 1 : 0) })
@@ -100,13 +103,18 @@ struct TravellingField: View {
             }
             // It stays where it belongs and comes when the field is back there, so it never crosses the field's edge.
             placeholder(layout).placed(FieldPlace.home(window))
-            if isLong {
-                SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }
-                    .tabStop("source", order: 1, label: "Source")
-                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { toggleWidth = $0 }
+            if !isHome, !isDocument, !model.text.isEmpty {
+                HStack(spacing: Space.xs) {
+                    if isLong {
+                        SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }
+                            .tabStop("source", order: 1, label: "Source")
+                    }
+                    QuietIconButton("Clear", symbol: "xmark", help: "Clear (esc)") { model.clear() }.imageScale(.small)
+                }
+                    .onGeometryChange(for: CGFloat.self, of: \.size.width) { endWidth = $0 }
                     .padding(.trailing, Space.sm)
                     .padding(.vertical, Space.sm)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: model.isEditingSource ? .topTrailing : .trailing)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: isLong && model.isEditingSource ? .topTrailing : .trailing)
                     .placed(field)
                     .transition(Motion.swap())
             }
@@ -134,7 +142,7 @@ struct TravellingField: View {
 
     /// The text stands in the middle of the field, with the way to open it at its end.
     private func textPlace(_ layout: SourceLayout, in field: CGRect, isLong: Bool) -> CGRect {
-        let width = field.width - (isLong ? toggleWidth + Space.sm * 2 : 0)
+        let width = field.width - (isLong ? endWidth + Space.sm * 2 : model.screen == .home ? 0 : FieldPlace.endWidth)
         let height = layout.height(of: model.text, width: width, limit: window.height * SmartMetrics.maxSourceShare)
         // Of a folded text only the first line shows, and nothing under it.
         let room = field.height - (layout.isFolded ? Space.sm : 0)

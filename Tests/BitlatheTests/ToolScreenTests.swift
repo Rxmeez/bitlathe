@@ -170,6 +170,28 @@ final class ToolScreenTests: XCTestCase {
         XCTAssertTrue(text.contains("stroke-width=\"1\""), "it undoes the group's: \(text)")
     }
 
+    /// What stands large answers the question, and Copy takes it.
+    func testALargeValueIsNotTheQuestionAgain() async throws {
+        for (id, text, lead) in [("chmod.calc", "755", "rwxr-xr-x"), ("chmod.calc", "rwxr-xr-x", "755"), ("color.convert", "#3b82f6", "rgb(59, 130, 246)"), ("color.convert", "rgb(59, 130, 246)", "#3B82F6"),
+                                 ("cidr.calc", "10.0.0.0/24", "10.0.0.0 – 10.0.0.255")] {
+            let s = session(id)
+            s.inputText = text
+            try await settle(s)
+            let output = try XCTUnwrap(s.output)
+            XCTAssertEqual(ResultForm.of(output, payload: output.payload, session: s), .facts(headline: lead), "\(id): \(text)")
+            XCTAssertEqual(s.copyPayload?.text, lead.replacingOccurrences(of: "–", with: "-"), "\(id): \(text)")
+        }
+    }
+
+    func testDrawingsStaySmallAndPhotosTheirOwnSize() {
+        let room = CGSize(width: 860, height: 600)
+        XCTAssertEqual(PictureSize.fitted(CGSize(width: 68, height: 68), in: room, isDrawing: true).width, 280)
+        XCTAssertEqual(PictureSize.fitted(CGSize(width: 1024, height: 1024), in: room, isDrawing: true).height, 280)
+        XCTAssertEqual(PictureSize.fitted(CGSize(width: 1000, height: 200), in: room, isDrawing: true).height, 56, accuracy: 0.01)
+        XCTAssertEqual(PictureSize.fitted(CGSize(width: 64, height: 32), in: room, isDrawing: false), CGSize(width: 64, height: 32))
+        XCTAssertEqual(PictureSize.fitted(CGSize(width: 1720, height: 100), in: room, isDrawing: false), CGSize(width: 860, height: 50))
+    }
+
     func testAnIDIsNotRepeatedInItsAnswer() async throws {
         let id = "017F22E2-79B0-7CC3-98C4-DC0C0C07398F"
         let out = try await TT.run("id.generate", id, ["mode": .string("decode")])

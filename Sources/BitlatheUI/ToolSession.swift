@@ -444,15 +444,17 @@ public final class ToolSession: Identifiable {
     public var copyPayload: ToolPayload? {
         guard error == nil, let output, !output.isNotice, let payload = currentOutputPayload else { return nil }
         if let whole = output.whole, payload == output.payload { return whole }
+        // What stands large is what is copied. A tool with a screen of its own shows something else.
+        if case .text = payload, ToolViewRegistry.builder(for: tool.id) == nil, let answer, answer.headline != nil { return .text(answer.copyText) }
         if !payload.isEmpty { return payload }
         // A screen of the tool's own does not show that value, so there an empty result is nothing to copy.
         guard ToolViewRegistry.builder(for: tool.id) == nil else { return nil }
         return (answer?.copyText ?? output.headline).map(ToolPayload.text)
     }
 
-    /// Of a list of facts, the one that answers: the same one as on the home page.
+    /// Of a list of facts, the one that answers: the same one as on the home page, and never the question again.
     public var answer: SmartBox.Answer? {
-        output.flatMap { $0.text.isEmpty && selectedFacet == nil ? SmartBox.answer($0, tool: tool, input: inputText) : nil }
+        output.flatMap { selectedFacet == nil ? SmartBox.answer($0, tool: tool, input: inputText) : nil }
     }
 
     public func copyOutput() {

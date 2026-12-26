@@ -8,7 +8,7 @@ struct MainWindowRoot: View {
 
     var body: some View {
         Group {
-            if let model { ContentView().environment(model) } else { Palette.editorBackground }
+            if let model { ContentView().environment(model) } else { Surface.plain.color }
         }
         .onAppear { if model == nil { model = AppModel.forNewWindow() } }
     }

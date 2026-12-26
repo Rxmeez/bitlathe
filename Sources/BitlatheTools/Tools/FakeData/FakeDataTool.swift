@@ -17,7 +17,7 @@ public struct FakeDataTool: DevTool {
         ("currency", "Currency"), ("colorHex", "Colour hex"), ("sentence", "Sentence"), ("paragraph", "Paragraph"), ("word", "Word"), ("latitude", "Latitude"), ("longitude", "Longitude"), ("avatar", "Avatar URL"), ("slug", "Slug"), ("status", "Status enum"),
     ]
     public static let optionFields: [OptionField] = [
-        .text("fields", "Fields", placeholder: "id, fullName, email, city, iban", default: "id, fullName, email, phone, city, country, iban, createdAt:dateTime", help: "Comma-separated. Use name:type to rename, e.g. created:dateTime. Types: " + fieldChoices.map(\.0).joined(separator: ", ")),
+        .text("fields", "Fields", placeholder: "id, fullName, email, city, iban", default: "id, fullName, email, phone, city, country, iban, createdAt:dateTime", help: "With commas between them. Give one a name of its own with name:type, for example created:dateTime.\n\nTypes: " + fieldChoices.map(\.0).joined(separator: ", ")),
         .stepper("count", "Rows", min: 1, max: 10000, default: 10),
         .segmented("format", "Format", [.init("json", "JSON"), .init("csv", "CSV"), .init("sql", "SQL INSERT"), .init("ndjson", "NDJSON"), .init("list", "List")], default: "json"),
         .stepper("seed", "Seed", min: 0, max: 999_999, default: 42, help: "Same seed → same data"),

@@ -19,7 +19,7 @@ struct ClipboardView: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .background(Palette.editorBackground)
+        .background(Surface.plain.color)
         .task(id: monitor.revision) { await reload() }
         .task(id: query) { await reload() }
         .confirmationDialog("Delete all clipboard history?", isPresented: $confirmClear) {

@@ -125,7 +125,8 @@ public enum SmartBox {
         if let intent = request.intent {
             let key = "intent:\(intent.name)"
             let dataTrimmed = intent.data.trimmingCharacters(in: .whitespacesAndNewlines)
-            let otherwise = plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
+            // "compare two texts" brings nothing yet, and there is nothing to count or to encode.
+            let otherwise = dataTrimmed.isEmpty ? [] : plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
             let offered = intent.actions + otherwise.filter { a in
                 // The same tool again in its usual mode is only a choice for formatters ("Format" beside "Minify").
                 !a.opensTool && a.inputOverride == nil && (a.tool.category == .format || !intent.actions.contains { $0.tool.id == a.tool.id })
@@ -235,6 +236,11 @@ public enum SmartBox {
             }
             let name = formatName(for: best)
             if ![nearMiss, fragment, "JSON Lines", "Two JSON documents"].contains(name) { actions.insert(contentsOf: modeVariants(of: best), at: min(1, actions.count)) }
+            if best.tool.id == "env.inspect" {
+                let options: OptionValues = ["output": .string("json")]
+                actions.insert(Action(key: SmartBox.key(best.tool.id, options), tool: best.tool, options: options, then: nil, inputOverride: nil, opensTool: false, title: "As JSON", detail: nil,
+                                      reason: "The same names and values as a JSON object", confidence: best.score.confidence - 0.05, learned: 0), at: min(1, actions.count))
+            }
             if best.tool.isViewer { actions += viewerActions(for: trimmed, best: best, tools: byID).filter { !ignoring.contains($0.tool.id) } }
             if let repairAction {
                 // For JSON Lines, and for a piece of an object, the plain formatter can only report an error; the join or
@@ -250,7 +256,8 @@ public enum SmartBox {
             }
             let key = best.tool.id
             // Part of a log is never what a paste opens with, however often it was chosen: the rest would be missing unseen.
-            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") }
+            // An .env file's answer was JSON once, and is remembered so.
+            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") && $0.key != "env.inspect" }
             let sensitive = !best.tool.historyEnabledByDefault || looksSecret(trimmed)
             return Analysis(kind: .data, formatKey: key, formatName: name, confidence: best.score.confidence,
                             actions: headlined(rank(actions, learned: learned, tools: byID, limit: limit)), isSensitive: sensitive)
@@ -494,6 +501,7 @@ public enum SmartBox {
         let patterns = [
             "-----BEGIN [A-Z ]*PRIVATE KEY-----", "(?i)authorization:\\s*(bearer|basic)\\s+\\S+", "\\bsk_(live|test)_[A-Za-z0-9]{6,}",
             "\\bgh[pousr]_[A-Za-z0-9]{20,}", "\\bAKIA[0-9A-Z]{16}\\b", "\\bxox[baprs]-[A-Za-z0-9-]{10,}",
+            "(?m)^\\s*(export\\s+)?[A-Z0-9_]*(PASS|PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)(_[A-Z0-9_]*)?\\s*=\\s*\\S",
             "(?i)\\b(password|passwd|secret|api[_-]?key|token)\\s*[=:]\\s*\\S{6,}", "^eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*$",
         ]
         let sample = String(s.prefix(16_384))

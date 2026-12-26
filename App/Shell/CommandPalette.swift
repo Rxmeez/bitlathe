@@ -36,6 +36,7 @@ private enum PaletteMetrics {
     static let maxRecentTools = 5
     static let maxRecentInputs = 4
     static let maxTools = 30
+    static let nearMissScore = 50
 }
 
 // MARK: - Overlay
@@ -68,6 +69,7 @@ struct CommandPaletteOverlay: View {
 struct CommandPalette: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openSettings) private var openSettings
+    @Environment(\.openWindow) private var openWindow
     @State private var query = ""
     @State private var selection = 0
     /// Worked out when the query changes, not on every redraw: moving the selection must cost nothing.
@@ -271,16 +273,20 @@ struct CommandPalette: View {
         // Tools you use often get a small nudge among equally good matches.
         let usage = Dictionary(model.frequent.enumerated().map { ($1, max(10 - $0 * 2, 2)) }, uniquingKeysWith: max)
         let hidden = Set(model.settings.hiddenTools)
-        let tools = model.registry.search(q, limit: PaletteMetrics.maxTools, boost: usage).filter { !hidden.contains($0.id) }
-        let toolItems = tools.map { toolItem($0, q: q) }
+        let hits = ToolFinder.find(q, in: model.registry.tools.filter { !hidden.contains($0.id) }, limit: PaletteMetrics.maxTools, boost: usage)
+        let tools = hits.map(\.tool)
+        // Letters are only marked where they are what was found. "compare" is not in "Text Diff".
+        let toolItems = hits.map { toolItem($0.tool, q: $0.match == .purpose ? "" : q) }
+        let isGuess = hits.first?.match == .typo
         let request = requestItem(q)
         // One word that starts a tool's name ("hex", "password") is more likely the tool than the request.
         let namesTool = !q.contains(" ") && tools.first?.name.lowercased().hasPrefix(q.lowercased()) == true
         if let request, !namesTool { add("Answer", [request], to: &out) }
         // An action named outright ("settings", "back") goes above tools that only mention the word.
-        let actionFirst = (actions.first?.score ?? 0) > (tools.first.flatMap { Fuzzy.score(query: q, in: $0.name, secondary: $0.searchText) } ?? 0) + 200
+        // Where both are guesses the app's own few names are the safer one: "setings".
+        let actionFirst = isGuess ? !actions.isEmpty : Double(actions.first?.score ?? 0) > (hits.first?.score ?? 0) + 200
         if actionFirst { add("Actions", actions.map(\.item), to: &out) }
-        add("Tools", toolItems, to: &out)
+        add(isGuess ? "Perhaps you mean" : "Tools", toolItems, to: &out)
         if let request, namesTool { add("Answer", [request], to: &out) }
         if !actionFirst { add("Actions", actions.map(\.item), to: &out) }
         add("Recent inputs", inputs, to: &out)
@@ -297,7 +303,8 @@ struct CommandPalette: View {
     /// "2 uuids", "sha256 hello": something the box understands as a request. Data and prose are not requests.
     private func requestItem(_ q: String) -> PaletteItem? {
         guard let analysis = SmartBox.analyse(q, tools: model.registry.tools, ignoring: Set(model.settings.detectionIgnoreList)),
-              analysis.kind == .command, let action = analysis.actions.first else { return nil }
+              // A request that brings nothing to work on opens its tool, which stands in the list below.
+              analysis.kind == .command, let action = analysis.actions.first, !action.opensTool || action.inputOverride != nil else { return nil }
         let title = action.headline ?? [action.title, action.detail].compactMap { $0 }.joined(separator: ", ")
         return PaletteItem(id: "ask:\(q)", title: title, subtitle: action.tool.name, symbol: action.tool.symbol) { [model] in
             model.goHome()
@@ -313,15 +320,17 @@ struct CommandPalette: View {
     }
 
     private func matchingActions(_ q: String) -> [(score: Int, item: PaletteItem)] {
-        let all = actionItems()
+        let all = actionItems(isSearching: !q.isEmpty)
         guard !q.isEmpty else { return all.map { (0, $0.0) } }
-        return all.compactMap { item, keywords in
+        let found = all.compactMap { item, keywords -> (score: Int, item: PaletteItem)? in
             guard let score = Fuzzy.score(query: q, in: item.title, secondary: keywords) else { return nil }
             var item = item
             item.highlight = q
             return (score, item)
         }
-        .sorted { $0.0 > $1.0 }
+        if !found.isEmpty { return found.sorted { $0.score > $1.score } }
+        // "setings": below everything that was found as it was typed, so it scores less than any of that.
+        return all.filter { ToolFinder.isNear(q, $0.0.title) }.map { (PaletteMetrics.nearMissScore, $0.0) }
     }
 
     private func matchingInputs(_ q: String) -> [PaletteItem] {
@@ -351,7 +360,7 @@ struct CommandPalette: View {
     }
 
     /// Actions that can actually run right now; each paired with extra search keywords.
-    private func actionItems() -> [(PaletteItem, String)] {
+    private func actionItems(isSearching: Bool) -> [(PaletteItem, String)] {
         var list: [(PaletteItem, String)] = []
         func action(_ id: String, _ title: String, _ symbol: String, _ shortcut: String?, _ keywords: String, _ perform: @escaping @MainActor () -> Void) {
             list.append((PaletteItem(id: "act:" + id, title: title, symbol: symbol, shortcut: shortcut, perform: perform), keywords))
@@ -376,14 +385,16 @@ struct CommandPalette: View {
             if session.tool.io.input != .none { action("open", "Open file…", "folder", "⌘O", "load import") { session.openFile() } }
             if session.holdsWork, session.tool.io.input != .none { action("clear", "Clear", "xmark.circle", "⌘⌫", "reset empty") { session.clear() } }
         }
-        if !model.isHome { action("home", "Home", "house", "⇧⌘H", "smart box start") { model.goHome() } }
-        if model.canGoBack { action("back", "Back", "chevron.left", "⌘[", "previous last") { model.goBack() } }
-        if model.canGoForward { action("forward", "Forward", "chevron.right", "⌘]", "next") { model.goForward() } }
-        if let offer = model.clipboardOffer {
-            action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect") { model.openClipboardInBox() }
+        // The rest is in the menus too. Before anything is typed only what leads somewhere from here is listed.
+        let near: [AppCommand.ID] = [.back, .forward, .inspector] + (model.isHome ? [] : [.home])
+        for id in AppCommand.ID.allCases where isSearching || near.contains(id) {
+            let command = AppCommand.make(id, model, openWindow)
+            guard command.isEnabled else { continue }
+            if id == .clipboardInBox, model.clipboardOffer != nil { continue }      // below, and named after what is on it
+            action(id.rawValue, command.sentenceTitle, command.symbol, command.keys?.label, command.words, command.perform)
         }
-        if model.inspectable {
-            action("inspector", model.showInspector ? "Hide options and history" : "Show options and history", "sidebar.trailing", "⌥⌘I", "inspector toggle") { model.showInspector.toggle() }
+        if let offer = model.clipboardOffer {
+            action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect clipboard") { model.openClipboardInBox() }
         }
         action("settings", "Settings…", "gearshape", "⌘,", "preferences") { open() }
         return list

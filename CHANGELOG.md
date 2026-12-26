@@ -5,6 +5,18 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Added
+- **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
+- **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
+- **`⌘K` knows the app's own commands**, with their shortcuts: New Pipeline, Scratchpad, Zoom, Clipboard History and the rest of the menus.
+- **A key that stands twice in a JSON object is named**, with the value most programs will read. Both stay in the text.
+
+### Changed
+- **An `.env` file is a list of names and values**, with secrets hidden, `DB_PASS` too, also in the folded source above. Copy gives the file as it is; JSON is `⌘2`.
+
+### Fixed
+- Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
+
 ## [0.3.0] - 2026-12-25
 
 Tool screens that look like the home page, and wrong results put right.

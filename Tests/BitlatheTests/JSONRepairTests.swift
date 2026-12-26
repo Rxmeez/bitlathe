@@ -230,6 +230,56 @@ final class JSONRepairTests: XCTestCase {
         }
     }
 
+    func testAHalfWrittenKeyStaysInItsObject() {
+        let result = JSONRepair.repair(#"{"items":[{"id":1,"name":"first"},{"id":2,"na"#)
+        XCTAssertEqual(result?.json, #"{"items":[{"id":1,"name":"first"},{"id":2}]}"#)
+        XCTAssertEqual(result?.summary, "Left out the half-written key “na” at character 43, added the missing }]} at the end")
+        XCTAssertEqual(fix(#"{"items":[{"id":2,"name""#), #"{"items":[{"id":2,"name":null}]}"#)
+        XCTAssertEqual(fix(#"{"items":[{"id":2,""#), #"{"items":[{"id":2}]}"#)
+        XCTAssertEqual(fix(#"[{"id":2,"a":tr"#), #"[{"id":2,"a":true}]"#)
+        XCTAssertEqual(fix(#"[{"id":2,"a":"x\ud83d\ude"#), #"[{"id":2,"a":"x"}]"#)
+        XCTAssertEqual(fix(#"[{"id":2,"a":-"#), #"[{"id":2,"a":null}]"#)
+        // With another mistake before the end as well.
+        XCTAssertEqual(fix(#"{"items":[{"id":1 "name":"first"},{"id":2,"na"#), #"{"items":[{"id":1,"name":"first"},{"id":2}]}"#)
+        XCTAssertEqual(fix(#"{'items':[{'id':1},{'id':2,'na"#), #"{"items":[{"id":1},{"id":2}]}"#)
+    }
+
+    /// Wherever a text is cut, all that was whole before the cut stays where it was: the same values at the same paths.
+    func testATextCutAnywhereKeepsItsStructure() throws {
+        func leaves(_ v: JSONValue, _ path: String = "") -> [String] {
+            switch v {
+            case .object(let pairs): [path + "{}"] + pairs.flatMap { leaves($0.value, path + "." + $0.key) }
+            case .array(let items): [path + "[]"] + items.enumerated().flatMap { leaves($0.element, path + "[\($0.offset)]") }
+            default: [path + "=" + JSONSerializer.string(v)]
+            }
+        }
+        var dice = Dice(state: 7), cuts = 0
+        for round in 0..<120 {
+            var document = Document()
+            if round % 3 == 0 { document.array(depth: 3, &dice) } else { document.object(depth: 3, &dice) }
+            let compact = round % 4 == 1
+            let text = compact ? document.tokens.joined() : Self.write(document.tokens, pretty: round % 2 == 0), whole = leaves(try JSONParser.parse(text))
+            for n in 2..<text.count {
+                let cut = String(text.prefix(n))
+                guard (try? JSONParser.parse(cut)) == nil else { continue }     // only blank space was cut away
+                cuts += 1
+                guard let result = JSONRepair.repair(cut) else { XCTFail("not mended: \(cut)"); return }
+                let found = leaves(try JSONParser.parse(result.json))
+                // Only the last value may be another one: it is the one the text stops in.
+                guard found.dropLast() == whole.prefix(found.count - 1)[...], let last = found.last, whole.count >= found.count else { return XCTFail("\(cut)\n→ \(result.json)") }
+                let path = last.prefix { $0 != "=" }
+                guard whole[found.count - 1].hasPrefix(path) else { return XCTFail("\(cut)\n→ \(result.json)") }
+                // Nothing but the end is spoken of.
+                let end = cut.utf16.count - 1
+                for mark in result.marks where mark.note != "Closed a string left open" && !mark.note.hasPrefix("Left out") && !mark.note.hasPrefix("Read") {
+                    guard end - mark.source.upperBound < 40 else { return XCTFail("\(mark) in \(cut)") }
+                }
+            }
+        }
+        print("cut in \(cuts) places")
+        XCTAssertGreaterThan(cuts, 5000)
+    }
+
     func testALargeBrokenDocumentIsMendedInTime() {
         let row = #"{"id": 1, "name": "User", "tags": ["a", "b"], "ok": true}"#
         let text = "[" + Array(repeating: row, count: 6_000).joined(separator: ",") + #", {"id": [1, 2}, "x": tru}]"#

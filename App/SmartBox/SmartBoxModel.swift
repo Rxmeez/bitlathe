@@ -3,6 +3,7 @@ import AppKit
 import Observation
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// State behind the Smart Box: the text in the box, what it was recognised as, the ranked actions, and the tool
 /// session that runs the chosen action. Accepting a result (copy, replace, open) teaches the ranking.
@@ -149,6 +150,15 @@ final class SmartBoxModel {
     var isGuess: Bool { !userChose && (showsModelPick || analysis?.certainty == .likely) }
 
     /// The answer is the source itself, tidied, and the source came in one piece: show the document once.
+    /// The first line of an .env file that was pasted, with the secret in it hidden. Nil when none is there to hide.
+    var maskedFirstLine: String? {
+        guard screen == .answer, !isTyped, shown?.action.tool.id == EnvInspectTool.id else { return nil }
+        if maskedLine?.text != text { maskedLine = (text, EnvInspectTool.maskedFirstLine(of: text)) }
+        return maskedLine?.line
+    }
+    /// Asked for several times in every redraw.
+    @ObservationIgnored private var maskedLine: (text: String, line: String?)?
+
     var showsInPlace: Bool { !isTyped && shown?.action.formatsInPlace == true }
 
     /// The session whose output is the final result (the second step for chains).
@@ -805,6 +815,8 @@ final class SmartBoxModel {
             app.open(toolID: step.tool.id, input: first.outputText, options: step.options)
             return
         }
+        // An earlier comparison would stand where the two texts are to go.
+        if action.awaitsTwoTexts { app.open(toolID: action.tool.id, input: "", secondary: ""); return }
         app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
                  options: action.screenOptions)
     }
@@ -817,6 +829,14 @@ final class SmartBoxModel {
             await done?.saveHistory()
             await refreshRecent()
         }
+    }
+
+    /// "compare two texts" is on screen, so what is pasted is the first of them. False when it is not.
+    func pasteToCompare(_ s: String) -> Bool {
+        guard screen == .answer, let app, let action = shown?.action, action.awaitsTwoTexts, action.key == current?.key, analysedText == text else { return false }
+        app.open(toolID: action.tool.id, input: s, secondary: "")
+        app.focusEditor()
+        return true
     }
 
     func paste(_ s: String) {

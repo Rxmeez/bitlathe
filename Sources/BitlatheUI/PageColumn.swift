@@ -25,6 +25,8 @@ public enum PageColumn {
         // A table is as wide as its text; a page of prose reads best in the column, however long it is.
         if session.tool.id == "csv.viewer" { return isLong(source, tooWide: shortDocument.width) }
         if session.tool.id == "markdown.preview" { return false }
+        // Names and values keep to the column. The text they come from says what its other forms (an .env file as JSON) need.
+        if case .none = output.payload { return isLong(source, tooWide: shortDocument.width) }
         guard case .text(let text) = output.payload, ResultViewRegistry.builder(for: session.tool.id) == nil, MetadataStrip.fits(output.metadata) else { return true }
         return isLong(text, tooWide: shortDocument.width)
     }

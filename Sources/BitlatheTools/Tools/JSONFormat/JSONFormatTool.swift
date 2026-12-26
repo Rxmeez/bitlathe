@@ -75,6 +75,9 @@ public struct JSONFormatTool: DevTool {
             }
         }
         try Task.checkpoint()
+        let repeats = JSONRepeats.find(in: value)
+        warnings += JSONRepeats.warnings(repeats)
+        if !repeats.isEmpty { metadata.append(MetaRow("Repeated keys", "\(repeats.count)", style: .warning)) }
 
         if !options.query.trimmed().isEmpty {
             let results: [JSONValue]
@@ -115,12 +118,12 @@ public struct JSONFormatTool: DevTool {
         case "minify":
             ser.indent = 0
         case "validate":
-            return ToolOutput(text: text, language: .json, metadata: metadata, warnings: warnings, isValid: isValid)
+            return ToolOutput(text: text, language: .json, metadata: metadata, annotations: Self.marks(repeats, source: text, result: nil, options), warnings: warnings, isValid: isValid)
         default:
             if options.indent == "tab" { ser.useTabs = true; ser.indent = 1 } else { ser.indent = Int(options.indent) ?? 2 }
         }
         let out = try JSONSerializer.stringCancellable(value, options: ser)
-        return ToolOutput(text: out, language: .json, metadata: metadata, annotations: repair.map { Self.annotations($0, in: out, options) } ?? [], warnings: warnings, isValid: isValid)
+        return ToolOutput(text: out, language: .json, metadata: metadata, annotations: (repair.map { Self.annotations($0, in: out, options) } ?? []) + Self.marks(repeats, source: text, result: out, options), warnings: warnings, isValid: isValid)
     }
 
     /// The places a repair changed, in the source and, where the result still has the same tokens in the same order, in it.
@@ -132,6 +135,15 @@ public struct JSONFormatTool: DevTool {
         guard tokens.count == repair.tokenCount else { return found }
         found += marks.compactMap { mark in mark.token.map { Annotation(.output, range: tokens[$0], style: .warning, tooltip: mark.note) } }
         return found
+    }
+
+    /// The repeated keys, in both texts as far as they are plain JSON.
+    private static func marks(_ repeats: [JSONRepeats.Repeat], source: String, result: String?, _ options: Options) -> [Annotation] {
+        guard !repeats.isEmpty else { return [] }
+        func marks(_ json: String, _ target: Annotation.Target) -> [Annotation] {
+            JSONRepeats.places(in: json).prefix(500).map { Annotation(target, range: $0.range, style: .warning, tooltip: $0.isLast ? "Repeated key. Most programs read this one" : "Repeated key. Most programs read only the last one") }
+        }
+        return (options.inputMode == "json" ? marks(source, .input) : []) + (options.query.trimmed().isEmpty ? result.map { marks($0, .output) } ?? [] : [])
     }
 
     static func depth(_ v: JSONValue) -> Int {

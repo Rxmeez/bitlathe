@@ -56,6 +56,7 @@ extension SmartBox {
         case "range": return "Version range"
         default: break
         }
+        if tool.id == "env.inspect", options["output"]?.stringValue == "json" { return "Environment variables as JSON" }
         switch options["level"]?.stringValue {
         case "errors" where tool.id == "log.view": return "Errors"
         case "warnings" where tool.id == "log.view": return "Warnings"

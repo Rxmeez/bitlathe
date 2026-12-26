@@ -167,7 +167,7 @@ private struct Context {
         case "chmod.calc": return pair("Permissions", "Mode")
         case "cidr.calc": return pair("Address block", "Subnet")
         case "semver.compare": return mode == "range" ? pair("Versions", "In range") : pair("Versions", "Sorted versions")
-        case "env.inspect": return pair(".env", ["json": "JSON", "docker": "Docker flags", "compose": "Compose", "shell": "Shell exports", "k8s": "Kubernetes Secret", "k8sconfig": "Kubernetes ConfigMap"][value("output")] ?? label("output"))
+        case "env.inspect": return pair(".env", ["json": "JSON", "values": "Names and values", "docker": "Docker flags", "compose": "Compose", "shell": "Shell exports", "k8s": "Kubernetes Secret", "k8sconfig": "Kubernetes ConfigMap"][value("output")] ?? label("output"))
         case "jwt.debug": return mode == "sign" ? PaneLabels(source: "Claims", result: "Signed token") : pair("Token", "Decoded")
         case "cert.x509": return pair("Certificate", "Decoded")
         case "ssh.fingerprint": return pair("Public key", "Fingerprint")

@@ -40,8 +40,8 @@ public struct ToastOverlay: ViewModifier {
                     .font(.callout.weight(.medium))
                     .padding(.horizontal, Space.lg)
                     .padding(.vertical, Space.sm)
-                    .background(.regularMaterial, in: Capsule())
-                    .shadow(color: .black.opacity(0.15), radius: 8, y: 2)
+                    .background(Palette.floating, in: Capsule())
+                    .shadow(color: Palette.shadow(0.15), radius: 8, y: 2)
                     .padding(.bottom, Space.xl)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityAddTraits(.isStaticText)
@@ -443,7 +443,7 @@ public struct PayloadImageView: View {
                             .interpolation(scale >= 1 ? .none : .high)
                             .frame(width: size.width, height: size.height)
                             .background(CheckerboardBackground())
-                            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
+                            .shadow(color: Palette.shadow(0.12), radius: 6, y: 2)
                             .padding(Space.xl)
                             .frame(minWidth: geo.size.width, minHeight: geo.size.height)
                     }
@@ -483,7 +483,7 @@ public struct CheckerboardBackground: View {
                 var x: CGFloat = 0
                 while x < size.width {
                     if Int((x + y) / s) % 2 == 0 {
-                        ctx.fill(Path(CGRect(x: x, y: y, width: s, height: s)), with: .color(.gray.opacity(0.15)))
+                        ctx.fill(Path(CGRect(x: x, y: y, width: s, height: s)), with: .color(Palette.hue(.gray).opacity(0.15)))
                     }
                     x += s
                 }

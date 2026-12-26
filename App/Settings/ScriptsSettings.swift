@@ -56,6 +56,7 @@ struct ScriptsSettings: View {
             }
         }
         .formStyle(.grouped)
+        .themedBackground(.page)
     }
 
     private func row(symbol: String, title: String, detail: String?, url: URL, issues: [ScriptLoadIssue]) -> some View {

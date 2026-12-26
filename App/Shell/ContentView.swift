@@ -17,14 +17,14 @@ struct ContentView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: Layout.sidebarMin, ideal: Layout.sidebarIdeal, max: Layout.sidebarMax)
         } detail: {
-            detail
+            detail.themedText()
         }
         .navigationTitle(model.isHome ? AppFlavour.displayName : model.placeName)
         .modifier(HideToolbarTitle())
         .toolbar { toolbar }
         .background(escape)
         .focusedSceneValue(\.appModel, model)
-        .overlay { CommandPaletteOverlay() }
+        .overlay { CommandPaletteOverlay().themedText() }
         // onboarding: welcome sheet (first launch, or Help > Show Welcome)
         .sheet(isPresented: Binding { onboarding.isPresented(in: model) } set: { if !$0 { onboarding.isPresented = false } }) {
             OnboardingView { onboarding.finish(); model.focusEditor() }.interactiveDismissDisabled()
@@ -150,7 +150,7 @@ private struct PlaceTitle: View {
         HStack(spacing: Space.xs + Space.xxs) {
             Button { model.homeCommand() } label: {
                 Text("Home")
-                    .foregroundStyle(model.isHome || hovering ? Color.primary : Color.secondary)
+                    .foregroundStyle(model.isHome || hovering ? Palette.text : Palette.secondary)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -243,9 +243,9 @@ private struct ClipboardSuggestion: View {
                 }
                 .font(.callout)
                 .padding(.leading, Space.lg).padding(.trailing, Space.md).padding(.vertical, Space.sm)
-                .background(.regularMaterial, in: Capsule())
+                .background(Palette.floating, in: Capsule())
                 .overlay(Capsule().strokeBorder(Palette.separator))
-                .shadow(color: .black.opacity(0.12), radius: Space.sm, y: Space.xxs)
+                .shadow(color: Palette.shadow(0.12), radius: Space.sm, y: Space.xxs)
                 .padding(.bottom, Layout.statusHeight + Space.lg)
                 .transition(.opacity)
             }

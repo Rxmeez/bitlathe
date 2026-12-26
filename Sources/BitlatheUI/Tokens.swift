@@ -132,7 +132,8 @@ public enum Typography {
     }
 }
 
-public enum Palette {
+/// Bitlathe's own colours, for the theme of that name. Views use `Palette`, which asks the theme on screen.
+enum StandardPalette {
     public static let appAccentLight = Color(red: 0.24, green: 0.48, blue: 1.0)
     public static let appAccentDark = Color(red: 0.36, green: 0.58, blue: 1.0)
     // Status colours are tuned so text in them reaches WCAG AA (>= 4.5:1) on chrome and on their own 14% tint,
@@ -175,25 +176,21 @@ public enum Palette {
         NSColor(white: a.isDark ? 1 : 0, alpha: a.hasIncreasedContrast ? 0.6 : 0.09)
     })
     public static let shadow = Color.black.opacity(0.10)
-
-    @MainActor
-    public static var accent: Color {
-        Settings.shared.useAppAccent ? appAccentLight : .accentColor
-    }
 }
 
 extension NSAppearance {
     #if DEBUG
-    /// Screenshot harness: `-BLContrast YES` shows the app as Increase Contrast does.
-    private static let isContrastForced = UserDefaults.standard.bool(forKey: "BLContrast")
+    /// Screenshot harness: `-BLContrast YES` shows the app as Increase Contrast does. Tests set it.
+    nonisolated(unsafe) static var isContrastForced = UserDefaults.standard.bool(forKey: "BLContrast")
     #else
-    private static let isContrastForced = false
+    static let isContrastForced = false
     #endif
+    static var wantsContrast: Bool { isContrastForced || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast }
     var isDark: Bool { bestMatch(from: [.aqua, .darkAqua]) == .darkAqua }
     /// "Increase contrast" in System Settings > Accessibility > Display.
     /// SwiftUI resolves its colours against an appearance of its own, which need not carry the setting, so that is asked too.
     var hasIncreasedContrast: Bool {
-        if Self.isContrastForced || NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast { return true }
+        if Self.wantsContrast { return true }
         let best = bestMatch(from: [.aqua, .darkAqua, .accessibilityHighContrastAqua, .accessibilityHighContrastDarkAqua])
         return best == .accessibilityHighContrastAqua || best == .accessibilityHighContrastDarkAqua
     }
@@ -218,7 +215,7 @@ public enum Surface: Sendable, Hashable {
     /// The same colour for SwiftUI, following the chosen editor theme and the appearance.
     @MainActor
     public var color: Color {
-        let theme = EditorTheme.named(Settings.shared.editorTheme)
+        let theme = EditorTheme.current
         let light = background(theme, dark: false), dark = background(theme, dark: true)
         return Color(nsColor: NSColor(name: nil) { a in
             NSColor(hex: a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light)

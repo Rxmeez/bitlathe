@@ -60,7 +60,7 @@ struct OnboardingView: View {
                 Spacer()
                 HStack(spacing: Space.sm) {
                     ForEach(0..<pageCount, id: \.self) { i in
-                        Circle().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: 7, height: 7)
+                        Circle().fill(i == page ? Palette.accent : Palette.secondary.opacity(0.3)).frame(width: 7, height: 7)
                     }
                 }
                 .accessibilityElement(children: .ignore)
@@ -73,6 +73,8 @@ struct OnboardingView: View {
             .padding(Space.xl)
         }
         .frame(width: 580, height: 440)
+        .themedText()
+        .background(Theme.shown.isStandard ? Color.clear : Palette.chrome)
         // Nothing in the sheet has the keyboard, so Esc has to be the shortcut of a button.
         .background { Button("Close", action: onFinish).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     }
@@ -98,7 +100,7 @@ private struct PageHeader: View {
             if let symbol {
                 Image(systemName: symbol)
                     .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(Palette.accent)
                     .accessibilityHidden(true)
             } else {
                 Image(nsImage: NSApp.applicationIconImage)
@@ -146,7 +148,7 @@ private struct DetectionDemoPage: View {
             .id(index)
             .transition(.opacity)
             .padding(Space.lg)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
         }
@@ -188,7 +190,7 @@ private struct ShortcutsPage: View {
                 }
             }
             .padding(.horizontal, Space.lg).padding(.vertical, Space.xs)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.large))
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.large))
             Spacer(minLength: 0)
         }
     }
@@ -212,7 +214,7 @@ private struct PrivacyPage: View {
                        isOn: $settings.historyEnabled)
             }
             .padding(.horizontal, Space.lg).padding(.vertical, Space.xs)
-            .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: Radius.large))
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.large))
             Spacer(minLength: 0)
         }
     }

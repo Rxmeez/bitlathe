@@ -127,7 +127,7 @@ struct AnswerHeader: View {
     private var status: some View {
         HStack(spacing: Space.md) {
             // A misspelt request was answered as if it had been spelled right: say as what.
-            if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("This is how the request was read.") }
+            if let correction = shown.action.correction { Text(correction).foregroundStyle(Palette.secondary).help("This is how the request was read.") }
             if model.mistake == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
                 Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
@@ -189,7 +189,7 @@ private struct NotRight: View {
         HStack(spacing: Space.xs) {
             Text(action.reason == SmartBox.Advisor.reason ? "A guess by the model on this Mac."
                  : action.tool.kind == .script ? "A guess, by your own script." : "Probably \(AnswerText.noun(action.tool)).")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.secondary)
             Button("Not right?") { model.reconsider() }.buttonStyle(.link).help("See what else this could be")
         }
     }
@@ -244,7 +244,7 @@ struct AnswerFooter: View {
                         Image(systemName: "chevron.down").imageScale(.small)
                     }
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.secondary)
                     .padding(.horizontal, Space.sm)
                     .frame(height: SmartMetrics.iconButton)
                     .contentShape(Rectangle())
@@ -275,7 +275,7 @@ private struct FooterButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(title).foregroundStyle(hovering ? .primary : .secondary)
+                Text(title).foregroundStyle(hovering ? Palette.text : Palette.secondary)
                 Keycap(keys)
             }
             .font(.callout)
@@ -299,7 +299,7 @@ private struct AlternativeChip: View {
     var body: some View {
         Button(action: tap) {
             HStack(spacing: Space.xs + Space.xxs) {
-                Text(title).foregroundStyle(isSelected || hovering ? .primary : .secondary).lineLimit(1)
+                Text(title).foregroundStyle(isSelected || hovering ? Palette.text : Palette.secondary).lineLimit(1)
                 Keycap("⌘\(index + 1)")
             }
             .font(.callout)

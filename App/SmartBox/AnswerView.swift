@@ -255,7 +255,7 @@ private struct OpenToolInvitation: View {
                 if action.awaitsTwoTexts {
                     HStack(spacing: Space.sm) {
                         Keycap("⌘V")
-                        Text("Paste the first text").font(.callout).foregroundStyle(.secondary)
+                        Text("Paste the first text").font(.callout).foregroundStyle(Palette.secondary)
                     }
                     .padding(.leading, Space.md)
                     .accessibilityElement(children: .combine)

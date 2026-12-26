@@ -184,7 +184,7 @@ struct DiffHeaders: View {
             if !(state.text(.original).isEmpty && state.text(.changed).isEmpty) {
                 Button { state.swap() } label: {
                     Image(systemName: "arrow.left.arrow.right").font(.caption)
-                        .foregroundStyle(state.hovered == nil ? Palette.subtle : Color.primary)
+                        .foregroundStyle(state.hovered == nil ? Palette.subtle : Palette.text)
                         .frame(width: Space.xl, height: Space.xl)
                         .background(Palette.chrome, in: Circle())
                         .overlay(Circle().strokeBorder(Palette.separator))
@@ -303,7 +303,7 @@ private struct DiffSideHeader: View {
             if label { Text(title) }
         }
         .font(.callout)
-        .foregroundStyle(Color.primary)      // the buttons beside the menus would be grey without it
+        .foregroundStyle(Palette.text)      // the buttons beside the menus would be grey without it
         .frame(minWidth: Space.lg, minHeight: Space.xl)
         .contentShape(Rectangle())
     }
@@ -364,7 +364,7 @@ struct DiffPastedCard: View {
     var body: some View {
         let lines = DiffEngine.lines(pending.text)
         ZStack(alignment: .top) {
-            Button { state.pending = nil } label: { Color.black.opacity(0.16).contentShape(Rectangle()) }
+            Button { state.pending = nil } label: { Palette.dim(0.16).contentShape(Rectangle()) }
                 .buttonStyle(.plain).focusable(false).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: Space.md) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {

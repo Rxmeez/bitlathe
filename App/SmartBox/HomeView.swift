@@ -216,7 +216,7 @@ private struct HomeRowView: View {
                 HStack(spacing: Space.sm) {
                     Text(row.trailing)
                         .font(.callout)
-                        .foregroundStyle(row.group == .clipboard ? AnyShapeStyle(.primary) : AnyShapeStyle(Palette.subtle))
+                        .foregroundStyle(row.group == .clipboard ? AnyShapeStyle(Palette.text) : AnyShapeStyle(Palette.subtle))
                     if takesReturn { ShellKeyCap("↩") }
                 }
                 .fixedSize()

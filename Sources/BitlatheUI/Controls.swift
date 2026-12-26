@@ -30,7 +30,7 @@ public struct QuietButtonStyle: ButtonStyle {
         @State private var hovering = false
         var body: some View {
             configuration.label
-                .foregroundStyle(isEnabled && (hovering || isOn) ? Color.primary : Palette.subtle)
+                .foregroundStyle(isEnabled && (hovering || isOn) ? Palette.text : Palette.subtle)
                 .opacity(isEnabled ? 1 : 0.5)
                 .frame(minWidth: Layout.iconButton, minHeight: Layout.iconButton)
                 .background(isOn || (hovering && isEnabled) ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
@@ -98,7 +98,7 @@ public struct ChoiceMenu: View {
             Picker(title, selection: $selection) { ForEach(choices) { Text($0.label).tag($0.value) } }.pickerStyle(.inline).labelsHidden()
         } label: {
             HStack(spacing: Space.xs) {
-                Text(chosen).foregroundStyle(.primary).lineLimit(1)
+                Text(chosen).foregroundStyle(Palette.text).lineLimit(1)
                 if fills { Spacer(minLength: 0) }
                 Image(systemName: "chevron.up.chevron.down").imageScale(.small)
             }
@@ -172,7 +172,7 @@ public struct ChoiceSegments<Value: Hashable>: View {
             Button(action: choose) {
                 Group { if let symbol = segment.symbol { Image(systemName: symbol) } else { Text(segment.label) } }
                     .font(.callout)
-                    .foregroundStyle(isChosen || hovering ? Color.primary : Palette.subtle)
+                    .foregroundStyle(isChosen || hovering ? Palette.text : Palette.subtle)
                     .padding(.horizontal, Space.sm)
                     .frame(maxHeight: .infinity)
                     .background { if isChosen { shape.fill(Palette.chosen).overlay(shape.strokeBorder(Palette.edge)) } }
@@ -367,10 +367,10 @@ public struct MainButtonStyle: ButtonStyle {
             let shape = RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous)
             configuration.label
                 .fontWeight(.semibold)
-                .foregroundStyle(isEnabled ? AnyShapeStyle(.white) : AnyShapeStyle(Palette.subtle))
+                .foregroundStyle(isEnabled ? AnyShapeStyle(Palette.onAccent) : AnyShapeStyle(Palette.subtle))
                 .padding(.horizontal, Space.md)
                 .frame(minHeight: Layout.mainButton)
-                .background(Color.black.opacity(!isEnabled ? 0 : isDone ? 0.36 : hovering ? 0.3 : MainButtonStyle.shade), in: shape)
+                .background(isEnabled ? Palette.mainShade(isDone: isDone, isHovering: hovering) : .clear, in: shape)
                 // Nothing to do yet: a plain button, still easy to read.
                 .background(isEnabled ? Palette.accent : Palette.raised, in: shape)
                 .contentShape(shape)
@@ -399,7 +399,7 @@ public struct SecondButtonStyle: ButtonStyle {
         var body: some View {
             let shape = RoundedRectangle(cornerRadius: Radius.small + Space.xxs, style: .continuous)
             configuration.label
-                .foregroundStyle(isEnabled ? Color.primary : Palette.subtle)
+                .foregroundStyle(isEnabled ? Palette.text : Palette.subtle)
                 .padding(.horizontal, Space.md)
                 .frame(minHeight: Layout.mainButton)
                 .background(hovering && isEnabled ? Palette.raised : .clear, in: shape)

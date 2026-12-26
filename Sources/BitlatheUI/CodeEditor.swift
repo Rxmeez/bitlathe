@@ -36,7 +36,7 @@ public struct EditorConfig: Equatable {
     @MainActor
     public static var current: EditorConfig {
         let s = Settings.shared
-        return EditorConfig(fontName: s.editorFontName, fontSize: s.effectiveMonoSize, theme: EditorTheme.named(s.editorTheme),
+        return EditorConfig(fontName: s.editorFontName, fontSize: s.effectiveMonoSize, theme: EditorTheme.current,
                             wrap: s.wrapLines, invisibles: s.showInvisibles, lineNumbers: s.showLineNumbers, tabWidth: s.tabWidth,
                             highlightCurrentLine: s.highlightCurrentLine)
     }
@@ -221,6 +221,7 @@ public struct CodeEditor: NSViewRepresentable {
                 tv.insertionPointColor = ink
                 if tv.textColor != ink { tv.textColor = ink }
                 tv.currentLineColor = NSColor(hex: colors.currentLine)
+                tv.showSelection(Theme.shown)
                 if tv.layoutManager?.showsInvisibleCharacters != p.config.invisibles { tv.layoutManager?.showsInvisibleCharacters = p.config.invisibles }
                 let paragraph = Self.paragraphStyle(font: p.config.font, tabWidth: p.config.tabWidth), isNewParagraph = tv.defaultParagraphStyle != paragraph
                 if isNewParagraph { tv.defaultParagraphStyle = paragraph }
@@ -506,15 +507,7 @@ public struct CodeEditor: NSViewRepresentable {
             lm.removeTemporaryAttribute(.toolTip, forCharacterRange: NSRange(location: 0, length: len))
             for a in p.annotations where NSMaxRange(NSRange(a.range)) <= len {
                 let r = NSRange(a.range)
-                let color: NSColor = switch a.style {
-                case .match: NSColor.systemYellow.withAlphaComponent(0.28)
-                case .group: NSColor.systemBlue.withAlphaComponent(0.20)
-                case .error: NSColor.systemRed.withAlphaComponent(0.22)
-                case .warning: NSColor.systemOrange.withAlphaComponent(0.22)
-                case .added: NSColor.systemGreen.withAlphaComponent(0.22)
-                case .removed: NSColor.systemRed.withAlphaComponent(0.18)
-                case .info: NSColor.systemTeal.withAlphaComponent(0.18)
-                }
+                let color = Palette.mark(a.style)
                 lm.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: r)
                 if let tip = a.tooltip { lm.addTemporaryAttribute(.toolTip, value: tip, forCharacterRange: r) }
             }
@@ -522,7 +515,7 @@ public struct CodeEditor: NSViewRepresentable {
                 let range = CodeEditor.range(of: e, in: tv.string)
                 if let range, range.length > 0, range.location < len {
                     lm.addTemporaryAttribute(.underlineStyle, value: NSUnderlineStyle.thick.rawValue | NSUnderlineStyle.patternDot.rawValue, forCharacterRange: range)
-                    lm.addTemporaryAttribute(.underlineColor, value: NSColor.systemRed, forCharacterRange: range)
+                    lm.addTemporaryAttribute(.underlineColor, value: Palette.mistake, forCharacterRange: range)
                     lm.addTemporaryAttribute(.toolTip, value: e.message, forCharacterRange: range)
                 }
             }
@@ -617,6 +610,13 @@ public final class EditorTextView: NSTextView {
     var length: Int { textStorage?.length ?? 0 }
     var highlightCurrentLine = true
     var currentLineColor = NSColor.clear
+    /// How the system marks selected text, kept for the look that leaves it to the system.
+    private lazy var systemSelection = selectedTextAttributes
+
+    func showSelection(_ theme: Theme) {
+        let system = systemSelection
+        selectedTextAttributes = theme.isStandard ? system : [.backgroundColor: Palette.selection]
+    }
     /// The find bar, once it has been asked for.
     var search: TextSearch?
     var searchClient: EditorSearchClient?
@@ -806,8 +806,8 @@ public final class EditorTextView: NSTextView {
 public final class LineNumberRulerView: NSRulerView {
     private weak var textView: NSTextView?
     private var font = NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .regular)
-    private var textColor = NSColor.secondaryLabelColor
-    private var background = NSColor.windowBackgroundColor
+    private var textColor = Palette.nsSecondary
+    private var background = NSColor(hex: EditorTheme.current.light.gutter)
     /// UTF-16 offsets of each line start.
     private var lineStarts: [Int] = [0]
     private var lineIndexValid = false

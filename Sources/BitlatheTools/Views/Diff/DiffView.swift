@@ -125,7 +125,7 @@ private struct DiffEmptySide: View {
                 VStack(spacing: Space.xs) {
                     Text(isTargeted ? "Drop it here" : otherIsFull ? "Now paste the other version" : side == .original ? "Paste the original" : "Then the changed version")
                         .font(.title3.weight(.medium))
-                        .foregroundStyle(isNext || isTargeted ? Color.primary : Palette.subtle)
+                        .foregroundStyle(isNext || isTargeted ? Palette.text : Palette.subtle)
                     Text(isNext ? "Or drop a file here, or start typing" : "You can drop a file here too").font(.callout).foregroundStyle(Palette.subtle)
                 }
                 .multilineTextAlignment(.center)

@@ -130,9 +130,9 @@ struct RegexView: View {
             Text(flag)
                 .font(.system(.callout, design: .monospaced).weight(.medium))
                 .frame(width: Space.xl, height: Space.xl)
-                .background(on ? Color.accentColor.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                .background(on ? Palette.accent.opacity(0.22) : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(on ? .clear : Palette.edge))
-                .foregroundStyle(on ? Color.primary : Palette.subtle)
+                .foregroundStyle(on ? Palette.text : Palette.subtle)
         }
         .buttonStyle(.plain)
         .help(help)
@@ -211,10 +211,10 @@ struct RegexView: View {
                             ForEach(r.matches.prefix(500)) { m in
                                 GridRow {
                                     Text("\(m.index + 1)").foregroundStyle(Palette.subtle)
-                                    cell(m.text, color: .yellow)
+                                    cell(m.text, color: Palette.hue(.yellow))
                                     Text("\(m.range.lowerBound)–\(m.range.upperBound)").foregroundStyle(Palette.subtle)
                                     ForEach(0..<groupCount, id: \.self) { i in
-                                        if i < m.groups.count, let t = m.groups[i].text { cell(t, color: .green) }
+                                        if i < m.groups.count, let t = m.groups[i].text { cell(t, color: Palette.hue(.green)) }
                                         else { Text("none").foregroundStyle(Palette.subtle) }
                                     }
                                     Button { Clipboard.copy(m.text) } label: { Image(systemName: "doc.on.doc") }

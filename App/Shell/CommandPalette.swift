@@ -14,6 +14,10 @@ struct PaletteItem: Identifiable {
     var shortcut: String?
     /// Somebody's own text rather than a name: shown monospaced.
     var isText = false
+    /// A theme's colours, shown on its row.
+    var theme: Theme?
+    /// Shows what choosing the row would do, for as long as it is the selected one.
+    var preview: (@MainActor () -> Void)?
     /// Query used to bold matched characters in `title`.
     var highlight = ""
     let perform: @MainActor () -> Void
@@ -52,7 +56,7 @@ struct CommandPaletteOverlay: View {
             if model.showPalette {
                 GeometryReader { geo in
                     ZStack(alignment: .top) {
-                        Color.black.opacity(PaletteMetrics.dim)
+                        Palette.dim(PaletteMetrics.dim)
                             .contentShape(Rectangle())
                             .onTapGesture { model.closePalette() }
                             .accessibilityHidden(true)
@@ -65,6 +69,8 @@ struct CommandPaletteOverlay: View {
             }
         }
         .animation(Motion.animation(Motion.fast), value: model.showPalette)
+        // Closed any way but by choosing: what was only being looked at goes.
+        .onChange(of: model.showPalette) { if !model.showPalette { ThemeSwitch.show() } }
     }
 }
 
@@ -96,7 +102,7 @@ struct CommandPalette: View {
         // Solid, not a material: over the dimmed window a material turns a muddy grey in light mode.
         .background(Palette.chrome, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: Radius.panel, style: .continuous).strokeBorder(Palette.separator))
-        .shadow(color: .black.opacity(PaletteMetrics.shadow), radius: Space.xl, y: Space.md)
+        .shadow(color: Palette.shadow(PaletteMetrics.shadow), radius: Space.xl, y: Space.md)
         .background(quickPickButtons(flat))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Search or ask")
@@ -115,7 +121,15 @@ struct CommandPalette: View {
         .onChange(of: query) {
             pointer = NSEvent.mouseLocation
             sections = buildSections()
-            selection = 0
+            // Among all the themes it starts from the one in use, so that looking begins where the person is.
+            let items = flat
+            selection = items.first?.preview == nil ? 0 : items.firstIndex { $0.preview != nil && $0.subtitle == Self.inUse } ?? 0
+        }
+        // At once when moving through the rows; after a pause while typing, or each letter could show another theme.
+        .onChange(of: selection) { if NSApp.currentEvent?.type != .keyDown || Self.isArrow(NSApp.currentEvent) { showSelected() } }
+        .task(id: query) {
+            guard (try? await Task.sleep(for: .milliseconds(250))) != nil else { return }
+            showSelected()
         }
         .onExitCommand { model.closePalette() }
     }
@@ -242,7 +256,17 @@ struct CommandPalette: View {
         if items.indices.contains(selection) { run(items[selection]) }
     }
 
+    private static let inUse = "In use"
+    private static func isArrow(_ event: NSEvent?) -> Bool { event.map { [125, 126].contains($0.keyCode) } ?? false }
+
+    private func showSelected() {
+        let items = flat
+        if items.indices.contains(selection), let preview = items[selection].preview { preview() } else { ThemeSwitch.show() }
+    }
+
     private func run(_ item: PaletteItem) {
+        // It is on screen already: chosen before the palette goes, so that nothing changes back in between.
+        if item.preview != nil { item.perform(); model.closePalette(); return }
         model.closePalette(refocus: false)
         // Let the palette finish dismissing before the action (file panels, tool switch) takes over.
         Task { @MainActor in
@@ -399,6 +423,22 @@ struct CommandPalette: View {
         if let offer = model.clipboardOffer {
             action("clipboard", offer.title, "doc.on.clipboard", "⇧⌘D", "paste detect clipboard") { model.openClipboardInBox() }
         }
+        if isSearching {
+            let settings = Settings.shared
+            for theme in Theme.all {
+                list.append((PaletteItem(id: "theme:" + theme.id, title: "\(theme.name) theme", subtitle: theme.id == settings.theme ? Self.inUse : nil, symbol: "paintpalette", theme: theme,
+                                         preview: { ThemeSwitch.show(theme: theme.id) }) { ThemeSwitch.choose(theme: theme.id) }, "themes colours colors scheme look skin"))
+            }
+            for look in AppearanceMode.allCases {
+                let (title, symbol) = switch look {
+                case .system: ("Follow the system’s appearance", "circle.lefthalf.filled")
+                case .light: ("Light appearance", "sun.max")
+                case .dark: ("Dark appearance", "moon")
+                }
+                list.append((PaletteItem(id: "look:" + look.rawValue, title: title, subtitle: look == settings.appearance ? Self.inUse : nil, symbol: symbol,
+                                         preview: { ThemeSwitch.show(appearance: look) }) { ThemeSwitch.choose(look) }, "dark light mode night day theme"))
+            }
+        }
         action("settings", "Settings…", "gearshape", "⌘,", "preferences") { open() }
         return list
     }
@@ -429,6 +469,7 @@ private struct PaletteRow: View {
                     .fixedSize(horizontal: item.isText, vertical: false)   // beside a long text, the tool's name stays whole
             }
             Spacer(minLength: Space.sm)
+            if let theme = item.theme { ThemeDots(theme) }
             if let shortcut = item.shortcut { ShellKeyCap(shortcut) }
             if selected, item.shortcut == nil { ShellKeyCap("↩") }
         }

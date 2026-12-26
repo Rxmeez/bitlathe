@@ -267,7 +267,7 @@ private struct HistoryRow: View {
                         Text(t).font(.callout.weight(.semibold)).lineLimit(1)
                     }
                     Text(preview).font(Typography.monoSmall).lineLimit(2).truncationMode(.tail)
-                        .foregroundStyle(entry.title.map { !$0.isEmpty } ?? false ? Palette.subtle : Color.primary)
+                        .foregroundStyle(entry.title.map { !$0.isEmpty } ?? false ? Palette.subtle : Palette.text)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: Space.xs) {
                         Text(entry.createdAt, format: .relative(presentation: .named))
@@ -310,7 +310,7 @@ private struct HistoryRow: View {
             iconButton("trash", "Delete", action: onDelete)
         }
         .padding(Space.xxs)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: Radius.small))
+        .background(Palette.floating, in: RoundedRectangle(cornerRadius: Radius.small))
         .overlay(RoundedRectangle(cornerRadius: Radius.small).strokeBorder(Palette.separator))
         .padding(Space.xs)
     }

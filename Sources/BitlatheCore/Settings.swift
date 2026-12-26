@@ -60,7 +60,15 @@ public final class Settings {
     // Appearance
     public var appearance: AppearanceMode = .system { didSet { set("appearance", appearance.rawValue) } }
     public var useAppAccent = false { didSet { set("useAppAccent", useAppAccent) } }
-    public var editorTheme = "bitlathe" { didSet { set("editorTheme", editorTheme) } }
+    /// The look of the whole app. See `Theme` in BitlatheUI.
+    public var theme = "bitlathe" { didSet { set("theme", theme) } }
+    /// Code in colours of its own, or "theme": whatever goes with the theme.
+    public var editorTheme = "theme" { didSet { set("editorTheme", editorTheme) } }
+    /// A theme or an appearance that is being looked at in ⌘K: on screen, and not chosen. Never saved.
+    public var triedTheme: String?
+    public var triedAppearance: AppearanceMode?
+    public var shownTheme: String { triedTheme ?? theme }
+    public var shownAppearance: AppearanceMode { triedAppearance ?? appearance }
     public var reduceMotionOverride = false { didSet { set("reduceMotionOverride", reduceMotionOverride) } }
 
     // Editor
@@ -147,7 +155,10 @@ public final class Settings {
         onboardingCompleted = b("onboardingCompleted", onboardingCompleted)
         appearance = AppearanceMode(rawValue: s("appearance", appearance.rawValue)) ?? .system
         useAppAccent = b("useAppAccent", useAppAccent)
+        theme = s("theme", theme)
+        // Up to 0.2 this was the only theme there was. Its default went with the default look, and any other was a choice.
         editorTheme = s("editorTheme", editorTheme)
+        if editorTheme == "bitlathe" { editorTheme = "theme" }
         reduceMotionOverride = b("reduceMotionOverride", reduceMotionOverride)
         editorFontName = s("editorFontName", editorFontName)
         editorFontSize = dbl("editorFontSize", editorFontSize)
@@ -245,6 +256,7 @@ public final class Settings {
         mainWindowHotKey = fresh.mainWindowHotKey
         appearance = fresh.appearance
         useAppAccent = fresh.useAppAccent
+        theme = fresh.theme
         editorTheme = fresh.editorTheme
         editorFontName = fresh.editorFontName
         editorFontSize = fresh.editorFontSize

@@ -18,7 +18,7 @@ struct HotKeyRecorder: View {
             } label: {
                 Text(recording ? "Type shortcut…" : (combo?.display ?? "Not set"))
                     .font(.system(.body, design: .rounded).weight(.medium))
-                    .foregroundStyle(recording ? Color.secondary : Color.primary)
+                    .foregroundStyle(recording ? Palette.secondary : Palette.text)
                     .frame(minWidth: 96)
             }
             .controlSize(.regular)

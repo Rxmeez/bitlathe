@@ -46,7 +46,7 @@ public struct PasswordHashTool: DevTool {
             let algo: String
             if h.hasPrefix("$2") { ok = try Bcrypt.verify(password, hash: h); algo = "bcrypt" }
             else if h.hasPrefix("$argon2") { ok = try Argon2.verify(password: Data(password.utf8), encoded: h); algo = h.split(separator: "$").first.map(String.init) ?? "argon2" }
-            else if h.hasPrefix("$scrypt$") || h.hasPrefix("$7$") { ok = try Self.verifyScrypt(password, h); algo = "scrypt" }
+            else if h.hasPrefix("$scrypt$") { ok = try Self.verifyScrypt(password, h); algo = "scrypt" }
             else { throw ToolError("Unrecognised hash format", hint: "Supported: $2b$ (bcrypt), $argon2id$, $scrypt$ln=…") }
             let dur = clock.now - start
             return ToolOutput(text: ok ? "✓ Password matches" : "✗ Password does not match", metadata: [MetaRow("Algorithm", algo), MetaRow("Result", ok ? "Match" : "No match", style: ok ? .success : .danger), MetaRow("Time", DurationFormatter.ms(dur))], isValid: ok)
@@ -59,7 +59,7 @@ public struct PasswordHashTool: DevTool {
             let logN = Int(options.scryptN) ?? 15
             let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
             let dk = try Scrypt.derive(password: Data(password.utf8), salt: salt, n: 1 << logN, r: 8, p: 1, length: 32)
-            hash = "$scrypt$ln=\(logN),r=8,p=1$\(salt.base64URL)$\(dk.base64URL)"
+            hash = "$scrypt$ln=\(logN),r=8,p=1$\(PHCString.base64(salt))$\(PHCString.base64(dk))"
             rows = [MetaRow("Parameters", "N=2^\(logN), r=8, p=1 · \((1 << logN) * 128 * 8 / 1_048_576) MiB"), MetaRow("Salt", salt.hexString, style: .mono)]
         case "argon2id":
             let salt = Data((0..<16).map { _ in UInt8.random(in: 0...255) })
@@ -78,17 +78,9 @@ public struct PasswordHashTool: DevTool {
     }
 
     static func verifyScrypt(_ password: String, _ h: String) throws -> Bool {
-        let parts = h.split(separator: "$").map(String.init)
-        guard parts.count == 4 else { throw ToolError("Invalid scrypt hash") }
-        var ln = 15, r = 8, p = 1
-        for kv in parts[1].split(separator: ",") {
-            let x = kv.split(separator: "=")
-            guard x.count == 2, let v = Int(x[1]) else { continue }
-            switch x[0] { case "ln": ln = v; case "r": r = v; case "p": p = v; default: break }
-        }
-        guard let salt = Data(base64URL: parts[2]), let expected = Data(base64URL: parts[3]) else { throw ToolError("Invalid Base64 in scrypt hash") }
-        let dk = try Scrypt.derive(password: Data(password.utf8), salt: salt, n: 1 << ln, r: r, p: p, length: expected.count)
-        return dk == expected
+        let phc = try PHCString(h, takes: ["ln", "r", "p"])
+        guard phc.name == "scrypt", let ln = phc.parameters["ln"], (1...30).contains(ln) else { throw ToolError("scrypt ln goes from 1 to 30") }
+        return try Scrypt.derive(password: Data(password.utf8), salt: phc.salt, n: 1 << ln, r: phc.parameters["r"] ?? 0, p: phc.parameters["p"] ?? 0, length: phc.hash.count) == phc.hash
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

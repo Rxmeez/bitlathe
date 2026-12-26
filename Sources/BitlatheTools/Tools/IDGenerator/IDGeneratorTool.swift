@@ -159,7 +159,8 @@ public struct IDGeneratorTool: DevTool {
         var out: [String] = []
         let df = DateFormatter()
         df.dateStyle = .medium
-        df.timeStyle = .medium
+        // With the zone: a time without one could be anyone's.
+        df.timeStyle = .long
         for s in lines {
             if let b = Self.parseUUID(s) {
                 let version = Int(b[6] >> 4)

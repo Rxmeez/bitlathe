@@ -176,7 +176,7 @@ public struct StatusBadge: View {
         case .success: Palette.success
         case .warning: Palette.warning
         case .danger: Palette.danger
-        case .neutral: .secondary
+        case .neutral: Palette.subtle
         }
     }
     var symbol: String {
@@ -331,12 +331,12 @@ public struct EmptyState: View {
                 }
             }
             HStack(spacing: Space.sm) {
-                Button { onPaste() } label: { Label("Paste", systemImage: "doc.on.clipboard") }
-                    .buttonStyle(.borderedProminent).tint(Palette.accent)
+                Button(action: onPaste) { HStack(spacing: Space.sm) { Text("Paste"); MainButtonKeys("⌘V") } }
+                    .buttonStyle(MainButtonStyle())
                     .help("Paste from the clipboard (⌘V)")
-                if let onOpen { Button("Open…", action: onOpen).help("Open a file (⌘O)") }
+                    .accessibilityLabel("Paste")
+                if let onOpen { Button("Open…", action: onOpen).buttonStyle(SecondButtonStyle()).help("Open a file (⌘O)") }
             }
-            .controlSize(.large)
             SampleChips(samples: samples, onSample: onSample)
         }
         .padding(Space.xl)
@@ -422,7 +422,9 @@ public enum FilePanels {
 public struct PayloadImageView: View {
     let data: Data
     @State private var actualSize = false
-    public init(_ data: Data) { self.data = data }
+    let column: CGFloat?
+    /// `column`: what the line under the image lines up with, in the middle.
+    public init(_ data: Data, column: CGFloat? = nil) { self.data = data; self.column = column }
 
     public var body: some View {
         if let img = NSImage(data: data), let rep = img.representations.first {
@@ -461,7 +463,8 @@ public struct PayloadImageView: View {
                 }
                 .font(.caption.monospacedDigit())
                 .foregroundStyle(Palette.subtle)
-                .padding(.horizontal, Space.lg)
+                .frame(maxWidth: column ?? .infinity)
+                .padding(.horizontal, column == nil ? Space.lg : 0)
                 .padding(.vertical, Space.sm)
             }
         } else {

@@ -55,13 +55,17 @@ struct PipelineEditorView: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("Choose an icon")
             VStack(alignment: .leading, spacing: 0) {
-                TextField("Pipeline name", text: $editor.draft.name).textFieldStyle(.plain).font(Typography.title)
-                TextField("What does this pipeline do?", text: $editor.draft.summary).textFieldStyle(.plain).font(.callout).foregroundStyle(.secondary)
+                TextField("", text: $editor.draft.name).textFieldStyle(.plain)
+                    .placeholder("Pipeline name", isShown: editor.draft.name.isEmpty).accessibilityLabel("Pipeline name")
+                    .font(Typography.title)
+                TextField("", text: $editor.draft.summary).textFieldStyle(.plain)
+                    .placeholder("What does this pipeline do?", isShown: editor.draft.summary.isEmpty).accessibilityLabel("What this pipeline does")
+                    .font(.callout).foregroundStyle(Palette.subtle)
             }
             Spacer(minLength: Space.md)
             if editor.running { ProgressView().controlSize(.small) }
             Button { Task { await model.pipelines.save(editor) } } label: { Label("Save", systemImage: "checkmark.circle") }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(MainButtonStyle())
                 .disabled(!editor.isDirty)
                 .help(editor.isDirty ? "Save and register this pipeline as a tool" : "No unsaved changes")
             Menu {
@@ -91,7 +95,7 @@ struct PipelineEditorView: View {
     // MARK: Pieces
 
     private var connector: some View {
-        Image(systemName: "arrow.down").font(.caption).foregroundStyle(.tertiary).frame(height: Space.xl)
+        Image(systemName: "arrow.down").font(.caption).foregroundStyle(Palette.subtle).frame(height: Space.xl)
     }
 
     private var inputCard: some View {
@@ -130,7 +134,7 @@ struct PipelineEditorView: View {
                 Spacer()
                 if let run, run.error == nil {
                     Text("\(run.steps.filter { !$0.skipped }.count) steps · \(DurationFormatter.ms(run.duration))")
-                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                        .font(.caption.monospacedDigit()).foregroundStyle(Palette.subtle)
                 }
                 CopyButton("Copy") { run?.finalOutput?.payload.text }.buttonStyle(.borderless).disabled(run?.finalOutput?.payload.text == nil)
             }
@@ -147,7 +151,7 @@ struct PipelineEditorView: View {
         } else if let run {
             if let failed = run.steps.enumerated().first(where: { $0.element.error != nil }), let e = failed.element.error {
                 ErrorNote(e)
-                Text("Step \(failed.offset + 1) failed, so there is no final output.").font(.caption).foregroundStyle(.secondary)
+                Text("Step \(failed.offset + 1) failed, so there is no final output.").font(.caption).foregroundStyle(Palette.subtle)
             } else if let out = run.finalOutput {
                 if case .image(let data, _) = out.payload {
                     PayloadImageView(data).frame(height: PipelineMetrics.outputMax).clipShape(RoundedRectangle(cornerRadius: Radius.small))
@@ -167,7 +171,7 @@ struct PipelineEditorView: View {
     }
 
     private func hint(_ text: String) -> some View {
-        Text(text).font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+        Text(text).font(.callout).foregroundStyle(Palette.subtle).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {

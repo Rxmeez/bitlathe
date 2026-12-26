@@ -124,4 +124,52 @@ final class ScriptToolTests: XCTestCase {
         XCTAssertNotNil(try example("sort-json-keys.js").detect(#"{"a":1}"#))
         XCTAssertNotNil(try example("strip-ansi.js").detect("\u{1B}[1mx"))
     }
+
+    func testNumbersSurviveDigitForDigit() throws {
+        let json = #"[{"id": 12345678901234567890, "f": 0.12345678901234567890, "e": 1e400, "o": {"b": -9007199254740993, "a": "12:34 \" 5", "10": 1.0, "9": null}, "s": "n5"}]"#
+        XCTAssertEqual(try run(example("sort-json-keys.js"), json).text, """
+        [
+          {
+            "e": 1e400,
+            "f": 0.12345678901234567890,
+            "id": 12345678901234567890,
+            "o": {
+              "10": 1.0,
+              "9": null,
+              "a": "12:34 \\" 5",
+              "b": -9007199254740993
+            },
+            "s": "n5"
+          }
+        ]
+        """)
+        let table = try run(example("json-to-markdown-table.js"), json).text
+        XCTAssertEqual(table, #"""
+        | id | f | e | o | s |
+        | --- | --- | --- | --- | --- |
+        | 12345678901234567890 | 0.12345678901234567890 | 1e400 | {"9":null,"10":1.0,"b":-9007199254740993,"a":"12:34 \" 5"} | n5 |
+        """#)
+        XCTAssertEqual(try run(example("sort-json-keys.js"), "{\"a\":{},\"b\":[],\"c\":true}").text, "{\n  \"a\": {},\n  \"b\": [],\n  \"c\": true\n}")
+    }
+
+    /// A script of one's own rounds long numbers too; nothing can stop it, but it can be said.
+    func testARoundedNumberIsSaid() throws {
+        let s = script("function main(input) { input.text = JSON.stringify(JSON.parse(input.text)); }")
+        XCTAssertEqual(try run(s, #"{"id":12345678901234567890}"#).warnings.first?.hasPrefix("12345678901234567890 came out as 12345678901234567000"), true)
+        XCTAssertEqual(try run(s, #"{"id":"12345678901234567890","n":123456789012345}"#).warnings, [])
+    }
+
+    func testAFaultyExampleIsReplacedAndAChangedOneIsNot() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("bl-refresh-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        try ScriptExamples.install(into: dir)
+        let sort = dir.appendingPathComponent("sort-json-keys.js")
+        try TT.fixture("scripts/sort-json-keys-0.2.0.js").write(to: sort, atomically: true, encoding: .utf8)
+        ScriptExamples.refresh(in: dir)
+        XCTAssertTrue(try String(contentsOf: sort, encoding: .utf8).contains("parseKeepingDigits"))
+        let mine = "// mine\n" + TT.fixture("scripts/sort-json-keys-0.2.0.js")
+        try mine.write(to: sort, atomically: true, encoding: .utf8)
+        ScriptExamples.refresh(in: dir)
+        XCTAssertEqual(try String(contentsOf: sort, encoding: .utf8), mine)
+    }
 }

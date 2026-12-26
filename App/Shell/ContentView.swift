@@ -86,13 +86,13 @@ struct ContentView: View {
         ZStack {
             screen
                 .id(model.selectedToolID)
-                .transition(.opacity)
+                .transition(model.sharedAnswer == nil ? Motion.swap() : .identity)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Palette.editorBackground)
+        .background(Surface.plain.color)
         .onGeometryChange(for: Bool.self) { $0.size.width >= Layout.inspectorIdeal + Layout.workMin } action: { model.hasRoomForInspector = $0 }
         .onChange(of: model.sidebarGivesWay) { withAnimation(Motion.animation(Motion.normal)) { columnVisibility = .detailOnly } }
-        .animation(Motion.animation(Motion.fast), value: model.selectedToolID)
+        .animation(model.sharedAnswer == nil ? Motion.animation(Motion.leave) : nil, value: model.selectedToolID)
     }
 
     @ViewBuilder
@@ -107,6 +107,7 @@ struct ContentView: View {
         } else if let session = model.currentSession {
             ToolScreen(session: session)
                 .environment(\.optionsInInspector, model.inspectorIsShown && model.inspectorTab == 0)
+                .environment(\.bringsInOptions, model.sharedAnswer === session)
                 .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
                 .modifier(EmptyMeansHome(session: session))
                 // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out
@@ -276,18 +277,18 @@ struct InspectorView: View {
                     VStack(alignment: .leading, spacing: Space.md) {
                         Label(session.tool.name, systemImage: session.tool.symbol).font(Typography.headline)
                         Text(session.tool.summary).font(.callout)
-                        Text("ID: \(session.tool.id)").font(Typography.captionMono).foregroundStyle(.secondary)
-                        Text("Category: \(session.tool.category.title)").font(.caption).foregroundStyle(.secondary)
-                        if !session.tool.keywords.isEmpty { Text("Keywords: " + session.tool.keywords.joined(separator: ", ")).font(.caption).foregroundStyle(.secondary) }
-                        Text("CLI: bl \(session.tool.id)").font(Typography.captionMono).foregroundStyle(.secondary)
-                        Text("URL: \(DeepLink.appScheme)://tool/\(session.tool.id)?input=…").font(Typography.captionMono).foregroundStyle(.secondary)
+                        Text("ID: \(session.tool.id)").font(Typography.captionMono).foregroundStyle(Palette.subtle)
+                        Text("Category: \(session.tool.category.title)").font(.caption).foregroundStyle(Palette.subtle)
+                        if !session.tool.keywords.isEmpty { Text("Keywords: " + session.tool.keywords.joined(separator: ", ")).font(.caption).foregroundStyle(Palette.subtle) }
+                        Text("CLI: bl \(session.tool.id)").font(Typography.captionMono).foregroundStyle(Palette.subtle)
+                        Text("URL: \(DeepLink.appScheme)://tool/\(session.tool.id)?input=…").font(Typography.captionMono).foregroundStyle(Palette.subtle)
                     }
                     .padding(Space.lg)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             default:
                 if session.tool.optionFields.isEmpty {
-                    Text("This tool has no options").foregroundStyle(.secondary).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text("This tool has no options").foregroundStyle(Palette.subtle).padding().frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     InspectorOptions(session: session)
                 }

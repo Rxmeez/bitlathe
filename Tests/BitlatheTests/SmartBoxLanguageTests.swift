@@ -18,7 +18,8 @@ final class SmartBoxLanguageTests: XCTestCase {
     /// Runs the first action as the app does, and returns everything the person would see.
     func answer(_ action: SmartBox.Action, typed: String) async throws -> String {
         let input = ToolInput(.text(action.inputOverride ?? typed), secondary: action.secondaryInput.map { .text($0) })
-        let out = try await action.tool.run(input, options: action.options)
+        var out = try await action.tool.run(input, options: action.options)
+        if let step = action.then { out = try await step.tool.run(ToolInput(text: out.text), options: step.options) }
         let forms = out.facets.map { "\($0.title): \($0.payload.text ?? "")" }
         let facts = out.metadata.flatMap { ["\($0.label): \($0.value)", "\($0.label): \($0.copyText)"] }
         return ([out.text] + forms + facts).joined(separator: "\n")
@@ -133,7 +134,7 @@ final class SmartBoxLanguageTests: XCTestCase {
             Ask("1700000000 in new york", "time.unix", "2023", "America/New_York", headline: "1700000000 in New York"), Ask("what is 1700000000", "time.unix", "2023-11-14T22:13:20", headline: "1700000000 as a date"), Ask("when is 1700000000", "time.unix", "2023-11-14"), Ask("convert 1700000000 to a date", "time.unix", "2023-11-14"),
             Ask("what is 1700000000 in tokyo time", "time.unix", "2023-11-15T07:13:20+09:00"), Ask("epoch 1700000000123 to human readable", "time.unix", "milliseconds"), Ask("when was 1700000000 in utc", "time.unix", "2023-11-14T22:13:20Z"), Ask("what is this in berlin\n1700000000", "time.unix", "Europe/Berlin"),
             Ask("unix time for 1 jan 2027", "time.unix", "Unix seconds: \(jan)", headline: "Unix time for 1 jan 2027"), Ask("unix timestamp for 1 jan 2027 in utc", "time.unix", "Unix seconds: 1798761600"), Ask("2027-01-01 to unix", "time.unix", "Unix seconds: \(jan)"), Ask("epoch for january 1st 2027 at 9:30am utc", "time.unix", "Unix seconds: 1798795800"),
-            Ask("15:00 utc in new york", "time.unix", "America/New_York"), Ask("3pm london in tokyo", "time.unix", "Asia/Tokyo", headline: "3pm London in Tokyo"), Ask("what day is 25 december 2026", "time.unix", "Friday", headline: "Day of the week for 25 december 2026"), Ask("what day of the week was 2001-09-11", "time.unix", "Tuesday"),
+            Ask("15:00 utc in new york", "time.unix", "America/New_York"), Ask("3pm london in tokyo", "time.unix", "Asia/Tokyo", headline: "3pm London in Tokyo"), Ask("what day is 25 december 2026", "time.unix", "Friday", headline: "Day of the week for 25 December 2026"), Ask("what day of the week was 2001-09-11", "time.unix", "Tuesday"),
             Ask("how long until friday", "time.unix", "Friday"), Ask("how many days until christmas", "time.unix", "25"), Ask("days since 1 jan 2020", "time.unix", "2020"), Ask("days between 1 jan 2027 and 1 mar 2027", "convert.units", "59", headline: "From 1 jan 2027 to 1 mar 2027"),
             Ask("tomorrow at noon", "time.unix", "12:00"), Ask("next friday", "time.unix", "Friday"), Ask("march 5th 2027 at 14:30", "time.unix", "14:30"),
         ])
@@ -149,7 +150,7 @@ final class SmartBoxLanguageTests: XCTestCase {
 
     func testValues() async {
         await check([
-            Ask("255 in hex", "number.base", "Hex: FF", headline: "255 in hex"), Ask("0xff to decimal", "number.base", "Decimal: 255", headline: "0xff in decimal"), Ask("convert 1010 from binary", "number.base", "Decimal: 10", headline: "1010 in decimal"), Ask("what is 42 in binary?", "number.base", "Binary: 101010"),
+            Ask("255 in hex", "number.base", "Hex: FF", headline: "255 in hex"), Ask("0xff to decimal", "number.base", "Decimal: 255", headline: "0xff in decimal"), Ask("convert 1010 from binary", "number.base", "Decimal: 10", headline: "Binary 1010 in decimal"), Ask("what is 42 in binary?", "number.base", "Binary: 101010"),
             Ask("hex of 255", "number.base", "Hex: FF"), Ask("255 hex", "number.base", "Decimal: 597"), Ask("binary 1010 to hex", "number.base", "Hex: A"), Ask("1,000 in hex", "number.base", "3E8"), Ask("ff in decimal", "number.base", "Decimal: 255"), Ask("convert 100 to base 36", "number.base", "Base 36: 2S"), Ask("777 from octal to decimal", "number.base", "Decimal: 511"), Ask("what's 0b1111", "number.base", "Decimal: 15"),
             Ask("10 MB in bytes", "convert.bytesize", "Bytes: 10000000", headline: "10 MB in bytes"), Ask("how many bytes is 2gib", "convert.bytesize", "Bytes: 2147483648", headline: "2 GiB in bytes"), Ask("convert 1.5 gb to mib", "convert.bytesize", "1430.511"), Ask("how many mb in a gb", "convert.bytesize", "MB: 1000"), Ask("1048576 bytes in mib", "convert.bytesize", "MiB: 1"), Ask("5 gigabytes in megabytes", "convert.bytesize", "MB: 5000"),
             Ask("16px in rem", "convert.units", "rem (base 16): 1", headline: "16px in rem"), Ask("1.5rem to px", "convert.units", "px: 24", headline: "1.5rem in px"), Ask("24px to rem with base 10", "convert.units", "rem (base 10): 2.4", headline: "24px in rem"), Ask("90 minutes in seconds", "convert.units", "Seconds: 5400"), Ask("how many seconds in a day", "convert.units", "Seconds: 86400", headline: "1 day in seconds"),
@@ -199,7 +200,7 @@ final class SmartBoxLanguageTests: XCTestCase {
             Ask("make this uppercase: hello there", "text.case", "HELLO THERE", headline: "Uppercase"), Ask("title case the quick brown fox", "text.case", "The Quick Brown Fox", headline: "Title Case"), Ask("slug for My Blog Post", "text.case", "my-blog-post", headline: "URL slug"), Ask("helloWorld to snake case", "text.case", "hello_world", headline: "snake_case"), Ask("convert user name to camelCase", "text.case", "userName"), Ask("lowercase HELLO please", "text.case", "hello"),
             Ask("can you make \"some title\" title case", "text.case", "Some Title"), Ask("kebab-case fooBarBaz", "text.case", "foo-bar-baz"),
             Ask("count the words in the quick brown fox", "string.inspect", "Words: 4"), Ask("how many characters in hello", "string.inspect", "5"), Ask("how many words are in this: one two three", "string.inspect", "Words: 3"), Ask("how many characters is \"hello\"", "string.inspect", "5"), Ask("how long is \"hello\"", "string.inspect", "5"),
-            Ask("remove duplicate lines \na\nb\na", "text.lines", "a\nb", headline: "Without duplicate lines"), Ask("sort these alphabetically \npear\napple", "text.lines", "apple\npear", headline: "Sorted lines"), Ask("sort these: pear, apple, fig", "text.lines", "apple\nfig\npear"), Ask("sort in reverse order\na\nb", "text.lines", "b\na", headline: "Sorted lines, Z to A"), Ask("please dedupe this list\nx\nx\ny", "text.lines", "x\ny"),
+            Ask("remove duplicate lines \na\nb\na", "text.lines", "a\nb", headline: "Without duplicate lines"), Ask("sort these alphabetically \npear\napple", "text.lines", "apple\npear", headline: "Sorted lines"), Ask("sort these: pear, apple, fig", "text.lines", "apple, fig, pear"), Ask("sort in reverse order\na\nb", "text.lines", "b\na", headline: "Sorted lines, Z to A"), Ask("please dedupe this list\nx\nx\ny", "text.lines", "x\ny"),
             Ask("put these in alphabetical order\nb\na", "text.lines", "a\nb"), Ask("reverse these lines\n1\n2", "text.lines", "2\n1"), Ask("remove blank lines\na\n\nb", "text.lines", "a\nb"), Ask("join these lines with commas\na\nb", "text.lines", "a, b", headline: "Joined lines"), Ask("split this by commas: a,b,c", "text.lines", "a\nb\nc", headline: "Split into lines"), Ask("sort these by length\nccc\na\nbb", "text.lines", "a\nbb\nccc"),
         ])
     }
@@ -358,7 +359,7 @@ final class SmartBoxLanguageTests: XCTestCase {
         let byID = Dictionary(tools.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let short = ["give me 2 uuids", "what time is it in tokyo", "hash hello with sha256", "the quick brown fox jumps over the lazy dog", "I need to give two weeks notice", "convert 1.5 gb to mib", "turn this into yaml {\"a\":1}"] + Self.notRequests
         for s in short { _ = SmartBox.request(in: s, tools: byID) }
-        func fastest(_ body: () -> Void) -> Double { (0..<5).map { _ in let t = ContinuousClock.now; body(); return Double((ContinuousClock.now - t).components.attoseconds) / 1e15 }.min() ?? 0 }
+        func fastest(_ body: () -> Void) -> Double { (0..<5).map { _ in Double(WorkClock().measure(body).components.attoseconds) / 1e15 }.min() ?? 0 }
         let each = fastest { for s in short { _ = SmartBox.request(in: s, tools: byID) } } / Double(short.count)
         print("request, short text: \(each) ms on average")
         XCTAssertLessThan(each, 2)

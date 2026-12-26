@@ -149,6 +149,9 @@ public final class ToolSession: Identifiable {
     /// Whether all of the source is in view, to read or change, rather than folded to a line.
     public var sourceIsOpen: Bool { isReadInPlace || (choseOpen ?? (!isWhole || sourceIsWrong)) }
 
+    /// The options that stand in the row under the title. The inspector shows the others.
+    var optionsInRow: Set<String> = []
+
     /// A log or code is shown as it is, so what is read and what is edited are one text. Not while only a part of it
     /// shows, or it is moved to the left edge.
     var isReadInPlace: Bool {
@@ -446,6 +449,33 @@ public final class ToolSession: Identifiable {
             output = nil
         }
     }
+
+    /// Takes over what another session of the same tool was given and what came of it, so that the answer is there from the
+    /// first frame and is the very same one, also when it is random. False when there is nothing whole to take.
+    @discardableResult
+    public func adopt(_ other: ToolSession) -> Bool {
+        guard other !== self, other.tool.id == tool.id, !tool.io.dualInput, !other.isRunning, other.runCount > 0, other.error == nil, let result = other.output else { return false }
+        cancel()
+        debounceTask?.cancel()
+        isBatching = true
+        turned = nil
+        inputNotice = nil
+        inputFileName = nil
+        options = other.options
+        inputText = other.inputText
+        isBatching = false
+        choseOpen = nil
+        isWhole = !inputPayload.isEmpty
+        selectedFacet = other.selectedFacet
+        output = result
+        setError(nil)
+        lastDuration = other.lastDuration
+        runCount += 1
+        return true
+    }
+
+    /// The tool's page has a row of options under the title.
+    public internal(set) var hasOptionRow = false
 
     /// Runs again for a new result. With a fixed seed the same text would come back, so the seed moves on instead.
     public func again() {

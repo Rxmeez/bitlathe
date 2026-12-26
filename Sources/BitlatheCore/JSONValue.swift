@@ -1,5 +1,4 @@
 import Foundation
-import BitlatheCore
 
 /// Order-preserving JSON value. Numbers keep their source text so precision survives round trips.
 public indirect enum JSONValue: Sendable, Equatable {
@@ -14,7 +13,7 @@ public indirect enum JSONValue: Sendable, Equatable {
         switch (lhs, rhs) {
         case (.null, .null): true
         case (.bool(let a), .bool(let b)): a == b
-        case (.number(let a), .number(let b)): a == b || (Double(a) != nil && Double(a) == Double(b))
+        case (.number(let a), .number(let b)): JSONNumber.same(a, b)
         case (.string(let a), .string(let b)): a == b
         case (.array(let a), .array(let b)): a == b
         case (.object(let a), .object(let b)): a.count == b.count && zip(a, b).allSatisfy { $0.key == $1.key && $0.value == $1.value }
@@ -23,6 +22,9 @@ public indirect enum JSONValue: Sendable, Equatable {
     }
 
     public static func number(_ d: Double) -> JSONValue {
+        // JSON has no word for these; callers that can say so do it first.
+        guard d.isFinite else { return .null }
+        if d == 0, d.sign == .minus { return .number("-0.0") }
         if d == d.rounded(), abs(d) < 1e15 { return .number(String(Int64(d))) }
         return .number(String(d))
     }
@@ -30,7 +32,7 @@ public indirect enum JSONValue: Sendable, Equatable {
 
     public var doubleValue: Double? { if case .number(let s) = self { return Double(s) } else { return nil } }
     public var intValue: Int? {
-        if case .number(let s) = self { return Int(s) ?? Double(s).flatMap { $0 == $0.rounded() ? Int($0) : nil } }
+        if case .number(let s) = self { return Int(s) ?? Double(s).flatMap { Int(exactly: $0) } }
         return nil
     }
     public var stringValue: String? { if case .string(let s) = self { return s } else { return nil } }
@@ -49,7 +51,7 @@ public indirect enum JSONValue: Sendable, Equatable {
     }
 
     /// Tables of a TOML document: its headings at the top level, and every one of a [[repeated]] table.
-    var tableCount: Int {
+    public var tableCount: Int {
         guard case .object(let members) = self else { return 0 }
         return members.reduce(0) { n, member in
             switch member.value {
@@ -76,7 +78,7 @@ public indirect enum JSONValue: Sendable, Equatable {
         switch self {
         case .null: NSNull()
         case .bool(let b): b
-        case .number(let s): if let i = Int(s) { i } else { Double(s) ?? 0 }
+        case .number(let s): if let i = Int(s) { i } else if let u = UInt64(s) { u } else { Double(s) ?? 0 }
         case .string(let s): s
         case .array(let a): a.map(\.foundationObject)
         case .object(let o):
@@ -89,6 +91,8 @@ public indirect enum JSONValue: Sendable, Equatable {
         case is NSNull: self = .null
         case let n as NSNumber:
             if CFGetTypeID(n) == CFBooleanGetTypeID() { self = .bool(n.boolValue) }
+            else if !CFNumberIsFloatType(n) { self = .number(n.stringValue) }
+            else if n.doubleValue.isNaN || n.doubleValue.isInfinite { self = .number(n.doubleValue.isNaN ? "NaN" : n.doubleValue < 0 ? "-Infinity" : "Infinity") }
             else if n.doubleValue == n.doubleValue.rounded(), abs(n.doubleValue) < 1e18 { self = .number(String(n.int64Value)) }
             else { self = .number(String(n.doubleValue)) }
         case let b as Bool: self = .bool(b)
@@ -119,6 +123,78 @@ public indirect enum JSONValue: Sendable, Equatable {
         default: 0
         }
     }
+}
+
+extension JSONValue {
+    /// The value with nothing in it that JSON cannot write: infinity and NaN become text, and that is said.
+    public func inJSON() -> (JSONValue, [String]) {
+        var found: [String] = []
+        func clean(_ v: JSONValue) -> JSONValue {
+            switch v {
+            case .number(let n) where !n.contains(where: \.isNumber): found.append(n); return .string(n)
+            case .array(let a): return .array(a.map(clean))
+            case .object(let o): return .object(o.map { (key: $0.key, value: clean($0.value)) })
+            default: return v
+            }
+        }
+        let v = clean(self)
+        return (v, found.first.map { ["JSON has no number for \($0), so it is written as text."] } ?? [])
+    }
+}
+
+/// Numbers as they are written. A Double has room for about sixteen digits, so reading a longer one changes it.
+public enum JSONNumber {
+    /// Whether two are the same number, to the last digit: 1.0 is 1 and 1e2 is 100, and …890 is not …891.
+    public static func same(_ a: String, _ b: String) -> Bool { a == b || order(a, b) == .orderedSame }
+
+    /// Which is the larger, to the last digit; nil when one is not a number.
+    public static func order(_ a: String, _ b: String) -> ComparisonResult? {
+        guard let x = parts(a), let y = parts(b) else { return nil }
+        if x.sign != y.sign { return x.sign < y.sign ? .orderedAscending : .orderedDescending }
+        guard x.sign != 0, x.power != y.power || x.digits != y.digits else { return .orderedSame }
+        let isLarger = x.power != y.power ? x.power > y.power : y.digits.lexicographicallyPrecedes(x.digits)
+        return isLarger == (x.sign > 0) ? .orderedDescending : .orderedAscending
+    }
+
+    /// A number as people and tables have it, without the commas between thousands: "1,234.5". Nil for "007", which is a
+    /// code, for words such as "nan", and for "1,5".
+    public static func plain(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespaces)
+        guard t.range(of: "^-?(0|[1-9][0-9]*|[1-9][0-9]{0,2}(,[0-9]{3})+)?(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?$", options: .regularExpression) != nil, t.contains(where: \.isNumber), let first = t.first, first != "e", first != "E" else { return nil }
+        let bare = t.replacingOccurrences(of: ",", with: "")
+        return bare.hasPrefix(".") ? "0" + bare : bare.hasPrefix("-.") ? "-0" + bare.dropFirst() : bare
+    }
+
+    /// The sign, the digits without zeros at either end, and the power of ten they start at.
+    private static func parts(_ s: String) -> (sign: Int, digits: [UInt8], power: Int)? {
+        var negative = false, digits: [UInt8] = [], point: Int?, power = 0
+        let u = Array(s.utf8)
+        var i = 0
+        if i < u.count, u[i] == 0x2D { negative = true; i += 1 }
+        while i < u.count {
+            switch u[i] {
+            case 48...57: digits.append(u[i])
+            case 0x2E where point == nil: point = digits.count
+            case 0x65, 0x45:
+                guard let e = Int(String(decoding: u[(i + 1)...], as: UTF8.self)), e.magnitude < 1_000_000_000 else { return nil }
+                power = e
+                i = u.count
+            default: return nil
+            }
+            i += 1
+        }
+        guard !digits.isEmpty else { return nil }
+        let zeros = digits.prefix { $0 == 48 }.count
+        power += (point ?? digits.count) - zeros
+        digits.removeFirst(zeros)
+        while digits.last == 48 { digits.removeLast() }
+        return digits.isEmpty ? (0, [], 0) : (negative ? -1 : 1, digits, power)
+    }
+
+    public static func isWhole(_ s: String) -> Bool { parts(s).map { $0.digits.count <= $0.power || $0.sign == 0 } ?? false }
+
+    /// Whether a Double keeps every digit.
+    public static func fitsDouble(_ s: String) -> Bool { Double(s).map { $0.isFinite && same(s, "\($0)") } ?? false }
 }
 
 // MARK: - Parser

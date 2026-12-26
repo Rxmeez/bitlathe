@@ -93,7 +93,7 @@ struct FileCard: View {
             VStack(spacing: Space.xs) {
                 Text(url.lastPathComponent).font(.headline).lineLimit(2).multilineTextAlignment(.center).textSelection(.enabled)
                 Text([values?.localizedTypeDescription, values?.fileSize.map { ByteFormatter.string($0) }].compactMap { $0 }.joined(separator: " · "))
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(Palette.subtle)
             }
             Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: { Label("Reveal in Finder", systemImage: "folder") }
         }
@@ -123,12 +123,13 @@ struct BinaryOutputCard: View {
                     VStack(spacing: Space.xs) {
                         Text(fileName).font(.headline).lineLimit(2).multilineTextAlignment(.center).textSelection(.enabled)
                         Text([type?.localizedDescription ?? "Binary data", ByteFormatter.string(data.count)].joined(separator: " · "))
-                            .font(.callout).foregroundStyle(.secondary)
+                            .font(.callout).foregroundStyle(Palette.subtle)
                     }
                     VStack(spacing: Space.sm) {
                         Button { session.saveOutput() } label: { Label("Save…", systemImage: "square.and.arrow.down") }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(MainButtonStyle())
                         Button { Clipboard.copy(data.base64EncodedString()) } label: { Label("Copy as Base64", systemImage: "doc.on.doc") }
+                            .buttonStyle(SecondButtonStyle())
                     }
                     .controlSize(.regular)
                     .fixedSize()
@@ -142,7 +143,7 @@ struct BinaryOutputCard: View {
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } label: {
                     Text(data.count > 64 * 1024 ? "Hex dump (first 64 KB)" : "Hex dump")
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium)).foregroundStyle(Palette.subtle)
                 }
                 .padding(.horizontal, Space.md)
                 .padding(.vertical, Space.sm)

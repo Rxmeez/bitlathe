@@ -30,8 +30,8 @@ enum CSVExport {
             let fields = header.indices.map { c -> String in
                 let v = c < row.count ? row[c] : ""
                 let value: String
-                if numeric[c], !v.isEmpty, let d = Double(v.replacingOccurrences(of: ",", with: "")), d.isFinite {
-                    value = d == d.rounded() && abs(d) < 1e15 ? String(Int(d)) : String(d)
+                if numeric[c], let number = JSONNumber.plain(v) {
+                    value = number
                 } else if numeric[c], v.isEmpty {
                     value = "null"
                 } else {
@@ -145,7 +145,11 @@ final class CSVTableModel {
                 let keys: [Double?] = table.rows.indices.map { Double(cell($0).replacingOccurrences(of: ",", with: "")) }
                 idx.sort { a, b in
                     switch (keys[a], keys[b]) {
-                    case let (x?, y?): return x == y ? a < b : (asc ? x < y : x > y)
+                    case let (x?, y?) where x == y:
+                        // Two long ids can be one Double.
+                        let o = JSONNumber.order(cell(a).replacingOccurrences(of: ",", with: ""), cell(b).replacingOccurrences(of: ",", with: "")) ?? .orderedSame
+                        return o == .orderedSame ? a < b : (o == .orderedAscending) == asc
+                    case let (x?, y?): return asc ? x < y : x > y
                     case (nil, nil): return a < b
                     case (nil, _): return false   // empties always last
                     case (_, nil): return true
@@ -216,6 +220,7 @@ struct CSVTableView: View {
     @Bindable var session: ToolSession
     @State private var model = CSVTableModel()
     @State private var showStats = false
+    @FocusState private var isFiltering: Bool
 
     private var source: [String] {
         [session.inputText, session.option("delimiter").stringValue, session.option("header").boolValue ? "1" : "0"]
@@ -256,7 +261,7 @@ struct CSVTableView: View {
                     .frame(width: Layout.inspectorIdeal)
             }
         }
-        .padding(.horizontal, Space.lg)
+        .padding(.horizontal, Space.xl - CSVNSTable.cellInset)
         .overlay {
             if model.isWorking {
                 ProgressView().controlSize(.small).padding(Space.md)
@@ -274,9 +279,11 @@ struct CSVTableView: View {
             Text(count).font(.callout.monospacedDigit()).foregroundStyle(Palette.subtle).fixedSize()
             HStack(spacing: Space.xs) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle).imageScale(.small).accessibilityHidden(true)
-                TextField("", text: $model.filter, prompt: Text("Filter, or column:value"))
+                TextField("", text: $model.filter)
                     .textFieldStyle(.plain)
+                    .placeholder("Filter, or column:value", isShown: model.filter.isEmpty)
                     .font(.callout)
+                    .focused($isFiltering)
                     .accessibilityLabel("Filter the rows")
                 if !model.filter.isEmpty {
                     Button { model.filter = "" } label: { Image(systemName: "xmark.circle.fill") }
@@ -285,8 +292,7 @@ struct CSVTableView: View {
                 }
             }
             .padding(.horizontal, Space.sm)
-            .padding(.vertical, Space.xs)
-            .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+            .fieldBox(hasFocus: isFiltering)
             .frame(width: Layout.sidebarMin)
 
             Button { showStats.toggle() } label: { Image(systemName: "chart.bar.doc.horizontal") }
@@ -329,7 +335,7 @@ struct CSVStatsPanel: View {
             HStack {
                 Text("Columns").font(.headline)
                 Spacer()
-                Text("\(stats.count) columns").font(.caption).foregroundStyle(.secondary)
+                Text("\(stats.count) columns").font(.caption).foregroundStyle(Palette.subtle)
             }
             .padding(.horizontal, Space.md)
             .padding(.vertical, Space.sm)
@@ -359,8 +365,6 @@ private struct StatCard: View {
         }
     }
 
-    func fmt(_ d: Double) -> String { CSVViewerTool.format(d) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
@@ -371,7 +375,7 @@ private struct StatCard: View {
                     .padding(.horizontal, Space.sm)
                     .padding(.vertical, Space.xxs)
                     .background(tint.opacity(0.15), in: Capsule())
-                    .foregroundStyle(tint == .gray ? Color.secondary : tint)
+                    .foregroundStyle(tint == .gray ? Palette.subtle : tint)
             }
             VStack(alignment: .leading, spacing: Space.xs) {
                 ProgressView(value: Double(stats.nonEmpty), total: Double(max(rowCount, 1)))
@@ -379,17 +383,17 @@ private struct StatCard: View {
                     .tint(tint)
                     .controlSize(.mini)
                 HStack {
-                    Text("\(stats.nonEmpty.formatted()) filled").foregroundStyle(.secondary)
+                    Text("\(stats.nonEmpty.formatted()) filled").foregroundStyle(Palette.subtle)
                     Spacer()
-                    Text("\(stats.unique.formatted()) unique").foregroundStyle(.secondary)
+                    Text("\(stats.unique.formatted()) unique").foregroundStyle(Palette.subtle)
                 }
                 .font(.caption.monospacedDigit())
             }
             VStack(spacing: Space.xxs) {
                 row("Min", stats.min)
                 row("Max", stats.max)
-                row("Mean", stats.mean.map(fmt))
-                row("Sum", stats.sum.map(fmt))
+                row("Mean", stats.mean)
+                row("Sum", stats.sum)
             }
         }
         .padding(Space.md)
@@ -415,6 +419,35 @@ private final class CSVHeaderView: NSTableHeaderView {
         let col = column(at: convert(event.locationInWindow, from: nil))
         return col >= 0 ? menuProvider?(col) : nil
     }
+    /// The titles and their lines, on the page itself: the system's own header has a grey band behind it in dark mode, which
+    /// would end right at the first letter.
+    override func draw(_ dirtyRect: NSRect) {
+        guard let table = tableView else { return }
+        NSColor(Palette.edge).setFill()
+        CSVNSTable.withinText(bounds) { NSRect(x: 0, y: bounds.maxY - 1, width: bounds.width, height: 1).fill() }
+        let sorted = table.sortDescriptors.first
+        for (i, column) in table.tableColumns.enumerated() {
+            let box = headerRect(ofColumn: i)
+            guard box.intersects(dirtyRect) else { continue }
+            NSColor(Palette.edge).setFill()
+            NSRect(x: box.maxX - 1, y: box.minY + Space.xs, width: 1, height: box.height - Space.sm).fill()
+            // Left to itself the cell puts its words at the top.
+            let text = column.headerCell.attributedStringValue.size().height.rounded(.up)
+            var words = NSRect(x: box.minX, y: box.minY + ((box.height - text) / 2).rounded(), width: box.width, height: text)
+            let isSorted = sorted?.key != nil && column.sortDescriptorPrototype?.key == sorted?.key
+            if isSorted { words.size.width = column.headerCell.sortIndicatorRect(forBounds: box).minX - box.minX }
+            column.headerCell.drawInterior(withFrame: words, in: self)
+            if let sorted, isSorted {
+                column.headerCell.drawSortIndicator(withFrame: box, in: self, ascending: sorted.ascending, priority: 0)
+            }
+        }
+    }
+}
+
+private final class CSVRowView: NSTableRowView {
+    override func drawSeparator(in dirtyRect: NSRect) {
+        CSVNSTable.withinText(bounds) { super.drawSeparator(in: dirtyRect) }
+    }
 }
 
 private final class CSVNSTableView: NSTableView {
@@ -427,12 +460,8 @@ private final class CSVNSTableView: NSTableView {
         return menuProvider?()
     }
     @objc func copy(_ sender: Any?) { copyHandler?() }
-    /// Lines between rows, not down the empty part of the table.
-    override func drawGrid(inClipRect clipRect: NSRect) {
-        guard numberOfRows > 0 else { return }
-        let rows = NSRect(x: 0, y: 0, width: bounds.width, height: rect(ofRow: numberOfRows - 1).maxY)
-        super.drawGrid(inClipRect: clipRect.intersection(rows))
-    }
+    /// The rows draw the lines between them; there are none down the empty part of the table.
+    override func drawGrid(inClipRect clipRect: NSRect) {}
 }
 
 private final class CSVCellView: NSTableCellView {
@@ -457,7 +486,14 @@ struct CSVNSTable: NSViewRepresentable {
     let model: CSVTableModel
     var showsRowNumbers = true
     /// From the edge of the table to the text of its first column.
-    static let cellInset = Space.xs
+    static let cellInset = Space.sm
+    /// Lines start and end where the text does, under the title above the table; only a chosen row is wider.
+    fileprivate static func withinText(_ bounds: NSRect, draw: () -> Void) {
+        NSGraphicsContext.saveGraphicsState()
+        NSBezierPath(rect: bounds.insetBy(dx: cellInset, dy: 0)).addClip()
+        draw()
+        NSGraphicsContext.restoreGraphicsState()
+    }
     let onSort: (CSVSort?) -> Void
     let onCopy: (String, String) -> Void
 
@@ -550,10 +586,10 @@ struct CSVNSTable: NSViewRepresentable {
             guard let table = model.table else { return }
             let rn = NSTableColumn(identifier: Self.rowNumberID)
             rn.title = "#"
-            rn.width = 52
+            rn.width = 44
             rn.minWidth = 36
             rn.maxWidth = 90
-            rn.headerCell.alignment = .right
+            rn.headerCell.alignment = .left
             if showsRowNumbers { tv.addTableColumn(rn) }
             let sample = table.rows.prefix(300)
             for (c, name) in table.header.enumerated() {
@@ -581,6 +617,8 @@ struct CSVNSTable: NSViewRepresentable {
 
         func numberOfRows(in tableView: NSTableView) -> Int { model?.order.count ?? 0 }
 
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? { CSVRowView() }
+
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             guard let model, let table = model.table, let tableColumn, row < model.order.count else { return nil }
             let id = tableColumn.identifier
@@ -596,8 +634,9 @@ struct CSVNSTable: NSViewRepresentable {
             if id == Self.rowNumberID {
                 label.stringValue = String(source + 1)
                 label.font = .monospacedDigitSystemFont(ofSize: small - 1, weight: .regular)
-                label.textColor = .tertiaryLabelColor
-                label.alignment = .right
+                label.textColor = NSColor(Palette.subtle)
+                // At the left edge, where the title above starts and the lines between the rows do.
+                label.alignment = .left
                 return cell
             }
             guard let c = Int(id.rawValue.dropFirst()), source < table.rows.count else { return cell }

@@ -31,7 +31,7 @@ struct SettingsFooter: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(.caption).foregroundStyle(.secondary)
+        Text(text).font(.caption).foregroundStyle(Palette.subtle)
             .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .fixedSize(horizontal: false, vertical: true)
@@ -103,7 +103,7 @@ struct AppearanceSettings: View {
                 LabeledContent("Size") {
                     HStack(spacing: Space.sm) {
                         Slider(value: $s.editorFontSize, in: 9...24, step: 1).frame(maxWidth: 220).labelsHidden()
-                        Text("\(Int(s.editorFontSize)) pt").monospacedDigit().foregroundStyle(.secondary).frame(minWidth: 36, alignment: .trailing)
+                        Text("\(Int(s.editorFontSize)) pt").monospacedDigit().foregroundStyle(Palette.subtle).frame(minWidth: 36, alignment: .trailing)
                     }
                 }
                 Stepper("Tab width: \(s.tabWidth)", value: $s.tabWidth, in: 2...8)
@@ -139,7 +139,7 @@ private struct ToolChoices: View {
                     HStack {
                         Text(category.title)
                         Spacer()
-                        if count > 0 { Text("\(count) \(counted)").font(.caption).foregroundStyle(.secondary).monospacedDigit() }
+                        if count > 0 { Text("\(count) \(counted)").font(.caption).foregroundStyle(Palette.subtle).monospacedDigit() }
                     }
                 }
             }
@@ -260,7 +260,7 @@ struct AdvancedSettings: View {
                 } message: {
                     Text("This includes the tools you have hidden, their order and your shortcuts. History, favourites and pipelines are kept.")
                 }
-            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(.secondary) }
+            if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Palette.subtle) }
             Section("Data") {
                 Text("Database: \(StorePaths.database.path)").font(Typography.captionMono).textSelection(.enabled)
                 Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([StorePaths.database]) }

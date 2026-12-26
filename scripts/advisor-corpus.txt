@@ -587,3 +587,78 @@ whole2 | none | | | who won the match last night
 whole2 | none | | | restart my computer
 whole2 | none | | | fix the bug in my login page
 whole2 | none | | | play some jazz
+
+# --- whole3: written before the third round began, run once. "unmet" as data: a part no tool may be able to meet, so it has to be met or said.
+# "cannot": no tool does this, and the screen has to say so. "quiet": prose or nonsense, which must get neither that sentence nor a tool by its words.
+whole3 | id.generate | | unmet | 4 uuids, each on its own line with quotes round them
+whole3 | id.generate | | unmet | a ulid from last tuesday
+whole3 | id.generate | | unmet | five guids starting with the letter c
+whole3 | random.string | | unmet | password of 16 characters that begins with a capital
+whole3 | random.string | | unmet | three passphrases in french
+whole3 | random.number | | unmet | 6 random numbers from 1 to 49, none repeated, smallest first
+whole3 | fake.data | | unmet | 12 fake customers who all live in norway
+whole3 | lorem.ipsum | | unmet | two paragraphs of lorem ipsum with a heading above each
+whole3 | hash.generate | | unmet | sha256 of "ferry timetable" in uppercase, first 8 characters
+whole3 | base64.text | | unmet | base64 of "ferry timetable" wrapped at 10 columns
+whole3 | qr.code | | unmet | qr code for https://example.org/tickets in green with our logo in the middle
+whole3 | cron.parse | | unmet | cron for every day at 7 but not on bank holidays
+whole3 | text.case | | unmet | title case but leave brand names alone: the best iPhone apps for eBay sellers
+whole3 | convert.json-csv | | unmet | to csv with a semicolon between fields and no header\n[{"port":"Oslo","boats":4},{"port":"Bergen","boats":9}]
+whole3 | convert.json-csv | | unmet | port,boats\nOslo,4\nBergen,9\nStavanger,2\n\njson, but just the ports with more than 3 boats
+whole3 | json.format | | unmet | {"boats":[{"name":"Ada","crew":null},{"name":"Bo","crew":4}]}\npretty print and drop the null fields
+whole3 | convert.yaml-json | | unmet | yaml please, with a comment above each key\n{"port":"Oslo","open":true}
+whole3 | json.to-code | | unmet | kotlin class for this, all fields optional\n{"port":"Oslo","boats":4}
+whole3 | sql.format | | unmet | format this and rename the table to ferries\nselect id, name from boats where active = 1 order by name
+whole3 | text.lines | | unmet | sort by the second word\nred zebra\nblue ant\ngreen mole
+whole3 | text.lines | | unmet | number these starting at 10 with a bracket after each number\nOslo\nBergen\nStavanger
+whole3 | text.lines | | unmet | remove the duplicates and tell me how often each one came up\nOslo\nBergen\nOslo
+whole3 | text.diff | | unmet | compare these and ignore the version numbers\napp 1.2 ready\napp 1.3 ready now
+whole3 | css.format | | unmet | tidy this css and sort the properties alphabetically\n.a{color:red;background:blue;border:0}
+whole3 | none | | cannot | is npm having an outage
+whole3 | none | | cannot | book me a table for two tonight
+whole3 | none | | cannot | what's on my clipboard from yesterday
+whole3 | none | | cannot | merge my pull request
+whole3 | none | | cannot | why does my build keep failing on ci
+whole3 | none | | cannot | decrypt this sha256 5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8
+whole3 | none | | cannot | which of my docker containers is using the most memory
+whole3 | none | | cannot | translate this into german: the ferry leaves at noon
+whole3 | none | | cannot | summarise https://example.com/long-article in three points
+whole3 | none | | cannot | how much is a train ticket from oslo to bergen
+whole3 | none | | cannot | find the bug in my checkout service
+whole3 | none | | cannot | kill whatever is listening on port 3000
+whole3 | none | | cannot | who owns the domain example.org
+whole3 | none | | cannot | email this to the finance team\nInvoice 88 is paid
+whole3 | none | | cannot | what is the latest version of react
+whole3 | none | | cannot | generate a picture of a lighthouse
+whole3 | none | | cannot | roll back production to yesterday
+whole3 | none | | cannot | does my website load fast enough
+whole3 | id.generate | count=6 | | 6 uuids
+whole3 | hash.generate | algorithm=md5 | lighthouse | md5 for lighthouse
+whole3 | number.base | | 48879 | 48879 in hex please
+whole3 | time.unix | | | when was 1650000000
+whole3 | regex.test | | | does "abc-123" match [a-z]+-\\d+
+whole3 | regex.test | | | swap every tab for a comma in this\na;b;c
+whole3 | password.hash | | | is this bcrypt hash made from "lighthouse" $2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy
+whole3 | json.format | | | {"port":"Oslo","boats":4}\nindent this
+whole3 | convert.units | | | 12 knots in km/h
+whole3 | color.convert | | | tailwind colour nearest to #2f6f8f
+whole3 | url.parse | | | break https://example.org/a?x=1&y=2 into its parts
+whole3 | text.lines | operation=reverse | | last one first please\nOslo\nBergen\nStavanger
+whole3 | math.calc | | | 3 crates of 48 bottles, how many bottles
+whole3 | http.reference | | | what does 409 stand for
+whole3 | chmod.calc | | | chmod number so only I can read and write
+whole3 | cidr.calc | | | usable addresses in 10.8.0.0/26
+whole3 | string.inspect | | | how many words in "the ferry leaves at noon from pier four"
+whole3 | markdown.preview,convert.markdown-html | | | show me how this looks rendered\n# Ferries\n\n- Oslo\n- Bergen
+whole3 | quiet | | | yes
+whole3 | quiet | | | sounds good, see you there
+whole3 | quiet | | | qwrtp zxcv
+whole3 | quiet | | | the hash browns were cold again
+whole3 | quiet | | | We moved the standup to ten because the time clashed with the units review.
+whole3 | quiet | | | !!!
+whole3 | quiet | | | Thanks for the colour samples, the second one is lovely.
+whole3 | quiet | | | blorptastic
+whole3 | quiet | | | note to self: the key is under the mat
+whole3 | quiet | | | 7
+whole3 | quiet | | | Meeting notes\nAda will write the tests\nBo checks the version
+whole3 | quiet | | | random thoughts on a tuesday

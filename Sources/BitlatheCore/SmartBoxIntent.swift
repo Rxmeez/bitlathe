@@ -287,11 +287,11 @@ extension SmartBox {
 
             // MARK: Hashes
 
-            private static let algorithms: [String: String] = ["md5": "MD5", "sha1": "SHA-1", "sha256": "SHA-256", "sha384": "SHA-384", "sha512": "SHA-512", "sha3_256": "SHA3-256", "sha3_512": "SHA3-512", "keccak256": "Keccak-256", "blake3": "BLAKE3",
-                                                               "blake2b": "BLAKE2b", "blake2s": "BLAKE2s", "crc32": "CRC-32", "adler32": "Adler-32"]
             private func hash() -> Answer? {
                 // "ECDSA with SHA-256" names two things; "hash hello with sha256" says to.
                 guard words, !order.algorithmApart || order.verb == .hash, order.verb != .validate else { return nil }
+                // "bcrypt and md5": two tools, and only one of them would answer.
+                guard order.algorithms.count < 2 || order.algorithms.allSatisfy({ SmartBox.Intent.algorithms[$0] != nil }) else { return nil }
                 if let slow = ["bcrypt": "bcrypt", "scrypt": "scrypt", "argon2id": "Argon2id"][order.algorithm ?? ""], let algorithm = order.algorithm {
                     var options: OptionValues = ["algorithm": .string(algorithm)]
                     if algorithm == "bcrypt", let cost = order.cost { guard (4...16).contains(cost) else { return nil }; options["cost"] = .int(cost) }
@@ -300,6 +300,12 @@ extension SmartBox {
                                                               act("password.hash", ["algorithm": .string(other)], other == "bcrypt" ? "bcrypt instead" : "Argon2id instead", "\(other == "bcrypt" ? "bcrypt" : "Argon2id") hash of \(quoted)", confidence: 0.9)])
                 }
                 var options: OptionValues = [:]
+                // "sha256 and base64 of hello" are two answers from two tools; "base64 sha256 of hello" is one, in Base64.
+                let other = order.mentioned.filter { $0 != "hex" && $0 != "text" }
+                if !other.isEmpty, order.target == nil {
+                    guard other == ["base64"], !sentence.words.contains(where: { $0.text == "and" }) else { return nil }
+                    options["encoding"] = .string("base64")
+                }
                 if order.target == "base64" || order.target == "base64url" { options["encoding"] = .string(order.target ?? "") }
                 if order.style == "upper" { options["uppercase"] = .bool(true) }
                 if order.hmac || order.secret != nil {
@@ -307,10 +313,16 @@ extension SmartBox {
                     guard let mark = order.secret, let at = Int(mark.dropFirst()), sentence.words.indices.contains(at) else { return nil }
                     options["hmac"] = .bool(true); options["key"] = .string(sentence.typed(at))
                 }
-                guard let algorithm = order.algorithm ?? (order.hmac ? "sha256" : nil), let name = Self.algorithms[algorithm] else {
+                guard let algorithm = order.algorithm ?? (order.hmac ? "sha256" : nil), let name = SmartBox.Intent.algorithms[algorithm] else {
                     // "hash browns for breakfast": the bare word needs one token, or data that is marked.
                     guard clear || origin == .below(points: false) || order.linked || !data.contains(" ") else { return nil }
                     return Answer(name: "hash", actions: [act("hash.generate", options, "All hashes", "Hashes of \(quoted)"), act("hash.generate", options.merging(["algorithm": .string("sha256")]) { $1 }, "SHA-256 only", "SHA-256 of \(quoted)", confidence: 0.9)], exact: false)
+                }
+                let isKeyed = options["hmac"] != nil
+                if let both = SmartBox.hashes(order.algorithms, isKeyed: isKeyed, tools: tools) {
+                    var made = act("hash.generate", options, "Hashes", "\(isKeyed ? "HMAC " : "")\(both.names) of \(quoted)")
+                    made?.answerFact = both.fact
+                    return Answer(name: "hash", actions: [made])
                 }
                 options["algorithm"] = .string(algorithm)
                 let kind = options["hmac"] == nil ? name : "HMAC-\(name)"
@@ -413,6 +425,12 @@ extension SmartBox {
                     guard detected(c.tool) != nil || (spaced ? words && data.contains { "%&=\\\\0123456789".contains($0) } : !data.contains(" ") && words) else { return nil }
                 }
                 guard mode == "decode" || words else { return nil }
+                // "hex of 101 in binary" is about a number and its bases. Where the rule for those cannot tell what is meant, the
+                // letters "hex of 101" are not it either.
+                if name == "hex" || name == "binary", mode == "encode", !clear, data.contains(where: \.isNumber), data.range(of: "\\b(hex|binary|octal|decimal|base)\\b", options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+                // "25 and 30 in hex", "red and blue in hex": the numbers and the colours are meant, not their letters.
+                if name == "hex" || name == "binary", mode == "encode", !clear, case let parts = data.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init).filter({ $0.lowercased() != "and" && $0 != "&" }), parts.count > 1,
+                   parts.allSatisfy({ UInt64($0) != nil }) || parts.allSatisfy({ SmartBox.Kit.isColour($0, tools: tools) }) { return nil }
                 if name == "msgpack" || name == "cbor" || name == "protobuf", mode == "encode", !bracketed { return nil }
                 let title = "\(c.name) \(mode)"
                 let headline = mode == "decode" ? "Decoded \(c.name)" : name == "url" ? "URL encoded" : name == "entities" ? "Escaped as HTML entities" : name == "unicode" ? "Unicode escapes" : "\(quoted) in \(name == "hex" || name == "binary" ? c.name.lowercased() : c.name)"
@@ -622,7 +640,7 @@ extension SmartBox {
             /// Type of data → the tool that takes it apart, and what its answer is called.
             private static let readers: [String: (tool: String, options: OptionValues, headline: String)] = [
                 "jwt": ("jwt.debug", [:], "Decoded token"), "cert": ("cert.x509", [:], "Certificate details"), "url": ("url.parse", [:], "Parts of the URL"), "useragent": ("useragent.parse", [:], "Browser and system"), "uuid": ("id.generate", ["mode": .string("decode")], "What the ID says"),
-                "sshkey": ("ssh.fingerprint", [:], "SSH key fingerprint"), "env": ("env.inspect", [:], "Variables"), "csv": ("csv.viewer", [:], "Table"), "cron": ("cron.parse", [:], "Cron schedule"), "timestamp": ("time.unix", [:], "Date & time"), "colour": ("color.convert", [:], "Colour"), "query": ("convert.json-query", ["direction": .string("query2json")], "Query parameters"),
+                "sshkey": ("ssh.fingerprint", [:], "SSH key fingerprint"), "env": ("env.inspect", ["output": .string("values")], "Variables"), "csv": ("csv.viewer", [:], "Table"), "cron": ("cron.parse", [:], "Cron schedule"), "timestamp": ("time.unix", [:], "Date & time"), "colour": ("color.convert", [:], "Colour"), "query": ("convert.json-query", ["direction": .string("query2json")], "Query parameters"),
                 "k8s": ("k8s.visualize", [:], "Kubernetes diagram"), "workflow": ("gha.visualize", [:], "Workflow diagram"),
             ]
             private func explain() -> Answer? {
@@ -651,6 +669,7 @@ extension SmartBox {
             let list = comparing
             while i < s.words.count, let m = list.match(s.words, at: i) { said = said || m.meaning; i += m.length }
             guard said else { return nil }
+            if i == s.words.count, s.body == nil { return emptyComparison(s, tools: tools) }
             var pair: (String, String)?
             if i == s.words.count, let body = s.body, !s.truncated {
                 pair = halves(String(s.source[body]))
@@ -672,6 +691,17 @@ extension SmartBox {
             let headline = json ? "Two JSON documents compared" : short && pair.0.count + pair.1.count < 24 ? "\(quote(pair.0)) and \(quote(pair.1)) compared" : "Two texts compared"
             guard let a = requested(tools["text.diff"], options, input: pair.0, title: "Compare", headline: headline, reason: "Side by side, with the differences marked", confidence: 0.97, opens: true, second: pair.1) else { return nil }
             return Intent(name: "compare", data: pair.0, actions: [a])
+        }
+        /// "compare two json files", and nothing to compare yet: the tool, waiting for both. Only where it is said what kind of
+        /// thing is compared. "difference" alone may be on its way to anything.
+        private static func emptyComparison(_ s: Sentence, tools: [String: AnyTool]) -> Intent? {
+            let things = ["text", "texts", "string", "strings", "file", "files", "document", "documents", "list", "lists", "snippet", "snippets", "object", "objects", "sentence", "sentences", "json", "yaml", "xml", "sql", "blocks", "words", "lines"]
+            let said = Set(s.words.map(\.text))
+            guard !said.isDisjoint(with: things) else { return nil }
+            let format = ["json", "yaml", "xml", "sql"].first(where: said.contains)?.uppercased()
+            guard let a = requested(tools["text.diff"], [:], input: nil, title: "Compare", headline: format.map { "Compare two \($0) documents" } ?? "Compare two texts",
+                                    reason: "Paste one after the other", confidence: 0.97, opens: true) else { return nil }
+            return Intent(name: "compare", data: "", actions: [a])
         }
         static let comparing = Lexicon<Bool>([
             ("compare|diff", true), ("difference|differences|diff between", true), ("difference|differences", true), ("word|words|lines|sentences|names|values|phrases", false), ("what changed here?", true), ("what changed between|in", true), ("what is different between|in|here?", true), ("find|show|see|spot|give|get|me|what|are|is|the|a|these|this|two|2|text|texts|files|file|documents|versions|version|strings|json|yaml|xml|sql|lists|snippets|objects|blocks|of|between|following|both|and|see|how|differ", false),
@@ -793,6 +823,10 @@ extension SmartBox {
     static func searchTools(_ phrase: String, in tools: [AnyTool], limit: Int) -> [AnyTool] {
         let whole = ToolRegistry.search(phrase, in: tools, limit: limit)
         if !whole.isEmpty { return whole }
+        // What a tool is for says more than one word of its name. Two words have to say it, so that prose does not turn into a
+        // tool search.
+        let meant = ToolFinder.plainly(phrase, in: tools).filter { $0.known >= 2 }.prefix(limit).map(\.tool)
+        if !meant.isEmpty { return meant }
         let all = phrase.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init)
         // "convert … to yaml", "json to csv": a converter is wanted more than a formatter.
         let wantsConversion = !Set(all).isDisjoint(with: ["convert", "to", "into", "as", "from", "turn"])
@@ -826,6 +860,8 @@ extension SmartBox {
         var verb: Verb?
         var source: String?, target: String?, mentioned: [String] = []
         var style: String?, algorithm: String?, line: String?
+        /// "md5 and sha256": every one that was named.
+        var algorithms: [String] = []
         var options: OptionValues = [:]
         var sortKeys = false, hmac = false, secret: String?, cost: Int?, delimiter: String?
         /// "this", "these", "the following": there is data somewhere, and this is about it.
@@ -921,7 +957,11 @@ extension SmartBox {
                 }
                 role = nil; last = .format
             case .style(let s, let sure): guard style == nil || style == s else { return nil }; meanings += 1; style = s; isSure = isSure || sure || before == .to; role = nil; last = .other
-            case .algorithm(let a): guard algorithm == nil || algorithm == a, verb != .validate else { return nil }; algorithmApart = before == .with; meanings += 1; algorithm = a; isSure = true; role = nil; last = .other
+            case .algorithm(let a):
+                let goesOn = i > 0 && (["and", "&", "plus"].contains(w[i - 1].text) || Self.parts.match(w, at: i - 1).map { if case .algorithm = $0.meaning { $0.length == 1 } else { false } } == true)
+                guard algorithm == nil || algorithms.contains(a) || goesOn, verb != .validate else { return nil }
+                if !algorithms.contains(a) { algorithms.append(a) }
+                algorithmApart = before == .with || algorithmApart; meanings += 1; algorithm = algorithm ?? a; isSure = true; role = nil; last = .other
             case .line(let l, let sure):
                 // "sort" then "unique": two jobs, one tool run. Leave it.
                 guard line == nil || line == l else { return nil }

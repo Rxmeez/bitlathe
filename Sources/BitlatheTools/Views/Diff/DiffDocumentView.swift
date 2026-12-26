@@ -14,7 +14,11 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
     var currentBlock: Int? { didSet { if currentBlock != oldValue { needsDisplay = true; changed() } } }
 
     /// Kept free at the right edge for the change map.
+    /// Kept free for the change map whether or not there is one, so that lines do not wrap differently as it comes and goes.
     var mapWidth: CGFloat = 0
+    /// There is none while everything is in view, and the tints then run to the edge.
+    var hasMap = false { didSet { if hasMap != oldValue { needsDisplay = true } } }
+    private var rowWidth: CGFloat { laidOutWidth - (hasMap ? mapWidth : 0) }
     var showsNumbers = true { didSet { if showsNumbers != oldValue { laidOutWidth = 0 } } }
 
     private var report: DiffReport?
@@ -216,7 +220,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         var i = first
         while i < rows.rows.count, tops[i] < dirtyRect.maxY {
             let r = rows.rows[i]
-            let box = NSRect(x: 0, y: tops[i], width: laidOutWidth - mapWidth, height: tops[i + 1] - tops[i])
+            let box = NSRect(x: 0, y: tops[i], width: rowWidth, height: tops[i + 1] - tops[i])
             if case .fold(_, let count) = r.kind { drawFold(count, box, hover: hoverFold == i, c) }
             else if unified { drawSide(i, .original, box, c, dirtyRect) }
             else {
@@ -240,7 +244,9 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         if let b = currentBlock, blockMarks.indices.contains(b) {
             // An outline as well as a colour, so the change you are on is plain without telling the tints apart.
             c.accent.setStroke()
-            let ring = NSBezierPath(roundedRect: blockMarks[b].rect.insetBy(dx: 1, dy: 0), xRadius: Space.xs, yRadius: Space.xs)
+            var around = blockMarks[b].rect
+            around.size.width = rowWidth
+            let ring = NSBezierPath(roundedRect: around.insetBy(dx: 1, dy: 0), xRadius: Space.xs, yRadius: Space.xs)
             ring.lineWidth = 2
             ring.stroke()
         }

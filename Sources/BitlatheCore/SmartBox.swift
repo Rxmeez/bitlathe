@@ -34,6 +34,8 @@ public enum SmartBox {
         public var secondaryInput: String? = nil
         /// A condition of the request this does not meet ("but not the header"). Said wherever the action is offered or shown.
         public var unmet: String? = nil
+        /// How the input was read, where the request leaves that open: "101 read as hex".
+        public var reading: String? = nil
         /// Of the facts a tool returns, the one that was asked for: "255 in hex" is answered by the row "Hex".
         public var answerFact: String? = nil
         /// What a slip of the keys was taken for, to show beside the answer: "Read as “uuids”".
@@ -85,6 +87,8 @@ public enum SmartBox {
         /// Short true statements for the "not sure" screen ("Stack trace", "12 lines"), what it looks like first. For
         /// data that was lifted out of something, one entry saying so ("JSON inside a log line").
         public var facts: [String] = []
+        /// Said instead of "not sure" when nothing here can do what was asked.
+        public var refusal: Refusal? = nil
 
         /// Confidence means the same everywhere: 0.9 and up parsed or could not be anything else, 0.7 and up strong,
         /// 0.5 and up probable. Fainter matches are never an answer: they become choices for unrecognised text.
@@ -125,7 +129,8 @@ public enum SmartBox {
         if let intent = request.intent {
             let key = "intent:\(intent.name)"
             let dataTrimmed = intent.data.trimmingCharacters(in: .whitespacesAndNewlines)
-            let otherwise = plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
+            // "compare two texts" brings nothing yet, and there is nothing to count or to encode.
+            let otherwise = dataTrimmed.isEmpty ? [] : plain(intent.data, trimmed: dataTrimmed, tools: tools, byID: byID, ignoring: ignoring, learned: [:], limit: limit)?.actions ?? []
             let offered = intent.actions + otherwise.filter { a in
                 // The same tool again in its usual mode is only a choice for formatters ("Format" beside "Minify").
                 !a.opensTool && a.inputOverride == nil && (a.tool.category == .format || !intent.actions.contains { $0.tool.id == a.tool.id })
@@ -158,6 +163,12 @@ public enum SmartBox {
     static func plain(_ text: String, trimmed: String, tools: [AnyTool], byID: [String: AnyTool], ignoring: Set<String>,
                       learned: Learned, limit: Int, depth: Int = 0) -> Analysis? {
         let trimmed = trimmed.utf8.contains(0x0D) ? trimmed.replacingOccurrences(of: "\r\n", with: "\n") : trimmed
+
+        // "3/4/2026" and "03-04-2026" can be two dates, so how one was read is said, and the other is offered.
+        if depth == 0, trimmed.utf8.count <= 24, !trimmed.contains("."), !ignoring.contains("time.unix"), let tool = byID["time.unix"], case let dates = slashed(trimmed, tool, confidence: 0.75), !dates.isEmpty {
+            let learned = (learned[tool.id] ?? [:]).filter { $0.key.hasSuffix("&other") }
+            return Analysis(kind: .data, formatKey: tool.id, formatName: "Date", confidence: 0.75, actions: rank(dates, learned: learned, tools: byID, limit: limit), isSensitive: false)
+        }
 
         // The Base64 image tool takes pictures, but reads one from text as well.
         let usable = tools.filter { ($0.io.input == .text || $0.id == "base64.image") && !$0.sideEffects && $0.kind != .pipeline }
@@ -237,6 +248,11 @@ public enum SmartBox {
             }
             let name = formatName(for: best)
             if ![nearMiss, fragment, "JSON Lines", "Two JSON documents"].contains(name) { actions.insert(contentsOf: modeVariants(of: best), at: min(1, actions.count)) }
+            if best.tool.id == "env.inspect" {
+                let options: OptionValues = ["output": .string("json")]
+                actions.insert(Action(key: SmartBox.key(best.tool.id, options), tool: best.tool, options: options, then: nil, inputOverride: nil, opensTool: false, title: "As JSON", detail: nil,
+                                      reason: "The same names and values as a JSON object", confidence: best.score.confidence - 0.05, learned: 0), at: min(1, actions.count))
+            }
             if best.tool.isViewer { actions += viewerActions(for: trimmed, best: best, tools: byID).filter { !ignoring.contains($0.tool.id) } }
             if let repairAction {
                 // For JSON Lines, and for a piece of an object, the plain formatter can only report an error; the join or
@@ -252,7 +268,9 @@ public enum SmartBox {
             }
             let key = best.tool.id
             // Part of a log is never what a paste opens with, however often it was chosen: the rest would be missing unseen.
-            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") }
+            // An .env file's answer was JSON once, and is remembered so.
+            // Neither is the other reading of a date, which only a date with slashes has.
+            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") && !$0.key.hasSuffix("&other") && $0.key != "env.inspect" }
             let sensitive = !best.tool.historyEnabledByDefault || looksSecret(trimmed)
             return Analysis(kind: .data, formatKey: key, formatName: name, confidence: best.score.confidence,
                             actions: headlined(rank(actions, learned: learned, tools: byID, limit: limit)), isSensitive: sensitive)
@@ -260,6 +278,12 @@ public enum SmartBox {
 
         // Not data. Say what it looks like, and offer what helps with that kind of text.
         let shape = Detect.shape(trimmed)
+        if shape == .number, let number = NumberFacts.plain(trimmed), !ignoring.contains("math.calc"), let tool = byID["math.calc"] {
+            var about = Action(key: "math.calc", tool: tool, options: [:], then: nil, inputOverride: trimmed, opensTool: false, title: "About this number", detail: nil, reason: "A number by itself", confidence: 0.75, learned: 0, headline: trimmed)
+            about.answerFact = NumberFacts.names(for: number)
+            let others = textActions(for: trimmed, shape: shape, isList: false, tools: byID).filter { !ignoring.contains($0.tool.id) }
+            return Analysis(kind: .data, formatKey: "number", formatName: "Number", confidence: 0.75, actions: headlined(rank([about] + others, learned: learned["number"] ?? [:], tools: byID, limit: limit)), isSensitive: false)
+        }
         let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []
         // A sentence that happens to mention a format is not looking for its tool.
@@ -314,7 +338,7 @@ public enum SmartBox {
 
     /// "qr" and "js" name tools. "OK" only shares letters with some.
     private static func startsAName(_ word: String, of tool: AnyTool) -> Bool {
-        ([tool.id, tool.name] + tool.keywords).contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0.hasPrefix(word.lowercased()) } }
+        ([tool.id, tool.name] + tool.keywords).contains { $0.lowercased().split { !$0.isLetter && !$0.isNumber }.contains { $0 == word.lowercased() || word.count > 2 && $0.hasPrefix(word.lowercased()) } }
     }
 
     /// Fills in the title of each answer that does not have one.
@@ -496,6 +520,8 @@ public enum SmartBox {
         let patterns = [
             "-----BEGIN [A-Z ]*PRIVATE KEY-----", "(?i)authorization:\\s*(bearer|basic)\\s+\\S+", "\\bsk_(live|test)_[A-Za-z0-9]{6,}",
             "\\bgh[pousr]_[A-Za-z0-9]{20,}", "\\bAKIA[0-9A-Z]{16}\\b", "\\bxox[baprs]-[A-Za-z0-9-]{10,}",
+            "(?m)^\\s*(export\\s+)?[A-Z0-9_]*(PASS|PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)(_[A-Z0-9_]*)?\\s*=\\s*\\S",
+            "\\bASIA[0-9A-Z]{16}\\b", "\\bgithub_pat_\\w{40,}", "\\bglpat-[\\w-]{20,}", "\\brk_(live|test)_\\w{6,}", "\\bAIza[\\w-]{35}\\b", "\\bsk-(ant-|proj-)?[A-Za-z0-9][\\w-]{19,}", "\\bnpm_[A-Za-z0-9]{36}\\b", "\\bhf_[A-Za-z0-9]{30,}", "\\bwhsec_\\w{16,}",
             "(?i)\\b(password|passwd|secret|api[_-]?key|token)\\s*[=:]\\s*\\S{6,}", "^eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*$",
         ]
         let sample = String(s.prefix(16_384))

@@ -12,14 +12,15 @@ public struct InspectorOptions: View {
     public init(session: ToolSession) { self.session = session }
 
     public var body: some View {
-        let fields = session.visibleOptions
+        let fields = session.visibleOptions.filter { !session.optionsInRow.contains($0.key) }
         if fields.isEmpty {
-            Text("No options for the current settings").foregroundStyle(.secondary)
+            Text(session.optionsInRow.isEmpty ? "No options for the current settings" : "All of the options are under the title")
+                .foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
                 .padding().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.xl) {
-                    section("Options", fields.filter { !$0.advanced })
+                    section(session.optionsInRow.isEmpty ? "Options" : "More options", fields.filter { !$0.advanced })
                     section("Advanced", fields.filter(\.advanced))
                 }
                 .padding(Space.lg)
@@ -112,6 +113,7 @@ struct OptionsColumn: View {
 private struct OptionRow: View {
     let field: OptionField
     @Bindable var session: ToolSession
+    @FocusState private var hasFocus: Bool
 
     var body: some View {
         let value = session.binding(field.key)
@@ -129,20 +131,23 @@ private struct OptionRow: View {
                     }
                 }
             case .text(let placeholder):
-                below { TextField(field.label, text: value.string, prompt: Text(verbatim: placeholder)).textFieldStyle(.roundedBorder).font(.system(.callout, design: .monospaced)) }
+                below { QuietField(field.label, text: value.string, example: placeholder) }
             case .secret(let placeholder):
-                below { SecureField(field.label, text: value.string, prompt: Text(verbatim: placeholder)).textFieldStyle(.roundedBorder) }
+                below { QuietField(field.label, text: value.string, example: placeholder, isSecret: true) }
             case .multiline(let placeholder):
                 below {
                     TextEditor(text: value.string)
                         .font(.system(.callout, design: .monospaced))
                         .scrollContentBackground(.hidden)
+                        .withoutWritingTools()
                         .padding(Space.xs)
                         .frame(minHeight: 90, maxHeight: 180)
-                        .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+                        .focused($hasFocus)
+                        .fieldBox(hasFocus: hasFocus, height: nil)
+                        .accessibilityLabel(field.label)
                         .overlay(alignment: .topLeading) {
                             if value.wrappedValue.stringValue.isEmpty {
-                                Text(placeholder).foregroundStyle(Palette.subtle).padding(Space.sm).allowsHitTesting(false)
+                                Text(placeholder).foregroundStyle(Palette.placeholder).padding(Space.sm).allowsHitTesting(false)
                             }
                         }
                 }

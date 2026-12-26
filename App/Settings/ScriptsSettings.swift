@@ -17,7 +17,7 @@ struct ScriptsSettings: View {
                               systemImage: "folder")
                         Text(manager.isCustomFolder ? (manager.folder.path as NSString).abbreviatingWithTildeInPath
                                                     : "Default folder, inside Bitlathe's container")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(Palette.subtle)
                             .lineLimit(1).truncationMode(.middle)
                     }
                     .help(manager.folder.path)
@@ -36,7 +36,7 @@ struct ScriptsSettings: View {
             Section("Loaded scripts (\(manager.report.scripts.count))") {
                 let problems = manager.report.issues.filter(\.isFatal)
                 if manager.report.scripts.isEmpty && problems.isEmpty {
-                    Text("No scripts in this folder yet.").foregroundStyle(.secondary)
+                    Text("No scripts in this folder yet.").foregroundStyle(Palette.subtle)
                 }
                 ForEach(manager.report.scripts) { script in
                     row(symbol: script.symbol, title: script.name, detail: script.summary, url: script.url,
@@ -51,7 +51,7 @@ struct ScriptsSettings: View {
                     Button("New Script…") { manager.newScript() }
                     Button("Copy Example Scripts") { manager.installExamples() }
                     Spacer()
-                    Text("Loaded \(manager.lastReload.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(.secondary)
+                    Text("Loaded \(manager.lastReload.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(Palette.subtle)
                 }
             }
         }
@@ -62,13 +62,13 @@ struct ScriptsSettings: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) != nil ? symbol : "scroll")
                 .resizable().scaledToFit().frame(width: 17, height: 15)   // wide glyphs ("abc", "123") stay in the column
-                .frame(width: 20).foregroundStyle(issues.contains(where: \.isFatal) ? Palette.danger : Color.secondary)
+                .frame(width: 20).foregroundStyle(issues.contains(where: \.isFatal) ? Palette.danger : Palette.subtle)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Text(title).fontWeight(.medium)
-                    Text(url.lastPathComponent).font(.caption).foregroundStyle(.secondary)
+                    Text(url.lastPathComponent).font(.caption).foregroundStyle(Palette.subtle)
                 }
-                if let detail { Text(detail).font(.caption).foregroundStyle(.secondary) }
+                if let detail { Text(detail).font(.caption).foregroundStyle(Palette.subtle) }
                 ForEach(issues) { Text($0.message).font(.caption).foregroundStyle($0.isFatal ? Palette.danger : Palette.warning) }
             }
             Spacer()

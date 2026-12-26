@@ -135,7 +135,7 @@ public struct HTMLToJSXTool: DevTool {
             let prop = kv[0].trimmed()
             let val = kv[1].trimmed()
             let name = prop.hasPrefix("--") ? "'\(prop)'" : TypeModel.camel(prop)
-            if let n = Double(val) { return "\(name): \(n == n.rounded() ? String(Int(n)) : val)" }
+            if let n = Double(val) { return "\(name): \(n == n.rounded() && abs(n) < 1e15 ? String(Int(n)) : val)" }
             return "\(name): '\(val.replacingOccurrences(of: "'", with: "\\'"))'"
         }.joined(separator: ", ")
     }

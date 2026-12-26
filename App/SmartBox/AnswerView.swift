@@ -7,21 +7,42 @@ struct AnswerView: View {
     let model: SmartBoxModel
     let available: CGSize
     let jumpToError: () -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         if let shown = model.shown {
             let width = AnswerColumn.width(model: model, available: available.width)
+            let lead = Lead(model, shown, width: width)
             VStack(spacing: 0) {
                 if !model.showsInPlace { SourceSlot(model: model, available: available) }
-                AnswerHeader(model: model, shown: shown)
+                AnswerHeader(model: model, shown: shown, lead: lead)
                     .frame(width: width, height: SmartMetrics.headerHeight)
                     .padding(.top, model.showsInPlace ? Space.xs : Space.sm)
-                AnswerBody(model: model, shown: shown, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
+                if let tool = app.sharedAnswer { LeavingOptions(tool: tool).frame(width: width) }
+                AnswerBody(model: model, shown: shown, lead: lead, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .overlay(alignment: .top) { CopyFlash(model: model) }
                 AnswerFooter(model: model, shown: shown)
                     .frame(width: width, height: SmartMetrics.footerHeight)
             }
+            .environment(\.copies, model.copies)
+            // One value for another at once: letters of both on the same spot are neither.
+            .contentTransition(.identity)
+        }
+    }
+}
+
+/// Back from the tool, with the same answer: the row of its options closes, and the answer moves up into its place.
+private struct LeavingOptions: View {
+    let tool: ToolSession
+    @State private var hasLeft = false
+    var body: some View {
+        if tool.hasOptionRow {
+            OptionBar(session: tool)
+                .frame(minHeight: Layout.optionBarHeight).padding(.bottom, Space.sm)
+                .modifier(OptionRowMotion(isShown: !hasLeft))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onAppear { withAnimation(Motion.animation(Motion.options)) { hasLeft = true } }
         }
     }
 }
@@ -29,6 +50,8 @@ struct AnswerView: View {
 private struct AnswerBody: View {
     let model: SmartBoxModel
     let shown: SmartBoxModel.Shown
+    /// The answer that already stands above, in the title's place.
+    let lead: Lead?
     let width: CGFloat
     let isWide: Bool
     let jumpToError: () -> Void
@@ -42,7 +65,7 @@ private struct AnswerBody: View {
             VStack(spacing: 0) {
                 content
                 // Under every state of the answer, so that it keeps the caret whatever its filter does to the result.
-                if let session = shown.result, QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session) }
+                if let session = shown.result, QueryBar.applies(to: session.tool) { FilterStrip(model: model, session: session, width: width) }
             }
         }
     }
@@ -65,14 +88,15 @@ private struct AnswerBody: View {
                 switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
                     // One value stands on its own: the button above copies it.
-                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 ? values[0] : nil,
+                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 && lead == nil ? values[0] : nil,
                                notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
                 case .facts(let headline, let rows, let more):
-                    AnswerRows(rows, more: more, headline: headline, column: width, copy: model.copyValue)
+                    AnswerRows(lead == nil ? rows : rows.beside(headline, request: shown.request), more: more, headline: lead == nil ? headline : nil, column: width, copy: model.copyValue)
+                        .environment(\.copies, lead == nil ? model.copies : 0)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:
-                    DocumentView(model: model, session: session, output: output, isWide: isWide)
+                    DocumentView(model: model, session: session, output: output, isWide: isWide, width: width)
                         .frame(maxWidth: isWide ? .infinity : width)
                         // Already in place behind the formatted text, so ⌘E swaps one for the other without a move.
                         .background { if model.showsInPlace { original } }
@@ -105,9 +129,18 @@ private struct AnswerBody: View {
     }
 }
 
+private extension [MetaRow] {
+    /// Under an answer in the title's place: not that fact again, nor the request ("Sum: 3 + 4 × 2").
+    func beside(_ lead: String?, request: String) -> [MetaRow] {
+        var rows = self
+        if let i = rows.firstIndex(where: { $0.value == lead }) { rows.remove(at: i) }
+        return rows.filter { !($0.style == .plain && $0.value.contains(" ") && SmartBox.repeats(title: $0.value, request: request)) }
+    }
+}
+
 /// The one editor moves in here to show the document as it was pasted.
 private struct OriginalSlot: View {
-    var body: some View { Color.clear.anchorPreference(key: HomeFieldFrameKey.self, value: .bounds) { $0 } }
+    var body: some View { Color.clear.anchorPreference(key: DocumentFrameKey.self, value: .bounds) { $0 } }
 }
 
 /// Long results in the shared result view, without the strip of trivia under formatted text.
@@ -116,6 +149,7 @@ private struct DocumentView: View {
     let session: ToolSession
     let output: ToolOutput
     let isWide: Bool
+    let width: CGFloat
 
     var body: some View {
         let content = Group {
@@ -126,33 +160,29 @@ private struct DocumentView: View {
                     if model.editInPlace() { model.editorOnScreen?.insert(new, at: range) }
                 }
             } else {
-                OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config)
+                OutputContent(payload: session.currentOutputPayload ?? output.payload, output: trimmed, session: session, config: config, column: width)
             }
         }
+            .overlay(alignment: .top) { if case .text? = session.currentOutputPayload, ResultViewRegistry.builder(for: session.tool.id) == nil { CopiedText(text: session.outputText, config: config, isWide: isWide) } }
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
             .padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
             .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         if hasFacts {
-            // A text and what there is to know about it (a decoded JWT), side by side when there is room.
-            GeometryReader { geo in
-                let isRoomy = geo.size.width >= SmartMetrics.columnWidth
-                let side = isRoomy ? min(geo.size.width * 0.46, SmartMetrics.columnWidth * 0.75) : geo.size.width
-                let layout = isRoomy ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-                layout {
-                    content
-                    AnswerRows(output.metadata, column: max(side - Space.xl * 2, 1), copy: model.copyValue)
-                        .frame(width: side, height: isRoomy ? nil : geo.size.height * 0.45)
-                }
-            }
+            // Facts this answer cannot do without, and a text in the column it was asked in, stay in that column.
+            TextWithFacts(output.metadata, copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
         } else {
-            content
+            // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
+            content.padding(.leading, isWide || !isTextView ? 0 : -5)
+                .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         }
     }
 
-    private var hasFacts: Bool {
-        guard case .text = output.payload, session.selectedFacet == nil, ResultViewRegistry.builder(for: session.tool.id) == nil else { return false }
-        return !MetadataStrip.fits(output.metadata)
+    private var isTextView: Bool {
+        guard case .text = session.currentOutputPayload ?? output.payload else { return false }
+        return ResultViewRegistry.builder(for: session.tool.id) == nil
     }
+
+    private var hasFacts: Bool { PageColumn.isPair(session) }
 
     private var trimmed: ToolOutput {
         guard case .text = output.payload else { return output }
@@ -170,7 +200,26 @@ private struct DocumentView: View {
         }
         // Lines picked out of a log have other numbers there than here.
         if session.outputLanguage == .log, session.outputText != session.inputText { c.lineNumbers = false; c.horizontalInset = isWide ? Space.xl - 5 : 0 }
-        return c
+        return hasFacts ? c.inPair : c
+    }
+}
+
+/// The tint over a copied text, as tall as the text is or as far as it can be seen.
+private struct CopiedText: View {
+    let text: String
+    let config: EditorConfig
+    let isWide: Bool
+    var body: some View {
+        GeometryReader { geo in
+            // The letters start here, and the tint a little before them.
+            let left = config.horizontalInset + 5
+            Color.clear
+                .frame(width: max(geo.size.width - left - (isWide ? Space.xl : 0), 1),
+                       height: min(SourceLayout.height(of: text, config: config, width: geo.size.width) - config.verticalInset * 2, geo.size.height - config.verticalInset - Space.sm))
+                .tintedWhenCopied()
+                .offset(x: left, y: config.verticalInset)
+        }
+        .allowsHitTesting(false)
     }
 }
 
@@ -179,9 +228,10 @@ private struct DocumentView: View {
 private struct FilterStrip: View {
     let model: SmartBoxModel
     let session: ToolSession
+    let width: CGFloat
     var body: some View {
         let open = model.showsFilter || !session.option("query").stringValue.isEmpty
-        QueryBar(session: session)
+        QueryBar(session: session, column: width)
             .frame(height: open ? nil : 0, alignment: .top)
             .clipped()
             .opacity(open ? 1 : 0)
@@ -191,33 +241,25 @@ private struct FilterStrip: View {
     }
 }
 
-/// A breath of the accent colour over the answer when it is copied, so the eye sees what went.
-private struct CopyFlash: View {
-    let model: SmartBoxModel
-    @State private var strength = 0.0
-    var body: some View {
-        Palette.accent.opacity(strength)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onChange(of: model.copiedRow) { _, row in
-                guard row == SmartBoxModel.wholeAnswer, Motion.animation() != nil else { return }
-                strength = 0.09
-                withAnimation(.easeOut(duration: Motion.normal * 2)) { strength = 0 }
-            }
-    }
-}
-
 /// A request for a tool that needs its own screen.
 private struct OpenToolInvitation: View {
     let action: SmartBox.Action
     let open: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: Space.lg) {
-            Text(action.tool.summary).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(action.awaitsTwoTexts ? "Paste one text and then the other. The differences are marked side by side." : action.tool.summary).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: Space.md) {
                 Button("Open \(action.tool.name)", action: open)
-                    .buttonStyle(.borderedProminent).tint(Palette.accent).controlSize(.large)
+                    .buttonStyle(MainButtonStyle())
                 Keycap("↩")
+                if action.awaitsTwoTexts {
+                    HStack(spacing: Space.sm) {
+                        Keycap("⌘V")
+                        Text("Paste the first text").font(.callout).foregroundStyle(.secondary)
+                    }
+                    .padding(.leading, Space.md)
+                    .accessibilityElement(children: .combine)
+                }
             }
         }
         .padding(.top, Space.sm)

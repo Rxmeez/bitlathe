@@ -8,6 +8,10 @@ public enum Spoken {
 
     public static func answer(_ title: String, _ session: ToolSession?, error: ToolError? = nil) -> String {
         if let error = error ?? session?.mistake { return "\(title). \(error.message)" }
+        // Not read out to the room: that it is one is enough, and it is there to be read.
+        if let session, session.tool.historyEnabledByDefault == false || SmartBox.looksSecret(session.inputText) || SmartBox.looksSecret(session.outputText) {
+            return "\(title). Contains a secret"
+        }
         let text = session?.copyPayload?.text?.tellingLine ?? ""
         let fact = session?.output?.metadata.first { !$0.isHeading }.map { "\($0.label): \($0.value)" } ?? ""
         let line = text.isEmpty ? fact : text

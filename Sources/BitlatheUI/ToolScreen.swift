@@ -95,7 +95,9 @@ public struct QueryBar: View {
     @Bindable var session: ToolSession
     @FocusState private var focused: Bool
 
-    public init(session: ToolSession) { self.session = session }
+    let column: CGFloat?
+    /// `column`: what it lines up with, in the middle. The line above it runs from edge to edge.
+    public init(session: ToolSession, column: CGFloat? = nil) { self.session = session; self.column = column }
 
     public static func applies(to tool: AnyTool) -> Bool {
         tool.optionFields.contains { field in
@@ -116,8 +118,9 @@ public struct QueryBar: View {
         HStack(spacing: Space.sm) {
             Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(query.isEmpty ? Palette.subtle : Palette.accent)
                 .accessibilityHidden(true)
-            TextField(placeholder, text: binding)
+            TextField("", text: binding)
                 .textFieldStyle(.plain)
+                .placeholder(placeholder, isShown: query.isEmpty)
                 .font(.system(.callout, design: .monospaced))
                 .autocorrectionDisabled()
                 .focused($focused)
@@ -155,7 +158,9 @@ public struct QueryBar: View {
             Text("⌘/").font(.caption2.monospaced()).foregroundStyle(Palette.subtle)
                 .help("Jump to the filter")
         }
-        .padding(.horizontal, Space.lg)
+        .frame(maxWidth: column ?? .infinity)
+        .padding(.horizontal, column == nil ? Space.xl : 0)
+        .frame(maxWidth: .infinity)
         .frame(height: Layout.optionBarHeight)
         .overlay(alignment: .top) { Rectangle().fill(Palette.edge).frame(height: 1) }
         .background(

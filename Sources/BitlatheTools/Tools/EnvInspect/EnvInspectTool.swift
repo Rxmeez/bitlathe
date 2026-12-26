@@ -11,7 +11,7 @@ public struct EnvInspectTool: DevTool {
     public static let io = ToolIO.text(.dotenv, .json)
     public static let samples = [ToolSample("Sample .env", "# Database\nDATABASE_URL=postgres://user:pass@localhost:5432/app\nAPI_KEY=sk_live_51Hxxxxxxxxxxxxxxxxxxxxxx\nDEBUG=true\nPORT=3000\nMESSAGE=\"Hello ${USER}\"\nEMPTY=\nPORT=3001\nbad key=1\nexport NODE_ENV=production")]
     public static let optionFields: [OptionField] = [
-        .picker("output", "Convert to", [.init("json", "JSON"), .init("docker", "docker run --env"), .init("compose", "Compose environment:"), .init("shell", "export …"), .init("k8s", "Kubernetes Secret"), .init("k8sconfig", "Kubernetes ConfigMap"), .init("dotenv", "Normalised .env"), .init("github", "GitHub Actions env")], default: "json"),
+        .picker("output", "Show as", [.init("json", "JSON"), .init("values", "Names and values"), .init("docker", "docker run --env"), .init("compose", "Compose environment:"), .init("shell", "export …"), .init("k8s", "Kubernetes Secret"), .init("k8sconfig", "Kubernetes ConfigMap"), .init("dotenv", "Normalised .env"), .init("github", "GitHub Actions env")], default: "json"),
         .toggle("mask", "Hide secrets on screen", default: true, help: "Only on screen: Copy and Save always give the real values"),
         .toggle("expand", "Expand ${VAR} references", default: true),
         .text("secretName", "Secret name", placeholder: "app-secrets", default: "app-secrets", visibleWhen: ("output", ["k8s", "k8sconfig"])),
@@ -36,7 +36,15 @@ public struct EnvInspectTool: DevTool {
         public var literal = false
     }
 
-    static let secretPattern = "(?i)(secret|password|passwd|pwd|token|api[_-]?key|private[_-]?key|auth|credential|access[_-]?key|client[_-]?secret|signing|salt|dsn|connection[_-]?string|_url$|^url$)"
+    /// Names that mean something to hide. Hiding a harmless value costs a click, showing a password cannot be undone.
+    static let secretPattern = "(?i)(secret|password|passwd|passphrase|pwd|pass$|(^|[_.-])pass[_.-]|token|(^|[_.-])keys?$|api[_-]?key|private[_-]?key|encryption[_-]?key|auth(?!or)|credential|access[_-]?key|signing|salt|dsn|cookie|webhook|connection[_-]?string|_url$|^url$)"
+    /// Values that are keys or tokens whatever they are called.
+    static let secretValuePattern = "^((sk|pk|rk|ghp|gho|ghs|xox[abprs]|AKIA|ASIA|AIza|ya29)[_-]?[A-Za-z0-9]{8,}|(sk|pk|rk)_(live|test)_|github_pat_|glpat-|npm_[A-Za-z0-9]{8,}|eyJ[\\w-]+\\.|-----BEGIN [A-Z ]*PRIVATE KEY)|://[^/:@]*:[^@/]+@"
+
+    static func isSecret(_ key: String, _ value: String) -> Bool {
+        guard !value.isEmpty else { return false }
+        return key.range(of: secretPattern, options: .regularExpression) != nil || value.range(of: secretValuePattern, options: .regularExpression) != nil
+    }
 
     public static func parse(_ text: String) -> (entries: [Entry], warnings: [(line: Int, message: String)]) {
         var entries: [Entry] = []
@@ -87,8 +95,7 @@ public struct EnvInspectTool: DevTool {
                 if value.contains(" "), !value.hasPrefix("`") { warnings.append((lineNo, "Unquoted value with spaces for \(key); quote it")) }
             }
             rawValue = ""
-            let isSecret = key.range(of: secretPattern, options: .regularExpression) != nil || value.range(of: "^(sk|pk|rk|ghp|gho|xox[abp]|AKIA|AIza|ya29)[_-]?[A-Za-z0-9]{8,}", options: .regularExpression) != nil
-                || value.range(of: "://[^/:@]+:[^@/]+@", options: .regularExpression) != nil
+            let isSecret = isSecret(key, value)
             if let dup = entries.firstIndex(where: { $0.key == key }) {
                 warnings.append((lineNo, "Duplicate key \(key) (first defined on line \(entries[dup].line)); last value wins"))
                 entries.remove(at: dup)
@@ -140,8 +147,20 @@ public struct EnvInspectTool: DevTool {
     }
 
     public static func mask(_ v: String) -> String {
-        guard v.count > 8 else { return String(repeating: "•", count: max(v.count, 4)) }
+        // Of an address with a password in it, the rest is what one looks for. A query may hold a key of its own.
+        if !v.contains("?"), let r = v.range(of: "(?<=://)[^/:@]*:[^@/]+(?=@[^@]*$)", options: .regularExpression) {
+            return v[..<r.lowerBound] + (v[r].split(separator: ":", omittingEmptySubsequences: false).first ?? "") + ":••••" + v[r.upperBound...]
+        }
+        // The ends help to tell long keys apart. Of a password they would give away half.
+        guard v.count >= 24 else { return String(repeating: "•", count: min(max(v.count, 4), 12)) }
         return v.prefix(3) + String(repeating: "•", count: min(v.count - 6, 12)) + v.suffix(3)
+    }
+
+    /// The first line as it can be shown where nobody asked to see it. Nil when there is nothing in it to hide.
+    public static func maskedFirstLine(of text: String) -> String? {
+        let sample = String(text.prefix(4000)), first = String(sample.prefix { !$0.isNewline })
+        guard let entry = parse(sample).entries.first(where: { $0.line == 1 }) ?? parse(first).entries.first, entry.isSecret, let eq = first.firstIndex(of: "=") else { return nil }
+        return String(first[...eq]) + String(mask(entry.value).prefix { !$0.isNewline })
     }
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
@@ -156,19 +175,28 @@ public struct EnvInspectTool: DevTool {
             if masks, e.isSecret { e.value = Self.mask(e.value) }
             return e
         }
+        // Names and values: read from the list, copied as the file they came from.
+        if options.output == "values" {
+            var result = ToolOutput(.none, metadata: display.map { e in
+                MetaRow(e.key, e.value.isEmpty ? "(empty)" : e.value, style: .mono, copy: entries.first { $0.key == e.key }?.value ?? e.value)
+            }, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
+            result.whole = .text(text)
+            return result
+        }
         let (out, lang) = Self.write(display, as: options.output, name: options.secretName, masked: masks)
         let secrets = entries.filter(\.isSecret).count
         var rows = [MetaRow("Variables", "\(entries.count)"), MetaRow("Secrets detected", "\(secrets)", style: secrets > 0 ? .warning : .plain)]
-        for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value + (e.isSecret ? "  🔒" : ""), style: .mono, copy: real.value)) }
-        var annotations: [Annotation] = []
-        for w in warns {
-            let start = text.utf16Offset(line: w.line)
-            let end = text.utf16Offset(line: w.line + 1)
-            annotations.append(Annotation(.input, range: start..<max(start + 1, end - 1), style: .warning, tooltip: w.message))
-        }
-        var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: annotations, warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
+        for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value, style: .mono, copy: real.value)) }
+        var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
         if masks { result.whole = .text(Self.write(entries, as: options.output, name: options.secretName, masked: false).text) }
         return result
+    }
+
+    private static func annotations(_ warnings: [(line: Int, message: String)], in text: String) -> [Annotation] {
+        warnings.map { w in
+            let start = text.utf16Offset(line: w.line), end = text.utf16Offset(line: w.line + 1)
+            return Annotation(.input, range: start..<max(start + 1, end - 1), style: .warning, tooltip: w.message)
+        }
     }
 
     /// The variables in the chosen form. `masked` says their secrets are already hidden, which Base64 would undo.
@@ -198,12 +226,12 @@ public struct EnvInspectTool: DevTool {
     public static func detect(_ s: String) -> DetectionScore? {
         let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
         // One assignment counts when the name cannot be anything else: DATABASE_URL=…, export NODE_ENV=…
-        if lines.count == 1 { return lines[0].range(of: "^(export [A-Za-z_][A-Za-z0-9_]*|[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,})=\\S", options: .regularExpression) != nil ? DetectionScore(0.8, ".env variables") : nil }
+        if lines.count == 1 { return lines[0].range(of: "^(export [A-Za-z_][A-Za-z0-9_]*|[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,})=\\S", options: .regularExpression) != nil ? DetectionScore(0.8, ".env variables", options: ["output": .string("values")]) : nil }
         guard lines.count >= 2 else { return nil }
         let kv = lines.filter { $0.range(of: "^(export )?[A-Z][A-Z0-9_]*=", options: .regularExpression) != nil }.count
-        if kv >= 2 && kv * 10 >= lines.count * 7 { return DetectionScore(0.9, ".env variables") }
+        if kv >= 2 && kv * 10 >= lines.count * 7 { return DetectionScore(0.9, ".env variables", options: ["output": .string("values")]) }
         // server.port=8080, one per line (Java properties, lower-case .env files). Sections make it an INI file.
         let settings = lines.filter { $0.range(of: "^(export )?[A-Za-z_][\\w.-]*=\\S*( .*)?$", options: .regularExpression) != nil }.count
-        return settings == lines.count ? DetectionScore(0.75, "Settings") : nil
+        return settings == lines.count ? DetectionScore(0.75, "Settings", options: ["output": .string("values")]) : nil
     }
 }

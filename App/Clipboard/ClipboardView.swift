@@ -33,15 +33,17 @@ struct ClipboardView: View {
         HStack(spacing: Space.md) {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Clipboard").font(Typography.title)
-                Text("Developer formats you copied, kept on this Mac only").font(.caption).foregroundStyle(.secondary)
+                Text("Developer formats you copied, kept on this Mac only").font(.caption).foregroundStyle(Palette.subtle)
             }
             Spacer()
             HStack(spacing: Space.xs) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search clipboard", text: $query).textFieldStyle(.plain)
+                Image(systemName: "magnifyingglass").foregroundStyle(Palette.subtle)
+                TextField("", text: $query).textFieldStyle(.plain)
+                    .placeholder("Search clipboard", isShown: query.isEmpty)
+                    .accessibilityLabel("Search clipboard")
                 if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .buttonStyle(.plain).foregroundStyle(.secondary).accessibilityLabel("Clear search")
+                        .buttonStyle(.plain).foregroundStyle(Palette.subtle).accessibilityLabel("Clear search")
                 }
             }
             .padding(.horizontal, Space.sm)
@@ -88,7 +90,7 @@ struct ClipboardView: View {
             .scrollContentBackground(.hidden)
             .overlay(alignment: .bottom) {
                 Text("\(entries.count) item\(entries.count == 1 ? "" : "s")")
-                    .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.caption).foregroundStyle(Palette.subtle).monospacedDigit()
                     .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
                     .background(.regularMaterial, in: Capsule())
                     .padding(Space.md)
@@ -127,7 +129,7 @@ private struct ClipboardRow: View {
                 if let icon = source?.icon {
                     Image(nsImage: icon).resizable().interpolation(.high)
                 } else {
-                    Image(systemName: "app.dashed").resizable().scaledToFit().padding(4).foregroundStyle(.secondary)
+                    Image(systemName: "app.dashed").resizable().scaledToFit().padding(4).foregroundStyle(Palette.subtle)
                 }
             }
             .frame(width: 28, height: 28)
@@ -147,13 +149,13 @@ private struct ClipboardRow: View {
                             .background(Color.accentColor.opacity(0.12), in: Capsule())
                             .foregroundStyle(Color.accentColor)
                     }
-                    Text(meta(source?.name)).font(.caption).foregroundStyle(.secondary)
+                    Text(meta(source?.name)).font(.caption).foregroundStyle(Palette.subtle)
                 }
             }
 
             Button { monitor.delete(entry) } label: { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Palette.subtle)
                 .opacity(hovering ? 1 : 0)
                 .help("Delete this item")
                 .accessibilityLabel("Delete")

@@ -21,7 +21,7 @@ public enum Readable {
     public static func whole(_ n: UInt64) -> String { n.formatted(.number.locale(locale)) }
 
     /// "1 day", "3 days", "1,024 bytes".
-    public static func count(_ n: Int, _ one: String) -> String { "\(whole(n)) \(one)\(abs(n) == 1 ? "" : "s")" }
+    public static func count(_ n: Int, _ one: String) -> String { "\(whole(n)) \(one)\(n.magnitude == 1 ? "" : "s")" }
 
     private static func write(_ d: Double, grouped: Bool) -> String {
         guard d.isFinite else { return d.isNaN ? "not a number" : d < 0 ? "-∞" : "∞" }

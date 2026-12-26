@@ -101,19 +101,20 @@ public struct JWTTool: DevTool {
             for (k, v) in claims {
                 let doc = Self.claimDocs[k]
                 var value: String
+                var style = MetaRow.Style.mono
                 switch k {
                 case "exp", "nbf", "iat", "auth_time", "updated_at":
                     value = "\(XMLJSON.scalar(v)) → \(Self.describeTime(v))"
                     if k == "exp", let t = v.doubleValue {
-                        if t < now { value += "  ⚠️ EXPIRED"; warnings.append("Token expired \(UnixTimeTool.relative(Date(timeIntervalSince1970: t)))") }
-                        else { value += "  ⏳ expires in \(Readable.duration((t - now).rounded()))" }
+                        if t < now { value += ", expired"; style = .danger; warnings.append("Token expired \(UnixTimeTool.relative(Date(timeIntervalSince1970: t)))") }
+                        else { value += ", expires in \(Readable.duration((t - now).rounded()))" }
                     }
                     if k == "nbf", let t = v.doubleValue, t > now + 60 { warnings.append("Token is not valid yet (nbf is in the future)") }
                     if k == "iat", let t = v.doubleValue, t > now + 300 { warnings.append("It says it was issued in the future: one of the two clocks may be wrong") }
                 default:
                     value = v.stringValue ?? JSONSerializer.string(v, options: .minified)
                 }
-                rows.append(MetaRow(k + (doc.map { " · \($0)" } ?? ""), value, style: .mono))
+                rows.append(MetaRow(k + (doc.map { " · \($0)" } ?? ""), value, style: style))
             }
             if claims.first(where: { $0.key == "exp" }) == nil { warnings.append("No exp claim: the token never expires") }
         }

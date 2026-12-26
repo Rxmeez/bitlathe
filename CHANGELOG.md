@@ -5,8 +5,27 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-26
+
+
+Tool screens that look like the home page, and wrong results put right.
+
 ### Added
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
+- **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
+- **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
+- **`⌘K` knows the app's own commands**, with their shortcuts: New Pipeline, Scratchpad, Zoom, Clipboard History and the rest of the menus.
+- **A key that stands twice in a JSON object is named**, with the value most programs will read. Both stay in the text.
+- **Pick from data in plain words.** With a CSV or JSON: `only rows where age > 30 as json`, `keys only`, `just name and email`. With lines: `lines containing error`, `replace foo with bar`. The title says what was picked: "2 of 3 rows, age over 30, as JSON".
+- **Lists on one line are lists.** `userId, createdAt, isActive to snake case` gives three names.
+- **Several answers to one question.** `5 miles in km and metres`, `4pm in tokyo and sydney`, `2 gb in mb and kb`, `#ff8800 in rgb and hsl`, `md5 and sha256 of hello`: each is shown in your order, and Copy takes them all. `180 cm in feet and inches` is one length, 5 ft 10.87 in.
+- **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
+- **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
+- **`03/04/2026` can be two dates.** Your Mac's region decides which comes first, the answer says how the date was read, and the other reading is the next choice (`⌘2`).
+- **Find.** `⌘F`, `⌘G` and `⇧⌘G` search the text on screen, in answers, sources, tools, comparisons and pages, however large.
+- **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
+- **VoiceOver says the answer** once you pause: its title and first line, or only that it holds a secret. It also says the row the arrows move to, in `⌘K` and among the choices.
+- **Increase Contrast** gives darker text, and borders to fields and to what is chosen.
 
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
@@ -17,9 +36,43 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **Long texts keep their colours**, however many megabytes.
 - **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions.
 - **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
+- **An `.env` file is a list of names and values**, with secrets hidden, `DB_PASS` too, also in the folded source above. Copy gives the file as it is; JSON is `⌘2`.
+- **One family of controls.** Menus, segments, fields and numbers in the options look alike and work from the keyboard, and every main button is the same.
+- **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
+- **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
+- **A colour shows its swatch** on the home page as well.
+- **One field.** What you type on the home page slides to the top and stays the same field. Screens change without lying on top of each other, and Copy tints only what was copied.
+- **The answer comes first.** A title that only repeated your request is gone.
+- **An answer has to match its title.** If the number a tool worked with is not the one in your question, the box says it is not sure.
+- **A condition is not dropped.** Any part of a request that a tool passes over ("only rows where age > 30", "comma separated", "and sum them") is named: the row says "Not done:" with those words before you choose it, and the result keeps the note. A QR code for an address holds only the address.
+- **It says what it can't do.** `is github down` gets "Bitlathe works offline", `translate this into french` "Bitlathe can't translate languages", and other requests that no tool fits "No tool here does that". A hash can't be reversed, so the box offers to check a password against it.
+- **A tool opens with what you said.** `replace foo with bar`, `10 random numbers between 1 and 6` and a hash to check are filled in.
+- **A number that can be read two ways is offered both ways:** `hex of 101 in binary` lists "101 read as hex" and "101 read as binary".
+- **Keys are named.** An AWS access key ID is called that, with a fingerprint and a comparison before anything else.
+- **`Tab` moves to Copy, the options and the rest**, and back to the text. It indents only in a source of several lines that you are writing in. `⌃Tab` always moves.
+- **In a small window the inspector makes room** for the tool, so nothing is cut off.
+- **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
+- **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
+- **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.
+- **The ERB, Blade and other template formatters** keep all of your code. Some of it could be replaced by a made-up tag.
+- **Minifying keeps the meaning.** `.card :hover` became `.card:hover`, `calc(1px + 2px)` lost its spaces, and HTML could join two words.
+- **No more crashes on the largest numbers**, in Number Base, MessagePack and CBOR, and in the box.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
+- Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
+- Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
+- Argon2id and scrypt hashes are written the standard way, which PHP and others accept. Hashes made before still verify.
+- Sort JSON Keys keeps long numbers to the last digit. YAML and TOML keep their values on the way to JSON and back.
+- A file that is one very long line, such as minified JSON, no longer holds up the window. 5 MB opens.
+- `Tab` no longer adds spaces to an answer.
+- `Esc` closes the welcome, `Return` presses the button of the Quick Panel when it has no answer, and the Window menu lists Scratchpad once.
+- The Quick Panel says what is wrong with JSON that ends in a comma. Settings opens from the menu bar icon on every macOS.
+- A folded pipeline step shows more of its result than a bracket.
+
+### Good to know
+
+- Known and being fixed: cURL to code can leave out file uploads and logins. Text Diff calls two texts identical when an accented letter is stored in two ways. SVG and JSX conversion can lose parts of unusual files.
 
 ## [0.2.0] - 2026-12-25
 
@@ -102,7 +155,8 @@ what you pasted and what you probably want done with it.
 - Bitlathe is not notarised by Apple. The first time you open it, allow it in System Settings › Privacy & Security › Open Anyway. Updates install themselves after that.
 - Everything runs locally. Bitlathe sends nothing anywhere.
 
-[Unreleased]: https://github.com/Rxmeez/bitlathe/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Rxmeez/bitlathe/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Rxmeez/bitlathe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rxmeez/bitlathe/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Rxmeez/bitlathe/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Rxmeez/bitlathe/releases/tag/v0.1.0

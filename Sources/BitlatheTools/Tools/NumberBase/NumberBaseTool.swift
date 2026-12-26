@@ -12,19 +12,28 @@ public struct NumberBaseTool: DevTool {
     public static let optionFields: [OptionField] = [
         .picker("inputBase", "From", [.init("auto", "Auto (0x, 0b, 0o prefixes)"), .init("2", "Binary"), .init("8", "Octal"), .init("10", "Decimal"), .init("16", "Hex"), .init("32", "Base 32"), .init("36", "Base 36"), .init("roman", "Roman numerals"), .init("custom", "Custom")], default: "auto"),
         .stepper("customBase", "Custom base", min: 2, max: 36, default: 7, visibleWhen: ("inputBase", ["custom"])),
+        .stepper("showBase", "Also show base", min: 2, max: 36, default: 36, advanced: true),
         .picker("bits", "Width", [.init("auto", "Auto"), .init("8", "8-bit"), .init("16", "16-bit"), .init("32", "32-bit"), .init("64", "64-bit")], default: "auto"),
         .toggle("grouping", "Group digits", default: true),
+        EachItem.field,
     ]
     public struct Options: ToolOptions {
         public var inputBase = "auto"
         public var customBase = 7
+        /// Another base to write the number in, beside the usual ones.
+        public var showBase = 36
         public var bits = "auto"
         public var grouping = true
+        public var each = ""
         public init() {}
     }
     public init() {}
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
+        if let list = try await EachItem.output(input.text, row: options.each, read: { item in
+            var one = options; one.each = ""
+            return try await run(ToolInput(text: item), options: one)
+        }) { return list }
         var text = input.text.trimmed().replacingOccurrences(of: "_", with: "").replacingOccurrences(of: " ", with: "").replacingOccurrences(of: ",", with: "")
         guard !text.isEmpty else { throw ToolError.emptyInput }
         var negative = false
@@ -67,7 +76,7 @@ public struct NumberBaseTool: DevTool {
         if !negative, bits < 64, magnitude >= UInt64(1) << UInt64(bits) { throw ToolError("\(magnitude) does not fit in \(bits) bits") }
         let mask: UInt64 = bits >= 64 ? .max : (UInt64(1) << UInt64(bits)) - 1
         let twos: UInt64 = negative ? (~magnitude &+ 1) & mask : magnitude
-        let signedValue: Int64 = negative ? -Int64(magnitude) : (bits < 64 && magnitude >> UInt64(bits - 1) == 1 ? Int64(magnitude) - Int64(1 << UInt64(bits)) : Int64(bitPattern: magnitude))
+        let signedValue: Int64 = negative ? Int64(bitPattern: ~magnitude &+ 1) : (bits < 64 && magnitude >> UInt64(bits - 1) == 1 ? Int64(magnitude) - Int64(1 << UInt64(bits)) : Int64(bitPattern: magnitude))
 
         func fmt(_ v: UInt64, _ radix: Int, group: Int, pad: Int = 0) -> String {
             // A decimal number is written as people write one: 3,735,928,559.
@@ -93,7 +102,9 @@ public struct NumberBaseTool: DevTool {
             MetaRow("Base 32", prefix + fmt(magnitude, 32, group: 0), style: .mono),
             MetaRow("Base 36", prefix + fmt(magnitude, 36, group: 0), style: .mono),
         ]
-        if options.inputBase == "custom" { rows.append(MetaRow("Base \(base)", prefix + fmt(magnitude, base, group: 0), style: .mono)) }
+        for other in options.inputBase == "custom" ? [base, options.showBase] : [options.showBase] where (2...36).contains(other) && ![2, 8, 10, 16].contains(other) && !rows.contains(where: { $0.label == "Base \(other)" }) {
+            rows.append(MetaRow("Base \(other)", prefix + fmt(magnitude, other, group: 0), style: .mono))
+        }
         if !negative, magnitude <= 3999, let numeral = Roman.write(Int(magnitude)) { rows.append(MetaRow("Roman numeral", numeral, style: .mono)) }
         rows.append(MetaRow("Read as", isRoman ? "Roman numeral" : [2: "Binary", 8: "Octal", 10: "Decimal", 16: "Hex"][base] ?? "Base \(base)"))
         rows.append(MetaRow("Width", "\(bits)-bit"))

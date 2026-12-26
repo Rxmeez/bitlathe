@@ -3,6 +3,7 @@ import AppKit
 import Observation
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// State behind the Smart Box: the text in the box, what it was recognised as, the ranked actions, and the tool
 /// session that runs the chosen action. Accepting a result (copy, replace, open) teaches the ranking.
@@ -20,6 +21,8 @@ final class SmartBoxModel {
         let action: SmartBox.Action
         let session: ToolSession?
         let chain: ToolSession?
+        /// The text it answers, for a title that is not to repeat it.
+        var request = ""
         var result: ToolSession? { chain ?? session }
         @MainActor var error: ToolError? { SmartBoxModel.mistake(in: session) ?? SmartBoxModel.mistake(in: chain) }
     }
@@ -50,11 +53,11 @@ final class SmartBoxModel {
     private(set) var holdsChoices = false
     /// What the model thinks unrecognised text is ("Server log"). A guess, and shown as one.
     private(set) var modelLabel: String?
-    /// The highlighted row on the "not sure" screen. `lateRow` is the place kept above the list.
+    /// The highlighted row on the "not sure" screen. `lateRow` is the one under the list.
     private(set) var highlighted = 0
     static let lateRow = -1
-    /// The choices came up before the model had answered. Its answer has a place of its own above them, so that no row, and
-    /// no number beside one, changes under a finger about to press it.
+    /// The choices came up before the model had answered. Its answer has a place of its own under them, so that no row, and
+    /// no number beside one, moves or changes under a finger about to press it.
     private(set) var late: Late?
     enum Late: Equatable { case asking, found(SmartBox.Action), nothing }
     /// The person said the guess was wrong, so the choices show even though there is an answer.
@@ -87,6 +90,8 @@ final class SmartBoxModel {
     /// What was just copied, for the tick on the button that did it. -1 is the whole answer, otherwise a row.
     private(set) var copiedRow: Int?
     static let wholeAnswer = -1
+    /// Goes up with every copy of the whole answer, for the tint over what went.
+    private(set) var copies = 0
 
     /// Replaces the editor's text as one step that ⌘Z can undo. Set by the view while there is an editor.
     @ObservationIgnored var replaceInEditor: ((String) -> Bool)?
@@ -150,7 +155,23 @@ final class SmartBoxModel {
     /// Worth a quiet "Not right?": a guess of ours, or of the on-device model, that the person has not confirmed.
     var isGuess: Bool { !userChose && (showsModelPick || analysis?.certainty == .likely) }
 
+    /// The answer stands where its title would, as that title would only say the request again.
+    var answerLeads: Bool {
+        guard let shown, let title = shown.action.headline, analysis?.kind == .command, !isGuess, shown.action.correction == nil, shown.action.unmet == nil,
+              shown.chain == nil, shown.result?.output?.warnings.isEmpty != false else { return false }
+        return SmartBox.repeats(title: title, request: shown.request)
+    }
+
     /// The answer is the source itself, tidied, and the source came in one piece: show the document once.
+    /// The first line of an .env file that was pasted, with the secret in it hidden. Nil when none is there to hide.
+    var maskedFirstLine: String? {
+        guard screen == .answer, !isTyped, shown?.action.tool.id == EnvInspectTool.id else { return nil }
+        if maskedLine?.text != text { maskedLine = (text, EnvInspectTool.maskedFirstLine(of: text)) }
+        return maskedLine?.line
+    }
+    /// Asked for several times in every redraw.
+    @ObservationIgnored private var maskedLine: (text: String, line: String?)?
+
     var showsInPlace: Bool { !isTyped && shown?.action.formatsInPlace == true }
 
     /// The session whose output is the final result (the second step for chains).
@@ -177,6 +198,8 @@ final class SmartBoxModel {
         return .image(data, format)
     }
     var canAccept: Bool { screen == .answer && (showsEdited || error == nil && (!resultText.isEmpty || resultImage != nil)) }
+    /// The answer to the latest text is on its way, and Copy waits for it. The button stays as it is for that moment.
+    var isComing: Bool { screen == .answer && mistake == nil && !isCurrent && shown.map { $0.result?.outputText.isEmpty == false } == true }
     /// Stops at the first visible character: this is asked on every redraw, and the box may hold megabytes.
     var isEmpty: Bool { !text.contains { !$0.isWhitespace } }
     var error: ToolError? { Self.mistake(in: session) ?? Self.mistake(in: chainSession) }
@@ -405,7 +428,8 @@ final class SmartBoxModel {
             dropSessions()       // nothing is run, or remembered, on a guess
             pending = nil
             // Ways to finish the request are on screen: it is not whole yet, and a guess would take them away.
-            if completions.isEmpty { askModel(about: result) } else { stopAsking() }
+            if completions.isEmpty, result.refusal == nil { askModel(about: result) } else { stopAsking() }
+            if completions.isEmpty, !mayAskModel { showNoTool(for: snapshot) }
         } else if !userChose, let query = overlookedRequest(in: snapshot, result) {
             // What is known is shown at once. The model may only add to it.
             stopAsking()
@@ -480,18 +504,40 @@ final class SmartBoxModel {
                         self?.late = .asking
                     }
                 }
-                let pick = await Self.pick(for: request, in: snapshot, about: result, tools: tools, timeout: 6)
+                let (pick, isDone) = await Self.answer(to: request, in: snapshot, about: result, tools: tools, timeout: 6)
                 slow.cancel()
                 guard !Task.isCancelled, let self, self.text == snapshot else { return }
                 withAnimation(Motion.animation(Motion.normal)) {
                     self.stopAsking()
-                    if self.late != nil { self.showLate(pick?.action) } else if let pick { self.show(pick, for: request.request, about: result) }
+                    if pick == nil, isDone { self.showNoTool(for: snapshot) }
+                    if self.late != nil { self.showLate(pick?.action, for: request.request) } else if let pick { self.show(pick, for: request.request, about: result) }
                 }
             } else if let identify, let reply = await ModelAdvisor.ask(identify), !Task.isCancelled, let self, self.text == snapshot,
                       let label = SmartBox.Advisor.identification(fromReply: reply, query: identify), self.screen == .unsure, !self.isReconsidering {
                 withAnimation(Motion.animation(Motion.normal)) { self.modelLabel = label }
             }
         }
+    }
+
+    /// The pick, and whether the model has spoken at all. One that never answered has not said that there is no tool.
+    private static func answer(to query: SmartBox.Advisor.Query, in snapshot: String, about result: SmartBox.Analysis, tools: [AnyTool], timeout: TimeInterval) async -> (pick: SmartBox.Advisor.Pick?, isDone: Bool) {
+        let deadline = Date().addingTimeInterval(timeout)
+        var hasReply = false
+        let pick = await SmartBox.Advisor.pick(for: query, in: snapshot, analysis: result, tools: tools) { query in
+            let left = deadline.timeIntervalSinceNow
+            let reply = left > 0.2 ? await ModelAdvisor.ask(query, timeout: left) : nil
+            hasReply = reply != nil
+            return reply
+        }
+        return (pick, hasReply)
+    }
+
+    /// Nothing here does what was asked: said in the title. Choices that are already on screen stay where they are.
+    private func showNoTool(for snapshot: String) {
+        guard let a = analysis, !isInUse else { return }
+        let refused = SmartBox.Advisor.withNoTool(a, for: snapshot, tools: ToolRegistry.shared.tools)
+        guard refused.refusal != nil else { return }
+        if late == nil { analysis = refused } else { analysis?.refusal = refused.refusal }
     }
 
     /// The model's pick for a request, if it has one and the tool really does something with it.
@@ -540,8 +586,10 @@ final class SmartBoxModel {
     }
 
     /// The choices are being read already. The pick takes the place kept for it, or marks the row that offers the same.
-    private func showLate(_ pick: SmartBox.Action?) {
+    private func showLate(_ pick: SmartBox.Action?, for request: String) {
         guard let pick, screen == .unsure else { late = .nothing; return }
+        // The place above the list is for a pick that would have led it.
+        if let actions = analysis?.actions, SmartBox.Advisor.choices(actions, with: pick, request: request).first?.key != pick.key { late = .nothing; return }
         if analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).contains(where: { $0.key == pick.key && $0.inputOverride == pick.inputOverride }) == true { late = .nothing } else { late = .found(pick) }
     }
 
@@ -575,7 +623,8 @@ final class SmartBoxModel {
         guard let count = analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).count, count > 0 else { return }
         movedHighlight = true
         holdsChoices = false
-        highlighted = min(max(highlighted + step, latePick == nil ? 0 : Self.lateRow), count - 1)
+        let at = (highlighted == Self.lateRow ? count : highlighted) + step
+        highlighted = at >= count && latePick != nil ? Self.lateRow : min(max(at, 0), count - 1)
         if let action = highlighted == Self.lateRow ? latePick : analysis?.actions[highlighted] { Announcement.post(ChoiceText.spoken(action)) }
     }
 
@@ -625,7 +674,7 @@ final class SmartBoxModel {
         guard let action = current else { dropSessions(); return }
         if action.opensTool, !action.isComparison {
             dropSessions()
-            shown = Shown(action: action, session: nil, chain: nil)
+            shown = Shown(action: action, session: nil, chain: nil, request: text)
             return
         }
         let input = action.inputOverride ?? text
@@ -709,12 +758,14 @@ final class SmartBoxModel {
 
     private func settle(evenIfRunning: Bool = false) {
         guard let action = current, let session, evenIfRunning || isCurrent else { return }
+        // The result is about something else than its title says. Better no answer than that one.
+        if isCurrent, !userChose, let output = session.output, session.error == nil, SmartBox.contradicts(action, output) { reconsider(); return }
         if isCurrent, wantsWindow == nil { wantsWindow = PageColumn.wantsWindow(chainSession ?? session, source: text) }
-        if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action {
+        if isCurrent, let shown, shown.session === session, shown.chain === chainSession, shown.action.key == action.key, shown.action != action || shown.request != text {
             // The same thing done to other text: the title names that text ("SHA-256 of “hello”"), so it goes with it.
-            self.shown = Shown(action: action, session: session, chain: chainSession)
+            self.shown = Shown(action: action, session: session, chain: chainSession, request: text)
         } else if shown?.session !== session || shown?.chain !== chainSession || shown?.action.key != action.key {
-            withAnimation(Motion.animation()) { shown = Shown(action: action, session: session, chain: chainSession) }
+            withAnimation(Motion.animation(Motion.leave)) { shown = Shown(action: action, session: session, chain: chainSession, request: text) }
         }
         if isCurrent, let waiting = pending {
             pending = nil
@@ -797,6 +848,7 @@ final class SmartBoxModel {
 
     private func markCopied(_ row: Int) {
         copiedRow = row
+        if row == Self.wholeAnswer { copies += 1 }
         NSAccessibility.post(element: NSApp as Any, notification: .announcementRequested, userInfo: [.announcement: "Copied"])
         copiedTask?.cancel()
         copiedTask = Task { [weak self] in
@@ -810,11 +862,13 @@ final class SmartBoxModel {
         guard let action = current, let app else { return }
         learn()
         if let step = action.then, let first = session {
-            app.open(toolID: step.tool.id, input: first.outputText, options: step.options)
+            app.open(toolID: step.tool.id, input: first.outputText, options: step.options, answer: isCurrent ? chainSession : nil)
             return
         }
+        // An earlier comparison would stand where the two texts are to go.
+        if action.awaitsTwoTexts { app.open(toolID: action.tool.id, input: "", secondary: ""); return }
         app.open(toolID: action.tool.id, input: action.inputOverride ?? (action.opensTool ? nil : text), secondary: action.secondaryInput,
-                 options: action.screenOptions)
+                 options: action.screenOptions, answer: isCurrent && !action.isComparison ? session : nil)
     }
 
     func clear() {
@@ -825,6 +879,14 @@ final class SmartBoxModel {
             await done?.saveHistory()
             await refreshRecent()
         }
+    }
+
+    /// "compare two texts" is on screen, so what is pasted is the first of them. False when it is not.
+    func pasteToCompare(_ s: String) -> Bool {
+        guard screen == .answer, let app, let action = shown?.action, action.awaitsTwoTexts, action.key == current?.key, analysedText == text else { return false }
+        app.open(toolID: action.tool.id, input: s, secondary: "")
+        app.focusEditor()
+        return true
     }
 
     func paste(_ s: String) {

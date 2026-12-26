@@ -70,7 +70,7 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         XCTAssertEqual(TT.meta(out, "Last address"), "2001:0db8:abcd:ffff:ffff:ffff:ffff:ffff")
         XCTAssertEqual(TT.meta(out, "Total addresses"), "2^80")
         XCTAssertEqual(out.text, "2001:db8:abcd::/48")
-        XCTAssertTrue(TT.meta(out, "Type")?.contains("Documentation") == true)
+        XCTAssertTrue(TT.meta(out, "Type")?.contains("documentation") == true)
     }
 
     func testIPv6SmallBlocksAndCompression() async throws {
@@ -81,7 +81,7 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         let one = try await TT.run("cidr.calc", "::1")
         XCTAssertEqual(TT.meta(one, "Expanded"), "0000:0000:0000:0000:0000:0000:0000:0001")
         XCTAssertEqual(TT.meta(one, "Total addresses"), "1")
-        XCTAssertTrue(TT.meta(one, "Type")?.contains("Loopback") == true)
+        XCTAssertTrue(TT.meta(one, "Type")?.contains("loopback") == true)
         let full = try await TT.run("cidr.calc", "fe80:0:0:0:1:2:3:4/10")
         XCTAssertTrue(TT.meta(full, "Type")?.contains("Link-local") == true)
         XCTAssertEqual(TT.meta(full, "Network"), "fe80:0000:0000:0000:0000:0000:0000:0000")
@@ -222,5 +222,46 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         XCTAssertNotNil(EnvInspectTool.detect("A=1\nB=2\nC=3"))
         XCTAssertNil(EnvInspectTool.detect("A=1"))
         XCTAssertNil(EnvInspectTool.detect("hello\nworld"))
+    }
+}
+
+/// An .env file is read as names and values, with nothing on screen that should not be, and copied as it was.
+final class EnvAnswerTests: XCTestCase {
+    private let text = "# local\nDB_HOST=localhost\nDB_PASS=hunter2\nPORT=5432\nEMPTY=\nDATABASE_URL=postgres://user:hunter2@localhost:5432/app\nGIT_AUTHOR_NAME=Ada"
+
+    func testTheBoxShowsNamesAndValues() async throws {
+        let analysis = try XCTUnwrap(SmartBox.analyse(text, tools: ToolCatalog.all))
+        let first = try XCTUnwrap(analysis.actions.first)
+        XCTAssertEqual(first.options["output"], .string("values"))
+        XCTAssertEqual(first.headline, "Environment variables")
+        XCTAssertEqual(analysis.actions[1].title, "As JSON")
+        XCTAssertEqual(analysis.actions[1].headline, "Environment variables as JSON")
+        XCTAssertTrue(analysis.isSensitive)
+        let out = try await first.tool.run(text: text, options: first.options)
+        XCTAssertEqual(out.metadata.map(\.label), ["DB_HOST", "DB_PASS", "PORT", "EMPTY", "DATABASE_URL", "GIT_AUTHOR_NAME"])
+        XCTAssertEqual(out.metadata.map(\.value), ["localhost", "•••••••", "5432", "(empty)", "postgres://user:••••@localhost:5432/app", "Ada"])
+        XCTAssertEqual(out.metadata.map(\.copyText), ["localhost", "hunter2", "5432", "", "postgres://user:hunter2@localhost:5432/app", "Ada"])
+        XCTAssertEqual(out.whole?.text, text, "Copy gives the file as it is")
+        // What was chosen before there was anything but JSON does not bring the JSON back.
+        XCTAssertEqual(SmartBox.analyse(text, tools: ToolCatalog.all, learned: ["env.inspect": ["env.inspect": 9]])?.actions.first?.options["output"], .string("values"))
+    }
+
+    func testWhatIsASecret() {
+        for line in ["DB_PASS=x", "dbPass=x", "DB_PASSWORD=x", "PASS=x", "SMTP_PASS_FILE=x", "STRIPE_KEY=x", "KEY=x", "GITHUB_TOKEN=x", "SESSION_SECRET=x", "AWS_ACCESS_KEY_ID=x", "BASIC_AUTH=x", "X=ghp_abcdefgh1234", "X=eyJhbGci.eyJ", "X=redis://:pw@host"] {
+            XCTAssertEqual(EnvInspectTool.parse(line).entries.first?.isSecret, true, line)
+        }
+        for line in ["DB_HOST=x", "PORT=1", "GIT_AUTHOR_NAME=x", "PASSIVE_MODE=on", "KEYBOARD=uk", "DEBUG=true", "DB_PASS=", "X=redis://host"] {
+            XCTAssertEqual(EnvInspectTool.parse(line).entries.first?.isSecret, false, line)
+        }
+    }
+
+    func testTheFoldedSourceHidesItToo() {
+        XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "DB_PASS=hunter2\nPORT=1"), "DB_PASS=•••••••")
+        XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "DB_PASS=hunter2secret\nPORT=1"), "DB_PASS=••••••••••••", "nothing of a short secret shows")
+        XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "export API_KEY='abc'"), "export API_KEY=••••")
+        XCTAssertNil(EnvInspectTool.maskedFirstLine(of: "DB_HOST=localhost\nDB_PASS=hunter2"))
+        XCTAssertNil(EnvInspectTool.maskedFirstLine(of: "# notes\nDB_PASS=hunter2"))
+        // The later of two is the one that counts, and the first is no less a secret.
+        XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "API_KEY=abcd\nAPI_KEY=efgh"), "API_KEY=••••")
     }
 }

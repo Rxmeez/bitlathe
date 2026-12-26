@@ -86,7 +86,7 @@ public struct OutputContent: View {
         case .image:
             if case .image(let data, _) = payload {
                 VStack(spacing: 0) {
-                    PayloadImageView(data)
+                    PayloadImageView(data, column: column)
                     facts
                 }
             }
@@ -109,18 +109,8 @@ public struct OutputContent: View {
                 facts
             }
         case .textAndFacts:
-            // With room they sit side by side, each at full height. Without, the facts get the lower part.
-            GeometryReader { geo in
-                let isRoomy = geo.size.width >= Layout.sidebarMax * 2.4
-                let side = isRoomy ? min(geo.size.width * 0.46, Layout.readable * 0.75) : geo.size.width
-                let layout = isRoomy ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
-                layout {
-                    editor
-                    // What is already in the text beside it is not said again.
-                    AnswerRows(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true }, column: max(side - Space.xl * 2, 1))
-                        .frame(width: side, height: isRoomy ? nil : geo.size.height * 0.45)
-                }
-            }
+            // What is already in the text beside it is not said again.
+            TextWithFacts(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true }) { editor }
         case .data:
             if case .data(let data) = payload { BinaryOutputCard(data: data, output: output, session: session, config: config) }
         case .file:
@@ -139,12 +129,52 @@ public struct OutputContent: View {
     private var editorConfig: EditorConfig {
         var c = config
         if session.outputLanguage == .hex { c.wrap = false }
+        if ResultForm.of(output, payload: payload, session: session) == .textAndFacts { c = c.inPair }
         return c
     }
 
     @ViewBuilder
     private var facts: some View {
-        if showsFacts, !output.metadata.isEmpty, session.selectedFacet == nil { MetadataStrip(rows: Array(output.metadata.prefix(6))) }
+        if showsFacts, !output.metadata.isEmpty, session.selectedFacet == nil { MetadataStrip(rows: Array(output.metadata.prefix(6)), column: column) }
+    }
+}
+
+/// A text and what there is to know about it (a decoded token), at home and in a tool: side by side in the middle of the
+/// window, or the facts in the lower part of a narrow one.
+public struct TextWithFacts<Content: View>: View {
+    let facts: [MetaRow]
+    let copy: (String) -> Void
+    let text: Content
+    public init(_ facts: [MetaRow], copy: @escaping (String) -> Void = { Clipboard.copy($0, toast: nil) }, @ViewBuilder text: () -> Content) {
+        self.facts = facts; self.copy = copy; self.text = text()
+    }
+
+    public var body: some View {
+        GeometryReader { geo in
+            let pair = PageColumn.width(available: geo.size.width, isWide: true, isPair: true)
+            let isRoomy = geo.size.width >= Layout.sidebarMax * 2.4
+            let side = isRoomy ? ((pair - Space.xxl) * 0.46).rounded() : pair
+            let layout = isRoomy ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            layout {
+                // The text view keeps 5 points of its own to the left of the text; the letters line up without them.
+                text.padding(.leading, -5).frame(width: isRoomy ? pair - side - Space.xxl : pair)
+                // The rows have a tone behind them under the pointer, which reaches a little further than their words.
+                AnswerRows(facts, column: side, copy: copy)
+                    .frame(width: side + Space.sm * 2, height: isRoomy ? nil : geo.size.height * 0.45)
+                    .padding(.leading, isRoomy ? Space.xxl - Space.sm : -Space.sm)
+            }
+            .padding(.leading, (geo.size.width - pair) / 2)
+        }
+    }
+}
+
+public extension EditorConfig {
+    /// Beside a table of facts a text is short, and lines up with the title: no numbers down its side.
+    var inPair: EditorConfig {
+        var c = self
+        c.lineNumbers = false
+        c.horizontalInset = 0
+        return c
     }
 }
 
@@ -161,8 +191,7 @@ public struct ResultVariants: View {
             let chosen = Binding(get: { session.selectedFacet ?? "" }, set: { session.selectedFacet = $0.isEmpty ? nil : $0 })
             Group {
                 if titles.count == 2, !compact {
-                    Picker("Show", selection: chosen) { ForEach(titles, id: \.tag) { Text($0.title).tag($0.tag) } }
-                        .pickerStyle(.segmented).labelsHidden().fixedSize().accessibilityLabel("Show")
+                    ChoiceSegments("Show", titles.map { OptionChoice($0.tag, $0.title) }, selection: chosen)
                 } else {
                     // In a narrow header the choice shortens rather than the title beside it.
                     ChoiceMenu("Show", titles.map { OptionChoice($0.tag, $0.title) }, selection: chosen).frame(maxWidth: compact ? Layout.optionControl : nil)
@@ -193,7 +222,9 @@ public struct ResultVariants: View {
 /// A line of short facts about a text ("Rows 2 · Columns 4").
 public struct MetadataStrip: View {
     let rows: [MetaRow]
-    public init(rows: [MetaRow]) { self.rows = rows }
+    let column: CGFloat?
+    /// `column`: what it lines up with, in the middle.
+    public init(rows: [MetaRow], column: CGFloat? = nil) { self.rows = rows; self.column = column }
 
     public nonisolated static func fits(_ rows: [MetaRow]) -> Bool {
         rows.count <= 6 && rows.allSatisfy { $0.value.count <= 40 && !$0.value.contains("\n") && $0.label.count <= 24 }
@@ -201,9 +232,10 @@ public struct MetadataStrip: View {
 
     public var body: some View {
         FactLine(rows: rows)
-            .padding(.horizontal, Space.lg)
+            .frame(maxWidth: column ?? .infinity, alignment: .leading)
+            .padding(.horizontal, column == nil ? Space.xl : 0)
             .padding(.vertical, Space.sm + Space.xxs)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
     }
 }
 

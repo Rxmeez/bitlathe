@@ -212,7 +212,7 @@ final class SmartBoxPatternTests: XCTestCase {
             Ask("reverse the string stressed", "text.case", "desserts"), Ask("reverse \"hello\"", "text.case", "olleh"), Ask("spell hello backwards", "text.case", "olleh"), Ask("reverse this text: abc def", "text.case", "fed cba"), Ask("write racecar backwards", "text.case", "racecar"), Ask("reverse the word hello", "text.case", "olleh"),
             Ask("reverse the letters in hello", "text.case", "olleh"), Ask("can you reverse the string hello for me", "text.case", "olleh"), Ask("hello\nreverse this text", "text.case", "olleh"), Ask("flip the text hello", "text.case", "olleh"),
             Ask("rot13 uryyb", "text.case", "hello"), Ask("rot13 this: uryyb", "text.case", "hello"), Ask("decode rot13 uryyb", "text.case", "hello"), Ask("uryyb from rot13", "text.case", "hello"), Ask("apply rot13 to hello", "text.case", "uryyb"), Ask("rot 13 hello", "text.case", "uryyb"), Ask("hello in rot13", "text.case", "uryyb"), Ask("encode hello with rot13", "text.case", "uryyb"),
-            Ask("reverse these lines\n1\n2", "text.lines", "2\n1"), Ask("flip the order of these lines\n1\n2", "text.lines", "2\n1"), Ask("reverse this list: a, b, c", "text.lines", "c\nb\na"),
+            Ask("reverse these lines\n1\n2", "text.lines", "2\n1"), Ask("flip the order of these lines\n1\n2", "text.lines", "2\n1"), Ask("reverse this list: a, b, c", "text.lines", "c, b, a"),
         ])
         none(["reverse the car", "reverse charge", "reversed the decision", "walking backwards", "backwards compatible", "reverse engineering", "rot13 is not encryption", "reverse the string of losses", "flip the coin", "say it backwards", "reverse the word of mouth effect", "in reverse"])
     }

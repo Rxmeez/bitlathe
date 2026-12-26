@@ -49,8 +49,14 @@ public enum Layout {
     /// Facts and rows stop growing here, so a value never drifts away from its label in a big window.
     public static let readable: CGFloat = 860
     public static let optionsColumn: CGFloat = 288
-    /// The column of names beside a list of facts is never wider than this.
-    public static let factLabel: CGFloat = 190
+    /// Two things side by side (a text and its facts, options and their result) drift apart when a page is wider.
+    public static let pairWidth: CGFloat = 1120
+    /// The ring around the control that has the keyboard.
+    public static let focusRing: CGFloat = 2
+    /// Buttons that a screen is about: Copy, Paste.
+    public static let mainButton: CGFloat = 32
+    /// The column of names beside a list of facts: the same in every list, so that values stand in one line all over the app.
+    public static let factLabel: CGFloat = 168
     /// The space a borderless symbol takes and answers clicks in.
     public static let iconButton: CGFloat = 28
     /// The sample beside a colour that is the answer.
@@ -58,13 +64,31 @@ public enum Layout {
 }
 
 public enum Motion {
+    /// What goes, before anything else takes its place. Two texts are never on top of each other.
+    public static let leave: Double = 0.06
     public static let fast: Double = 0.12
+    /// A tool's options, on the way in and out.
+    public static let options: Double = 0.16
     public static let normal: Double = 0.2
+    /// The field, from the middle of the home page to the top of an answer.
+    public static let travel: Double = 0.22
 
+    /// Nil when the person wants less motion: then everything changes at once.
     @MainActor
-    public static func animation(_ duration: Double = fast) -> Animation? {
+    public static func animation(_ duration: Double = fast, after delay: Double = 0) -> Animation? {
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion || Settings.shared.reduceMotionOverride { return nil }
-        return .easeOut(duration: duration)
+        return .easeOut(duration: duration).delay(delay)
+    }
+
+    /// One thing in the place of another: the old goes, and then the new comes.
+    @MainActor
+    public static var arrive: Animation? { animation(fast, after: leave) }
+
+    /// `after`: longer where something else has to pass first, and nothing where there was nothing to go.
+    @MainActor
+    public static func swap(after delay: Double = leave) -> AnyTransition {
+        guard let out = animation(leave), let into = animation(fast, after: delay) else { return .identity }
+        return .asymmetric(insertion: .opacity.animation(into), removal: .opacity.animation(out))
     }
 }
 
@@ -85,6 +109,12 @@ public enum Typography {
         let fitting = sizes.first { CGFloat(Double(longest) * advance) * $0 <= width }
         guard let size = fitting ?? (count <= 8 ? 15 : nil) else { return mono }
         return .system(size: size, design: inWords ? .default : .monospaced)
+    }
+
+    /// The size of an answer that stands in the title's place, or nil when it is too long to.
+    public static func leadSize(of text: String, width: CGFloat, inWords: Bool) -> CGFloat? {
+        guard !text.contains(where: \.isNewline) else { return nil }
+        return [34, 28, 22].first { CGFloat(Double(text.count) * (inWords ? 0.5 : 0.62)) * $0 <= width }
     }
 
     @MainActor
@@ -113,6 +143,10 @@ public enum Palette {
     public static let danger = adaptive(light: (0.70, 0.07, 0.06), dark: (1.0, 0.50, 0.47), contrast: ((0.55, 0.02, 0.02), (1.0, 0.68, 0.66)))
     /// Low-emphasis text that still meets AA (system tertiary label is only ~1.9:1 light / 2.3:1 dark).
     public static let subtle = adaptive(light: (0.38, 0.38, 0.38), dark: (0.66, 0.66, 0.66), contrast: ((0.20, 0.20, 0.20), (0.86, 0.86, 0.86)))
+    /// An example in an empty field: lighter than a label, and still text to read.
+    public static let placeholder = adaptive(light: (0.43, 0.43, 0.43), dark: (0.62, 0.62, 0.62), contrast: ((0.26, 0.26, 0.26), (0.82, 0.82, 0.82)))
+    /// The chosen part of a control with several. With Increase Contrast it has a border too.
+    public static let chosen = adaptive(light: (1, 1, 1), dark: (0.36, 0.36, 0.38), contrast: ((1, 1, 1), (0.30, 0.30, 0.32)))
     private typealias RGB = (CGFloat, CGFloat, CGFloat)
     private static func adaptive(light: RGB, dark: RGB, contrast: (light: RGB, dark: RGB)) -> Color {
         Color(nsColor: NSColor(name: nil) { a in
@@ -235,8 +269,8 @@ public struct EditorTheme: Identifiable, Sendable, Hashable {
     public static let all: [EditorTheme] = [
         EditorTheme(id: "bitlathe", name: "Bitlathe",
                     // Every code colour reaches 4.5:1 on the source and the result surface, in light and dark (SurfaceTests).
-                    light: .init(background: 0xFFFFFF, text: 0x1D1D1F, keyword: 0xA626A4, string: 0x2E7833, number: 0x8A5A00, comment: 0x686A72, key: 0x2A5FD0, punctuation: 0x383A42, tag: 0xBE3427, attribute: 0x8A5A00, currentLine: 0xF5F7FA, gutter: 0xFAFAFA, gutterText: 0x8A8A8E),
-                    dark: .init(background: 0x1E1E22, text: 0xE6E6E6, keyword: 0xC678DD, string: 0x98C379, number: 0xD19A66, comment: 0x92979F, key: 0x61AFEF, punctuation: 0xABB2BF, tag: 0xE8808A, attribute: 0xD19A66, currentLine: 0x26262B, gutter: 0x1B1B1F, gutterText: 0x7A7D85)),
+                    light: .init(background: 0xFFFFFF, text: 0x1D1D1F, keyword: 0xA626A4, string: 0x2E7833, number: 0x8A5A00, comment: 0x686A72, key: 0x2A5FD0, punctuation: 0x383A42, tag: 0xBE3427, attribute: 0x8A5A00, currentLine: 0xF5F7FA, gutter: 0xFAFAFA, gutterText: 0x6E6E73),
+                    dark: .init(background: 0x1E1E22, text: 0xE6E6E6, keyword: 0xC678DD, string: 0x98C379, number: 0xD19A66, comment: 0x92979F, key: 0x61AFEF, punctuation: 0xABB2BF, tag: 0xE8808A, attribute: 0xD19A66, currentLine: 0x26262B, gutter: 0x1B1B1F, gutterText: 0x8A8D95)),
         EditorTheme(id: "paper", name: "Paper",
                     light: .init(background: 0xFDFBF7, text: 0x2B2B2B, keyword: 0x8F3F71, string: 0x79740E, number: 0xB57614, comment: 0x928374, key: 0x076678, punctuation: 0x3C3836, tag: 0x9D0006, attribute: 0xAF3A03, currentLine: 0xF5F1E8, gutter: 0xF7F3EA, gutterText: 0xA89984),
                     dark: .init(background: 0x282828, text: 0xEBDBB2, keyword: 0xD3869B, string: 0xB8BB26, number: 0xFABD2F, comment: 0x928374, key: 0x83A598, punctuation: 0xD5C4A1, tag: 0xFB4934, attribute: 0xFE8019, currentLine: 0x32302F, gutter: 0x242424, gutterText: 0x7C6F64)),

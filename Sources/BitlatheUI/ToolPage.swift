@@ -18,6 +18,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
     @State private var reader = EditorController()
     @State private var textHeight: CGFloat = 0
     @State private var isWide = false
+    @State private var isPair = false
     @Environment(\.optionsInInspector) private var optionsInInspector
 
     /// `extras` stand with the other controls beside the title.
@@ -35,7 +36,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
             let place = arrangement(shape)
             let limit = geo.size.height * (hasResult ? Layout.sourceShare : 0.6)
             let height = place == .inPlace ? 0 : shape.height(text: textHeight, limit: limit, window: geo.size.height)
-            let layout = PageLayout(arrangement: place, isWide: isWide, sourceHeight: height)
+            let layout = PageLayout(arrangement: place, isWide: isWide, isPair: isPair, sourceHeight: height)
             let frame = layout.frame(in: geo.size)
             let swapsInPlace = place == .inPlace
             let showsSource = !swapsInPlace || shape != .folded
@@ -55,7 +56,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
                 }
                 .allowsHitTesting(!(swapsInPlace && showsSource))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                if hasResult, QueryBar.applies(to: session.tool), !(swapsInPlace && showsSource) || session.isReadInPlace { QueryBar(session: session) }
+                if hasResult, QueryBar.applies(to: session.tool), !(swapsInPlace && showsSource) || session.isReadInPlace { QueryBar(session: session, column: frame.column) }
             }
             .animation(swapsInPlace ? nil : Motion.animation(Motion.normal), value: layout)
         }
@@ -102,6 +103,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
     private func settleWidth() {
         guard session.isWhole || !session.sourceIsOpen || session.layout == .generator || session.runCount <= 1 else { return }
         isWide = style.isWide ?? PageColumn.isWide(session)
+        isPair = session.output.map { ResultForm.of($0, payload: session.currentOutputPayload ?? $0.payload, session: session) == .textAndFacts } ?? false
     }
 
     /// The keyboard goes with what is shown: ⌘C copies the result, ⌘V over it starts afresh.
@@ -167,26 +169,50 @@ struct PageLayout: SwiftUI.Layout, Equatable {
     }
     var arrangement: Arrangement
     var isWide: Bool
+    var isPair: Bool
     var sourceHeight: CGFloat
 
-    private func side(_ size: CGSize) -> CGFloat {
-        guard case .beside(let fixed) = arrangement else { return 0 }
-        // In a narrow window the options give way first, down to what their controls need.
-        return fixed.map { $0 == 0 ? 0 : min($0, max(size.width * 0.42, Layout.sidebarMin)) } ?? size.width * 0.44
+    /// Where things stand across the page: what is on the left, the column of the bar and the result, and the room the
+    /// result has around that column.
+    private struct Across { var side: ClosedRange<CGFloat>?; var column: ClosedRange<CGFloat>; var room: ClosedRange<CGFloat> }
+
+    private func across(_ width: CGFloat) -> Across {
+        func centred(in room: ClosedRange<CGFloat>, side: ClosedRange<CGFloat>? = nil) -> Across {
+            let length = room.upperBound - room.lowerBound
+            let column = MainActor.assumeIsolated { PageColumn.width(available: length, isWide: isWide, isPair: isPair) }
+            let x = room.lowerBound + (length - column) / 2
+            return Across(side: side, column: x...(x + column), room: room)
+        }
+        let whole = 0...max(width, 1)
+        switch arrangement {
+        case .above, .inPlace, .beside(0): return centred(in: whole)
+        case .beside(let options?):
+            // Options and their result are one thing, in the middle. In a narrow window the options give way first, down to
+            // what their controls need.
+            let pair = min(max(width - Space.xl * 2, 1), Layout.pairWidth), x = (width - pair) / 2
+            let side = min(options, max(width * 0.42, Layout.sidebarMin)) - Space.xl
+            let column = max(pair - side - Space.xxl, 1), start = x + pair - column
+            return Across(side: x...(x + side), column: start...(start + column), room: (start - Space.xl)...(start + column + Space.xl))
+        case .beside(nil):
+            // An open source beside its result: two documents, with all the room there is.
+            let side = width * 0.44
+            return centred(in: side...max(width, side + 1), side: Space.xl...max(side, Space.xl))
+        }
     }
 
     @MainActor
     func frame(in size: CGSize) -> PageFrame {
-        PageFrame(column: PageColumn.width(available: size.width - side(size), isWide: isWide), isWide: isWide)
+        let column = across(size.width).column
+        return PageFrame(column: column.upperBound - column.lowerBound, isWide: isWide)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
 
     func placeSubviews(in b: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         func place(_ i: Int, _ r: CGRect) { subviews[i].place(at: r.origin, proposal: ProposedViewSize(r.size)) }
-        let left = side(b.size)
-        let column = MainActor.assumeIsolated { frame(in: b.size).column }
-        let x = b.minX + left + (b.width - left - column) / 2
+        let across = across(b.width)
+        let x = b.minX + across.column.lowerBound, column = across.column.upperBound - across.column.lowerBound
+        let left = b.minX + across.room.lowerBound, room = across.room.upperBound - across.room.lowerBound
         let bar = subviews[1].sizeThatFits(ProposedViewSize(width: column, height: nil)).height
         var top = b.minY
         switch arrangement {
@@ -194,16 +220,17 @@ struct PageLayout: SwiftUI.Layout, Equatable {
             place(0, CGRect(x: x, y: top + Space.md, width: column, height: sourceHeight))
             top += Space.md + sourceHeight + Space.sm
         case .beside:
-            place(0, CGRect(x: b.minX + Space.xl, y: top + Space.md, width: max(left - Space.xl, 0), height: max(b.height - Space.md - Space.xl, 0)))
+            let side = across.side ?? 0...0
+            place(0, CGRect(x: b.minX + side.lowerBound, y: top + Space.md, width: side.upperBound - side.lowerBound, height: max(b.height - Space.md - Space.xl, 0)))
             top += Space.xs
         case .inPlace:
             top += Space.xs
         }
         place(1, CGRect(x: x, y: top, width: column, height: bar))
         // A filter runs along the bottom edge, whatever shows above it.
-        let foot = subviews.count > 3 ? subviews[3].sizeThatFits(ProposedViewSize(width: b.width - left, height: nil)).height : 0
-        if subviews.count > 3 { place(3, CGRect(x: b.minX + left, y: b.maxY - foot, width: b.width - left, height: foot)) }
-        let rest = CGRect(x: b.minX + left, y: top + bar, width: b.width - left, height: max(b.maxY - top - bar - foot, 0))
+        let foot = subviews.count > 3 ? subviews[3].sizeThatFits(ProposedViewSize(width: room, height: nil)).height : 0
+        if subviews.count > 3 { place(3, CGRect(x: left, y: b.maxY - foot, width: room, height: foot)) }
+        let rest = CGRect(x: left, y: top + bar, width: room, height: max(b.maxY - top - bar - foot, 0))
         if arrangement == .inPlace { place(0, rest) }
         place(2, rest)
     }
@@ -220,6 +247,8 @@ private struct PageBar<Extras: View>: View {
     let isOriginal: Bool
     let showsError: Bool
     let onJump: (ToolError) -> Void
+    @Environment(\.bringsInOptions) private var bringsInOptions
+    @State private var hasArrived = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -243,6 +272,9 @@ private struct PageBar<Extras: View>: View {
                 }
                 .frame(minHeight: Layout.optionBarHeight)
                 .padding(.bottom, Space.sm)
+                // The answer came along from the home page, and stood where this row is going to be.
+                .modifier(OptionRowMotion(isShown: hasArrived, moves: bringsInOptions))
+                .onAppear { withAnimation(Motion.animation(Motion.options)) { hasArrived = true } }
             }
             DirectionNote(session: session)
             if showsError, let error = session.mistake {
@@ -255,6 +287,7 @@ private struct PageBar<Extras: View>: View {
             guard session.runCount > 0, session.output != nil || session.mistake != nil, session.layout == .generator || !session.inputPayload.isEmpty else { return nil }
             return Spoken.answer(name, session)
         }
+        .onChange(of: showsOptions, initial: true) { session.hasOptionRow = showsOptions }
     }
 
     private var showsOptions: Bool { !style.hidesOptions && session.layout != .generator && OptionBar.applies(to: session) }
@@ -340,6 +373,25 @@ private struct PageBar<Extras: View>: View {
         if session.selectedFacet == nil, ResultForm.hasTextVariant(output, tool: session.tool) { return "Copy as \(ToolSession.asText)" }
         return "Copy"
     }
+}
+
+/// The row of options opens under the title, or closes, and what is below it moves along.
+public struct OptionRowMotion: ViewModifier {
+    let isShown: Bool
+    let moves: Bool
+    public init(isShown: Bool, moves: Bool = true) { self.isShown = isShown; self.moves = moves }
+    public func body(content: Content) -> some View {
+        content
+            .frame(height: moves ? (isShown ? Layout.optionBarHeight + Space.sm : 0) : nil, alignment: .top)
+            .opacity(moves && !isShown ? 0 : 1)
+            // What is below comes up over the place of the row, never over the row.
+            .mask { Rectangle().padding(.horizontal, moves ? -Space.sm : -Space.xxl).padding(.vertical, moves ? 0 : -Space.xxl) }
+    }
+}
+
+public extension EnvironmentValues {
+    /// The screen opens with an answer that was on the home page a moment ago.
+    @Entry var bringsInOptions = false
 }
 
 /// Everything about a tool that does not need a button of its own.

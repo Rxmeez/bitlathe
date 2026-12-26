@@ -11,12 +11,12 @@ extension SmartBox {
         /// What Copy puts on the clipboard: the headline, with numbers as plain digits.
         public let copyText: String
         /// The headline's own fact first, then those below it: the few that matter.
-        public private(set) var rows: [MetaRow]
+        public fileprivate(set) var rows: [MetaRow]
         /// The others, for whoever asks for them.
         public private(set) var more: [MetaRow] = []
 
-        init(headline: String?, copyText: String, rows: [MetaRow]) {
-            self.headline = headline; self.copyText = copyText; self.rows = rows
+        init(headline: String?, copyText: String, rows: [MetaRow], more: [MetaRow] = []) {
+            self.headline = headline; self.copyText = copyText; self.rows = rows; self.more = more
         }
 
         /// Keeps the named rows, in that order. Folding away one or two would hide more than it helps.
@@ -106,9 +106,29 @@ extension SmartBox {
 
     /// Nil when the tool's text is the answer. `wants` is the fact the request named.
     public static func answer(_ output: ToolOutput, tool: AnyTool, input: String, wants: String? = nil) -> Answer? {
+        // "255 in binary and hex": those two, and the others behind "More".
+        if let wants, let answer = several(wants, in: output) { return answer }
         let answer = whole(output, tool: tool, input: input, wants: wants)
         // The colours of a palette were all asked for.
-        return wants == "Palette" ? answer : answer?.keeping(keyRows(tool, output, wants: wants))
+        guard wants != "Palette", var answer = answer?.keeping(keyRows(tool, output, wants: wants)) else { return answer }
+        // The parts of a URL are what was asked for, whatever they have in common.
+        if case .all? = picks[tool.id] { return answer }
+        answer.rows = withoutRepeats(answer.rows, keepsFirst: answer.headline != nil)
+        return answer
+    }
+
+    /// Without the facts another one says too: "Day: Tuesday" next to a date that begins with it, or the same value under a
+    /// longer name. Only words: numbers are often alike by chance. The first is kept where it is the answer.
+    static func withoutRepeats(_ rows: [MetaRow], keepsFirst: Bool) -> [MetaRow] {
+        rows.enumerated().filter { i, row in
+            if i == 0, keepsFirst { return true }
+            let isWord = row.style == .plain && row.value.count > 2 && row.value.allSatisfy(\.isLetter)
+            return !rows.enumerated().contains { j, other in
+                guard i != j else { return false }
+                if other.value == row.value { return row.label.hasPrefix(other.label + " (") }
+                return isWord && other.style == .plain && other.value.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains { $0 == row.value }
+            }
+        }.map(\.element)
     }
 
     private static func whole(_ output: ToolOutput, tool: AnyTool, input: String, wants: String?) -> Answer? {

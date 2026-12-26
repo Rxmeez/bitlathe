@@ -54,7 +54,11 @@ Editor lines are 1.54 times the type size, with the text centred in the line.
   an icon or text, never colour-only signals.
 * A screen has one background, the editor theme's own (`Surface.plain`), and one
   tone on it, `raised`, for the source field, menus of choices and chips.
-* `edge` is for hairlines.
+* `edge` is for hairlines, and round anything you can type in.
+* Greys for text are `subtle` (labels, counts, row numbers) and `placeholder`
+  (what an empty field asks for, drawn with `.placeholder(_:isShown:)`, as macOS
+  ignores a colour given to its own prompt). The system's secondary and tertiary
+  greys are too faint. `PaletteContrastTests` measures every pair in both modes.
 * Other surfaces: `chrome`, `glass` (ultra-thin
   material; Liquid Glass on macOS 26 via `#if` availability).
 * Six editor themes shipped, each defined for light and dark appearance. Every
@@ -71,14 +75,39 @@ Panel use `.regularMaterial` and, on macOS 26, `glassEffect`. Content areas
 (editors, tables) are solid.
 
 ## Motion
-`fast 120 ms` for crossfades of results and toasts; `normal 200 ms` for layout
-changes; chips slide in with a 24 pt offset. All animations use
-`.easeOut`. When Reduce Motion is on, everything becomes an instant switch.
+Two things are never on the same spot at once. What there was goes first and
+what comes follows: `Motion.swap()`, `leave 60 ms` and then `fast 120 ms`. A value
+that takes another's place on the same screen changes at once, without a blend.
+`options 160 ms` opens and closes a tool's row of options, `travel 220 ms` moves
+the field, `normal 200 ms` is for other changes of layout. All are `.easeOut`, and
+all are instant changes when Reduce Motion is on.
+
+* **One field.** The field at home and the field over an answer are one object
+  (`TravellingField`) of one width, height and font. It slides, and is never taken
+  down, so the caret, the undo history and the keys being typed survive.
+* **One answer.** Between home and a tool the result is carried over
+  (`ToolSession.adopt`, `AppModel.sharedAnswer`): it stays, and only the options
+  come or go.
+* **Copied.** The tint lies on what was copied and nothing else
+  (`tintedWhenCopied`), 8 pt outside it, radius 10.
+
+Judge movement with `scripts/frames.sh`, which records the window at 60 frames a
+second and saves the frames after each `mark:` step.
 
 Nothing blinks while typing. An error is shown once it has stood for 400 ms
 (`session.settledError`), laid over the result so nothing moves, with the last
 good result dimmed behind it. It goes the instant the text is right. While there
 is an error nothing can be copied: the old result belongs to other text.
+
+## Answers
+* A title that only repeats the request (`SmartBox.repeats`) goes, and the value
+  stands in its place at 34 pt, or 28 or 22 when it is long. One too long for that
+  keeps the title. So does a title that says how the request was read, what was
+  corrected or what could not be done.
+* A fact that another one says as well is left out ("Day: Tuesday" under a date
+  that begins with it).
+* On a mistake there are the title and the red note, and nothing else.
+* In a footer the key comes last: "Clear esc".
 
 ## Tool screens
 Every tool is a `ToolPage`: source, bar, result. `PageLayout` places the same
@@ -104,7 +133,11 @@ Esc folds a source that was opened, and then goes back. A paste over a folded
 source or over a formatted result starts afresh.
 
 The page is as wide as the home page (`PageColumn`): a column in the middle, or
-the whole window for long texts, tables and drawings. A tool with a view of its
+the whole window for long texts, tables and drawings. Two parts side by side (a
+text and its facts, options and their result) stay together in the middle, at
+most `Layout.pairWidth` wide. Everything starts at the edge of the source field:
+the title, the options, lines and numbers of a table, the line under an image.
+A tool with a view of its
 own gives `ToolPage` its result, its extra controls and a `ToolPageStyle`.
 
 ## Options
@@ -112,22 +145,34 @@ A row under the title: up to four, as many as fit whole, each with its name
 before it. (Encode | Decode names itself.) The rest are in "More options". In
 the popover, a generator's column and the inspector, names are on the left and
 controls line up on the right, `Layout.optionControl` wide. All three are
-`OptionRows`.
+`OptionRows`. The inspector shows only the ones that are not in the row.
+
+They are one family: 28 pt high, `callout` text, small corners, the `raised`
+tone, no bezel, and a 2 pt ring (`controlRing`) round the one with the keyboard.
+`ChoiceMenu` for one of many, `ChoiceSegments` for one of a few (← and →),
+`QuietField` for text, `NumberField` for a number (↑ and ↓).
+
+## Text Diff
+The same 56 pt title line and margins as a tool, with what changed as the title.
+The map of changes on the right shows only when the texts do not fit the window.
 
 ## Components (BitlatheUI)
 * `QuietIconButton`, `QuietMenu`, `QuietButtonStyle`: secondary actions, without
   a box until the pointer is over them.
 * `ChoiceMenu`: one of several, on a quiet tone. Not the system's pop-up button,
   whose coloured end competes with Copy.
-* `CopyAnswerButton` (⌘↩), `MainCopyButton`: the filled button, with a tick once
-  it has copied. `ResultVariants`: the other forms of a result.
+* `MainButtonStyle`: the filled button, Copy or Paste, the same in a window that
+  is not in front. `SecondButtonStyle` stands beside it.
+* `CopyAnswerButton` (⌘↩), `MainCopyButton`: Copy, with a tick once it has
+  copied. `ResultVariants`: the other forms of a result.
 * The title line drops its facts first when short of room, then the shortcuts
   written on buttons (`compactHeader`), then the other forms, never Copy.
 * `OutputContent`: picks how a result is best read (text, one large value, rows,
   facts, image, bytes, a drawing). Draws no background.
 * `AnswerRows`: short answers and facts, on the home page and in tools. Values on
   their own are large and always show their Copy. Facts have their names in a
-  quiet column, as wide as the longest, and show Copy on hover. The value that
+  quiet column, `Layout.factLabel` (168) wide on every screen; under the pointer a
+  row is tinted and shows Copy. The value that
   matters most stands above them. Copy turns into a tick for a moment. Text can
   be selected.
 * `CodeEditor`: editor with line numbers, highlighting, errors, find bar.
@@ -170,4 +215,4 @@ the completions, is said at once (`Announcement.post`).
 Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. With **Increase Contrast** the tokens in
 `Palette` go to 7:1 for text, and what only a tone tells apart (a field, the chosen
 row) gets a border: `contrastEdge(_:if:)`. All
-signals have text or icon.
+signals have text or icon. Icons are SF Symbols: no emoji in facts or labels.

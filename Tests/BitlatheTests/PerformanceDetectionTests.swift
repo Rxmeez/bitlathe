@@ -15,13 +15,11 @@ final class PerformanceDetectionTests: XCTestCase {
 
         var worstTypical = (id: "", ms: 0.0)
         var worstBig = (id: "", ms: 0.0)
-        let clock = ContinuousClock()
+        let clock = WorkClock()
         for tool in tools where !tool.sideEffects {
             for sample in corpus {
                 let t = sample.trimmingCharacters(in: .whitespacesAndNewlines)
-                let s = clock.now
-                _ = tool.detect(t)
-                let e = ms(clock.now - s)
+                let e = ms(WorkClock.best(under: .milliseconds(100)) { _ = tool.detect(t) })
                 if e > worstTypical.ms { worstTypical = (tool.id, e) }
             }
             for text in [big, plainBig, b64Big] {

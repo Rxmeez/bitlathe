@@ -14,7 +14,7 @@ extension SmartBox.Advisor {
 
     /// "split 128.50 between 3 people" is not answered by a tool that saw 128.
     static func answers(_ action: SmartBox.Action, request: String, body: String) -> Bool {
-        !action.opensTool && action.unmet == nil && action.reason == reason && givesWhatIsAsked(action, request)
+        !action.opensTool && action.unmet == nil && action.reading == nil && action.reason == reason && givesWhatIsAsked(action, request)
             // "3 days after 2026-12-30" is not answered by 30 December.
             && !SmartBox.leavesNumbersOut(request, action) && leftOver(of: request, body: body, by: action).isEmpty
     }
@@ -34,7 +34,9 @@ extension SmartBox.Advisor {
         }
         known.formUnion(tokens(action.tool.name + " " + action.tool.keywords.joined(separator: " ")).map(stem))
         let vocabulary = nativeTerms[action.tool.id]?.words ?? [:]
-        let given = numbers(in: input + " " + chosen)
+        // "between 1 and 6": the 1 is what the field says anyway, so it was not stated.
+        let unstated = action.tool.optionFields.compactMap { f -> String? in if case .text = f.kind, action.options[f.key] == nil { f.defaultValue.stringValue } else { nil } }.joined(separator: " ")
+        let given = numbers(in: input + " " + chosen + " " + unstated)
 
         // Numbers are read whole: "128.50" is not 128 and 50.
         var left = numbers(in: request).filter { n in !given.contains(n) && !(n == "1" && action.options["count"] == .int(1)) }.sorted()

@@ -72,7 +72,11 @@ struct SourceField: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background {
-                if place != .inPlace { RoundedRectangle(cornerRadius: Radius.large, style: .continuous).fill(isTargeted ? Palette.accent.opacity(0.14) : Palette.raised) }
+                if place != .inPlace {
+                    let shape = RoundedRectangle(cornerRadius: Radius.large, style: .continuous)
+                    // The tone alone is all but the page's own in light mode: the line says where the field is.
+                    shape.fill(isTargeted ? Palette.accent.opacity(0.14) : Palette.raised).overlay(shape.strokeBorder(Palette.edge))
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: place == .inPlace ? 0 : Radius.large, style: .continuous))
             .contrastEdge(Radius.large, if: place != .inPlace)
@@ -159,7 +163,7 @@ struct SourceField: View {
         if session.tool.id == "oauth.pkce" { return "Leave empty for a new pair, or paste a verifier to check" }
         guard let sample = session.tool.samples.first?.input.trimmingCharacters(in: .whitespacesAndNewlines), !sample.isEmpty else { return "" }
         let line = sample.components(separatedBy: "\n")[0]
-        return line.count > 60 ? String(line.prefix(60)) + "…" : line
+        return "Try “\(line.count > 60 ? String(line.prefix(60)) + "…" : line)”"
     }
 
     private var config: EditorConfig {

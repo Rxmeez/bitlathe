@@ -1,5 +1,4 @@
 import Foundation
-import BitlatheCore
 
 /// RFC 4180 CSV/TSV parser and writer with delimiter sniffing.
 public enum CSV {
@@ -78,7 +77,7 @@ public enum CSV {
         return Table(header: (0..<width).map { "column\($0 + 1)" }, rows: rows, delimiter: delim)
     }
 
-    static func quote(_ s: String, delimiter: Character) -> String {
+    public static func quote(_ s: String, delimiter: Character) -> String {
         if s.contains(delimiter) || s.contains("\"") || s.contains("\n") || s.contains("\r") || s.hasPrefix(" ") || s.hasSuffix(" ") {
             return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
@@ -93,7 +92,7 @@ public enum CSV {
     }
 
     /// Infer a JSON value from a CSV cell.
-    static func typed(_ s: String) -> JSONValue {
+    public static func typed(_ s: String) -> JSONValue {
         if s.isEmpty { return .null }
         switch s.lowercased() {
         case "true": return .bool(true)

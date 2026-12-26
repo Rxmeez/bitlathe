@@ -8,6 +8,9 @@ import BitlatheTools
 extension SmartBox.Action {
     var isComparison: Bool { tool.id == "text.diff" && inputOverride != nil && secondaryInput != nil }
 
+    /// "compare two texts": both are still to come.
+    var awaitsTwoTexts: Bool { tool.id == "text.diff" && opensTool && inputOverride == nil && secondaryInput == nil }
+
     /// Marking words is what the comparison does by itself. Asked for by name it would stick to the tool's screen, and
     /// keep it from noticing JSON later.
     var screenOptions: OptionValues {

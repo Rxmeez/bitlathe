@@ -28,7 +28,7 @@ public struct XMLFormatTool: DevTool {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let doc: XMLDocument
         do {
-            doc = try XMLDocument(xmlString: text, options: [.nodePreserveCDATA, .nodePreserveWhitespace])
+            doc = try XMLDocument(xmlString: text, options: [.nodePreserveCDATA])
         } catch {
             throw Self.translate(error, text: text)
         }
@@ -38,36 +38,10 @@ public struct XMLFormatTool: DevTool {
         case "validate":
             return ToolOutput(text: text, language: .xml, metadata: meta, isValid: true)
         case "minify":
-            var opts: XMLNode.Options = [.nodeCompactEmptyElement]
-            _ = opts.insert(.nodePreserveCDATA)
-            Self.stripWhitespace(doc.rootElement())
-            var out = doc.xmlString(options: opts)
-            out = out.replacingOccurrences(of: ">\\s+<", with: "><", options: .regularExpression)
-            if !options.declaration, out.hasPrefix("<?xml") { out = String(out.drop { $0 != ">" }.dropFirst()).trimmed() }
-            return ToolOutput(text: out, language: .xml, metadata: meta, isValid: true)
+            return ToolOutput(text: XMLLayout.write(text, indent: nil, declaration: options.declaration), language: .xml, metadata: meta, isValid: true)
         default:
-            Self.stripWhitespace(doc.rootElement())
-            var out = doc.xmlString(options: [.nodePrettyPrint, .nodeCompactEmptyElement, .nodePreserveCDATA])
-            if options.indent != "4" {
-                let unit = options.indent == "tab" ? "\t" : "  "
-                out = out.components(separatedBy: "\n").map { line -> String in
-                    let lead = line.prefix { $0 == " " }.count
-                    return String(repeating: unit, count: lead / 4) + line.dropFirst(lead)
-                }.joined(separator: "\n")
-            }
-            if !options.declaration, out.hasPrefix("<?xml"), let nl = out.firstIndex(of: "\n") { out = String(out[out.index(after: nl)...]) }
-            return ToolOutput(text: out, language: .xml, metadata: meta, isValid: true)
-        }
-    }
-
-    static func stripWhitespace(_ node: XMLNode?) {
-        guard let el = node as? XMLElement else { return }
-        for child in el.children ?? [] {
-            if child.kind == .text, child.stringValue?.trimmed().isEmpty == true, (el.children?.count ?? 0) > 1 {
-                child.detach()
-            } else {
-                stripWhitespace(child)
-            }
+            let unit = options.indent == "tab" ? "\t" : options.indent == "4" ? "    " : "  "
+            return ToolOutput(text: XMLLayout.write(text, indent: unit, declaration: options.declaration), language: .xml, metadata: meta, isValid: true)
         }
     }
 

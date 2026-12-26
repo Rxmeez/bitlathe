@@ -155,8 +155,9 @@ extension SmartBox {
                 // A second idea has to give a result. An empty tool to open would be a guess on top of a mistake.
                 if round > 0, action.opensTool { return nil }
                 if await works(action) {
-                    let action = withCondition(action, query.request)
-                    return Pick(action: action, isAnswer: answers(action, request: query.request, body: reading(of: text, tools: tools)?.body ?? ""))
+                    let body = reading(of: text, tools: tools)?.body ?? ""
+                    let action = Given.readings(of: owningUp(action, query.request, body: body), in: query.request).first ?? action
+                    return Pick(action: action, isAnswer: answers(action, request: query.request, body: body))
                 }
                 next = Self.query(for: text, analysis: analysis, tools: tools, leftOut: query.leftOut.union([action.tool.id]))
             }
@@ -204,7 +205,8 @@ extension SmartBox {
             guard query.kind == .request, let picked = Reply(reply), query.shortlist.contains(picked.tool),
                   let tool = tools.first(where: { $0.id == picked.tool }) else { return nil }
             // What the request says outright beats what the model made of it.
-            let options = accepted(picked.options, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
+            // How the input is to be read is for the person to say. A model that decides "101" is hex has made up the question.
+            let options = accepted(picked.options.filter { !Given.readings.contains($0.key) }, for: tool, text: query.text).merging(query.named[tool.id] ?? [:]) { _, said in said }
 
             // The data is the person's own text or nothing: a model may not supply it.
             var material = query.found[tool.id]
@@ -254,6 +256,8 @@ extension SmartBox {
             case "regex.test": options["pattern"] == nil
             case "text.diff": material.second == nil
             case "password.hash": options["mode"]?.stringValue == "verify"
+            // "lines containing error" speaks of lines, and does not say to sort them.
+            case "text.lines": options["operation"] == nil
             default: false
             }
         }
@@ -417,7 +421,7 @@ extension SmartBox {
             var options: OptionValues = [:]
             if let data, data.utf8.count <= 65_536, let known = tool.detect(data.trimmingCharacters(in: .whitespacesAndNewlines)) { options = known.options }
             // "a sticker that phones can read": reading a code takes a picture, and there is only text here.
-            for f in tool.optionFields where !f.advanced && !(["qr.code", "barcode"].contains(tool.id) && f.key == "mode") {
+            for f in tool.optionFields where !f.advanced && !(["qr.code", "barcode"].contains(tool.id) && f.key == "mode") && f.key != "inputBase" {
                 switch f.kind {
                 case .segmented(let choices), .picker(let choices):
                     // A value said outright beats a word that implies one, and the default is not news: "a password I can
@@ -444,6 +448,7 @@ extension SmartBox {
             if tool.io.input == .none || tool.id == "id.generate" { options.merge(numbers(of: tool, in: request)) { _, n in n } }
             // One thing was asked for unless the request says otherwise; these tools make five.
             if ["id.generate", "random.string"].contains(tool.id), options["count"] == nil { options["count"] = .int(1) }
+            options.merge(given(to: tool, in: request)) { _, said in said }
             // The default is only worth stating for a mode, where it labels the answer, and for a number that was asked for.
             return options.filter { key, value in key == "mode" || key == "count" || tool.optionFields.first { $0.key == key }?.defaultValue != value }
         }

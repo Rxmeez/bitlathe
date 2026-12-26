@@ -164,3 +164,15 @@ public extension Task where Success == Never, Failure == Never {
         try Task.checkCancellation()
     }
 }
+
+public extension Int {
+    /// The nearest whole number an `Int` can hold. `Int(someDouble)` stops the app when there is none.
+    init(nearest d: Double) {
+        self = d.isNaN ? 0 : d >= 9.2233720368547758e18 ? .max : d <= -9.2233720368547758e18 ? .min : Int(d)
+    }
+}
+
+public extension Double {
+    /// Its digits, without ".0" after a whole number.
+    var digits: String { self == rounded() && Swift.abs(self) < 1e15 ? String(Int(self)) : "\(self)" }
+}

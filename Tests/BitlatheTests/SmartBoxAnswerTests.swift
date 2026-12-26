@@ -121,7 +121,7 @@ final class SmartBoxAnswerTests: XCTestCase {
 
     /// Whatever was said has to be used, or nothing is answered.
     func testNothingIsLeftOut() {
-        for text in ["2 hours after lunch", "3 business days after 2026-12-30", "1700000000 in london and new york", "time in tokyo and london", "how many hours between 9am and 5pm in tokyo", "30 february 2027 plus 2 days",
+        for text in ["2 hours after lunch", "3 business hours after 2026-12-30", "how long until friday in london and new york", "how many hours between 9am and 5pm in tokyo", "30 february 2027 plus 2 days",
                      "vat on 100 in france", "add 10% vat at 20% to 50", "random number between 1 and 10 and 50", "average of 3, 4 and x", "split 100 between 0", "total sales by region: region,sales\neu,3\nus,4", "1.5 months after 1 jan 2027"] {
             let a = SmartBox.analyse(text, tools: tools)
             XCTAssertFalse(a?.kind == .command, "\(text) → \(a?.actions.first?.headline ?? "")")
@@ -148,6 +148,34 @@ final class SmartBoxAnswerTests: XCTestCase {
             XCTAssertEqual(s.copy, name)
             XCTAssertEqual(s.rows.first { $0.label == "Meaning" }?.value, meaning)
         }
+    }
+
+    /// Two bases in one question are both wanted. The second was once taken for the base the number is written in, and 255
+    /// in binary and hex came out as 597.
+    func testSeveralBases() async throws {
+        let cases: [(String, [String])] = [
+            ("what is 255 in binary and hex", ["Binary: 0b11111111", "Hex: 0xFF"]), ("255 to binary and hex", ["Binary: 0b11111111", "Hex: 0xFF"]),
+            ("show 100 in hex and binary", ["Hex: 0x64", "Binary: 0b1100100"]), ("convert 64 to hex, octal and binary", ["Hex: 0x40", "Octal: 0o100", "Binary: 0b1000000"]),
+            ("100 in hex, and in binary", ["Hex: 0x64", "Binary: 0b1100100"]), ("100 in hex binary", ["Hex: 0x64", "Binary: 0b1100100"]), ("100 hex and binary", ["Hex: 0x64", "Binary: 0b1100100"]),
+            ("hex and binary of 100", ["Hex: 0x64", "Binary: 0b1100100"]), ("binary, octal and hex for 8", ["Binary: 0b1000", "Octal: 0o10", "Hex: 0x8"]), ("what is the hex value of 100 and the binary", ["Hex: 0x64", "Binary: 0b1100100"]),
+            ("0x1F in decimal and binary", ["Decimal: 31", "Binary: 0b11111"]), ("ff in decimal and binary", ["Decimal: 255", "Binary: 0b11111111"]), ("convert 1010 from binary to hex and decimal", ["Hex: 0xA", "Decimal: 10"]),
+            ("binary 1010 in hex and decimal", ["Hex: 0xA", "Decimal: 10"]), ("255 in hex and base 7", ["Hex: 0xFF", "Base 7: 513"]),
+        ]
+        for (text, lines) in cases {
+            let s = try await shown(text)
+            XCTAssertEqual(s.copy, lines.joined(separator: "\n"), text)
+            XCTAssertNil(s.headline, text)
+            XCTAssertEqual(s.rows.count, lines.count, text)
+            XCTAssertEqual(SmartBox.analyse(text, tools: tools)?.actions.first?.asksForSeveral, true, text)
+        }
+        // One base is one answer, and the title says how the digits were read where that is not plain.
+        for (text, answer, title) in [("show 100 in hex", "0x64", "100 in hex"), ("binary 1010 to decimal", "10", "Binary 1010 in decimal"), ("ff hex", "255", "Hex ff in decimal"), ("100 in base 7", "202", "100 in base 7"), ("in decimal hex ff", "255", "Hex ff in decimal")] {
+            let s = try await shown(text)
+            XCTAssertEqual(s.copy, answer, text)
+            XCTAssertEqual(SmartBox.analyse(text, tools: tools)?.actions.first?.headline, title, text)
+        }
+        // What can be read in two ways is not answered.
+        for text in ["hex of 101 in binary", "101 in hex to binary"] { let s = try? await shown(text); XCTAssertNotEqual(s?.kind, .command, "\(text): \(String(describing: s))") }
     }
 
     func testPastes() async {
@@ -181,7 +209,7 @@ final class SmartBoxAnswerTests: XCTestCase {
             "number.base": [("255", [:], "0xFF"), ("0xff", [:], "255")],
             "color.convert": [("#fff", [:], "rgb(255, 255, 255)"), ("teal", [:], "#008080")],
             "chmod.calc": [("755", [:], "rwxr-xr-x"), ("u=rwx,go=rx", [:], "755")],
-            "cidr.calc": [("10.0.0.0/30", [:], "10.0.0.0 – 10.0.0.3"), ("8.8.8.8", [:], "Public"), ("::1", [:], "Loopback (::1)")],
+            "cidr.calc": [("10.0.0.0/30", [:], "10.0.0.0 – 10.0.0.3"), ("8.8.8.8", [:], "Public"), ("::1", [:], "IPv6 loopback address (::1)"), ("2001:db8::1", [:], "IPv6 address for documentation (2001:db8::/32)")],
             "mime.lookup": [(".json", [:], "application/json"), ("application/json", [:], ".json")],
             "cron.parse": [("0 * * * *", [:], nil)],
             "semver.compare": [("1.0.0\n2.0.0\n1.5.0", [:], "2.0.0"), ("^1.2.0", ["mode": .string("range")], nil)],
@@ -212,7 +240,7 @@ final class SmartBoxAnswerTests: XCTestCase {
     func testTitleHeadlineAndCopyAgree() async throws {
         let wait = try await shown("days until 25 december 2099")
         let days = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: .now), to: Calendar.current.date(from: DateComponents(year: 2099, month: 12, day: 25))!).day!
-        XCTAssertEqual(wait.title, "Days until 25 december 2099")
+        XCTAssertEqual(wait.title, "Days until 25 December 2099")
         XCTAssertEqual(wait.headline, "\(Readable.whole(days)) days")
         XCTAssertEqual(wait.copy, String(days))
 

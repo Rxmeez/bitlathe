@@ -13,6 +13,40 @@ final class ToolScreenTests: XCTestCase {
         for _ in 0..<200 where s.runCount == runs { try await Task.sleep(for: .milliseconds(10)) }
     }
 
+    // MARK: From the home page to a tool
+
+    func testAnAnswerIsCarriedOverAsItIs() async throws {
+        let box = session("id.generate")
+        box.setOption("count", .int(2))
+        box.run(); try await settle(box)
+        XCTAssertFalse(box.outputText.isEmpty)
+        let tool = session("id.generate")
+        XCTAssertTrue(tool.adopt(box))
+        XCTAssertEqual(tool.outputText, box.outputText, "random values are the same ones")
+        XCTAssertEqual(tool.options, box.options)
+        XCTAssertFalse(tool.isRunning)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(tool.outputText, box.outputText, "and nothing runs again behind them")
+    }
+
+    func testAMistakeOrAnotherToolIsNotCarriedOver() async throws {
+        let wrong = session("json.format")
+        wrong.inputText = "{\"a\":"
+        try await settle(wrong)
+        XCTAssertFalse(session("json.format").adopt(wrong))
+        XCTAssertFalse(session("json.format").adopt(session("json.format")), "nothing has run")
+        let ids = session("id.generate")
+        ids.run(); try await settle(ids)
+        XCTAssertFalse(session("json.format").adopt(ids))
+    }
+
+    func testTheAnswerInTheTitlesPlaceIsAsLargeAsFits() {
+        XCTAssertEqual(Typography.leadSize(of: "36", width: 590, inWords: false), 34)
+        XCTAssertEqual(Typography.leadSize(of: String(repeating: "0", count: 32), width: 590, inWords: false), 28)
+        XCTAssertNil(Typography.leadSize(of: String(repeating: "0", count: 64), width: 590, inWords: false))
+        XCTAssertNil(Typography.leadSize(of: "a\nb", width: 590, inWords: false))
+    }
+
     // MARK: Two-way tools
 
     func testEncodedTextTurnsEveryTwoWayToolRound() throws {

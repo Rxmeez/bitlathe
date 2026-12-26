@@ -80,6 +80,7 @@ final class ScriptsManager {
     }
 
     private func installExamplesIfFirstRun() {
+        ScriptExamples.refresh(in: folder)
         guard !isCustomFolder, !UserDefaults.standard.bool(forKey: "bl.scriptsExamplesInstalled") else { return }
         do {
             try ScriptExamples.install(into: ScriptLoader.defaultFolder)

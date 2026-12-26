@@ -14,7 +14,6 @@ public struct AnswerRows: View {
     let copy: (String) -> Void
 
     @State private var isOpen = false
-    @State private var labelWidth: CGFloat = 0
     @State private var copied: Int?
     @State private var forgetting: Task<Void, Never>?
 
@@ -50,8 +49,6 @@ public struct AnswerRows: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
-        // Measured with the folded rows, so that opening them moves nothing sideways.
-        .onChange(of: rows + more, initial: true) { labelWidth = Self.labelWidth(rows + more) }
         .onChange(of: more.map(\.label)) { isOpen = false }
     }
 
@@ -61,15 +58,21 @@ public struct AnswerRows: View {
 
     @ViewBuilder
     private var list: some View {
-        if isLong { LazyVStack(alignment: .leading, spacing: 0) { content } } else { VStack(alignment: .leading, spacing: 0) { content } }
+        // Without one that stands out, the list is the answer. Its rows already reach past their words, as far as the tint does.
+        Group {
+            if isLong { LazyVStack(alignment: .leading, spacing: 0) { content } } else { VStack(alignment: .leading, spacing: 0) { content } }
+        }
+        .tintedWhenCopied(headline == nil && !rows.isEmpty, outset: 0)
     }
 
     @ViewBuilder
     private var content: some View {
         if let headline {
-            AnswerHeadline(text: headline, isInWords: isInWords, width: column)
+            AnswerHeadline(text: headline, swatch: SwatchDot.color(in: headline) ?? rows.first { $0.label == "HEX" }.flatMap { SwatchDot.color(in: $0.value) },
+                           isInWords: isInWords, width: column)
+                .tintedWhenCopied()
                 .padding(.horizontal, inset)
-                .padding(.top, Space.xs)
+                .padding(.top, Space.sm)
                 .padding(.bottom, rows.isEmpty && notes.isEmpty ? Space.sm : Space.lg)
         }
         // Only the fact the headline comes from: another may happen to have the same value.
@@ -82,7 +85,7 @@ public struct AnswerRows: View {
                     .padding(.horizontal, inset).padding(.top, Space.lg).padding(.bottom, Space.xs)
                     .accessibilityAddTraits(.isHeader)
             } else if i != answering {
-                AnswerRowView(row: row, valueFont: font, labelWidth: min(labelWidth, column * 0.4), isStacked: column < Layout.inspectorMax, inset: inset,
+                AnswerRowView(row: row, valueFont: font, labelWidth: min(Layout.factLabel, column * 0.4), isStacked: column < Layout.inspectorMax, inset: inset,
                               isCopied: copied == i) { copy(row, at: i) }
             }
         }
@@ -99,16 +102,6 @@ public struct AnswerRows: View {
             try? await Task.sleep(for: .milliseconds(1500))
             if !Task.isCancelled { copied = nil }
         }
-    }
-
-    /// Labels share one column, as wide as the longest of them up to a limit. Measured rather than laid out, as long
-    /// lists are lazy.
-    private static func labelWidth(_ rows: [MetaRow]) -> CGFloat {
-        let font = NSFont.preferredFont(forTextStyle: .body)
-        let widest = rows.prefix(200).filter { !$0.isHeading }.map {
-            ($0.name as NSString).size(withAttributes: [.font: font]).width + ($0.isNested ? Space.lg : 0)
-        }.max() ?? 0
-        return min(widest.rounded(.up) + Space.xxs, Layout.factLabel)
     }
 
     /// The rows a result is best shown as, or nil when it is a text, a document or a single value.
@@ -163,19 +156,52 @@ private struct MoreButton: View {
 /// The one value that answers the question, as large as fits.
 private struct AnswerHeadline: View {
     let text: String
+    /// The colour, when that is the answer, whichever way it is written.
+    let swatch: Color?
     let isInWords: Bool
     let width: CGFloat
 
     var body: some View {
-        let swatch = SwatchDot.color(in: text)
         HStack(spacing: Space.lg) {
             if let swatch { SwatchDot(color: swatch, size: Layout.swatch) }
             Text(text)
                 .font(Typography.values(longest: text.count, count: 1, width: width - (swatch == nil ? 0 : Layout.swatch + Space.lg), inWords: isInWords))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-                .contentTransition(.opacity)
         }
+    }
+}
+
+public extension EnvironmentValues {
+    /// Goes up when the whole answer is copied.
+    @Entry var copies = 0
+}
+
+public extension View {
+    /// A breath of the accent colour behind what has just been copied, and nothing else, so the eye sees what went.
+    /// `isWhat`: this is what Copy takes.
+    func tintedWhenCopied(_ isWhat: Bool = true, outset: CGFloat = Space.sm) -> some View { modifier(CopiedTint(isWhat: isWhat, outset: outset)) }
+}
+
+private struct CopiedTint: ViewModifier {
+    let isWhat: Bool
+    let outset: CGFloat
+    @Environment(\.copies) private var copies
+    @State private var strength = 0.0
+    private static let full = 0.12
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: Radius.medium, style: .continuous).fill(Palette.accent.opacity(strength))
+                    .padding(-outset)
+                    .accessibilityHidden(true)
+            }
+            .onChange(of: copies) {
+                guard isWhat, Motion.animation() != nil else { return }
+                strength = Self.full
+                withAnimation(Motion.animation(Motion.normal * 2, after: Motion.fast)) { strength = 0 }
+            }
     }
 }
 
@@ -215,7 +241,7 @@ private struct AnswerRowView: View {
         // Values are there to be copied, so their buttons always show. A long list of facts is calmer without.
         .overlay(alignment: .trailing) { button.opacity(isValue || hovering || isCopied ? 1 : 0) }
         .padding(.horizontal, inset)
-        .background(hovering ? Palette.raised.opacity(0.7) : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
+        .background(hovering ? Palette.raised : .clear, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .contextMenu { Button(title, action: copy) }

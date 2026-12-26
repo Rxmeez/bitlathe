@@ -33,7 +33,7 @@ struct SpokenAnswer: View {
         let error = shown.error
         // Not finished rather than wrong, as on the screen.
         if error != nil, model.isTypingNow { return nil }
-        if error == nil, model.analysis?.isSensitive == true { return "\(AnswerText.title(shown.action)). Contains a secret" }
+        if error == nil, model.analysis?.isSensitive == true || model.maskedFirstLine != nil { return "\(AnswerText.title(shown.action)). Contains a secret" }
         if let session = shown.result, shown.chain == nil,
            let verdict = SmartBox.verdict(session.tool, options: session.options, output: session.output, failed: error != nil) {
             return error.map { "\(verdict.title). \($0.message)" } ?? verdict.title

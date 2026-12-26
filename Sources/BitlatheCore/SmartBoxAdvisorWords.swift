@@ -70,6 +70,7 @@ extension SmartBox.Advisor {
         "hex.text": Entry(about: "text to hex or binary bytes, or hex bytes back to text", words: "hex hexadecimal byte bytes ascii utf8 binary letter character spell decode encode dump ones zeros", phrases: ["ones and zeros"], means: ["mode=decode": "decode read readable say says mean means meaning original back undo gibberish garbage unreadable really understand normal plain", "format=binary": "binary ones zeros"], takesWords: true),
         "convert.bytesize": Entry(about: "file and memory sizes in bytes, KB, MB, GB, GiB", words: "byte kilobyte megabyte gigabyte terabyte kb mb gb tb kib mib gib size storage disk memory ram big large many"),
         "convert.units": Entry(about: "length, weight, temperature, volume, speed; time in hours or days; CSS px", words: "data rates mile km kilometre metre foot inch kg kilogram pound ounce stone celsius fahrenheit litre gallon pint cup acre mph distance unit duration millisecond ms second minute hour day week long mbps rate bandwidth px pixel pt point rem em css many", takesWords: true),
+        "data.pick": Entry(about: "pick rows and columns of CSV or JSON by a condition", words: "rows columns where only pick filter select condition csv json keys"),
         "csv.viewer": Entry(about: "show CSV as a table you can read, with column statistics", words: "csv tsv table column row spreadsheet excel view grid average total stat statistics readable"),
         "convert.markdown-html": Entry(about: "Markdown to HTML code or HTML to Markdown", words: "markdown md html convert readme wiki github"),
         "math.calc": Entry(about: "work out a sum: percentages, powers, roots; age from a birth date; tips, VAT, splitting a bill, averages", words: "bracket year calculate calculator sum add plus minus subtract multiply times divide divided percent percentage square root power modulo leap age birthday math maths tip vat tax split bill share average mean median total", takesWords: true),
@@ -109,7 +110,7 @@ extension SmartBox.Advisor {
         "string.inspect": Entry(about: "count characters, words and lines; find invisible characters", words: "text odd count length long character characters letter word words line lines byte size limit tweet hidden invisible weird odd strange zero width whitespace unicode inspect many", phrases: ["how long", "how many", "word count", "character count"], means: ["view=issues": "hidden invisible weird odd strange", "view=chars": "codepoint codepoints"], takesWords: true),
         "color.convert": Entry(about: "a colour as HEX, RGB, HSL, OKLCH; contrast and shades", words: "hue saturation lightness paint color colour hex rgb hsl hsv oklch cmyk shade tint palette contrast swatch lighter darker accessible wcag tailwind"),
         "html.preview": Entry(about: "see HTML rendered as a page", words: "html preview render see page browser email view looks"),
-        "markdown.preview": Entry(about: "see Markdown rendered", words: "markdown md readme preview render see view looks mermaid"),
+        "markdown.preview": Entry(about: "see Markdown rendered", words: "markdown md readme preview render rendered see view look looks github mermaid"),
         // Generate
         "id.generate": Entry(about: "make unique identifiers for records: UUID, ULID, Nano ID", words: "objectid primary key decode uuid guid ulid nanoid objectid id ids identifier unique primary key database row generate new random", phrases: ["unique id", "primary key"], means: ["kind=uuid7": "time sort sorted sortable ordered order chronological", "kind=objectid": "mongo mongodb", "kind=ulid": "ulids", "mode=decode": "decode inspect"]),
         "hash.generate": Entry(about: "hash, checksum or fingerprint of a text: MD5, SHA-256, CRC32", words: "blake3 hash md5 sha sha1 sha256 sha512 sha3 blake2 blake3 crc32 hmac digest checksum fingerprint sum", takesWords: true),
@@ -202,7 +203,10 @@ extension SmartBox.Advisor {
         case "json.to-code": return ("Types", "\(label("language")) types")
         case "curl.to-code": return ("Code", "Request in \(label("target"))")
         case "text.diff": return ("Compare", "Changes")
-        case "regex.test": return ("Matches", "Matches")
+        case "regex.test":
+            let from = option("pattern"), to = option("replacement")
+            guard !from.isEmpty, !to.isEmpty else { return ("Matches", "Matches") }
+            return ("Replaced", "“\(Given.plain(from))” replaced with “\(Given.plain(to))”")
         default: break
         }
         // "YAML ⇄ JSON" works both ways: say which way it went.

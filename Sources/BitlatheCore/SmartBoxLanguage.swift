@@ -22,12 +22,18 @@ extension SmartBox {
             }
         }
         let answer = understood(text, tools: tools)
-        return leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) ? (nil, nil) : answer
+        if leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) { return (nil, nil) }
+        return (answer.command.map { withBothDates($0, for: text) { understood($0, tools: tools).command } }, answer.intent)
     }
 
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Understood {
+        if let c = each(text, reading: { Command.chance($0, tools: tools) ?? reading(of: $0, tools: tools)?.command }) { return (c, nil) }
+        // First, because a generator that knows nothing of "comma separated" would answer without it.
+        if let c = finished(text, tools: tools, reading: { Command.chance($0, tools: tools) ?? reading(of: $0, tools: tools)?.command }) { return (c, nil) }
         if let c = Command.chance(text, tools: tools) ?? Command.reckoned(text, tools: tools) ?? Command.sum(text, tools: tools) { return (c, nil) }
         if let c = column(in: text, tools: tools) { return (nil, c) }
+        if let r = picked(text, tools: tools) { return r }
+        if let c = curl(text, tools: tools) { return (c, nil) }
         return reading(of: text, tools: tools) ?? (nil, nil)
     }
 
@@ -573,7 +579,7 @@ extension SmartBox {
         "explain this cron */5 * * * *", "every 5 minutes cron", "what does chmod 755 mean", "755 permissions", "subnet 192.168.1.0/24", "is 10.0.0.5 in 10.0.0.0/22", "what does 404 mean", "http status 418", "mime type for .webp", "1.2.3 vs 1.10.0", "does 1.4.2 satisfy ^1.2.0",
         // Text
         "hash hello with sha256", "md5 of hello", "bcrypt hash of hunter2", "base64 encode hello", "decode aGVsbG8= from base64", "url encode hello world", "url decode hello%20world", "escape this for sql: it's", "title case the quick brown fox", "uppercase hello", "slug for My Blog Post", "helloWorld to snake case",
-        "count the words in the quick brown fox", "sort these: pear, apple, fig", "barcode for 5901234123457", "diff \"kitten\" and \"sitting\"", "compare 1.2.3 and 1.10.0",
+        "count the words in the quick brown fox", "sort these: pear, apple, fig", "barcode for 5901234123457", "diff \"kitten\" and \"sitting\"", "compare two texts", "compare 1.2.3 and 1.10.0",
         // Documents
         "format this json {\"b\": 1, \"a\": 2}", "minify this json {\"a\": 1}", "sort the keys of {\"b\": 1, \"a\": 2}", "json to csv [{\"a\": 1, \"b\": 2}]", "json to toml {\"a\": 1}", "typescript interface for {\"id\": 1}", "format this sql: select * from users where id = 1", "convert this markdown to html: # Hello",
     ].map(Example.init)

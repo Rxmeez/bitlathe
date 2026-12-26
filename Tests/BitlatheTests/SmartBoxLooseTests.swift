@@ -82,7 +82,7 @@ final class SmartBoxLooseTests: XCTestCase {
             return try await step.tool.run(ToolInput(.text(first.text)), options: step.options).text
         }
         for (text, expected) in [
-            ("sort and dedupe\nb\na\nb", "a\nb"), ("b\na\nb\nsort and dedupe", "a\nb"), ("sort and dedupe: b, a, b", "a\nb"), ("trim and sort\n b\na", "a\nb"), ("lowercase and remove duplicates\nB\nb\na", "b\na"), ("trim, sort and dedupe\n b\na\nb", "a\nb"),
+            ("sort and dedupe\nb\na\nb", "a\nb"), ("b\na\nb\nsort and dedupe", "a\nb"), ("sort and dedupe: b, a, b", "a, b"), ("trim and sort\n b\na", "a\nb"), ("lowercase and remove duplicates\nB\nb\na", "b\na"), ("trim, sort and dedupe\n b\na\nb", "a\nb"),
             ("get rid of duplicates then sort them please\nb\na\nb", "a\nb"), ("b\na\nb\n\ncan you sort this list and take out the repeats", "a\nb"), ("sort then join with commas\nb\na", "a, b"), ("remove blank lines and number them\nb\n\na", "1  b\n2  a"), ("strip whitespace and lowercase\n B\nA", "b\na"),
             ("minify and base64 encode {\"a\": 1}", "eyJhIjoxfQ=="), ("convert to yaml and sort the keys {\"b\":1,\"a\":2}", "a: 2\nb: 1"), ("url decode and make uppercase: a%20b", "A B"), ("fix and minify this json {\"a\":1,}", "{\"a\":1}"), ("uppercase and reverse: abc", "CBA"),
             ("convert this yaml to json and minify\na: 1", "{\"a\":1}"), ("make it a json array and minify it\nid,n\n1,a", "[{\"id\":1,\"n\":\"a\"}]"), ("encode in base64 and url encode: a?b?", "YT9iPw%3D%3D"), ("our config is in toml, i'd like yaml\n[db]\nport = 1", "db:\n  port: 1"),
@@ -96,7 +96,7 @@ final class SmartBoxLooseTests: XCTestCase {
 
     /// A condition that no rule reads must stop the answer: done without it, the answer is wrong and looks right.
     func testEveryWordOfARequestCounts() async {
-        patterns.none(["sort these but not the header\nh\nb\na", "sort the lines except the first\nh\nb\na", "dedupe ignoring the date column\n1,a\n2,a", "base64 encode only the first word: hello world", "uppercase everything after the comma: a,b", "uppercase only the vowels: hello", "uppercase hello but only the first letter", "cron every weekday at 9 except bank holidays",
+        patterns.none(["sort the lines except the first\nh\nb\na", "dedupe ignoring the date column\n1,a\n2,a", "base64 encode only the first word: hello world", "uppercase everything after the comma: a,b", "uppercase only the vowels: hello", "uppercase hello but only the first letter", "cron every weekday at 9 except bank holidays",
                        "cron every day at 9 but not on mondays", "sha256 of hello truncated to 8 characters", "trim the lines and drop the ones with foo\n a\nfoo", "sort by last name\nann lee\nbob king", "sort and dedupe but keep the blank lines\nb\n\na\nb", "sha256 of hello but not the newline", "lowercase everything except the acronyms: NASA Launch"])
         await language.check([
             Ask("md5 of hello in uppercase", "hash.generate", "5D41402ABC4B2A76B9719D911017C592"), Ask("401 or 403 when the user is not an admin", "http.reference", "403"), Ask("200 or 204 when there is nothing to return", "http.reference", "204"), Ask("uppercase: only the brave", "text.case", "ONLY THE BRAVE"), Ask("base64 encode \"just this: x\"", "base64.text", "anVzdCB0aGlzOiB4"), Ask("password with 16 characters and no symbols", "random.string"),

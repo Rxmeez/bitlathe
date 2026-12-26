@@ -23,6 +23,7 @@ extension Binding where Value == OptionValue {
 public struct OptionBar: View {
     @Bindable var session: ToolSession
     @State private var showsRest = false
+    @Environment(\.optionsInInspector) private var optionsInInspector
 
     public init(session: ToolSession) { self.session = session }
 
@@ -46,9 +47,13 @@ public struct OptionBar: View {
             ForEach(Array(shown.enumerated()), id: \.element.key) { i, field in
                 OptionControl(field: field, session: session).tabStop("option \(field.key)", order: 10 + i, label: field.label, press: next(field))
             }
-            if !rest.isEmpty { restButton(rest, alone: shown.isEmpty) }
+            // The inspector has the rest of them while it shows options.
+            if !rest.isEmpty, !optionsInInspector { restButton(rest, alone: shown.isEmpty) }
         }
         .fixedSize()
+        .onAppear { session.optionsInRow = keys }
+        .onChange(of: keys) { session.optionsInRow = keys }
+        .onDisappear { if session.optionsInRow == keys { session.optionsInRow = [] } }
     }
 
     private func restButton(_ rest: [OptionField], alone: Bool) -> some View {
@@ -64,6 +69,8 @@ public struct OptionBar: View {
             .padding(.horizontal, Space.sm)
         }
         .buttonStyle(QuietButtonStyle(isOn: showsRest))
+        // Alone it starts the row, where its words line up with the title rather than its edge.
+        .padding(.leading, alone ? -Space.sm : 0)
         .help("Options that are not shown here")
         .popover(isPresented: $showsRest, arrowEdge: .bottom) { OptionsPopover(session: session, fields: rest) }
         .tabStop("options", order: 30, label: alone ? "Options" : "More options")
@@ -103,17 +110,15 @@ private struct OptionControl: View {
             case .toggle: Toggle(field.label, isOn: value.bool).toggleStyle(.checkbox)
             case .picker(let choices): ChoiceMenu(field.label, choices, selection: value.string)
             case .segmented(let choices):
-                Picker(field.label, selection: value.string) { ForEach(choices) { Text($0.label).tag($0.value) } }
-                    .pickerStyle(.segmented).labelsHidden().accessibilityLabel(field.label)
+                ChoiceSegments(field.label, choices, selection: value.string)
             case .stepper(let low, let high, let step): NumberField(field: field, value: value.int, range: low...high, step: step)
             case .slider(let low, let high):
                 Slider(value: value.double, in: low...high).frame(width: Self.sliderWidth).accessibilityLabel(field.label)
                 Text(String(format: "%.2f", value.wrappedValue.doubleValue)).foregroundStyle(Palette.subtle).monospacedDigit()
             case .text(let placeholder), .multiline(let placeholder):
-                TextField(field.label, text: value.string, prompt: Text(verbatim: placeholder)).textFieldStyle(.roundedBorder).labelsHidden()
-                    .font(.system(.callout, design: .monospaced)).frame(width: Self.fieldWidth)
+                QuietField(field.label, text: value.string, example: placeholder).frame(width: Self.fieldWidth)
             case .secret(let placeholder):
-                SecureField(field.label, text: value.string, prompt: Text(verbatim: placeholder)).textFieldStyle(.roundedBorder).labelsHidden().frame(width: Self.fieldWidth)
+                QuietField(field.label, text: value.string, example: placeholder, isSecret: true).frame(width: Self.fieldWidth)
             }
         }
         .font(.callout)
@@ -127,11 +132,42 @@ struct NumberField: View {
     let value: Binding<Int>
     let range: ClosedRange<Int>
     let step: Int
+    @FocusState private var hasFocus: Bool
+
     var body: some View {
-        HStack(spacing: Space.xs) {
-            TextField(field.label, value: value, format: .number).textFieldStyle(.roundedBorder).labelsHidden()
-                .multilineTextAlignment(.trailing).frame(width: Space.xxxl + Space.lg)
-            Stepper(field.label, value: value, in: range, step: step).labelsHidden()
+        HStack(spacing: 0) {
+            TextField(field.label, value: value, format: .number).textFieldStyle(.plain).labelsHidden()
+                .font(.callout.monospacedDigit())
+                .multilineTextAlignment(.trailing)
+                .focused($hasFocus)
+                .onKeyPress(.upArrow) { change(1); return .handled }
+                .onKeyPress(.downArrow) { change(-1); return .handled }
+                .accessibilityLabel(field.label)
+                .accessibilityAdjustableAction { change($0 == .increment ? 1 : -1) }
+                .padding(.leading, Space.sm)
+            VStack(spacing: 0) {
+                arrow("chevron.up", 1).disabled(value.wrappedValue >= range.upperBound)
+                arrow("chevron.down", -1).disabled(value.wrappedValue <= range.lowerBound)
+            }
+            .frame(width: Space.xl)
+            // The number itself can be turned up and down with the same keys and the same words.
+            .accessibilityHidden(true)
         }
+        .fieldBox(hasFocus: hasFocus)
+        .frame(width: Self.width)
+    }
+
+    private static let width: CGFloat = 88
+
+    private func change(_ by: Int) { value.wrappedValue = min(max(value.wrappedValue + by * step, range.lowerBound), range.upperBound) }
+
+    private func arrow(_ symbol: String, _ by: Int) -> some View {
+        Button { change(by) } label: {
+            Image(systemName: symbol).font(.system(size: Space.sm, weight: .semibold)).foregroundStyle(Palette.subtle)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .buttonRepeatBehavior(.enabled)
+        .focusable(false)
     }
 }

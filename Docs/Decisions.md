@@ -83,3 +83,10 @@ Format: date · decision · why · consequences.
 
   All 16 requests no tool can do were left unanswered. The aim is 90 % first or suggested and at most 2 % confidently wrong, so it is close and not met. The causes found in the
   second set were fixed afterwards, and that is not measured on new requests.
+- **2026-12-25 · What is not done is said, and so is what cannot be done.** `SmartBoxAdvisorLimits.swift` splits a request at its joints ("where", "with", "and", commas) and compares each part with
+  the tool, its options and the data. A part nothing accounts for becomes the "Not done:" note. Words like "but not" are no longer needed. Reasons and places ("so I can test", "over here") are not parts.
+  A request for something no tool does is refused in one line, with the reason where it is known, and prose never is. How the input is read (`inputBase`, a time unit) is settled by the request
+  or offered as separate rows, never by the model. What a request states is handed to the tool it opens (`SmartBoxAdvisorGiven.swift`).
+  Fourth set, `whole3`, 72 lines written first and run once: 18 of 18 impossible requests refused; 24 with a condition: 17 met or named by the scorer, 20 when the outputs were read, because it had looked only at the
+  data's own answer in three; 11 of 12 quiet texts left alone; of 18 plain requests 13 right first, 2 among the first three, 3 unanswered. One was confidently wrong: a QR code that held "in green" as part of
+  the address. That and the cron request with an exception were fixed afterwards, which is not measured on new requests.

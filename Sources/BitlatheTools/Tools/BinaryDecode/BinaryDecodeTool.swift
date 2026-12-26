@@ -32,9 +32,13 @@ public struct BinaryDecodeTool: DevTool {
             let fmt = options.format == "cbor" ? "cbor" : "msgpack"
             if options.format == "protobuf" { throw ToolError("Encoding Protobuf needs a schema", hint: "Use MessagePack or CBOR for schemaless encoding") }
             let data = fmt == "cbor" ? CBOR.encode(v) : MessagePack.encode(v)
+            // The bytes read back: a number that is not the same any more had no room.
+            let read = fmt == "cbor" ? try CBOR.decode(data) : try MessagePack.decode(data)
+            let lost = Self.changed(from: v, to: read)
             let meta = [MetaRow("Format", fmt == "cbor" ? "CBOR" : "MessagePack"), MetaRow("Bytes", "\(data.count)"), MetaRow("JSON size", "\(input.text.utf8.count) bytes")]
             let text = options.wrap == "base64" ? data.base64EncodedString() : data.hexString
-            return ToolOutput(text: text, language: .hex, facets: [OutputFacet("Hex", text: data.hexString), OutputFacet("Base64", text: data.base64EncodedString())], metadata: meta)
+            return ToolOutput(text: text, language: .hex, facets: [OutputFacet("Hex", text: data.hexString), OutputFacet("Base64", text: data.base64EncodedString())], metadata: meta,
+                              warnings: lost.map { ["\($0) has more digits than \(fmt == "cbor" ? "CBOR" : "MessagePack") has room for, and was rounded."] } ?? [])
         }
         var data: Data
         switch input.payload {
@@ -59,16 +63,29 @@ public struct BinaryDecodeTool: DevTool {
             else if (try? CBOR.decode(data)) != nil { format = "cbor" }
             else { format = "protobuf" }
         }
+        var reader = ByteReader(data)
         let value: JSONValue
         switch format {
-        case "cbor": value = try CBOR.decode(data)
-        case "protobuf": value = try Protobuf.decode(data)
-        default: value = try MessagePack.decode(data)
+        case "cbor": value = try CBOR.decode(&reader)
+        case "protobuf": value = try Protobuf.message(&reader, depth: 0)
+        default: value = try MessagePack.decode(&reader)
         }
         let name = format == "cbor" ? "CBOR" : (format == "protobuf" ? "Protobuf (schemaless)" : "MessagePack")
         var warnings: [String] = []
         if format == "protobuf" { warnings.append("Without a schema, field names are numbers and nested messages are guessed from valid sub-structures. Varints are shown unsigned.") }
+        if reader.sawNonNumber { warnings.append("JSON has no NaN or Infinity, so they are written as text.") }
         return ToolOutput(text: JSONSerializer.string(value), language: .json, metadata: [MetaRow("Format", name), MetaRow("Bytes", "\(data.count)")], warnings: warnings)
+    }
+
+    /// The first number that did not survive.
+    private static func changed(from a: JSONValue, to b: JSONValue) -> String? {
+        switch (a, b) {
+        case (.number(let x), .number(let y)): return JSONNumber.same(x, y) ? nil : x
+        case (.number(let x), .string(let y)): return Double(x).map { $0.isNaN && y == "NaN" || $0.isInfinite && y.hasSuffix("Infinity") } == true && !x.contains(where: \.isNumber) ? nil : x
+        case (.array(let x), .array(let y)): return zip(x, y).lazy.compactMap { changed(from: $0, to: $1) }.first
+        case (.object(let x), .object(let y)): return zip(x, y).lazy.compactMap { changed(from: $0.value, to: $1.value) }.first
+        default: return nil
+        }
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -97,6 +114,8 @@ struct ByteReader {
     /// Current container nesting; decoders call `enter()` so hostile input cannot overflow the stack.
     var depth = 0
     static let maxDepth = 128
+    /// A NaN or an infinity was read, which JSON cannot say.
+    var sawNonNumber = false
     init(_ d: Data) { bytes = [UInt8](d) }
     mutating func enter() throws {
         depth += 1
@@ -111,9 +130,14 @@ struct ByteReader {
         return bytes[pos]
     }
     mutating func take(_ n: Int) throws -> [UInt8] {
-        guard n >= 0, pos + n <= bytes.count else { throw ToolError("Unexpected end of data at byte \(pos) (needed \(n) bytes)") }
+        guard n >= 0, n <= bytes.count - pos else { throw ToolError("Unexpected end of data at byte \(pos) (needed \(n) bytes)") }
         defer { pos += n }
         return Array(bytes[pos..<pos + n])
+    }
+    /// A length as the data has it, which may be more than there is memory for.
+    mutating func take(_ n: UInt64) throws -> [UInt8] {
+        guard n <= UInt64(bytes.count - pos) else { throw ToolError("Unexpected end of data at byte \(pos) (needed \(n) bytes)") }
+        return try take(Int(n))
     }
     mutating func uint(_ n: Int) throws -> UInt64 {
         var v: UInt64 = 0
@@ -125,6 +149,7 @@ struct ByteReader {
         var shift: UInt64 = 0
         while true {
             let b = try byte()
+            if shift == 63, b > 1 { throw ToolError("A varint at byte \(pos - 1) is longer than 64 bits") }
             result |= UInt64(b & 0x7F) << shift
             if b & 0x80 == 0 { return result }
             shift += 7
@@ -135,8 +160,17 @@ struct ByteReader {
         if let s = String(bytes: bytes, encoding: .utf8) { return .string(s) }
         return .object([(key: "$bytes", value: .string(Data(bytes).hexString))])
     }
-    static func float32(_ v: UInt64) -> JSONValue { .number(Double(Float(bitPattern: UInt32(v)))) }
-    static func float64(_ v: UInt64) -> JSONValue { .number(Double(bitPattern: v)) }
+    mutating func number(_ d: Double) -> JSONValue {
+        if d.isFinite { return .number(d) }
+        sawNonNumber = true
+        return .string(d.isNaN ? "NaN" : d < 0 ? "-Infinity" : "Infinity")
+    }
+    /// The shortest digits that give the same 32 bits: 0.1, not 0.10000000149011612.
+    mutating func float32(_ v: UInt64) -> JSONValue {
+        let f = Float(bitPattern: UInt32(truncatingIfNeeded: v))
+        return number(f.isFinite ? Double("\(f)") ?? Double(f) : Double(f))
+    }
+    mutating func float64(_ v: UInt64) -> JSONValue { number(Double(bitPattern: v)) }
 }
 
 // MARK: - MessagePack
@@ -144,6 +178,10 @@ struct ByteReader {
 enum MessagePack {
     static func decode(_ data: Data) throws -> JSONValue {
         var r = ByteReader(data)
+        return try decode(&r)
+    }
+
+    static func decode(_ r: inout ByteReader) throws -> JSONValue {
         let v = try value(&r)
         if !r.isAtEnd { throw ToolError("Trailing bytes after MessagePack value (\(r.remaining) bytes)") }
         return v
@@ -167,8 +205,8 @@ enum MessagePack {
         case 0xC7: let n = Int(try r.uint(1)); return try ext(&r, n)
         case 0xC8: let n = Int(try r.uint(2)); return try ext(&r, n)
         case 0xC9: let n = Int(try r.uint(4)); return try ext(&r, n)
-        case 0xCA: return ByteReader.float32(try r.uint(4))
-        case 0xCB: return ByteReader.float64(try r.uint(8))
+        case 0xCA: let v = try r.uint(4); return r.float32(v)
+        case 0xCB: let v = try r.uint(8); return r.float64(v)
         case 0xCC: return .number(String(try r.uint(1)))
         case 0xCD: return .number(String(try r.uint(2)))
         case 0xCE: return .number(String(try r.uint(4)))
@@ -214,8 +252,9 @@ enum MessagePack {
                 seconds = Int64(bitPattern: payload[4..<12].reduce(UInt64(0)) { ($0 << 8) | UInt64($1) })
             default: break
             }
-            let date = Date(timeIntervalSince1970: Double(seconds) + Double(nanos) / 1e9)
-            return .object([(key: "$timestamp", value: .string(ISO8601DateFormatter().string(from: date)))])
+            // Past what a calendar can name, the number itself is all there is to say.
+            guard (-62_135_596_800...253_402_300_799).contains(seconds), nanos < 1_000_000_000 else { return .object([(key: "$timestamp", value: .object([(key: "seconds", value: .number(String(seconds))), (key: "nanoseconds", value: .number(String(nanos)))]))]) }
+            return .object([(key: "$timestamp", value: .string(UnixTimeTool.iso(.init(seconds: seconds, nanos: Int(nanos)), .gmt, least: 0)))])
         }
         return .object([(key: "$ext", value: .number(Int(type))), (key: "data", value: .string(Data(payload).hexString))])
     }
@@ -260,6 +299,8 @@ enum MessagePack {
                 else if i >= Int64(Int16.min) { out.append(0xD1); be(UInt64(UInt16(bitPattern: Int16(i))), 2) }
                 else if i >= Int64(Int32.min) { out.append(0xD2); be(UInt64(UInt32(bitPattern: Int32(i))), 4) }
                 else { out.append(0xD3); be(UInt64(bitPattern: i), 8) }
+            } else if let u = UInt64(s) {
+                out.append(0xCF); be(u, 8)
             } else {
                 out.append(0xCB); be((Double(s) ?? 0).bitPattern, 8)
             }
@@ -289,6 +330,10 @@ enum MessagePack {
 enum CBOR {
     static func decode(_ data: Data) throws -> JSONValue {
         var r = ByteReader(data)
+        return try decode(&r)
+    }
+
+    static func decode(_ r: inout ByteReader) throws -> JSONValue {
         let v = try value(&r)
         if !r.isAtEnd { throw ToolError("Trailing bytes after CBOR value (\(r.remaining) bytes)") }
         return v
@@ -313,13 +358,14 @@ enum CBOR {
         let major = b >> 5
         let info = b & 0x1F
         switch major {
-        case 0: return .number(String(try head(&r, info) ?? 0))
-        case 1:
-            let n = try head(&r, info) ?? 0
-            return n <= UInt64(Int64.max) ? .number(String(-1 - Int64(n))) : .string("-\(n + 1)")
+        case 0, 1, 6:
+            guard let n = try head(&r, info) else { throw ToolError("Invalid CBOR additional info \(info)") }
+            if major == 6 { return try tagged(n, &r) }
+            // The lowest is one below what 64 bits hold.
+            return major == 0 ? .number(String(n)) : .number("-" + WholeNumber.successor(String(n)))
         case 2, 3:
             if let n = try head(&r, info) {
-                let bytes = try r.take(Int(n))
+                let bytes = try r.take(n)
                 return major == 3 ? ByteReader.string(bytes) : MessagePack.bin(bytes)
             }
             var chunks: [UInt8] = []
@@ -327,8 +373,8 @@ enum CBOR {
                 guard let next = r.bytes[safe: r.pos] else { throw ToolError("Unterminated indefinite string") }
                 if next == 0xFF { r.pos += 1; break }
                 let h = try r.byte()
-                let n = try head(&r, h & 0x1F) ?? 0
-                chunks += try r.take(Int(n))
+                guard h >> 5 == major, let n = try head(&r, h & 0x1F) else { throw ToolError("Invalid piece in an indefinite string at byte \(r.pos - 1)") }
+                chunks += try r.take(n)
             }
             return major == 3 ? ByteReader.string(chunks) : MessagePack.bin(chunks)
         case 4:
@@ -342,19 +388,6 @@ enum CBOR {
             if let n = try head(&r, info) { for _ in 0..<n { try pair() } }
             else { while r.bytes[safe: r.pos] != 0xFF { try pair() }; r.pos += 1 }
             return .object(pairs)
-        case 6:
-            let tag = try head(&r, info) ?? 0
-            let inner = try value(&r)
-            switch tag {
-            case 0, 1:
-                if tag == 1, let t = inner.doubleValue { return .object([(key: "$date", value: .string(ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: t))))]) }
-                return inner
-            case 2, 3:
-                if case .object(let o) = inner, let hex = o.first?.value.stringValue { return .object([(key: "$bignum", value: .string((tag == 3 ? "-" : "") + "0x" + hex))]) }
-                return inner
-            case 32: return inner
-            default: return .object([(key: "$tag", value: .number(String(tag))), (key: "value", value: inner)])
-            }
         case 7:
             switch info {
             case 20: return .bool(false)
@@ -364,14 +397,33 @@ enum CBOR {
             case 24: return .object([(key: "$simple", value: .number(String(try r.uint(1))))])
             case 25:
                 let h = UInt16(try r.uint(2))
-                return .number(Double(Self.halfToFloat(h)))
-            case 26: return ByteReader.float32(try r.uint(4))
-            case 27: return ByteReader.float64(try r.uint(8))
+                return r.number(Double(Self.halfToFloat(h)))
+            case 26: let v = try r.uint(4); return r.float32(v)
+            case 27: let v = try r.uint(8); return r.float64(v)
             case 31: throw ToolError("Unexpected CBOR break")
             default: return .object([(key: "$simple", value: .number(Int(info)))])
             }
         default:
             throw ToolError("Invalid CBOR major type")
+        }
+    }
+
+    private static func tagged(_ tag: UInt64, _ r: inout ByteReader) throws -> JSONValue {
+        // The digits as they stand, before a wrapper is put around the value.
+        let inner = try value(&r)
+        switch tag {
+        case 0, 32: return inner
+        case 1:
+            guard case .number(let s) = inner, let t = try? UnixTimeTool.read(s, unit: "s", zone: .gmt), (-62_135_596_800...253_402_300_799).contains(t.instant.seconds) else {
+                return .object([(key: "$date", value: inner)])
+            }
+            return .object([(key: "$date", value: .string(UnixTimeTool.iso(t.instant, .gmt, least: 0)))])
+        case 2, 3:
+            guard case .object(let o) = inner, o.count == 1, o[0].key == "$bytes", let hex = o[0].value.stringValue, let bytes = Data(hex: hex) ?? (hex.isEmpty ? Data() : nil) else { return inner }
+            // A negative one is counted from -1, as short ones are.
+            let digits = WholeNumber.decimal([UInt8](bytes))
+            return .number(tag == 2 ? digits : "-" + WholeNumber.successor(digits))
+        default: return .object([(key: "$tag", value: .number(String(tag))), (key: "value", value: inner)])
         }
     }
 
@@ -405,6 +457,14 @@ enum CBOR {
         case .bool(let b): out.append(b ? 0xF5 : 0xF4)
         case .number(let s):
             if let i = Int64(s) { if i >= 0 { writeHead(0, UInt64(i), &out) } else { writeHead(1, UInt64(-1 - i), &out) } }
+            else if let u = UInt64(s) { writeHead(0, u, &out) }
+            else if !s.isEmpty, s.drop(while: { $0 == "-" }).allSatisfy(\.isNumber) {
+                // Too long for 64 bits: a "bignum", tag 2 or 3 and the bytes. A negative one is counted from -1.
+                let negative = s.hasPrefix("-"), digits = String(s.drop { $0 == "-" })
+                let bytes = WholeNumber.bytes(negative ? WholeNumber.predecessor(digits) : digits)
+                if negative, bytes.count <= 8 { writeHead(1, bytes.reduce(0) { $0 << 8 | UInt64($1) }, &out) }
+                else { out.append(negative ? 0xC3 : 0xC2); writeHead(2, UInt64(bytes.count), &out); out.append(contentsOf: bytes) }
+            }
             else { out.append(0xFB); let bits = (Double(s) ?? 0).bitPattern; for i in (0..<8).reversed() { out.append(UInt8((bits >> UInt64(8 * i)) & 0xFF)) } }
         case .string(let str): let b = Array(str.utf8); writeHead(3, UInt64(b.count), &out); out.append(contentsOf: b)
         case .array(let a): writeHead(4, UInt64(a.count), &out); for i in a { write(i, &out) }
@@ -436,14 +496,13 @@ enum Protobuf {
             switch wire {
             case 0:
                 let n = try r.varint()
-                v = n > UInt64(Int64.max) ? .string(String(n)) : .number(String(n))
+                v = .number(String(n))
             case 1:
                 let bits = try r.uint(8).byteSwapped
                 let d = Double(bitPattern: bits)
-                v = .object([(key: "$fixed64", value: .number(String(bits))), (key: "double", value: d.isFinite ? .number(d) : .string("\(d)"))])
+                v = .object([(key: "$fixed64", value: .number(String(bits))), (key: "double", value: r.number(d))])
             case 2:
-                let len = Int(try r.varint())
-                let bytes = try r.take(len)
+                let bytes = try r.take(try r.varint())
                 if depth < 16, !bytes.isEmpty, let nested = try? Protobuf.decodeStrict(Data(bytes), depth: depth + 1) {
                     v = nested
                 } else if let s = String(bytes: bytes, encoding: .utf8), s.unicodeScalars.allSatisfy({ $0.value >= 0x20 || $0 == "\n" || $0 == "\t" }) {
@@ -453,7 +512,7 @@ enum Protobuf {
                 }
             case 5:
                 let bits = UInt32(try r.uint(4)).byteSwapped
-                v = .object([(key: "$fixed32", value: .number(String(bits))), (key: "float", value: .number(Double(Float(bitPattern: bits))))])
+                v = .object([(key: "$fixed32", value: .number(String(bits))), (key: "float", value: r.float32(UInt64(bits)))])
             case 3, 4:
                 throw ToolError("Deprecated group wire types are not supported")
             default:

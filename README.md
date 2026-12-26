@@ -125,7 +125,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 
 ## Tools
 
-94 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
+95 tools in six categories, not counting scripts and pipelines. This list is generated from `bl list --json`; regenerate it with `.build/release/bl list --json | scripts/gen-tool-table.py`.
 
 <details>
 <summary><b>Format & validate</b> (14)</summary>
@@ -141,7 +141,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `less.format` | LESS Formatter | Format LESS |
 | `scss.format` | SCSS Formatter | Format SCSS |
 | `sql.format` | SQL Formatter | Format SQL for PostgreSQL, MySQL, BigQuery, Snowflake, SQLite and more |
-| `text.lines` | Line Tools | Sort, dedupe, reverse, shuffle, trim, number, prefix and join lines |
+| `text.lines` | Line Tools | Sort, dedupe, filter, reverse, trim, number, prefix, replace and join lines |
 | `toml.format` | TOML Formatter | Tidy and check TOML; comments, quotes and order stay as they are |
 | `ts.format` | TypeScript Formatter | Format TypeScript and TSX |
 | `xml.format` | XML Formatter | Format, minify and check XML |
@@ -157,13 +157,14 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `code.to-curl` | Code / HTTP → cURL | Build a curl command from a raw HTTP request, fetch() call, axios or Python requests snippet |
 | `convert.bytesize` | Byte Size Converter | Bytes, KB/KiB, MB/MiB, GB/GiB, TB/TiB and bits — decimal and binary at once |
 | `convert.json-csv` | JSON ⇄ CSV | Convert arrays of objects to CSV/TSV and back |
+| `data.pick` | Pick from Data | Choose rows and columns of CSV or JSON: by a condition, sorted, the first few |
 | `convert.json-plist` | JSON ⇄ Property List | Convert between JSON and XML or binary property lists |
 | `convert.json-query` | JSON ⇄ Query String | Convert URL query strings to JSON and back (supports a[b]=1 and a[]=1) |
 | `convert.json-toml` | JSON ⇄ TOML | Convert between JSON and TOML |
 | `convert.json-xml` | JSON ⇄ XML | Convert between JSON and XML (attributes as @keys, text as #text) |
 | `convert.markdown-html` | Markdown ⇄ HTML | Render GitHub-flavoured Markdown to HTML, or turn HTML back into Markdown |
 | `convert.units` | Unit Converter | Time, length, weight, temperature, volume, area and speed, plus data rates and CSS px/pt/rem/em |
-| `math.calc` | Calculator | Sums, percentages, tips, VAT, averages and totals, powers and roots, hex and binary operands, leap years and ages |
+| `math.calc` | Calculator | Sums, percentages, tips, VAT, averages and totals, powers and roots, hex and binary operands, primes and factors, days in a month, leap years and ages |
 | `convert.yaml-json` | YAML ⇄ JSON | Convert between YAML and JSON in either direction |
 | `csv.viewer` | CSV Viewer | View CSV/TSV as a sortable, filterable table with column statistics |
 | `curl.to-code` | cURL → Code | Turn a curl command into Swift, Python, JavaScript, Node, Go, Rust, PHP or Ruby |

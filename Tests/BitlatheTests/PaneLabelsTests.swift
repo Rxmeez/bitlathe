@@ -23,7 +23,7 @@ final class PaneLabelsTests: XCTestCase {
         try assert("base64.text", "Text", "Base64")
         try assert("base64.text", "Base64", "Text", ["mode": .string("decode")])
         try assert("hash.generate", "Text", "SHA-256", ["algorithm": .string("sha256")])
-        try assert("jwt.debug", "Token", "Decoded")
+        try assert("jwt.debug", "Token", "Decoded token")
         try assert("jwt.debug", "Claims", "Signed token", ["mode": .string("sign")])
         try assert("curl.to-code", "cURL", "Swift URLSession")
         try assert("compress.text", "Text", "Gzip")
@@ -45,6 +45,22 @@ final class PaneLabelsTests: XCTestCase {
             XCTAssertFalse(["Input", "Output", "Source", "Plain text"].contains(l.source), "\(tool.id) has no name for its source")
             // Two-way tools do not know which way they are going until there is something to go on.
             if l.reversal == nil { XCTAssertFalse(["Input", "Output", "Result", "Plain text"].contains(l.result), "\(tool.id) has no name for its result") }
+        }
+    }
+
+    /// The page over a tool's result says what the home page says over the same one.
+    func testTitlesAreThoseOfTheHomePage() throws {
+        let yaml = ToolOutput(text: "a: 1", language: .yaml)
+        for (id, options, output, title) in [
+            ("time.unix", [:], nil, "Date and time"), ("cert.x509", [:], nil, "Certificate"), ("string.inspect", [:], nil, "Text details"), ("chmod.calc", [:], nil, "Permissions"),
+            ("url.parse", [:], nil, "Parts of the URL"), ("color.convert", [:], nil, "Colour"), ("cidr.calc", [:], nil, "Network details"), ("jwt.debug", [:], nil, "Decoded token"),
+            ("base64.text", [:], nil, "Encoded as Base64"), ("base64.text", ["mode": .string("decode")], nil, "Decoded Base64"), ("text.lines", ["operation": .string("dedupe")], nil, "Without duplicates"),
+            ("convert.yaml-json", [:], yaml, "Converted to YAML"), ("convert.json-plist", ["direction": .string("json2plist")], nil, "Converted to a property list"),
+            ("aes.gcm", [:], nil, "Encrypted text"), ("semver.compare", [:], nil, "Sorted versions"), ("string.inspect", ["view": .string("chars")], nil, "Characters"), ("hash.generate", ["algorithm": .string("md5")], nil, "MD5"),
+        ] as [(String, OptionValues, ToolOutput?, String)] { XCTAssertEqual(try labels(id, options, output: output).title, title, id) }
+        for tool in ToolCatalog.all {
+            let title = PaneLabels(tool: tool, options: tool.optionFields.defaults).title
+            XCTAssertFalse(["Decoded", "Parts", "Every format", "Details", "Mode"].contains(title), "\(tool.id): \(title)")
         }
     }
 
@@ -133,9 +149,9 @@ final class SurfaceTests: XCTestCase {
         let theme = EditorTheme.named("bitlathe")
         for dark in [false, true] {
             let c = dark ? theme.dark : theme.light
-            // The source field is a tint of the page (`Palette.raised`): 2.5% black, or 6% white when dark.
+            // The source field is a tint of the page (`Palette.field`): 2.5% black, or 7.5% white when dark.
             let page = Surface.plain.background(theme, dark: dark)
-            for (surface, back) in [("the page", page), ("the source field", mix(page, dark ? 255 : 0, dark ? 0.06 : 0.025))] {
+            for (surface, back) in [("the page", page), ("the source field", mix(page, dark ? 255 : 0, dark ? 0.075 : 0.025))] {
                 for (name, colour) in [("text", c.text), ("keyword", c.keyword), ("string", c.string), ("number", c.number), ("comment", c.comment),
                                        ("key", c.key), ("punctuation", c.punctuation), ("tag", c.tag), ("attribute", c.attribute)] {
                     XCTAssertGreaterThanOrEqual(contrast(colour, back), 4.5, "\(name) on \(surface), dark: \(dark)")

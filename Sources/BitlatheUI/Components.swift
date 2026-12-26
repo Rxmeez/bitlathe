@@ -457,7 +457,7 @@ public struct PayloadImageView: View {
                         picture(img, fitted, isEnlarged: fitted.width >= own.width)
                     }
                     HStack(spacing: Space.xs) {
-                        Text("\(Int(own.width)) × \(Int(own.height)) px").lineLimit(1).fixedSize()
+                        Text(verbatim: "\(Int(own.width)) × \(Int(own.height)) px").lineLimit(1).fixedSize()
                         if fitted != own {
                             QuietIconButton(actualSize ? "Fit" : "Actual size", symbol: actualSize ? "arrow.down.right.and.arrow.up.left" : "1.magnifyingglass",
                                             help: actualSize ? "Fit to the window" : "Actual size (one pixel of the image to a point)") { actualSize.toggle() }

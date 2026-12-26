@@ -40,6 +40,11 @@ Tool screens that look like the home page, and wrong results put right.
 - **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
 - **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
 - **A colour shows its swatch** on the home page as well.
+- **One look everywhere.** The field with your text has the same tone, line and Clear on the home page's answers as in the tools, and every screen the same background. The chosen action under an answer is easy to see, and none is chosen while you look at the original.
+- **A tool names its result as the home page does:** "Date and time", "Decoded token", "Permissions". The large value answers rather than repeats: `755` leads with `rwxr-xr-x`, a hex colour with `rgb()`.
+- **Pictures keep their size.** A QR code or an SVG is at most 280 points and starts where the text does. A photo is never drawn larger than it is.
+- **A diff in one column has one line over it**, "Original 8 lines → Changed 9 lines".
+- **Times are written to the millisecond at most**, and without a point when there is nothing after it. The rows of micro- and nanoseconds have the rest.
 - **One field.** What you type on the home page slides to the top and stays the same field. Screens change without lying on top of each other, and Copy tints only what was copied.
 - **The answer comes first.** A title that only repeated your request is gone.
 - **An answer has to match its title.** If the number a tool worked with is not the one in your question, the box says it is not sure.
@@ -55,6 +60,8 @@ Tool screens that look like the home page, and wrong results put right.
 
 ### Fixed
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
+- **The colours of code.** Built-in types such as `string` and `number` look like every other type, and a raw string or one over several lines is one piece, whatever is in it.
+- **The RegExp Tester's pattern, text and table share their edges**, and matches and groups have the same colours in the text as in the table.
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
 - **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.
 - **The ERB, Blade and other template formatters** keep all of your code. Some of it could be replaced by a made-up tag.

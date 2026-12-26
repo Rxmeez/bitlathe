@@ -38,10 +38,11 @@ final class PaletteContrastTests: XCTestCase {
             let theme = EditorTheme.named("bitlathe"), dark = name == .darkAqua
             let black: RGB = (0, 0, 0)
             let page = drawn(NSColor(hex: Surface.plain.background(theme, dark: dark)), over: black, look)
-            let field = drawn(Palette.raised, over: page, look)
+            let field = drawn(Palette.field, over: page, look)
             let chrome = drawn(Palette.chrome, over: page, look)
             let surfaces: [(String, RGB)] = [
                 ("the page", page), ("a field", field), ("the chrome", chrome), ("a pane's title", drawn(Palette.paneTitle, over: page, look)),
+                ("a menu", drawn(Palette.raised, over: page, look)), ("the one in use, in a footer", drawn(Palette.inUse, over: page, look)),
                 ("the chosen segment", drawn(Palette.chosen, over: page, look)),
             ]
             for (surface, back) in surfaces {
@@ -54,6 +55,8 @@ final class PaletteContrastTests: XCTestCase {
             XCTAssertGreaterThanOrEqual(contrast(drawn(Palette.placeholder, over: field, look), field), 4.5, "a placeholder in a field, dark: \(dark)")
             let numbers = drawn(NSColor(hex: dark ? theme.dark.gutterText : theme.light.gutterText), over: page, look)
             XCTAssertGreaterThanOrEqual(contrast(numbers, page), 4.5, "line numbers, dark: \(dark)")
+            // The chip of what is on screen can be told from the page at a glance.
+            XCTAssertGreaterThan(contrast(drawn(Palette.inUse, over: page, look), page), 1.18, "the one in use, dark: \(dark)")
             // A field is found by its line, which has to differ from the page more than its fill does.
             let line = drawn(Palette.edge, over: field, look)
             XCTAssertGreaterThan(contrast(line, page), contrast(field, page), "a field's edge, dark: \(dark)")

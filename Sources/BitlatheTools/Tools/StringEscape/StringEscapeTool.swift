@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct StringEscapeTool: DevTool {
     public static let id = "string.escape"
+    public static let seesLineEndings = true
     public static let name = "String Escaper"
     public static let summary = "Escape text as a literal for JSON, Swift, JavaScript, Python, Go, SQL, shell, regex, CSV, C, Java or HTML attributes"
     public static let category = ToolCategory.encode
@@ -92,7 +93,7 @@ public struct StringEscapeTool: DevTool {
         case "powershell": return wrap(s.replacingOccurrences(of: "'", with: "''"), "'")
         case "regex": return NSRegularExpression.escapedPattern(for: s)
         case "csv":
-            if s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") { return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
+            if s.contains(",") || s.contains("\"") || s.hasNewline || s.contains("\r") { return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
             return s
         case "html": return wrap(s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "'", with: "&#39;"), "\"")
         case "xml": return s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&apos;")

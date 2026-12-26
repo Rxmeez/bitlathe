@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct BackslashTool: DevTool {
     public static let id = "text.backslash"
+    public static let seesLineEndings = true
     public static let name = "Backslash Escape"
     public static let summary = "Escape or unescape backslash sequences (\\n, \\t, \\\", \\\\, \\uXXXX)"
     public static let category = ToolCategory.encode
@@ -109,7 +110,7 @@ public struct BackslashTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard !s.contains("\n") || s.count < 2000 else { return nil }
+        guard !s.hasNewline || s.count < 2000 else { return nil }
         // C:\Users\new\report.txt is a path, not a string with a new line in it.
         guard s.range(of: "^[A-Za-z]:\\\\|^\\\\\\\\\\w", options: .regularExpression) == nil else { return nil }
         let n = s.matches(of: /\\(n|t|r|"|u[0-9A-Fa-f]{4}|x[0-9A-Fa-f]{2})/).count

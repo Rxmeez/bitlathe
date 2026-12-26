@@ -68,7 +68,7 @@ final class ScratchpadModel {
     /// Non-empty selections; when empty the tool runs on the whole document.
     var activeSelections: [NSRange] { selections.filter { $0.length > 0 } }
     var charCount: Int { text.count }
-    var lineCount: Int { text.isEmpty ? 1 : text.reduce(into: 1) { if $1 == "\n" { $0 += 1 } } }
+    var lineCount: Int { 1 + text.newlines() }
 
     /// What a tool run would act on, for the picker footer.
     var targetDescription: String {

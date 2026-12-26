@@ -173,8 +173,8 @@ struct Workflow {
                 if let name = step["name"].flatMap(Self.scalar) { return name }
                 if let uses = step["uses"].flatMap(Self.scalar) { return uses }
                 if let run = step["run"].flatMap(Self.scalar) {
-                    let first = run.split(separator: "\n").first.map(String.init) ?? run
-                    return "run: " + first + (run.contains("\n") ? " …" : "")
+                    let first = run.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? run
+                    return "run: " + first + (run.hasNewline ? " …" : "")
                 }
                 return "step \(i + 1)"
             }

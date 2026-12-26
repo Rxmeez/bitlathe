@@ -34,8 +34,8 @@ enum TemplateTags {
             // Prettier speaks of what it saw.
             e.message = held.restored(e.message) ?? e.message
             if let line = e.line {
-                let before = markup.split(separator: "\n", omittingEmptySubsequences: false).prefix(line)
-                e.line = (held.restored(before.joined(separator: "\n")) ?? "").split(separator: "\n", omittingEmptySubsequences: false).count
+                let before = markup.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).prefix(line)
+                e.line = (held.restored(before.joined(separator: "\n")) ?? "").split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).count
             }
             throw e
         }
@@ -77,7 +77,7 @@ enum TemplateTags {
             let core = "\(mark)\(i)"
             return core + String(repeating: "x", count: max(0, min(width, 200) - core.count - 1)) + "z"
         }
-        private func width(_ t: String) -> Int { t.split(separator: "\n").map(\.count).max() ?? 0 }
+        private func width(_ t: String) -> Int { t.split(whereSeparator: \.isLineBreak).map(\.count).max() ?? 0 }
 
         private mutating func hold(_ r: Range<Int>, less: Int = 0) -> String {
             pieces.append(HTMLPiece.text(s, r))

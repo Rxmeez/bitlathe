@@ -46,7 +46,7 @@ public enum LogText {
     /// one above it.
     public static func entries(_ text: String) -> [Entry] {
         var out: [Entry] = []
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in text.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak) {
             let level = level(of: line)
             let head = String(line.prefix(200))
             let isIndented = line.first == " " || line.first == "\t" || line.isEmpty

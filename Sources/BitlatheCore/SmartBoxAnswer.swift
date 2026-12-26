@@ -61,7 +61,7 @@ extension SmartBox {
         "random.number": .row("Total"),
         "number.base": .by { _, out in fact("Read as", in: out)?.value == "Decimal" ? ["Hex"] : ["Decimal"] },
         // The same hex again would answer nothing.
-        "color.convert": .by { input, out in input.trimmingCharacters(in: .whitespaces).hasPrefix("#") && !input.contains("\n") ? ["RGB"] : ["HEX"] },
+        "color.convert": .by { input, out in input.trimmingCharacters(in: .whitespaces).hasPrefix("#") && !input.hasNewline ? ["RGB"] : ["HEX"] },
         "chmod.calc": .by { input, _ in input.contains(where: \.isNumber) ? ["Symbolic"] : ["Octal"] },
         "cidr.calc": .by { input, _ in input.contains("/") || input.contains(" ") ? ["Result", "Address range"] : ["Type"] },
         "mime.lookup": .by { input, _ in input.contains("/") ? ["Extensions", "Description"] : ["MIME type"] },
@@ -143,7 +143,7 @@ extension SmartBox {
         // Asked to clean a text up, the inspector answers with the text.
         if tool.id == "string.inspect", output.text.trimmingCharacters(in: .whitespacesAndNewlines) != input.trimmingCharacters(in: .whitespacesAndNewlines) { return nil }
         // Several at once (a list of IDs, of colours, of keys): each line is an answer.
-        if input.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n"), !["string.inspect", "cert.x509", "semver.compare"].contains(tool.id) { return nil }
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).hasNewline, !["string.inspect", "cert.x509", "semver.compare"].contains(tool.id) { return nil }
         let names: [String]
         switch pick {
         case .first: return output.metadata.first.map { found($0, in: output, tool: tool) }
@@ -160,7 +160,7 @@ extension SmartBox {
         var rows = output.metadata
         // A schedule's next runs are its text. Under the sentence that explains it they are facts like the others.
         if tool.id == "cron.parse" {
-            let runs = output.text.split(separator: "\n").dropFirst().prefix(5).map { $0.drop(while: \.isNumber).split(separator: " ").joined(separator: " ") }
+            let runs = output.text.split(whereSeparator: \.isLineBreak).dropFirst().prefix(5).map { $0.drop(while: \.isNumber).split(separator: " ").joined(separator: " ") }
             if !runs.isEmpty { rows.append(MetaRow("After that", runs.joined(separator: "\n"))) }
         }
         // By name, not by value: "4" words must not hide the 4 letters.

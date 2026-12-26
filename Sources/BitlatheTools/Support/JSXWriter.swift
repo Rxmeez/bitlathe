@@ -156,7 +156,7 @@ struct JSXWriter {
     private static func quoted(_ s: String) -> String { CodeGen.q(s).replacingOccurrences(of: "\u{A0}", with: "\\u00a0") }
     /// Text with line breaks is easier to read between backquotes.
     private static func literal(_ s: String) -> String {
-        guard s.contains("\n") else { return quoted(s) }
+        guard s.hasNewline else { return quoted(s) }
         return "`" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "`", with: "\\`").replacingOccurrences(of: "${", with: "\\${").replacingOccurrences(of: "\r", with: "\\r").replacingOccurrences(of: "\u{A0}", with: "\\u00a0") + "`"
     }
     /// JSX reads &amp; and &#38; in text and in attributes.

@@ -88,7 +88,7 @@ public struct SSHFingerprintTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
-        let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        let lines = text.lines.map { $0.trimmed() }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
         if lines.count > 1 {
             var rows: [MetaRow] = []
             var out: [String] = []

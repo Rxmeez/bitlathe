@@ -41,7 +41,7 @@ public struct CodeViewerTool: DevTool {
 
     /// Without the white space that every line starts with.
     static func outdented(_ text: String) -> String {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak)
         var shared: Substring?
         for line in lines where !line.allSatisfy(\.isWhitespace) {
             let lead = line.prefix { $0 == " " || $0 == "\t" }

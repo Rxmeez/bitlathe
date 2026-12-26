@@ -55,6 +55,7 @@ public struct YAMLJSONTool: DevTool {
 
 public struct JSONCSVTool: DevTool {
     public static let id = "convert.json-csv"
+    public static let seesLineEndings = true
     public static let name = "JSON ⇄ CSV"
     public static let summary = "Convert arrays of objects to CSV/TSV and back"
     public static let category = ToolCategory.convert
@@ -124,7 +125,7 @@ public struct JSONCSVTool: DevTool {
 
     /// The columns padded to one width, so the table reads as one in its source too.
     static func markdown(_ table: CSV.Table) -> String {
-        func cell(_ s: String) -> String { s.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\r\n", with: "<br>").replacingOccurrences(of: "\n", with: "<br>") }
+        func cell(_ s: String) -> String { s.replacingOccurrences(of: "|", with: "\\|").replacingOccurrences(of: "\r\n", with: "<br>").replacingOccurrences(of: "\n", with: "<br>").replacingOccurrences(of: "\r", with: "<br>") }
         let head = table.header.map(cell), rows = table.rows.map { r in head.indices.map { $0 < r.count ? cell(r[$0]) : "" } }
         let widths = head.indices.map { c in min(40, max(3, head[c].count, rows.prefix(2000).map { $0[c].count }.max() ?? 0)) }
         func line(_ cells: [String]) -> String { "| " + cells.enumerated().map { i, s in s + String(repeating: " ", count: max(0, widths[i] - s.count)) }.joined(separator: " | ") + " |" }
@@ -150,7 +151,7 @@ public struct JSONCSVTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.contains("\n"), !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<") else { return nil }
+        guard s.hasNewline, !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<") else { return nil }
         guard Detect.otherLanguage(s) == nil, !Detect.looksLikeLog(s) else { return nil }
         // A Markdown or psql table has a ruled line under its header.
         guard s.range(of: "(?m)^[ \\t]*\\|?[ \\t]*:?-{3,}:?[ \\t]*[|+]", options: .regularExpression) == nil else { return nil }

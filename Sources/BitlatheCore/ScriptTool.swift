@@ -52,7 +52,7 @@ public struct UserScript: Sendable, Identifiable, Hashable {
     }
 
     public func detect(_ sample: String) -> DetectionScore? {
-        guard let p = detectPattern, sample.utf8.count < 4096, sample.range(of: p, options: .regularExpression) != nil else { return nil }
+        guard let p = detectPattern, sample.utf8.count < 4096, (try? sample.has(pattern: p, within: 0.1)) == true else { return nil }
         return DetectionScore(0.6, "Matches script pattern")
     }
 
@@ -61,25 +61,33 @@ public struct UserScript: Sendable, Identifiable, Hashable {
     /// Runs the script on a dedicated thread with a watchdog. The script defines `function main(input)`;
     /// `input.text` is read and written. Scripts that exceed `runTimeout` are reported as errors.
     public func run(_ input: ToolInput) throws -> ToolOutput {
-        final class Box: @unchecked Sendable { var result: Result<ToolOutput, any Error>? }
+        final class Box: @unchecked Sendable { var result: Result<ToolOutput, any Error>?; var isUnwanted = false }
         let box = Box()
         let done = DispatchSemaphore(value: 0)
         let script = self
         let thread = Thread {
-            box.result = Result { try script.runUnbounded(input) }
+            box.result = Result { try script.run(input) { box.isUnwanted } }
             done.signal()
         }
         thread.name = "Bitlathe.script.\(slug)"
         thread.stackSize = 8 * 1024 * 1024
         thread.start()
-        guard done.wait(timeout: .now() + Self.runTimeout) == .success, let result = box.result else {
+        let end = ContinuousClock.now + .seconds(Self.runTimeout)
+        while done.wait(timeout: .now() + 0.05) == .timedOut, ContinuousClock.now < end, !Task.isCancelled {}
+        guard let result = box.result else {
+            box.isUnwanted = true
+            try Task.checkCancellation()
             throw ToolError("Script timed out after \(Int(Self.runTimeout)) s", hint: "Scripts must finish within \(Int(Self.runTimeout)) seconds. Check for infinite loops.")
         }
         return try result.get()
     }
 
-    private func runUnbounded(_ input: ToolInput) throws -> ToolOutput {
+    private func run(_ input: ToolInput, isUnwanted: @escaping () -> Bool) throws -> ToolOutput {
         guard let ctx = JSContext() else { throw ToolError("Could not create JavaScript context") }
+        return try ScriptWatch.run(ctx, for: Self.runTimeout * 2, isUnwanted: isUnwanted) { try run(input, in: ctx) }
+    }
+
+    private func run(_ input: ToolInput, in ctx: JSContext) throws -> ToolOutput {
         ctx.name = "Bitlathe.script.\(slug)"
 
         final class Messages: @unchecked Sendable { var info: [String] = []; var errors: [String] = [] }
@@ -154,7 +162,8 @@ public struct UserScript: Sendable, Identifiable, Hashable {
         let script = self
         return AnyTool(id: id, name: name, summary: summary, category: .scripting, symbol: symbol, keywords: keywords,
                        kind: .script, detect: { script.detect($0) }) { input, _ in
-            try script.run(input)
+            // A script that names the return means to see it.
+            script.source.contains("\\r") ? try script.run(input) : try await LineEnding.apart(input) { try script.run($0) }
         }
     }
 }

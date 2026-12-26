@@ -66,7 +66,7 @@ public struct RandomStringTool: DevTool {
     public static var wordlist: [String] {
         if let w = wordlistCache { return w }
         let text = JSBundles.resourceText("eff_short_wordlist.txt")
-        var words = text.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+        var words = text.split(whereSeparator: \.isLineBreak).map { $0.trimmed() }.filter { !$0.isEmpty }
         if words.count < 100 { words = ["apple", "river", "stone", "cloud", "amber", "quiet", "maple", "ocean", "pixel", "zebra", "lemon", "fjord", "cobalt", "ember", "harbor", "ivory", "jungle", "kettle", "lunar", "meadow", "nectar", "orbit", "prism", "quartz", "raven", "saffron", "tundra", "umbra", "velvet", "willow", "xenon", "yonder", "zephyr"] }
         wordlistCache = words
         return words

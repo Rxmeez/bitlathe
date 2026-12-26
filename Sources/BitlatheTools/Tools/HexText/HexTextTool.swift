@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct HexTextTool: DevTool {
     public static let id = "hex.text"
+    public static let seesLineEndings = true
     public static let name = "Hex ⇄ Text"
     public static let summary = "Convert text to hex, UTF-8 bytes, binary, decimal bytes and back"
     public static let category = ToolCategory.convert

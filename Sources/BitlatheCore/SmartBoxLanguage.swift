@@ -15,7 +15,7 @@ extension SmartBox {
     static func request(in text: String, tools: [String: AnyTool]) -> (command: Command?, intent: Intent?) {
         // Said on their own these are data: "sha256:ba78…" is a digest with its label and "SHA256:nThb…" a key's
         // fingerprint, not text to hash; "10:30" may be a time, a duration or a score.
-        if text.utf8.count <= 200, text.contains(":"), !text.contains("\n") {
+        if text.utf8.count <= 200, text.contains(":"), !text.hasNewline {
             switch Detect.shape(text) {
             case .digest, .keyFingerprint: return (nil, nil)
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
@@ -150,7 +150,7 @@ extension SmartBox {
         var joined: Sentence? {
             guard let body, !truncated else { return nil }
             let rest = source[body].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !rest.isEmpty, rest.utf8.count <= 100, !rest.contains("\n") else { return nil }
+            guard !rest.isEmpty, rest.utf8.count <= 100, !rest.hasNewline else { return nil }
             return Sentence(source[..<body.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines) + " " + rest)
         }
 

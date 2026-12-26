@@ -203,7 +203,7 @@ public struct UnixTimeTool: DevTool {
         }) { return list }
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
-        let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+        let lines = text.lines.map { $0.trimmed() }.filter { !$0.isEmpty }
         let zone = options.timeZone.isEmpty ? TimeZone.current : (TimeZone(identifier: options.timeZone) ?? TimeZone(abbreviation: options.timeZone))
         guard let zone else { throw ToolError("Unknown time zone \"\(options.timeZone)\"", hint: "Use an IANA name like Europe/Paris or an abbreviation like EST") }
         // "San Francisco=America/Los_Angeles" has the name it was asked by.
@@ -248,9 +248,9 @@ public struct UnixTimeTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.contains("\n") {
+        if s.hasNewline {
             // One timestamp a line; the tool converts each.
-            let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+            let lines = s.split(whereSeparator: \.isLineBreak).map { $0.trimmed() }.filter { !$0.isEmpty }
             return lines.count <= 1000 && lines.allSatisfy({ (detect($0)?.confidence ?? 0) >= 0.8 }) ? DetectionScore(0.85, "Timestamps") : nil
         }
         guard s.count <= 40 else { return nil }

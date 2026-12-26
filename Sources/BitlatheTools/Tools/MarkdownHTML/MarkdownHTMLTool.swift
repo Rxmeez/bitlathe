@@ -39,7 +39,7 @@ public struct MarkdownHTMLTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.contains("\n"), !s.hasPrefix("<"), !s.hasPrefix("{") else { return nil }
+        guard s.hasNewline, !s.hasPrefix("<"), !s.hasPrefix("{") else { return nil }
         func has(_ p: String) -> Bool { s.range(of: p, options: .regularExpression) != nil }
         let fenced = s.contains("```"), language = Detect.otherLanguage(s)
         // "# note" is a comment in Python, shell and YAML; a heading has a blank line after it or company.

@@ -3,12 +3,13 @@ import Foundation
 public extension String {
     /// 1-based line and column for a UTF-16 offset.
     func lineAndColumn(utf16Offset: Int) -> (line: Int, column: Int) {
+        let mark: UInt16 = hasNewline && !utf8.contains(10) ? 13 : 10
         var line = 1
         var col = 1
         var i = 0
         for u in utf16 {
             if i >= utf16Offset { break }
-            if u == 10 { line += 1; col = 1 } else { col += 1 }
+            if u == mark { line += 1; col = 1 } else { col += 1 }
             i += 1
         }
         return (line, col)
@@ -16,11 +17,12 @@ public extension String {
 
     /// UTF-16 offset of the start of a 1-based line.
     func utf16Offset(line: Int, column: Int = 1) -> Int {
+        let mark: UInt16 = hasNewline && !utf8.contains(10) ? 13 : 10
         var current = 1
         var i = 0
         for u in utf16 {
             if current == line { return i + max(column - 1, 0) }
-            if u == 10 { current += 1 }
+            if u == mark { current += 1 }
             i += 1
         }
         return utf16.count
@@ -43,7 +45,9 @@ public extension String {
             guard var at = b.baseAddress.map({ UnsafeRawPointer($0) }) else { return 0 }
             let end = at + b.count
             var n = 0
-            while n < limit, at < end, let next = memchr(at, 10, end - at) { n += 1; at = UnsafeRawPointer(next) + 1 }
+            // Lines that end in a return alone are lines too, when there is nothing else.
+            let mark: Int32 = memchr(at, 10, end - at) == nil ? 13 : 10
+            while n < limit, at < end, let next = memchr(at, mark, end - at) { n += 1; at = UnsafeRawPointer(next) + 1 }
             return n
         }
         if let n = utf8.withContiguousStorageIfAvailable(count) { return n }
@@ -51,7 +55,7 @@ public extension String {
         return native.withUTF8(count)
     }
 
-    var hasNewline: Bool { newlines(upTo: 1) > 0 }
+
 
     var nsRange: NSRange { NSRange(location: 0, length: utf16.count) }
 
@@ -71,7 +75,7 @@ public extension String {
     }
 
     func indented(by prefix: String) -> String {
-        split(separator: "\n", omittingEmptySubsequences: false).map { $0.isEmpty ? "" : prefix + $0 }.joined(separator: "\n")
+        lines.map { $0.isEmpty ? "" : prefix + $0 }.joined(separator: "\n")
     }
 
 

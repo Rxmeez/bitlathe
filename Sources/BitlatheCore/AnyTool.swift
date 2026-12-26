@@ -38,7 +38,7 @@ public struct AnyTool: Identifiable, Sendable, Hashable {
         let fields = T.optionFields
         runner = { input, values in
             let options = try OptionDecoder.decode(T.Options.self, from: values, fields: fields)
-            var out = try await T().run(input, options: options)
+            var out = T.seesLineEndings ? try await T().run(input, options: options) : try await LineEnding.apart(input) { try await T().run($0, options: options) }
             for f in fields {
                 guard let given = values[f.key], let used = f.limited(given), used.doubleValue != given.doubleValue else { continue }
                 let limits: String

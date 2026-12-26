@@ -326,7 +326,7 @@ extension SmartBox {
                     }
                     return
                 }
-                for line in reply.split(separator: "\n", omittingEmptySubsequences: true) {
+                for line in reply.split(whereSeparator: \.isLineBreak) {
                     let l = line.trimmingCharacters(in: .whitespaces)
                     if tool.isEmpty, l.uppercased().hasPrefix("TOOL:") {
                         let parts = l.dropFirst(5).split(separator: " ", omittingEmptySubsequences: true)
@@ -394,7 +394,7 @@ extension SmartBox {
             }
             guard !output.payload.isEmpty || !output.metadata.isEmpty else { return false }
             // One version is nothing to compare.
-            if action.tool.id == "semver.compare", action.options["mode"] == nil, !input.contains("\n") { return false }
+            if action.tool.id == "semver.compare", action.options["mode"] == nil, !input.hasNewline { return false }
             // "python project ignore" is no template, and an empty file with a warning is no answer.
             if action.tool.id == "gitignore.build", !output.warnings.isEmpty { return false }
             if output.isValid == false { return action.tool.category == .format }
@@ -505,7 +505,7 @@ extension SmartBox {
         }
 
         private static func describe(_ body: String, material: Finder) -> String {
-            let lines = body.split(separator: "\n", omittingEmptySubsequences: false).count
+            let lines = body.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).count
             let size = lines == 1 ? "one line" : "\(lines) lines"
             if withoutTokens(body) != body { return "a JSON Web Token" }
             // Recognised data is named, not quoted: shorter to read, and the text stays out of it.

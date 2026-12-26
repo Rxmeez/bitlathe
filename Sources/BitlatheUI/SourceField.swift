@@ -162,7 +162,7 @@ struct SourceField: View {
         if let placeholder { return placeholder }
         if session.tool.id == "oauth.pkce" { return "Leave empty for a new pair, or paste a verifier to check" }
         guard let sample = session.tool.samples.first?.input.trimmingCharacters(in: .whitespacesAndNewlines), !sample.isEmpty else { return "" }
-        let line = sample.components(separatedBy: "\n")[0]
+        let line = sample.lines[0]
         return "Try “\(line.count > 60 ? String(line.prefix(60)) + "…" : line)”"
     }
 

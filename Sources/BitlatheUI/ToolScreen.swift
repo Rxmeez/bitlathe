@@ -18,7 +18,8 @@ public struct ToolScreen: View {
         .focusedSceneValue(\.toolSession, session)
         .environment(\.copyAnswer, { session.copyOutput() })
         .environment(\.tabStops, tabStops)
-        .onDisappear { tabStops.drop() }
+        .onAppear { session.resume() }
+        .onDisappear { tabStops.drop(); session.pause() }
         .background(Surface.plain.color)
         .background(ReturnKey([.command, .shift], enabled: session.tool.io.input != .none && session.copyPayload != nil) { session.swapInputOutput() })
     }

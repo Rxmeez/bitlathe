@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct Base32Tool: DevTool {
     public static let id = "base32.text"
+    public static let seesLineEndings = true
     public static let name = "Base32"
     public static let summary = "Base32 (RFC 4648), base32hex and Crockford encode / decode"
     public static let category = ToolCategory.encode
@@ -43,6 +44,7 @@ public struct Base32Tool: DevTool {
 
 public struct Base58Tool: DevTool {
     public static let id = "base58.text"
+    public static let seesLineEndings = true
     public static let name = "Base58"
     public static let summary = "Base58 (Bitcoin alphabet) encode / decode, with optional Base58Check"
     public static let category = ToolCategory.encode
@@ -98,6 +100,7 @@ public struct Base58Tool: DevTool {
 
 public struct Base85Tool: DevTool {
     public static let id = "base85.text"
+    public static let seesLineEndings = true
     public static let name = "Base85 / Ascii85"
     public static let summary = "Ascii85 (Adobe), Z85 and RFC 1924 Base85 encode / decode"
     public static let category = ToolCategory.encode

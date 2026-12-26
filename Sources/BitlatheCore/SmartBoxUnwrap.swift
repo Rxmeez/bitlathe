@@ -27,7 +27,7 @@ extension SmartBox {
     static func unwrappings(of s: String, tools: [AnyTool]) -> [Wrapped] {
         var out: [Wrapped] = []
         guard s.utf8.count <= 1_000_000 else { return out }
-        let singleLine = !s.contains("\n")
+        let singleLine = !s.hasNewline
 
         // ```json … ```, alone or in the middle of a message.
         if let block = codeBlock(in: s) { out.append(block) }
@@ -98,7 +98,7 @@ extension SmartBox {
         }
         if var json = jsonInside(s, tools: tools) {
             // Server-sent events: "event: message", "data: {…}". YAML by the look of it, but not in anyone's mind.
-            if s.contains("data:"), s.split(separator: "\n").allSatisfy({ $0.range(of: "^(event|data|id|retry): ?", options: .regularExpression) != nil }) { json.firm = true }
+            if s.contains("data:"), s.split(whereSeparator: \.isLineBreak).allSatisfy({ $0.range(of: "^(event|data|id|retry): ?", options: .regularExpression) != nil }) { json.firm = true }
             out.append(json)
         }
         if singleLine, !Detect.looksLikeLog(s), let label = label(of: s) {
@@ -191,17 +191,17 @@ extension SmartBox {
         if documents.count == 1, !prefix.isEmpty, prefix.allSatisfy({ $0.isLetter || $0.isNumber }), !fillerWords.contains(prefix.lowercased()), names(prefix.lowercased(), aToolIn: tools) { return nil }
         let isLog = Detect.looksLikeLog(s)
         // Here and there in a log: the log is what was pasted, and lifting the JSON out would drop the other lines.
-        if isLog, s.contains("\n"), documents.count * 2 < s.split(separator: "\n").count { return nil }
+        if isLog, s.hasNewline, documents.count * 2 < s.split(whereSeparator: \.isLineBreak).count { return nil }
         let covered = documents.reduce(0) { $0 + $1.count }
         // A page of text that quotes a scrap of JSON is still a page of text.
         guard isLog || covered * 4 >= bytes.count || bytes.count - covered <= 160 else { return nil }
         let texts = documents.map { String(decoding: bytes[$0], as: UTF8.self) }
-        let lines = isLog && s.contains("\n") ? "log lines" : isLog ? "a log line" : ""
+        let lines = isLog && s.hasNewline ? "log lines" : isLog ? "a log line" : ""
         if texts.count > 1 {
             return Wrapped(inner: "[" + texts.joined(separator: ",\n") + "]", place: isLog ? "from \(texts.count) \(lines)" : "from \(texts.count) places in the text", minimum: 0.7)
         }
         var place = isLog ? "inside \(lines)" : "inside other text"
-        if !isLog, !prefix.contains("\n"), prefix.count <= 24, let last = prefix.last, last == ":" || last == "=" {
+        if !isLog, !prefix.hasNewline, prefix.count <= 24, let last = prefix.last, last == ":" || last == "=" {
             place = "after “\(prefix.dropLast().trimmingCharacters(in: CharacterSet(charactersIn: " :=\"'")))”"
         }
         return Wrapped(inner: texts[0], place: place, minimum: 0.7)

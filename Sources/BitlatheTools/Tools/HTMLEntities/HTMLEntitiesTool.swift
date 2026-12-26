@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct HTMLEntitiesTool: DevTool {
     public static let id = "html.entities"
+    public static let seesLineEndings = true
     public static let name = "HTML Entities"
     public static let summary = "Encode text as HTML entities (named, decimal or hex) and decode entities back"
     public static let category = ToolCategory.encode

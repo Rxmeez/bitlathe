@@ -169,7 +169,7 @@ extension SmartBox.Advisor {
             analysis.actions[0].unmet = String(m.output.2)
         }
         // "cron for every day at 7 but not on bank holidays": the rules know the rest of it.
-        if analysis.kind == .words, !analysis.isSensitive, !text.contains("\n"), let condition = condition(in: text), case let rest = text.replacingOccurrences(of: condition, with: "").trimmingCharacters(in: CharacterSet(charactersIn: " ,;")), rest.count > 2,
+        if analysis.kind == .words, !analysis.isSensitive, !text.hasNewline, let condition = condition(in: text), case let rest = text.replacingOccurrences(of: condition, with: "").trimmingCharacters(in: CharacterSet(charactersIn: " ,;")), rest.count > 2,
            let known = SmartBox.analyse(rest, tools: tools), known.kind == .command, var answer = known.actions.first, !meets(answer, condition) {
             answer.unmet = condition
             answer.inputOverride = answer.inputOverride ?? (answer.tool.io.input == .none ? nil : rest)

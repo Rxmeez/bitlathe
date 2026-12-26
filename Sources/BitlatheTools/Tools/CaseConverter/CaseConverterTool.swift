@@ -31,7 +31,7 @@ public struct CaseConverterTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        let lines = options.perLine ? text.components(separatedBy: "\n") : [text]
+        let lines = options.perLine ? text.lines : [text]
         func apply(_ v: String) -> String {
             lines.map { line in
                 // "userId, createdAt, isActive" is three names, and stays a list of three.

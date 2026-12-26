@@ -307,7 +307,7 @@ public struct SourceToggle: View {
         let bytes = text.utf8.count
         // Asked for on every redraw: past this, the size in bytes says as much.
         if bytes > 500_000 { return ByteFormatter.string(bytes) }
-        let lines = text.utf8.reduce(1) { $1 == 10 ? $0 + 1 : $0 } - (text.hasSuffix("\n") ? 1 : 0)
+        let lines = 1 + text.newlines() - (text.last?.isNewline == true ? 1 : 0)
         return lines == 1 ? "\(text.count.formatted()) characters" : "\(lines.formatted()) lines"
     }
 }

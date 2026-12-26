@@ -46,7 +46,16 @@ public actor JSRuntime {
     /// Evaluate a script that produces a string synchronously or via a Promise.
     /// The script may assign `__result` or return a value / promise.
     public func evaluate(_ script: String, in bundle: Bundle, arguments: [String: String] = [:]) throws -> String {
-        let ctx = try context(for: bundle)
+        // One text after another waits here. What is no longer wanted does not hold up the next.
+        try Task.checkCancellation()
+        nonisolated(unsafe) let ctx = try context(for: bundle)      // it stays on this actor
+        return try ScriptWatch.run(ctx, for: Self.limit) { try evaluate(script, in: ctx, arguments: arguments) }
+    }
+
+    /// Long enough for a formatter on some megabytes.
+    private static let limit: TimeInterval = 60
+
+    private nonisolated func evaluate(_ script: String, in ctx: JSContext, arguments: [String: String]) throws -> String {
         ctx.exception = nil
         for (k, v) in arguments { ctx.setObject(v, forKeyedSubscript: k as NSString) }
         ctx.evaluateScript("var __result = undefined, __error = undefined, __settled = false;")
@@ -75,26 +84,26 @@ public actor JSRuntime {
         return result.toString() ?? ""
     }
 
-    private func cleanJSError(_ s: String) -> String {
+    private nonisolated func cleanJSError(_ s: String) -> String {
         s.replacingOccurrences(of: "SyntaxError: ", with: "")
     }
 
     /// Prettier/Terser errors look like "Unexpected token (3:14)" — extract the location.
-    private func parseJSError(_ s: String) -> ToolError {
+    private nonisolated func parseJSError(_ s: String) -> ToolError {
         let msg = cleanJSError(s)
         if let r = msg.range(of: #"\((\d+):(\d+)\)"#, options: .regularExpression) {
             let nums = msg[r].dropFirst().dropLast().split(separator: ":").compactMap { Int($0) }
             if nums.count == 2 {
                 let clean = msg[..<r.lowerBound].trimmingCharacters(in: .whitespaces)
-                let firstLine = clean.split(separator: "\n").first.map(String.init) ?? clean
+                let firstLine = clean.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? clean
                 return ToolError(firstLine, line: nums[0], column: nums[1])
             }
         }
         if let r = msg.range(of: #"line (\d+)"#, options: [.regularExpression, .caseInsensitive]) {
             let n = Int(msg[r].split(separator: " ").last ?? "")
-            return ToolError(msg.split(separator: "\n").first.map(String.init) ?? msg, line: n)
+            return ToolError(msg.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? msg, line: n)
         }
-        return ToolError(msg.split(separator: "\n").first.map(String.init) ?? msg)
+        return ToolError(msg.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? msg)
     }
 }
 

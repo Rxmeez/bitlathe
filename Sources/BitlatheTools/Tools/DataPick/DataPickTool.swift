@@ -4,6 +4,7 @@ import BitlatheCore
 /// The screen for `DataPick`: rows by a condition, chosen columns, the first few, keys only.
 public struct DataPickTool: DevTool {
     public static let id = "data.pick"
+    public static let seesLineEndings = true
     public static let name = "Pick from Data"
     public static let summary = "Rows of CSV or JSON by a condition, chosen columns, the first or last few, keys only"
     public static let category = ToolCategory.convert
@@ -48,7 +49,7 @@ public struct DataPickTool: DevTool {
             pick.show = DataPick.Show(rawValue: options.show) ?? .data
             pick.header = options.header
             pick = pick.settled(in: source)
-            let out = try pick.run(on: source), kept = try pick.rows(of: source).count
+            let out = try pick.run(on: source, newline: CSV.newline(of: input.text)), kept = try pick.rows(of: source).count
             var meta = [MetaRow("Rows", "\(kept)"), MetaRow("Of", "\(source.rowCount)"), MetaRow("Columns", try pick.keptColumns(of: source).joined(separator: ", "))]
             if case .object = source { meta.removeFirst(2) }
             if pick.show == .keys { meta = [MetaRow("Names", "\(try pick.keptColumns(of: source).count)")] }

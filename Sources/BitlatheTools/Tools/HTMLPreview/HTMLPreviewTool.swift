@@ -39,7 +39,7 @@ public struct HTMLPreviewTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let doc = Self.document(text, options: options)
-        var rows = [MetaRow("Size", ByteFormatter.string(text.utf8.count)), MetaRow("JavaScript", options.javascript ? "Enabled (sandboxed)" : "Disabled", style: options.javascript ? .warning : .success)]
+        var rows = [MetaRow("Size", ByteFormatter.string(input.byteCount)), MetaRow("JavaScript", options.javascript ? "Enabled (sandboxed)" : "Disabled", style: options.javascript ? .warning : .success)]
         let scripts = text.matches(of: /<script/).count
         if scripts > 0 { rows.append(MetaRow("Scripts", "\(scripts) <script> tag\(scripts == 1 ? "" : "s")" + (options.javascript ? "" : " (not executed)"))) }
         let external = text.matches(of: /(src|href)=["']https?:/).count

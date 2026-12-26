@@ -58,7 +58,7 @@ public struct HTMLToMarkdown {
     }
 
     private mutating func paragraph(_ nodes: [JSXNode]) -> String {
-        let lines = inline(nodes).trimmingCharacters(in: CharacterSet(charactersIn: " \n")).components(separatedBy: "\n")
+        let lines = inline(nodes).trimmingCharacters(in: CharacterSet(charactersIn: " \n")).lines
         return lines.map { Self.guarded($0) }.joined(separator: "\n").replacing(/(?: {2}\n)+$/, with: "")
     }
 
@@ -78,7 +78,7 @@ public struct HTMLToMarkdown {
                 return inner.isEmpty ? [] : ["<\(name)>\(inner)</\(name)>"]
             case "hr": return ["<hr>"]
             case "pre":
-                let lines = children.map(Self.text).joined().trimmingCharacters(in: .newlines).components(separatedBy: "\n")
+                let lines = children.map(Self.text).joined().trimmingCharacters(in: .newlines).lines
                 return ["<pre>" + lines.map { escaped($0, before: nil, after: nil).replacingOccurrences(of: "  ", with: " &nbsp;") }.joined(separator: "<br>") + "</pre>"]
             case "ul", "ol": return ["<\(name)>" + children.filter { $0.element != nil }.map { "<li>" + blocks($0.element!.children).joined(separator: "<br>") + "</li>" }.joined() + "</\(name)>"]
             default: break
@@ -92,7 +92,7 @@ public struct HTMLToMarkdown {
         case "br": return []
         case "blockquote":
             let inner = blocks(children).joined(separator: "\n\n")
-            return inner.isEmpty ? [] : [inner.components(separatedBy: "\n").map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")]
+            return inner.isEmpty ? [] : [inner.lines.map { $0.isEmpty ? ">" : "> " + $0 }.joined(separator: "\n")]
         case "pre":
             var code = children.map(Self.text).joined()
             if code.hasSuffix("\n") { code.removeLast() }
@@ -123,7 +123,7 @@ public struct HTMLToMarkdown {
             // <ul><li>a</li><ul>…: the inner list is shown under the item before it.
             if name == "ul" || name == "ol", !items.isEmpty {
                 let pad = String(repeating: " ", count: isOrdered ? "\(number - 1). ".count : 2)
-                items[items.count - 1] += "\n" + blocks([c]).joined(separator: "\n\n").components(separatedBy: "\n").map { $0.isEmpty ? $0 : pad + $0 }.joined(separator: "\n")
+                items[items.count - 1] += "\n" + blocks([c]).joined(separator: "\n\n").lines.map { $0.isEmpty ? $0 : pad + $0 }.joined(separator: "\n")
                 continue
             }
             if name != "li" { inner = [c] }
@@ -144,7 +144,7 @@ public struct HTMLToMarkdown {
             var body = blocks(inner).joined(separator: isLoose ? "\n\n" : "\n")
             if box.isEmpty, body.contains(/^\[[ xX]\]\s/) { body = "\\" + body }
             let pad = String(repeating: " ", count: marker.count)
-            items.append((marker + box + body.components(separatedBy: "\n").enumerated().map { $0.offset == 0 || $0.element.isEmpty ? $0.element : pad + $0.element }.joined(separator: "\n")).replacing(/\ +$/, with: ""))
+            items.append((marker + box + body.lines.enumerated().map { $0.offset == 0 || $0.element.isEmpty ? $0.element : pad + $0.element }.joined(separator: "\n")).replacing(/\ +$/, with: ""))
             number += 1
         }
         return items.joined(separator: isLoose ? "\n\n" : "\n")

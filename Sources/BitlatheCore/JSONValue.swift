@@ -166,7 +166,7 @@ public enum JSONNumber {
     }
 
     /// The sign, the digits without zeros at either end, and the power of ten they start at.
-    private static func parts(_ s: String) -> (sign: Int, digits: [UInt8], power: Int)? {
+    fileprivate static func parts(_ s: String) -> (sign: Int, digits: [UInt8], power: Int)? {
         var negative = false, digits: [UInt8] = [], point: Int?, power = 0
         let u = Array(s.utf8)
         var i = 0
@@ -195,6 +195,21 @@ public enum JSONNumber {
 
     /// Whether a Double keeps every digit.
     public static func fitsDouble(_ s: String) -> Bool { Double(s).map { $0.isFinite && same(s, "\($0)") } ?? false }
+}
+
+/// A number to compare and sort by, to the last digit: two order numbers of 19 digits can be one Double.
+public struct ExactNumber: Comparable, Sendable {
+    private let sign: Int, digits: [UInt8], power: Int
+    /// "-12.50", "1e3". Nil for anything else.
+    public init?(_ s: String) {
+        guard let p = JSONNumber.parts(s) else { return nil }
+        (sign, digits, power) = p
+    }
+    public static func < (a: ExactNumber, b: ExactNumber) -> Bool {
+        if a.sign != b.sign || a.sign == 0 { return a.sign < b.sign }
+        let isSmaller = a.power != b.power ? a.power < b.power : a.digits.lexicographicallyPrecedes(b.digits)
+        return a.sign > 0 ? isSmaller : a != b && !isSmaller
+    }
 }
 
 // MARK: - Parser

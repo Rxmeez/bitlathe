@@ -142,7 +142,7 @@ extension SmartBox.Advisor {
         }
         func many(_ n: Int, _ one: String, _ more: String? = nil) -> String { n == 1 ? one : "\(n) \(more ?? one + "s")" }
         let n = Int(option("count")) ?? 1, data = input.trimmingCharacters(in: .whitespacesAndNewlines), quoted = SmartBox.quote(data)
-        let isShort = data.count <= 40 && !data.contains("\n")
+        let isShort = data.count <= 40 && !data.hasNewline
 
         switch tool.id {
         case "id.generate" where option("mode") != "decode":
@@ -195,7 +195,7 @@ extension SmartBox.Advisor {
             let sides = data.components(separatedBy: " in ")
             return ("Subnet", sides.count == 2 ? "Is \(sides[0]) in \(sides[1])?" : data.contains("/") ? "Subnet \(data)" : "Address \(data)")
         case "semver.compare":
-            let versions = data.split(separator: "\n")
+            let versions = data.split(whereSeparator: \.isLineBreak)
             return ("Versions", versions.count == 1 ? "Version \(data)" : versions.count == 2 ? "\(versions[0]) and \(versions[1]) compared" : "\(versions.count) versions, in order")
         case "convert.bytesize" where isShort: return ("Size", "\(data) in other units")
         case "convert.units" where isShort: return ("Units", "\(data) in other units")
@@ -439,7 +439,7 @@ extension SmartBox.Advisor {
                 let parts = body.components(separatedBy: separator).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
                 if parts.count == 2 { return (parts[0], parts[1]) }
             }
-            let lines = body.split(separator: "\n").map(String.init)
+            let lines = body.split(whereSeparator: \.isLineBreak).map(String.init)
             return lines.count == 2 ? (lines[0], lines[1]) : nil
         }
 

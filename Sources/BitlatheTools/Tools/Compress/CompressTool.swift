@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct CompressTool: DevTool {
     public static let id = "compress.text"
+    public static let seesLineEndings = true
     public static let name = "Compress / Decompress"
     public static let summary = "Gzip, Deflate, Zlib, Brotli, LZFSE, LZ4 and LZMA with Base64 or hex wrapping"
     public static let category = ToolCategory.encode

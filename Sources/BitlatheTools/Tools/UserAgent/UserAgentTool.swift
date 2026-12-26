@@ -110,7 +110,7 @@ public struct UserAgentTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
-        let lines = text.components(separatedBy: "\n").filter { !$0.trimmed().isEmpty }
+        let lines = text.lines.filter { !$0.trimmed().isEmpty }
         if lines.count > 1 {
             let out = lines.map { l in
                 let r = Self.parse(l)

@@ -165,7 +165,7 @@ private struct ClipboardRow: View {
 
     private var preview: String {
         let flat = entry.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: "\n", with: " ⏎ ")
+            .replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: " ⏎ ")
         return String(flat.prefix(220))
     }
 

@@ -93,7 +93,7 @@ enum AnswerShape: Equatable {
         case .text(let text):
             if text.isEmpty { return output.metadata.isEmpty ? .document : .facts(headline: output.facets.first?.payload.text, rows: output.metadata) }
             guard text.utf8.count <= maxValues * maxValueLength, output.language == .plain else { return .document }
-            let lines = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).map(String.init)
             if lines.count == 1, output.metadata.count > 6 { return .facts(headline: text.count <= maxValueLength ? text : nil, rows: output.metadata) }
             // Every line is also a labelled fact (all hashes of a text): the labels make the better list.
             let facts = Set(output.metadata.map(\.value))

@@ -137,7 +137,7 @@ extension SmartBox {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines), choices = "Here is what you can do with it."
         func n(_ c: Int, _ one: String) -> String { "\(c.formatted(.number.locale(Locale(identifier: "en_GB")))) \(one)\(c == 1 ? "" : "s")" }
         let sample = trimmed.prefix(1_000_000)
-        let words = sample.split(whereSeparator: \.isWhitespace).count, lines = sample.split(separator: "\n").filter { $0.contains { !$0.isWhitespace } }.count
+        let words = sample.split(whereSeparator: \.isWhitespace).count, lines = sample.split(whereSeparator: \.isLineBreak).filter { $0.contains { !$0.isWhitespace } }.count
         if let refusal = analysis.refusal { return (refusal.title, refusal.detail) }
         if analysis.facts.first == "Secret key" { return (secretName(trimmed), "A credential. It stays on this Mac.") }
         if let name = analysis.facts.first, !["Plain text", "A list"].contains(name) { return (lines > 1 ? "\(name), \(n(lines, "line"))" : name, choices) }
@@ -161,7 +161,7 @@ extension SmartBox {
     static func facts(_ s: String, shape: Detect.Shape?, isList: Bool) -> [String] {
         let sample = s.prefix(1_000_000)
         let words = sample.split { $0.isWhitespace }.count
-        let lines = sample.split(separator: "\n", omittingEmptySubsequences: false).count
+        let lines = sample.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).count
         func n(_ c: Int, _ one: String) -> String { "\(c.formatted(.number.locale(Locale(identifier: "en_GB")))) \(one)\(c == 1 ? "" : "s")" }
         var out = [shape?.name ?? (isList ? "A list" : "Plain text")]
         if lines > 1 { out.append(n(lines, "line")) }
@@ -185,7 +185,7 @@ extension SmartBox {
             action.answerFact = ["Count words": "Words", "Count characters": "Characters (", "Count lines": "Lines"][title]
             return action
         }
-        let count = make("string.inspect", "Count words"), characters = make("string.inspect", "Count characters"), countLines = make("string.inspect", s.contains("\n") ? "Count lines" : "Count characters")
+        let count = make("string.inspect", "Count words"), characters = make("string.inspect", "Count characters"), countLines = make("string.inspect", s.hasNewline ? "Count lines" : "Count characters")
         let look = make("string.inspect", "Show each character", ["view": .string("chars")], "Names every character and its code point")
         let cases = make("text.case", "Change case"), hash = make("hash.generate", "Make a hash"), url = make("url.encode", "Encode for a URL")
         let base64 = make("base64.text", "Encode as Base64"), qr = make("qr.code", "Make a QR code"), escape = make("text.backslash", "Escape quotes and new lines")
@@ -206,7 +206,7 @@ extension SmartBox {
         case .phone: wanted = [qr, url, characters, base64]
         case .money, .percentage, .macAddress: wanted = [characters, base64, hash, url, qr]
         case .email, .domain: wanted = [qr, hash, url, base64, characters]
-        case .emailList, .urlList: wanted = s.contains("\n") ? [sort, dedupe, countLines, join, base64] : [split, count, base64, url, hash]
+        case .emailList, .urlList: wanted = s.hasNewline ? [sort, dedupe, countLines, join, base64] : [split, count, base64, url, hash]
         case .path: wanted = [url, s.contains("\\") ? escape : nil, cases, base64, hash, characters]
         case .digest, .keyFingerprint: wanted = [compare, characters, cases]
         case .gitRemote: wanted = [characters, url, base64, qr, cases]
@@ -220,12 +220,12 @@ extension SmartBox {
         case .ini, .headers, .emailMessage: wanted = [countLines, compare, escape, base64, hash]
         case .stackTrace: wanted = [compare, escape, countLines, base64]
         case .errorMessage: wanted = [characters, escape, base64, hash]
-        case .log: wanted = s.contains("\n") ? [compare, dedupe, countLines] : [escape, base64, countLines]
+        case .log: wanted = s.hasNewline ? [compare, dedupe, countLines] : [escape, base64, countLines]
         case nil:
             if isList { wanted = [countLines, sort, join, cases, dedupe, base64, hash] }
             else if !s.contains(where: \.isLetter) { wanted = [characters, base64, url, hash, qr] }
             else if !s.contains(where: \.isWhitespace) { wanted = [cases, base64, hash, url, characters, qr] }
-            else { wanted = s.count > 300 || s.contains("\n") ? [count, compare, cases, escape, hash, base64] : [count, cases, hash, url, base64, qr] }
+            else { wanted = s.count > 300 || s.hasNewline ? [count, compare, cases, escape, hash, base64] : [count, cases, hash, url, base64, qr] }
         }
         return wanted.compactMap { $0 }.enumerated().map { i, a in
             Action(key: a.key, tool: a.tool, options: a.options, then: nil, inputOverride: a.inputOverride, opensTool: a.opensTool, title: a.title, detail: nil,

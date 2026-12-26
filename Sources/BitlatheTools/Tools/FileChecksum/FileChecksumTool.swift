@@ -4,6 +4,7 @@ import BitlatheCore
 
 public struct FileChecksumTool: DevTool {
     public static let id = "file.checksum"
+    public static let seesLineEndings = true
     public static let name = "File Checksum"
     public static let summary = "Drop a file to get MD5, SHA-1, SHA-256, SHA-512, CRC32 and compare against an expected hash"
     public static let category = ToolCategory.inspect

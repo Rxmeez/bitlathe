@@ -4,6 +4,7 @@ import BitlatheCore
 
 public struct RegexTool: DevTool {
     public static let id = "regex.test"
+    public static let seesLineEndings = true
     public static let name = "RegExp Tester"
     public static let summary = "See what a regular expression matches as you type, with its groups, replacements and meaning in plain English"
     public static let category = ToolCategory.inspect
@@ -37,7 +38,9 @@ public struct RegexTool: DevTool {
     }
 
     public struct Result: Sendable {
+        /// The first 10,000; `count` is how many there are.
         public var matches: [Match]
+        public var count: Int
         public var groupNames: [String?]
         public var replaced: String?
         public var explanation: [String]
@@ -59,26 +62,30 @@ public struct RegexTool: DevTool {
         let ns = text as NSString
         let names = Self.groupNames(options.pattern)
         var matches: [Match] = []
-        let all = re.matches(in: text, range: NSRange(location: 0, length: ns.length))
-        for (i, m) in (options.flags.contains("g") ? all : Array(all.prefix(1))).enumerated() {
+        let all = try re.matches(in: text, limit: options.flags.contains("g") ? .max : 1, within: TimeLimit.pattern)
+        for (i, m) in all.prefix(most).enumerated() {
             var groups: [Match.Group] = []
             for g in 1..<m.numberOfRanges {
                 let r = m.range(at: g)
                 groups.append(Match.Group(index: g, name: g - 1 < names.count ? names[g - 1] : nil, range: r.location == NSNotFound ? nil : r.location..<(r.location + r.length), text: r.location == NSNotFound ? nil : ns.substring(with: r)))
             }
             matches.append(Match(index: i, range: m.range.location..<(m.range.location + m.range.length), text: ns.substring(with: m.range), groups: groups))
-            if i > 10_000 { break }
         }
         var replaced: String?
         if !options.replacement.isEmpty {
             var template = options.replacement
             for (i, n) in names.enumerated() { if let n { template = template.replacingOccurrences(of: "${\(n)}", with: "$\(i + 1)").replacingOccurrences(of: "$<\(n)>", with: "$\(i + 1)") } }
-            if options.flags.contains("g") { replaced = re.stringByReplacingMatches(in: text, range: NSRange(location: 0, length: ns.length), withTemplate: template) }
-            else if let first = all.first { replaced = ns.replacingCharacters(in: first.range, with: re.replacementString(for: first, in: text, offset: 0, template: template)) }
-            else { replaced = text }
+            var out = "", end = 0
+            for m in all {
+                out += ns.substring(with: NSRange(location: end, length: m.range.location - end)) + re.replacementString(for: m, in: text, offset: 0, template: template)
+                end = m.range.location + m.range.length
+            }
+            replaced = out + ns.substring(from: end)
         }
-        return Result(matches: matches, groupNames: names, replaced: replaced, explanation: explanation)
+        return Result(matches: matches, count: all.count, groupNames: names, replaced: replaced, explanation: explanation)
     }
+
+    private static let most = 10_000
 
     static func icuMessage(_ e: any Error) -> String {
         let ns = e as NSError
@@ -88,19 +95,36 @@ public struct RegexTool: DevTool {
 
     static func testJS(_ text: String, options: Options, explanation: [String]) throws -> Result {
         guard let ctx = JSContext() else { throw ToolError("No JavaScript context") }
+        let start = Date()
         ctx.setObject(options.pattern, forKeyedSubscript: "__p" as NSString)
         ctx.setObject(options.flags.filter { "gimsuyd".contains($0) }, forKeyedSubscript: "__f" as NSString)
         ctx.setObject(text, forKeyedSubscript: "__t" as NSString)
         ctx.setObject(options.replacement, forKeyedSubscript: "__r" as NSString)
+        ctx.setObject(TimeLimit.pattern * 1000, forKeyedSubscript: "__limit" as NSString)
+        ctx.setObject(most, forKeyedSubscript: "__most" as NSString)
+        let unwanted: @convention(block) () -> Bool = { Task.isCancelled }
+        ctx.setObject(unwanted, forKeyedSubscript: "__unwanted" as NSString)
         let script = """
         (function(){
-          var out = { matches: [], names: [], replaced: null, error: null };
+          var out = { matches: [], count: 0, names: [], replaced: null, error: null, slow: false };
+          var start = Date.now();
+          // The engine gives up on a pattern that tries too many ways, and calls that no match.
+          function gaveUp(m, since) { return m === null && Date.now() - since > 500 + __t.length / 20000; }
           var re;
           try { re = new RegExp(__p, __f.indexOf('d') >= 0 ? __f : __f + 'd'); } catch (e) { out.error = String(e.message || e); return JSON.stringify(out); }
           var m; var count = 0;
           if (re.global) {
-            while ((m = re.exec(__t)) !== null && count < 10000) { out.matches.push(conv(m)); count++; if (m[0].length === 0) re.lastIndex++; }
-          } else { m = re.exec(__t); if (m) out.matches.push(conv(m)); }
+            for (;;) {
+              var since = Date.now();
+              m = re.exec(__t);
+              if (gaveUp(m, since) || Date.now() - start > __limit || __unwanted()) { out.slow = true; return JSON.stringify(out); }
+              if (m === null) break;
+              if (count < __most) out.matches.push(conv(m));
+              count++;
+              if (m[0].length === 0) re.lastIndex++;
+            }
+          } else { m = re.exec(__t); if (m) { out.matches.push(conv(m)); count = 1; } else if (gaveUp(m, start)) { out.slow = true; return JSON.stringify(out); } }
+          out.count = count;
           function conv(m) {
             var groups = [];
             var names = m.groups ? Object.keys(m.groups) : [];
@@ -119,6 +143,8 @@ public struct RegexTool: DevTool {
         """
         guard let json = ctx.evaluateScript(script)?.toString(), let data = json.data(using: .utf8),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw ToolError("JavaScript regex evaluation failed") }
+        try Task.checkCancellation()
+        if obj["slow"] as? Bool == true { throw TimeLimit.tooSlow(Date().timeIntervalSince(start)) }
         if let e = obj["error"] as? String { throw ToolError("Invalid pattern: \(e)") }
         let names = (obj["names"] as? [String]) ?? []
         var matches: [Match] = []
@@ -128,7 +154,7 @@ public struct RegexTool: DevTool {
             }
             matches.append(Match(index: i, range: (m["start"] as? Int ?? 0)..<(m["end"] as? Int ?? 0), text: m["text"] as? String ?? "", groups: groups))
         }
-        return Result(matches: matches, groupNames: names.map { Optional($0) }, replaced: obj["replaced"] as? String, explanation: explanation)
+        return Result(matches: matches, count: obj["count"] as? Int ?? matches.count, groupNames: names.map { Optional($0) }, replaced: obj["replaced"] as? String, explanation: explanation)
     }
 
     static func groupNames(_ pattern: String) -> [String?] {
@@ -164,7 +190,7 @@ public struct RegexTool: DevTool {
         let text = input.text
         let result = try Self.test(text, options: options)
         // With no text there is only the pattern to explain: "0 matches" would sound like a finding.
-        var rows: [MetaRow] = text.trimmed().isEmpty && result.matches.isEmpty ? [] : [MetaRow("Matches", "\(result.matches.count)")]
+        var rows: [MetaRow] = text.trimmed().isEmpty && result.matches.isEmpty ? [] : [MetaRow("Matches", "\(result.count)")]
         var annotations: [Annotation] = []
         for m in result.matches.prefix(2000) {
             annotations.append(Annotation(.input, range: m.range, style: .match, tooltip: "Match \(m.index + 1)"))

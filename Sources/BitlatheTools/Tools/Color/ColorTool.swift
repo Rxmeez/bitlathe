@@ -108,7 +108,7 @@ public struct ColorTool: DevTool {
         }) { return list }
         let text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
-        let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+        let lines = text.lines.map { $0.trimmed() }.filter { !$0.isEmpty }
         if lines.count > 1 {
             var out: [String] = []
             var rows: [MetaRow] = []
@@ -135,9 +135,9 @@ public struct ColorTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        if s.contains("\n") {
+        if s.hasNewline {
             // A palette, one colour a line; the tool reads them all.
-            let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+            let lines = s.split(whereSeparator: \.isLineBreak).map { $0.trimmed() }.filter { !$0.isEmpty }
             guard s.count < 4096, lines.allSatisfy({ $0.hasPrefix("#") || $0.contains("(") }), lines.allSatisfy({ (detect($0)?.confidence ?? 0) >= 0.85 }) else { return nil }
             return DetectionScore(0.85, "Colours")
         }

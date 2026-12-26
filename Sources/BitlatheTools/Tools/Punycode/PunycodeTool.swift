@@ -23,7 +23,7 @@ public struct PunycodeTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        let lines = text.components(separatedBy: "\n")
+        let lines = text.lines
         let out = try lines.map { line -> String in
             let l = line.trimmed()
             if l.isEmpty { return "" }

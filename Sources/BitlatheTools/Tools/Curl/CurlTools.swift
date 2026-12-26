@@ -73,7 +73,7 @@ public struct CodeToCurlTool: DevTool {
 
     static func parse(_ text: String) throws -> HTTPRequestModel {
         if text.range(of: "^[A-Z]+ \\S+ HTTP/\\d", options: .regularExpression) != nil { return try parseRaw(text) }
-        if text.hasPrefix("http://") || text.hasPrefix("https://") { return HTTPRequestModel(method: "GET", url: text.split(separator: "\n")[0].trimmed()) }
+        if text.hasPrefix("http://") || text.hasPrefix("https://") { return HTTPRequestModel(method: "GET", url: text.split(whereSeparator: \.isLineBreak)[0].trimmed()) }
         return try RequestReader.read(text)
     }
 

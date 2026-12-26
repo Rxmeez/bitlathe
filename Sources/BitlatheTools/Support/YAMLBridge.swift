@@ -139,7 +139,8 @@ enum YAMLBridge {
                 || s.hasPrefix("\"") || s.hasPrefix("'") || s.contains(" #") || s.hasSuffix(":") || s.hasPrefix("%") || s.hasPrefix("|") || s.hasPrefix(">") || s.hasPrefix("?")
             // A byte order mark is skipped by readers unless it is written as \uFEFF.
             if s.unicodeScalars.contains("\u{FEFF}") { return Yams.Node.scalar(.init(s, Tag(.str), .doubleQuoted)) }
-            if s.contains("\n") { return Yams.Node.scalar(.init(s, Tag(.str), .literal)) }
+            // Readers turn a return into a line feed, except in quotes, where it is written \r.
+            if s.hasNewline { return Yams.Node.scalar(.init(s, Tag(.str), s.utf8.contains(0x0D) ? .doubleQuoted : .literal)) }
             return Yams.Node.scalar(.init(s, Tag(.str), needsQuotes ? .doubleQuoted : .plain))
         case .array(let a): return Yams.Node.sequence(.init(a.map(node)))
         case .object(let o): return Yams.Node.mapping(.init(o.map { (Yams.Node.scalar(.init($0.key, Tag(.str), $0.key.isEmpty || readsAsSomethingElse($0.key) || $0.key.unicodeScalars.contains("\u{FEFF}") ? .doubleQuoted : .plain)), node(from: $0.value)) }))
@@ -172,7 +173,7 @@ enum YAMLBridge {
             let second = duplicates.values.compactMap { $0.count > 1 ? $0[1] : $0.first }.min { ($0.mark?.line ?? 0) < ($1.mark?.line ?? 0) }
             return ToolError("“\(second?.string ?? "A key")” is set twice", line: second?.mark?.line, column: second?.mark?.column, hint: "YAML keeps only one of them")
         default:
-            return ToolError("This is not valid YAML", hint: String(describing: e).split(separator: "\n").first.map(String.init))
+            return ToolError("This is not valid YAML", hint: String(describing: e).split(whereSeparator: \.isLineBreak).first.map(String.init))
         }
     }
 }

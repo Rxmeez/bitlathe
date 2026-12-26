@@ -30,7 +30,7 @@ public enum DetectionEngine {
             truncated = true
         }
         // Swift counts "\r\n" as one character, which is not "\n": without this, text from Windows has no lines.
-        if sample.utf8.contains(0x0D) { sample = sample.replacingOccurrences(of: "\r\n", with: "\n") }
+        if let ending = LineEnding(of: sample) { sample = ending.removed(from: sample) }
         let trimmed = sample.trimmingCharacters(in: .whitespacesAndNewlines)
         var results: [DetectionResult] = []
         guard !trimmed.isEmpty else {
@@ -84,7 +84,7 @@ public enum Detect {
         return (f == "{" && l == "}") || (f == "[" && l == "]")
     }
 
-    public static func isSingleLine(_ s: String) -> Bool { !s.contains("\n") }
+    public static func isSingleLine(_ s: String) -> Bool { !s.hasNewline }
 
     public static func matches(_ pattern: String, _ s: String) -> Bool {
         s.range(of: pattern, options: .regularExpression) != nil

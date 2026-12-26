@@ -6,6 +6,7 @@ import BitlatheCore
 
 public struct BarcodeTool: DevTool {
     public static let id = "barcode"
+    public static let seesLineEndings = true
     public static let name = "Barcode"
     public static let summary = "Generate Code 128, Code 39, EAN-13, EAN-8, UPC-A, PDF417 and Aztec barcodes, or read any barcode from an image"
     public static let category = ToolCategory.generate

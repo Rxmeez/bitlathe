@@ -119,7 +119,7 @@ public struct IDGeneratorTool: DevTool {
     }
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        if options.mode == "decode" || (!input.text.trimmed().isEmpty && options.mode == "generate" && ["uuid4", "uuid7", "uuid1", "ulid", "objectid", "nanoid", "nil"].contains(options.kind) && input.text.trimmed().count >= 20 && !input.text.contains("\n")) {
+        if options.mode == "decode" || (!input.text.trimmed().isEmpty && options.mode == "generate" && ["uuid4", "uuid7", "uuid1", "ulid", "objectid", "nanoid", "nil"].contains(options.kind) && input.text.trimmed().count >= 20 && !input.text.hasNewline) {
             return try decode(input.text.trimmed())
         }
         var ids: [String] = []
@@ -154,7 +154,7 @@ public struct IDGeneratorTool: DevTool {
     }
 
     func decode(_ text: String) throws -> ToolOutput {
-        let lines = text.components(separatedBy: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+        let lines = text.lines.map { $0.trimmed() }.filter { !$0.isEmpty }
         var rows: [MetaRow] = []
         var out: [String] = []
         let df = DateFormatter()
@@ -227,8 +227,8 @@ public struct IDGeneratorTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         guard s.count >= 24, s.count < 64 * 1024 else { return nil }
-        if s.contains("\n") {
-            let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty }
+        if s.hasNewline {
+            let lines = s.split(whereSeparator: \.isLineBreak).map { $0.trimmed() }.filter { !$0.isEmpty }
             return lines.count <= 1000 && lines.allSatisfy({ (detect($0)?.confidence ?? 0) >= 0.8 }) ? DetectionScore(0.9, "Identifiers", options: ["mode": .string("decode")]) : nil
         }
         let decode: OptionValues = ["mode": .string("decode")]

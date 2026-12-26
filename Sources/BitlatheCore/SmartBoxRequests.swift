@@ -113,7 +113,7 @@ extension SmartBox {
                 ("uuid|ulid|objectid|identifier|id|key", "id"), ("created|made|generated|minted|issued|born|creation", "date"), ("version|kind|type|sort", "version"),
             ]) { a, tags, cut in
                 let id = cut.token
-                guard a.looks("id.generate", id, atLeast: 0.8), !id.contains("\n") else { return nil }
+                guard a.looks("id.generate", id, atLeast: 0.8), !id.hasNewline else { return nil }
                 let made = SmartBox.moment(inID: id)
                 let digits = id.filter { $0 != "-" }
                 let version = id.contains("-") && digits.count == 32 ? digits.dropFirst(12).first.map(String.init) : nil
@@ -151,7 +151,7 @@ extension SmartBox {
                 ("the|this|that|these|a|it|in|with|please|and|for|me|order|around|whole|all|to|make", ""), ("reverse|flip|mirror|reversed", "reverse"), ("spell|write|say|type|print|put|turn|show|read|give", "verb"), ("backwards|backward", "back"),
                 ("string|text|word|phrase|name|sentence", "noun"), ("letters|letter|character of|in?", "noun"),
             ]) { a, tags, cut in
-                let whole = tags.contains("reverse") && (tags.contains("noun") || cut.marked && cut.words.count == 1 && !cut.data.contains("\n") && !cut.data.contains(","))
+                let whole = tags.contains("reverse") && (tags.contains("noun") || cut.marked && cut.words.count == 1 && !cut.data.hasNewline && !cut.data.contains(","))
                 // "drawer backwards", but not "moving backwards".
                 let bare = tags.contains("back") && !cut.marked && cut.isOneWord && cut.words.first?.text.hasPrefix("backward") == true && a.sentence.words.last?.text.hasPrefix("backward") == true && !Asked.moves(cut.data.lowercased())
                 guard whole || bare || tags.contains("back") && tags.contains("verb"), cut.marked || !Asked.goesOn(cut.data) else { return nil }
@@ -169,7 +169,7 @@ extension SmartBox {
                 ("comma|commas", ","), ("semicolon|semicolons", ";"), ("quote|quotes marks?", "\""), ("quoted", "\""), ("single quote|quotes", "'"), ("bullet|bullets points?", "- "), ("bulleted|bullet-point", "- "), ("bulleted", "- "), ("dash|hyphen", "- "),
             ]) { a, tags, cut in
                 let marks = tags.intersection([",", ";", "\"", "'", "- "])
-                guard let mark = marks.first, marks.count == 1, cut.data.contains("\n"), cut.marked, tags.contains("verb") || tags.contains("around") || mark == "- " && (a.sentence.isPolite || Intent.points(a.sentence)), tags.contains("each") || mark == "\"" || mark == "- " else { return nil }
+                guard let mark = marks.first, marks.count == 1, cut.data.hasNewline, cut.marked, tags.contains("verb") || tags.contains("around") || mark == "- " && (a.sentence.isPolite || Intent.points(a.sentence)), tags.contains("each") || mark == "\"" || mark == "- " else { return nil }
                 let isQuote = mark == "\"" || mark == "'", atEnd = isQuote || tags.contains("after") || !tags.contains("before") && [",", ";"].contains(mark), atStart = isQuote || !atEnd
                 var options: OptionValues = ["operation": .string("affix")]
                 if atStart { options["prefix"] = .string(mark) }

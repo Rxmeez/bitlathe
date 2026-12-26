@@ -148,6 +148,8 @@ final class SmartBoxQuestionsTests: XCTestCase {
                 }
                 let s = try await answer("03/04/2026"), sum = try await answer("3 days after 03/04/2026")
                 XCTAssertTrue(s.copy.hasSuffix(first), s.copy)
+                let timed = try await answer("03/04/2026 14:30")
+                XCTAssertTrue(timed.output.metadata.contains { $0.label == "ISO 8601 (local)" && $0.value.hasPrefix(region == "en_US" ? "2026-03-04T14:30" : "2026-04-03T14:30") }, "\(region): \(timed.output.metadata)")
                 XCTAssertTrue(sum.copy.hasSuffix(region == "en_US" ? "7 March 2026" : "6 April 2026"), sum.copy)
                 // Only one of the two is a date, or both are the same day: nothing to say.
                 for text in ["days until 25/12/2030", "days until 12/25/2030", "days until 05/05/2030"] {
@@ -157,10 +159,10 @@ final class SmartBoxQuestionsTests: XCTestCase {
                 }
             }
         }
-        for (text, said) in [("3/4/2026", "4 March 2026"), ("03-04-2026", "4 March 2026"), ("31/12/2026", nil), ("12/31/2026", nil)] as [(String, String?)] {
+        for (text, said) in [("3/4/2026", "4 March 2026"), ("03/04/2026 14:30", "4 March 2026"), ("03/04/2026 at 3pm", "4 March 2026"), ("03-04-2026", "4 March 2026"), ("31/12/2026", nil), ("12/31/2026", nil)] as [(String, String?)] {
             try SlashedDate.$region.withValue(Locale(identifier: "en_GB")) {
                 let a = try XCTUnwrap(SmartBox.analyse(text, tools: tools))
-                XCTAssertEqual(a.kind, .data, text)
+                XCTAssertNotEqual(a.certainty, .unsure, text)
                 XCTAssertEqual(a.actions.dropFirst().first?.title, said, text)
                 XCTAssertEqual(a.actions.first?.correction == nil, said == nil, text)
             }

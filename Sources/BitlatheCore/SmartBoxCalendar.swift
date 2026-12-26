@@ -206,7 +206,8 @@ extension SmartBox {
         var other = text
         for d in dates.reversed() { other.replaceSubrange(d.range, with: SlashedDate.iso(d.other)) }
         // The same answer either way: the date was not used as one.
-        guard let second = reading(other)?.actions.first, second.tool.id == first.tool.id, used(second) != used(first) else { return command }
+        // An ISO date by itself is data and no request, so it is asked for.
+        guard let second = (reading(other) ?? reading("what is " + other))?.actions.first, second.tool.id == first.tool.id, used(second) != used(first) else { return command }
         // Two dates are read the same way round.
         let american = SlashedDate.monthFirst
         func note(_ d: SlashedDate.Day, monthFirst: Bool) -> String { dates.count > 1 ? "Read with the \(monthFirst ? "month" : "day") first" : "Read as \(SlashedDate.words(d))" }
@@ -220,17 +221,18 @@ extension SmartBox {
         return Command(name: command.name, actions: [first, swapped] + command.actions.dropFirst(), isExact: command.isExact)
     }
 
-    /// "03/04/2026" by itself: how it was read, and the other way.
+    /// "03/04/2026" or "03/04/2026 14:30" by itself: how it was read, and the other way.
     static func slashed(_ text: String, _ tool: AnyTool, confidence: Double) -> [Action] {
-        guard let r = SlashedDate.read(text) else { return [] }
+        let date = text.prefix { $0 != " " }, clock = text.dropFirst(date.count)
+        guard let r = SlashedDate.read(date), clock.isEmpty || clock.wholeMatch(of: /[ ]+\d{1,2}:\d{2}(:\d{2})?( ?[AaPp][Mm])?/) != nil else { return [] }
         /// The day as it begins here: a bare ISO date is midnight in Greenwich.
         func midnight(_ d: SlashedDate.Day) -> String {
             Moment(day: (d.year, d.month, d.day)).date(in: .current).map { $0.formatted(Date.ISO8601FormatStyle(timeZone: .current).year().month().day().timeZone(separator: .colon).time(includingFractionalSeconds: false)) } ?? SlashedDate.iso(d)
         }
         return ([(r.day, "")] + (r.other.map { [($0, "&other")] } ?? [])).enumerated().map { i, d in
-            var a = Action(key: tool.id + d.1, tool: tool, options: [:], then: nil, inputOverride: midnight(d.0), opensTool: false, title: SlashedDate.words(d.0), detail: nil,
+            var a = Action(key: tool.id + d.1, tool: tool, options: [:], then: nil, inputOverride: clock.isEmpty ? midnight(d.0) : SlashedDate.iso(d.0) + clock, opensTool: false, title: SlashedDate.words(d.0), detail: nil,
                            reason: i == 0 ? "The way dates are written here" : "The day and the month the other way round", confidence: confidence - Double(i) * 0.05, learned: 0, headline: text)
-            a.answerFact = "Date"
+            if clock.isEmpty { a.answerFact = "Date" }
             if r.other != nil { a.correction = "Read as \(SlashedDate.words(d.0))" }
             return a
         }

@@ -160,7 +160,7 @@ public enum SmartBox {
         let trimmed = trimmed.utf8.contains(0x0D) ? trimmed.replacingOccurrences(of: "\r\n", with: "\n") : trimmed
 
         // "3/4/2026" and "03-04-2026" can be two dates, so how one was read is said, and the other is offered.
-        if depth == 0, trimmed.utf8.count <= 10, !trimmed.contains("."), !ignoring.contains("time.unix"), let tool = byID["time.unix"], case let dates = slashed(trimmed, tool, confidence: 0.75), !dates.isEmpty {
+        if depth == 0, trimmed.utf8.count <= 24, !trimmed.contains("."), !ignoring.contains("time.unix"), let tool = byID["time.unix"], case let dates = slashed(trimmed, tool, confidence: 0.75), !dates.isEmpty {
             let learned = (learned[tool.id] ?? [:]).filter { $0.key.hasSuffix("&other") }
             return Analysis(kind: .data, formatKey: tool.id, formatName: "Date", confidence: 0.75, actions: rank(dates, learned: learned, tools: byID, limit: limit), isSensitive: false)
         }

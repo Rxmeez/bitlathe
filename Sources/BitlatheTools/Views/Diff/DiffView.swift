@@ -14,12 +14,13 @@ struct DiffToolView: View {
         VStack(spacing: 0) {
             DiffBar(state: state)
             VStack(spacing: 0) {
-                DiffHeaders(state: state)
+                if state.mode != .patch { DiffHeaders(state: state) }
                 if let r = state.report, !r.mistakes.isEmpty { DiffMistakes(state: state, report: r) }
                 ZStack {
                     switch state.mode {
                     case .collecting, .editing: DiffEditors(state: state).transition(.opacity)
                     case .comparing: DiffResultView(state: state).transition(.opacity)
+                    case .patch: DiffPatch(state: state).transition(.opacity)
                     }
                     if let pending = state.pending { DiffPastedCard(state: state, pending: pending).transition(.opacity) }
                 }
@@ -40,13 +41,18 @@ struct DiffToolView: View {
         .announces(at: spoken) { spoken }
     }
 
-    private var spoken: String? { state.mode == .comparing ? state.report.map { DiffWording.summary($0) } : nil }
+    private var spoken: String? { state.mode == .comparing || state.mode == .patch ? state.report.map { DiffWording.summary($0) } : nil }
 
     private func compare() async {
         let s = state.settings
         // Clear in the tool's own menu does not know about the second file's name.
         if s.b.isEmpty, state.name(.changed) != nil { state.session.setOption("secondName", .string("")) }
-        guard !s.a.isEmpty, !s.b.isEmpty else { state.report = nil; return }
+        guard !s.a.isEmpty, !s.b.isEmpty else {
+            let alone = state.lonePatch
+            let r = await Task.detached(priority: .userInitiated) { alone.flatMap { DiffTool.detect($0) == nil ? nil : DiffComputer.patch($0) } }.value
+            if !Task.isCancelled { state.report = r }
+            return
+        }
         // Only typing needs to settle first; a paste or a changed option should answer at once.
         if state.isEditing, state.report != nil { try? await Task.sleep(for: .milliseconds(120)) }
         if Task.isCancelled { return }
@@ -245,6 +251,18 @@ private struct DiffResultView: View {
                                                       dropFiles: { state.load($0, into: $0.count > 1 ? nil : $1) }, dropText: { state.set($1, $0) }))
                     .onAppear { DispatchQueue.main.async { state.canvas.focus() } }
             }
+        } else { Color.clear }
+    }
+}
+
+private struct DiffPatch: View {
+    @Bindable var state: DiffState
+
+    var body: some View {
+        if let r = state.report {
+            PatchCanvas(report: r, unified: state.chosenLayout.map { $0 == .unified } ?? PatchLayout.isUnified(r, width: state.width), controller: state.canvas,
+                        copy: { state.copyPatch() }, currentBlock: state.currentBlock, select: { state.currentBlock = $0 })
+                .onAppear { DispatchQueue.main.async { state.canvas.focus() } }
         } else { Color.clear }
     }
 }

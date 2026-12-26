@@ -38,7 +38,14 @@ public struct DiffTool: DevTool {
         let b = input.secondary?.text ?? ""
         guard !a.isEmpty || !b.isEmpty else { throw ToolError.emptyInput }
         // A patch by itself is the answer already. Compared with nothing, every line of it would count as removed.
+        if a.isEmpty || b.isEmpty, options.surface, Self.detect(a + b) != nil, PatchFile.read(a + b) != nil { return ToolOutput(text: a + b, language: .diff) }
         if b.isEmpty, !options.surface, Self.detect(a) != nil {
+            if let files = PatchFile.read(a) {
+                let rows = [MetaRow("Files", "\(files.count)"), MetaRow("Added", "\(files.reduce(0) { $0 + $1.added })", style: .success), MetaRow("Removed", "\(files.reduce(0) { $0 + $1.removed })", style: .danger)]
+                return ToolOutput(text: a, language: .diff, metadata: rows + (files.count > 1 || files[0].note != nil ? files.map { f in
+                    MetaRow(f.name, [f.note, "+\(f.added) −\(f.removed)"].compactMap { $0 }.joined(separator: ", "))
+                } : []))
+            }
             let changed = a.split(separator: "\n").filter { ($0.hasPrefix("+") && !$0.hasPrefix("+++ ")) || ($0.hasPrefix("-") && !$0.hasPrefix("--- ")) }
             let files = a.components(separatedBy: "\n").count { $0.hasPrefix("+++ ") }, added = changed.count { $0.hasPrefix("+") }
             return ToolOutput(text: a, language: .diff, metadata: [MetaRow("Files", "\(files)"), MetaRow("Added", "\(added)", style: .success), MetaRow("Removed", "\(changed.count - added)", style: .danger)])
@@ -162,7 +169,9 @@ public struct DiffTool: DevTool {
     public static func detect(_ s: String) -> DetectionScore? {
         // A unified-diff header is very specific; it must outrank YAML, which also starts with "---".
         let isUnified = (s.hasPrefix("--- ") || s.hasPrefix("diff --git ")) && s.contains("\n+++ ") && s.contains("\n@@")
-        return isUnified ? DetectionScore(0.9, "Unified diff") : nil
+        // A file that was only renamed, or is no text, has none of that.
+        let isGit = s.hasPrefix("diff --git ") && s.contains(/\n(?:rename from |copy from |new file mode |deleted file mode |old mode |Binary files )/)
+        return isUnified || isGit ? DetectionScore(0.9, "Unified diff") : nil
     }
 }
 

@@ -95,6 +95,8 @@ private struct AnswerBody: View {
                         .environment(\.copies, lead == nil ? model.copies : 0)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
+                case .document where session.tool.id == "text.diff" && output.language == .diff && PatchView.reads(output.text):
+                    PatchView(output.text).frame(width: width).padding(.bottom, Space.sm)
                 case .document:
                     DocumentView(model: model, session: session, output: output, isWide: isWide, width: width)
                         .frame(maxWidth: isWide ? .infinity : width)

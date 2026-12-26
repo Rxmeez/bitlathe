@@ -16,7 +16,8 @@ struct DiffCanvasActions {
     /// Side and line number, from 1. nil where the comparison is only shown.
     var edit: ((DiffSide, Int) -> Void)?
     var copyPatch: () -> Void = {}
-    var copySide: (DiffSide) -> Void = { _ in }
+    /// nil where there are no two whole texts, as in a patch.
+    var copySide: ((DiffSide) -> Void)?
     var dropFiles: ([URL], DiffSide) -> Void = { _, _ in }
     var dropText: (String, DiffSide) -> Void = { _, _ in }
 }

@@ -455,12 +455,87 @@ final class DiffTests: XCTestCase {
             let blocks = (0..<Int.random(in: 2...7, using: &g)).map { b in (0..<Int.random(in: 1...6, using: &g)).map { "block \(b) has a line called number \($0)" } + (Bool.random(using: &g) ? [""] : []) }
             let a = blocks.flatMap { $0 }, b = blocks.shuffled(using: &g).flatMap { $0 }.filter { _ in Int.random(in: 0..<12, using: &g) > 0 }
             let m = DiffComputer.model(a, b, rules: .init(), highlight: "word")
-            let pairs = m.parts.flatMap { part -> [DiffPair] in switch part { case .equal(let p): p; case .change(_, let p): p } }
+            let pairs = m.parts.flatMap { part -> [DiffPair] in switch part { case .equal(let p), .change(_, let p): p; default: [] } }
             XCTAssertEqual(pairs.compactMap(\.left?.text), a); XCTAssertEqual(pairs.compactMap(\.right?.text), b)
             for c in pairs.compactMap(\.left) { if let v = c.move { XCTAssertEqual(b[v.line - 1 + v.index], c.text) } }
             for c in pairs.compactMap(\.right) { if let v = c.move { XCTAssertEqual(a[v.line - 1 + v.index], c.text) } }
             XCTAssertEqual(pairs.count { $0.left?.move != nil }, m.moved)
         }
+    }
+
+    /// Written by git 2 itself: an edit, a new file, a deleted one, a rename with a change, a mode, a binary file and a name with an accent.
+    func testAPatchIsReadFileByFile() throws {
+        let patch = """
+        diff --git a/app.py b/app.py
+        index 83db48f..bf2a9c1 100644
+        --- a/app.py
+        +++ b/app.py
+        @@ -1,3 +1,4 @@
+         import os
+        -DEBUG = True
+        +DEBUG = False
+        +PORT = 8080
+         print("x")
+        @@ -40,2 +41,2 @@ def main():
+        --- a comment
+        +++ b comment
+
+        \\ No newline at end of file
+        diff --git a/new file.txt b/new file.txt
+        new file mode 100644
+        index 0000000..ce01362
+        --- /dev/null
+        +++ b/new file.txt\t
+        @@ -0,0 +1 @@
+        +hello
+        diff --git a/gone.txt b/gone.txt
+        deleted file mode 100644
+        --- a/gone.txt
+        +++ /dev/null
+        @@ -1,2 +0,0 @@
+        -a
+        -b
+        diff --git a/old.go b/new.go
+        similarity index 90%
+        rename from old.go
+        rename to new.go
+        diff --git a/run.sh b/run.sh
+        old mode 100644
+        new mode 100755
+        diff --git "a/caf\\303\\251.png" "b/caf\\303\\251.png"
+        Binary files "a/caf\\303\\251.png" and "b/caf\\303\\251.png" differ
+        --\u{20}
+        2.39.0
+        """
+        let files = try XCTUnwrap(PatchFile.read(patch))
+        XCTAssertEqual(files.map(\.name), ["app.py", "new file.txt", "gone.txt", "new.go", "run.sh", "café.png"])
+        XCTAssertEqual(files.map(\.note), [nil, "New file", "Deleted", "Renamed from old.go. Nothing else changed", "Mode 100644 → 100755", "Not text"])
+        XCTAssertEqual(files.map { [$0.added, $0.removed] }, [[3, 2], [1, 0], [0, 2], [0, 0], [0, 0], [0, 0]])
+        let r = try XCTUnwrap(DiffComputer.patch(patch))
+        XCTAssertEqual(DiffWording.summary(r), "6 files changed: 4 lines added, 4 removed")
+        let rows = DiffLayout.build(r.model, unified: false, context: nil, expanded: []).rows
+        let edited = try XCTUnwrap(rows.first { $0.kind == .edited })
+        XCTAssertEqual(edited.left?.segs, [.init(text: "DEBUG = ", changed: false), .init(text: "True", changed: true)])
+        XCTAssertEqual(rows.compactMap { if case .gap(let s) = $0.kind { s } else { nil } }, ["36 lines not in the patch   def main():"])
+        XCTAssertEqual(rows.last { $0.right?.text == "+ b comment" || $0.right?.text == "++ b comment" }?.right?.no, 41)
+        XCTAssertNil(PatchFile.read("diff --cc a\n--- a/a\n+++ b/a\n@@@ -1,1 -1,1 +1,1 @@@\n- a\n -b\n++c"))
+        XCTAssertNotNil(DiffTool.detect("diff --git a/x b/y\nsimilarity index 100%\nrename from x\nrename to y"))
+        XCTAssertEqual(PatchFile.read("--- old.txt\t2024-05-01 10:00:00\n+++ new.txt\t2024-05-02\n@@ -1 +1 @@\n-a\r\n+b\r\n")?.first?.name, "new.txt")
+    }
+
+    @MainActor
+    func testAPatchAloneShowsItselfAndAnotherTextStillCompares() async throws {
+        let patch = "--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n"
+        let alone = try await AnyTool(DiffTool.self).run(ToolInput(.text(patch)), options: ["surface": .bool(true)])
+        XCTAssertEqual(alone.text, patch, "what Copy gives is the patch")
+        let state = DiffState(session: ToolSession(tool: AnyTool(DiffTool.self)))
+        state.set(.original, patch)
+        state.report = DiffComputer.patch(patch)
+        XCTAssertEqual(state.mode, .patch)
+        state.comparesPatch = true
+        XCTAssertEqual(state.mode, .collecting)
+        state.set(.changed, patch + "z")
+        XCTAssertEqual(state.mode, .comparing)
     }
 
     /// "é" and "e" with an accent after it are the same to Swift and not to a file: `patch` refused what the tool wrote.

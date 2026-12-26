@@ -10,6 +10,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 Tool screens that look like the home page, and wrong results put right.
 
 ### Added
+- **A pasted patch is shown like a comparison:** file by file, with what was added and removed in each, changed words marked, and new, deleted and renamed files named. Text Diff shows a patch the same way.
 - **Text Diff knows what only moved.** A block that stands somewhere else is marked "Moved from line 7" in a quiet colour of its own and counted as moved, not as removed and added. The patch you copy is the same as before.
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
 - **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.

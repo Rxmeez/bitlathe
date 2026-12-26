@@ -127,7 +127,7 @@ public indirect enum JSONValue: Sendable, Equatable {
 
 extension JSONValue {
     /// The value with nothing in it that JSON cannot write: infinity and NaN become text, and that is said.
-    func inJSON() -> (JSONValue, [String]) {
+    public func inJSON() -> (JSONValue, [String]) {
         var found: [String] = []
         func clean(_ v: JSONValue) -> JSONValue {
             switch v {
@@ -143,12 +143,12 @@ extension JSONValue {
 }
 
 /// Numbers as they are written. A Double has room for about sixteen digits, so reading a longer one changes it.
-enum JSONNumber {
+public enum JSONNumber {
     /// Whether two are the same number, to the last digit: 1.0 is 1 and 1e2 is 100, and …890 is not …891.
-    static func same(_ a: String, _ b: String) -> Bool { a == b || order(a, b) == .orderedSame }
+    public static func same(_ a: String, _ b: String) -> Bool { a == b || order(a, b) == .orderedSame }
 
     /// Which is the larger, to the last digit; nil when one is not a number.
-    static func order(_ a: String, _ b: String) -> ComparisonResult? {
+    public static func order(_ a: String, _ b: String) -> ComparisonResult? {
         guard let x = parts(a), let y = parts(b) else { return nil }
         if x.sign != y.sign { return x.sign < y.sign ? .orderedAscending : .orderedDescending }
         guard x.sign != 0, x.power != y.power || x.digits != y.digits else { return .orderedSame }
@@ -158,7 +158,7 @@ enum JSONNumber {
 
     /// A number as people and tables have it, without the commas between thousands: "1,234.5". Nil for "007", which is a
     /// code, for words such as "nan", and for "1,5".
-    static func plain(_ s: String) -> String? {
+    public static func plain(_ s: String) -> String? {
         let t = s.trimmingCharacters(in: .whitespaces)
         guard t.range(of: "^-?(0|[1-9][0-9]*|[1-9][0-9]{0,2}(,[0-9]{3})+)?(\\.[0-9]+)?([eE][-+]?[0-9]{1,3})?$", options: .regularExpression) != nil, t.contains(where: \.isNumber), let first = t.first, first != "e", first != "E" else { return nil }
         let bare = t.replacingOccurrences(of: ",", with: "")
@@ -191,10 +191,10 @@ enum JSONNumber {
         return digits.isEmpty ? (0, [], 0) : (negative ? -1 : 1, digits, power)
     }
 
-    static func isWhole(_ s: String) -> Bool { parts(s).map { $0.digits.count <= $0.power || $0.sign == 0 } ?? false }
+    public static func isWhole(_ s: String) -> Bool { parts(s).map { $0.digits.count <= $0.power || $0.sign == 0 } ?? false }
 
     /// Whether a Double keeps every digit.
-    static func fitsDouble(_ s: String) -> Bool { Double(s).map { $0.isFinite && same(s, "\($0)") } ?? false }
+    public static func fitsDouble(_ s: String) -> Bool { Double(s).map { $0.isFinite && same(s, "\($0)") } ?? false }
 }
 
 // MARK: - Parser

@@ -124,4 +124,33 @@ final class SemverTests: XCTestCase {
         XCTAssertEqual(TT.meta(r, "2.0.0"), "does not satisfy")
         XCTAssertEqual(TT.meta(r, "Max satisfying"), "1.9.0")
     }
+
+    // MARK: Against npm itself
+
+    /// Ranges and versions with the answers of npm's semver 7.8.6: "1" fits, "0" does not, "!" is no range. The second row
+    /// of answers is with pre-releases. Left out: "1.2.0<*" without a space, which npm lets through and is refused here,
+    /// and "> = 1.2", which is read as ">= 1.2" and npm refuses.
+    func testEveryRangeAsNpmReadsIt() throws {
+        struct File: Decodable { let versions: [String]; let ranges: [[String]] }
+        let file = try JSONDecoder().decode(File.self, from: Data(TT.fixture("npm-ranges.json").utf8))
+        let versions = file.versions.map(v)
+        for var row in file.ranges {
+            // "1.2 - =1.4.0" is a mistake to npm unless pre-releases are on. Here it is one either way.
+            if row[1] == "!" { row[2] = "!" }
+            for (pre, expected) in [(false, row[1]), (true, row[2])] {
+                let range = try? SemverRange(row[0])
+                let got = range.map { r in versions.map { r.satisfies($0, includePrerelease: pre) ? "1" : "0" }.joined() } ?? "!"
+                XCTAssertEqual(got, expected, "“\(row[0])”\(pre ? " with pre-releases" : "")")
+            }
+        }
+        XCTAssertGreaterThan(file.ranges.count, 1000)
+    }
+
+    func testWhatIsNoVersionIsNamed() async throws {
+        let sorted = try await TT.run("semver.compare", "1.10.0\n1.2\n1.2.0\nabc")
+        XCTAssertEqual(sorted.text, "1.2.0\n1.10.0"); XCTAssertEqual(sorted.warnings, ["Left out, not a version: “1.2”, “abc”"])
+        let tested = try await TT.run("semver.compare", "1.2.5\n1.2", ["mode": .string("range"), "range": .string("> 1.2.0")])
+        XCTAssertEqual(tested.warnings, ["Left out, not a version: “1.2”"])
+        XCTAssertNil(Semver("1.0.0-a..b")); XCTAssertNil(Semver("1.0.0+a..b"))
+    }
 }

@@ -89,9 +89,9 @@ final class TimeLimitTests: XCTestCase {
     }
 
     func testSumsAreExact() async throws {
-        let sum = try await TT.run("json.format", "[0.1, 0.2, 1234567890123456789]", ["query": .string(". | add")]).text
+        let sum = try await TT.run("json.format", "[0.1, 0.2, 1234567890123456789]", ["query": .string("$ | add")]).text
         XCTAssertEqual(sum, "1234567890123456789.3")
-        let sorted = try await TT.run("json.format", "[1234567890123456790, 1234567890123456789]", ["query": .string(". | sort")]).text
+        let sorted = try await TT.run("json.format", "[1234567890123456790, 1234567890123456789]", ["query": .string("$ | sort")]).text
         XCTAssertLessThan(try XCTUnwrap(sorted.range(of: "789")).lowerBound, try XCTUnwrap(sorted.range(of: "790")).lowerBound)
     }
 }

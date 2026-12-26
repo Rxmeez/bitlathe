@@ -81,6 +81,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **Text from Windows is read line by line.** With `\r\n` at the ends of its lines, a list was one line to Line Tools and others: sorting and removing duplicates changed nothing. Results keep the line endings of the text.
 - **Long numbers are compared to the last digit** when you pick rows, sort a table or lines, or query JSON. `id = 1234567890123456789` also found …788 and …790.
 - **A pattern that never finishes is stopped** after five seconds and says why. An old result no longer stands beside new text while a tool works, and leaving the screen stops the work. A script with an endless loop lets go of the processor.
+- **Version ranges are read as npm reads them**, with spaces after the operator (`>= 1.2.0 < 2.0.0`) and in every other form. Lines that are not versions are named instead of left out without a word.
 
 ## [0.2.0] - 2026-12-25
 

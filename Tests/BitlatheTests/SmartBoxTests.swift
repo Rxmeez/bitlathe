@@ -325,6 +325,10 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertFalse(SmartBox.looksSecret(#"{"name":"Bitlathe"}"#))
         XCTAssertTrue(SmartBox.looksSecret(#"{"user":"ann","password": "hunter2hunter2"}"#))
         XCTAssertTrue(SmartBox.looksSecret(#"{"client_secret":"a1b2c3d4e5"}"#))
+        XCTAssertTrue(SmartBox.looksSecret("curl -s -u ann:pw https://example.com"))
+        XCTAssertTrue(SmartBox.looksSecret("postgres://ann:pw@db.example.com:5432/app"))
+        XCTAssertFalse(SmartBox.looksSecret("curl -s https://example.com:8080/a@b"))
+        XCTAssertFalse(SmartBox.looksSecret("http://localhost:3000/users and ann@example.com"))
         XCTAssertFalse(SmartBox.looksSecret(#"{"password":{"type":"string"},"token":null,"secret":"string","max_tokens":4096}"#))
     }
 

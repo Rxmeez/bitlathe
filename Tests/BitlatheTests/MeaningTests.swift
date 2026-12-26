@@ -204,4 +204,73 @@ final class MeaningTests: XCTestCase {
         XCTAssertFalse(SVGPath("M0 0L5").isWhole)
         XCTAssertFalse(SVGPath("L5 5").isWhole)
     }
+
+    // MARK: Requests
+    // The values were taken from what curl 8.7, requests 2.34, axios 1.4 and Node's fetch sent to a local server.
+
+    private func code(_ curl: String, _ target: String) async throws -> ToolOutput { try await T.run(CurlToCodeTool.self, curl, ["target": .string(target)]) }
+
+    func testShellWordsAreReadAsTheShellReadsThem() {
+        func words(_ s: String) -> [String] { CurlParser.read(s).words }
+        XCTAssertEqual(words(#"a $'x\ny\x41\101\u00e9\'q\'' "\$n \"q\" \n" 'it'\''s' b\ c"#), ["a", "x\nyAAé'q'", #"$n "q" \n"#, "it's", "b c"])
+        XCTAssertEqual(words(#"$'\xC3\xA9' $'\ud83d\ude00' ''"#), ["é", "😀", ""])
+        XCTAssertEqual(words("curl \\\r\n  https://x.y?a=1&b=2 # note\n  -k"), ["curl", "https://x.y?a=1&b=2", "-k"])
+        XCTAssertEqual(CurlParser.read("curl https://x.y 2>/dev/null | jq .").rest, "2>/dev/null | jq .")
+        XCTAssertEqual(CurlParser.read(#"curl -H "A: $TOKEN" -d '$no' "https://x/$(id -u)""#).variables, ["$TOKEN", "$(id -u)"])
+        XCTAssertEqual(words("curl ^\"https://x.y/^\" ^\n  -d ^\"^{^\\^\"a^\\^\":1^}^\""), ["curl", "https://x.y/", "-d", "{\"a\":1}"])
+    }
+
+    func testFilesInAFormAreSentInEveryLanguage() async throws {
+        let curl = "curl -F file=@img/photo.png -F 'n=1' https://x.y/up"
+        for (target, want) in [("python", #"("file", ("photo.png", open("img/photo.png", "rb"), "image/png"))"#), ("fetch", #"new Blob([await readFile("img/photo.png")], { type: "image/png" }), "photo.png""#), ("axios", "data: form"), ("swift", #"try Data(contentsOf: URL(fileURLWithPath: "img/photo.png"))"#),
+                               ("php", "'file' => new CURLFile('img/photo.png', 'image/png', 'photo.png')"), ("http", "< img/photo.png"), ("go", #"os.ReadFile("img/photo.png")"#), ("rust", #"std::fs::read("img/photo.png")?).file_name("photo.png")"#), ("ruby", #"File.open("img/photo.png", "rb"), { filename: "photo.png", content_type: "image/png" }"#)] {
+            let out = try await code(curl, target)
+            XCTAssertTrue(out.text.contains(want), "\(target): \(out.text)")
+            XCTAssertFalse(out.text.contains("@img"), target)
+        }
+    }
+
+    func testAPasswordIsSentInEveryLanguage() async throws {
+        for target in ["swift", "python", "fetch", "axios", "go", "rust", "php", "ruby", "http"] {
+            let out = try await code("curl -u user:pa:ss https://x.y", target).text
+            XCTAssertTrue(out.contains("pa:ss") || out.contains("dXNlcjpwYTpzcw=="), "\(target): \(out)")
+        }
+    }
+
+    func testWhatCurlSendsIsWhatTheCodeSends() async throws {
+        let get = try CurlParser.parse("curl -G 'https://x.y/q?z=0' -d q=1 --data-urlencode 'a=b c&d'")
+        XCTAssertEqual([get.method, get.url, get.body ?? "none"], ["GET", "https://x.y/q?z=0&q=1&a=b+c%26d", "none"])
+        XCTAssertEqual(try CurlParser.parse("curl localhost:3000/a").url, "http://localhost:3000/a")
+        let joined = try CurlParser.parse("curl -sSLkXPATCH -HA:b -d'x=1' https://x.y")
+        XCTAssertEqual([joined.method, joined.header("a") ?? "", joined.body ?? ""], ["PATCH", "b", "x=1"])
+        XCTAssertTrue(joined.insecure && joined.followRedirects)
+        let form = try CurlParser.parse(#"curl https://x.y -d '{"a":1}'"#)
+        XCTAssertEqual(form.contentType, "application/x-www-form-urlencoded", "curl does not look at the text")
+        XCTAssertEqual(form.warnings.count, 1)
+        let python = try await code(#"curl https://x.y --json '{"a":true,"b":[null,": true"]}'"#, "python").text
+        XCTAssertTrue(python.contains("True") && python.contains("None") && python.contains("\": true\""), python)
+        let big = try await code("curl https://x.y --json '{\"id\":12345678901234567890}'", "fetch").text
+        XCTAssertTrue(big.contains(#"body: "{\"id\":12345678901234567890}""#), "JavaScript would round it: \(big)")
+    }
+
+    func testOptionsThatAreNotTranslatedAreNamed() async throws {
+        let out = try await code("curl -s --retry 3 --cacert ca.pem -o out.json -k \"https://x.y/$ID\" | jq .", "swift")
+        let all = out.warnings.joined(separator: "\n")
+        for want in ["--retry 3", "--cacert ca.pem", "-o out.json", "-k", "$ID", "| jq ."] { XCTAssertTrue(all.contains(want), "\(want) in \(all)") }
+        let quiet = try await code("curl -sS --compressed https://x.y -H 'A: b'", "swift")
+        XCTAssertEqual(quiet.warnings, [])
+    }
+
+    func testRequestsInCodeBecomeTheSameRequest() async throws {
+        func curl(_ s: String) async throws -> String { try await T.text(CodeToCurlTool.self, s, ["multiline": .bool(false)]) }
+        try await AEq(try await curl(#"requests.post("https://x.y", json={"a": True, "b": None, "c": (1, 2)}, params={"q": "a b"}, auth=("u", "p"), timeout=5)"#),
+                      #"curl -X POST -m 5 -H 'Content-Type: application/json' -u u:p -d '{"a":true,"b":null,"c":[1,2]}' 'https://x.y?q=a+b'"#)
+        try await AEq(try await curl(#"requests.post("https://x.y", data={"a": "b c"}, files={"f": open("a.txt", "rb")})"#), "curl -X POST -F 'a=b c' -F f=@a.txt https://x.y")
+        try await AEq(try await curl(#"axios.get("https://x.y", { params: { q: 1, n: null }, headers: { A: "b" } })"#), "curl -H 'A: b' 'https://x.y?q=1'")
+        try await AEq(try await curl(#"const data = { a: { b: [1, "}"] } }; await axios.post("https://x.y", data)"#), #"curl -X POST -H 'Content-Type: application/json' -d '{"a":{"b":[1,"}"]}}' https://x.y"#)
+        try await AEq(try await curl(#"fetch("https://x.y", { method: "POST", body: "it's" })"#), #"curl -X POST -H 'Content-Type: text/plain;charset=UTF-8' -d 'it'\''s' https://x.y"#)
+        try await AEq(try await curl("POST /a HTTP/1.1\r\nHost: localhost:80\r\nX: y\r\n\r\n@a\r\n\r\nb\r\n"), "curl -X POST -H 'X: y' -H 'Content-Type:' --data-raw '@a\r\n\r\nb' http://localhost:80/a")
+        let unknown = try await T.run(CodeToCurlTool.self, #"fetch("https://x.y", { headers: { Authorization: `Bearer ${token}` } })"#)
+        XCTAssertTrue(unknown.text.contains("Bearer ${token}") && unknown.warnings.first?.contains("${token}") == true, "\(unknown.warnings)")
+    }
 }

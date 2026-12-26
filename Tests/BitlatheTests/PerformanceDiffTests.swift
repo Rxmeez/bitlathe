@@ -103,6 +103,20 @@ final class PerformanceDiffTests: XCTestCase {
         print("PERF comparison model, 5k lines with 500 edits: \(elapsed)")
     }
 
+    /// Half of the file changed places with the other half, and every tenth line is new: looking for what moved costs next to nothing.
+    func testFindingMovedBlocksInTwentyThousandLinesIsFast() {
+        let a = (0..<20_000).map { "let value\($0) = compute(\($0), \($0 * 7))" }
+        let b = (a[15_000...] + a[..<15_000]).enumerated().map { $0.offset % 10 == 0 ? "a new line \($0.offset)" : $0.element }
+        let edits = DiffEngine.lineEdits(a, b)
+        let elapsed = WorkClock.best(under: .milliseconds(400)) { _ = DiffComputer.moves(edits) }
+        XCTAssertGreaterThan(DiffComputer.moves(edits).gone.count, 4_000)
+        XCTAssertLessThan(elapsed, .milliseconds(400), "moves took \(elapsed)")
+        print("PERF moved blocks, 20k lines: \(elapsed)")
+        let whole = WorkClock.best(under: .milliseconds(1)) { _ = DiffComputer.model(a, b, rules: .init(), highlight: "word") }
+        let without = WorkClock.best(under: .milliseconds(1)) { _ = DiffComputer.model(a, b, rules: .init(), highlight: "word", findsMoves: false) }
+        print("PERF model of 20k lines with moves: \(whole), without: \(without)")
+    }
+
     @MainActor
     func testLayingOutFiveThousandWrappedRowsIsFast() {
         let line = "  let value = compute(first, second, third) // a comment long enough to wrap in a column of a window that is not very wide at all"

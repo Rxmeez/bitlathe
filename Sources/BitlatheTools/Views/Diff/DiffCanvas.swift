@@ -16,7 +16,8 @@ struct DiffCanvasActions {
     /// Side and line number, from 1. nil where the comparison is only shown.
     var edit: ((DiffSide, Int) -> Void)?
     var copyPatch: () -> Void = {}
-    var copySide: (DiffSide) -> Void = { _ in }
+    /// nil where there are no two whole texts, as in a patch.
+    var copySide: ((DiffSide) -> Void)?
     var dropFiles: ([URL], DiffSide) -> Void = { _, _ in }
     var dropText: (String, DiffSide) -> Void = { _, _ in }
 }
@@ -196,6 +197,7 @@ final class DiffMapView: NSView {
         let half = (bounds.width - Space.xs) / 2
         for (i, m) in doc.blockMarks.enumerated() {
             let y = m.rect.minY * scale, h = max(3, m.rect.height * scale)
+            if m.moves { NSColor.systemIndigo.withAlphaComponent(0.6).setFill(); NSRect(x: Space.xxs, y: y, width: half * 2, height: h).fill() }
             if m.removes { NSColor.systemRed.setFill(); NSRect(x: Space.xxs, y: y, width: half, height: h).fill() }
             if m.adds { NSColor.systemGreen.setFill(); NSRect(x: Space.xxs + half, y: y, width: half, height: h).fill() }
             if i == doc.currentBlock {

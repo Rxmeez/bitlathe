@@ -5,7 +5,7 @@ import BitlatheUI
 
 /// Draws the rows of a comparison and handles the mouse and keyboard in them.
 final class DiffDocumentView: NSView, DrawnTextSelection {
-    struct Mark { var rect: NSRect; var removes: Bool; var adds: Bool }
+    struct Mark { var rect: NSRect; var removes: Bool; var adds: Bool; var moves: Bool }
     private struct Spot: Equatable { var row: Int; var offset: Int }
 
     var actions = DiffCanvasActions()
@@ -35,6 +35,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
     private var tops: [CGFloat] = [0]
     private var laidOutWidth: CGFloat = 0
     private var shown: [Int: DiffShownLine] = [:]
+    /// Which row says where its block moved, by row and side, as `line` counts them. `isBelow`: no line of the block leaves room for it.
+    private var moveNotes: [Int: (text: String, isBelow: Bool)] = [:]
     private(set) var blockMarks: [Mark] = []
     private(set) var contentHeight: CGFloat = 0
 
@@ -78,22 +80,25 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             measure = DiffMeasure(font: font, width: textWidth, tabWidth: config.tabWidth)
             lineHeight = (font.ascender - font.descender + font.leading).rounded(.up) + Space.xs
             shown = [:]
+            moveNotes = [:]
             var y = Space.sm
             tops = []
             tops.reserveCapacity(rows.rows.count + 1)
-            for r in rows.rows {
+            for (i, r) in rows.rows.enumerated() {
                 tops.append(y)
-                if r.isFold { y += foldHeight; continue }
+                if r.isBar { y += height(ofBar: r, isFirst: i == 0); continue }
+                let below = r.block == nil ? 0 : placeMoveNotes(i, r)
                 var n = 1
                 if let c = r.left { n = max(n, DiffShownLine.height(of: c, measure)) }
                 if let c = r.right, !(unified && r.kind == .equal && c.text == r.left?.text) { n = max(n, DiffShownLine.height(of: c, measure)) }
-                y += CGFloat(n) * lineHeight
+                y += CGFloat(n + below) * lineHeight
             }
             tops.append(y)
             contentHeight = y + Space.sm + (report.footnote == nil ? 0 : foldHeight)
             blockMarks = rows.blocks.map { b in
                 Mark(rect: NSRect(x: 0, y: tops[b.lowerBound], width: size.width - mapWidth, height: tops[b.upperBound] - tops[b.lowerBound]),
-                     removes: rows.rows[b].contains { $0.left != nil }, adds: rows.rows[b].contains { $0.right != nil })
+                     removes: rows.rows[b].contains { $0.left != nil && $0.left?.move == nil }, adds: rows.rows[b].contains { $0.right != nil && $0.right?.move == nil },
+                     moves: rows.rows[b].contains { $0.left?.move != nil || $0.right?.move != nil })
             }
             rowElements = nil
             setFrameSize(NSSize(width: size.width, height: max(contentHeight, size.height)))
@@ -104,6 +109,26 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         needsDisplay = true
         changed()
     }
+
+    /// Finds the row for "Moved from line 7": the first of the block with room after its text. Returns the lines to add to this row.
+    private func placeMoveNotes(_ i: Int, _ r: DiffRow) -> Int {
+        var below = 0
+        for (cell, side) in [(r.left, DiffSide.original), (r.right, .changed)] {
+            guard let move = cell?.move, move.index == 0 else { continue }
+            let text = side == .original ? "Moved to line \(move.line)" : "Moved from line \(move.line)"
+            let width = (text as NSString).size(withAttributes: [.font: noteFont]).width + Space.xl
+            func key(_ row: Int) -> Int { row * 2 + (unified ? 0 : side.rawValue) }
+            let free = (i..<min(i + move.count, rows.rows.count)).first { k in
+                guard let c = side == .original ? rows.rows[k].left : rows.rows[k].right, c.move?.line == move.line else { return false }
+                let line = DiffShownLine(c, measure)
+                return line.length > 0 && line.starts.count == 1 && line.x(of: line.length, visual: 0, measure) + width <= textWidth
+            }
+            moveNotes[key(free ?? i)] = (text, free == nil)
+            if free == nil { below = 1 }
+        }
+        return below
+    }
+    private var noteFont: NSFont { .preferredFont(forTextStyle: .caption1) }
 
     // MARK: Geometry
 
@@ -181,11 +206,15 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
     // MARK: Drawing
 
     private struct Colours {
+        enum Tone: Int, CaseIterable {
+            case plain, old, new, moved
+            /// Strong at low strength, behind text.
+            var wash: NSColor { switch self { case .plain: .clear; case .old: .systemRed; case .new: .systemGreen; case .moved: .systemIndigo } }
+        }
         let background, text, quiet, danger, success, accent, filler, separator, fold, selection: NSColor
-        /// Token colours on a plain, a removed and an added line, each made to be readable there.
+        /// Token colours on a line of each tone, made to be readable there.
         let tokens: [[UInt8: NSColor]]
         static let line = 0.12, mark = 0.32
-        static func wash(_ isOld: Bool) -> NSColor { isOld ? .systemRed : .systemGreen }
         @MainActor init(_ config: EditorConfig, dark: Bool, active: Bool) {
             let c = dark ? config.theme.dark : config.theme.light
             background = NSColor(hex: c.background); text = NSColor(hex: c.text)
@@ -196,8 +225,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             fold = NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04)
             selection = active ? .selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor
             let (background, text) = (background, text)
-            tokens = [nil, true, false].map { (isOld: Bool?) in
-                let behind = isOld.flatMap { background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: Self.wash($0).usingColorSpace(.sRGB) ?? .gray) } ?? background
+            tokens = Tone.allCases.map { tone in
+                let behind = tone == .plain ? background : background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: tone.wash.usingColorSpace(.sRGB) ?? .gray) ?? background
                 return Dictionary(uniqueKeysWithValues: Highlighter.Token.allCases.map { t in
                     let own = NSColor(hex: Highlighter.color(for: t, c))
                     // Towards the text colour just as far as reading it takes, so a keyword stays recognisable.
@@ -222,6 +251,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             let r = rows.rows[i]
             let box = NSRect(x: 0, y: tops[i], width: rowWidth, height: tops[i + 1] - tops[i])
             if case .fold(_, let count) = r.kind { drawFold(count, box, hover: hoverFold == i, c) }
+            else if case .file(let f) = r.kind { drawFile(f, box, isFirst: i == 0, c) }
+            else if case .gap(let text) = r.kind { drawBand(NSAttributedString(string: text, attributes: [.font: noteFont, .foregroundColor: c.quiet]), box, c) }
             else if unified { drawSide(i, .original, box, c, dirtyRect) }
             else {
                 for s in DiffSide.allCases { drawSide(i, s, NSRect(x: sideX(s), y: box.minY, width: s == .original ? sideWidth : box.width - sideX(s), height: box.height), c, dirtyRect) }
@@ -230,7 +261,9 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         }
         if !unified {
             c.separator.setFill()
-            NSRect(x: sideWidth, y: dirtyRect.minY, width: 1, height: dirtyRect.height).fill()
+            // Not through what is said about both sides.
+            for k in first..<i where report?.patch != nil && !rows.rows[k].isBar { NSRect(x: sideWidth, y: tops[k], width: 1, height: tops[k + 1] - tops[k]).fill() }
+            if report?.patch == nil { NSRect(x: sideWidth, y: dirtyRect.minY, width: 1, height: dirtyRect.height).fill() }
         }
         if let note = report?.footnote, let end = tops.last {
             let s = NSAttributedString(string: note, attributes: [.font: NSFont.preferredFont(forTextStyle: .caption1), .foregroundColor: c.quiet])
@@ -250,6 +283,41 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             ring.lineWidth = 2
             ring.stroke()
         }
+    }
+
+    // MARK: What a patch says about its files
+
+    private func height(ofBar r: DiffRow, isFirst: Bool) -> CGFloat {
+        guard case .file = r.kind else { return foldHeight }
+        return lineHeight + Space.md + (isFirst ? 0 : Space.lg)
+    }
+
+    private func drawBand(_ s: NSAttributedString, _ box: NSRect, _ c: Colours) {
+        c.background.setFill(); box.fill()
+        let band = box.insetBy(dx: 0, dy: Space.xxs)
+        c.fold.setFill(); band.fill()
+        let height = s.size().height
+        s.draw(with: NSRect(x: gutter, y: band.midY - height / 2, width: max(0, box.width - gutter - Space.sm), height: height), options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine])
+    }
+
+    /// Its name, what became of it, and how many lines came and went.
+    private func drawFile(_ f: PatchFile, _ box: NSRect, isFirst: Bool, _ c: Colours) {
+        c.background.setFill(); box.fill()
+        let line = NSRect(x: barWidth + Space.sm, y: box.maxY - lineHeight - Space.sm, width: box.width - barWidth - 2 * Space.sm, height: lineHeight)
+        if !isFirst { c.separator.setFill(); NSRect(x: 0, y: box.minY + Space.sm, width: box.width, height: 1).fill() }
+        let body = NSFont.preferredFont(forTextStyle: .body), counts = NSMutableAttributedString()
+        for (n, sign, colour) in [(f.added, "+", c.success), (f.removed, "−", c.danger)] where n > 0 {
+            counts.append(NSAttributedString(string: (counts.length > 0 ? "  " : "") + sign + n.formatted(), attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: body.pointSize, weight: .medium), .foregroundColor: colour]))
+        }
+        let size = counts.size()
+        counts.draw(at: NSPoint(x: line.maxX - size.width, y: line.midY - size.height / 2))
+        let cut = NSMutableParagraphStyle()
+        cut.lineBreakMode = .byTruncatingMiddle
+        let name = NSMutableAttributedString(string: f.name, attributes: [.font: NSFont.systemFont(ofSize: body.pointSize, weight: .semibold), .foregroundColor: c.text])
+        if let note = f.note { name.append(NSAttributedString(string: "   " + note, attributes: [.font: NSFont.preferredFont(forTextStyle: .callout), .foregroundColor: c.quiet])) }
+        name.addAttribute(.paragraphStyle, value: cut, range: NSRange(location: 0, length: name.length))
+        let height = name.size().height
+        name.draw(with: NSRect(x: line.minX, y: line.midY - height / 2, width: max(0, line.width - size.width - Space.lg), height: height), options: .usesLineFragmentOrigin)
     }
 
     private func drawFold(_ count: Int, _ box: NSRect, hover: Bool, _ c: Colours) {
@@ -277,8 +345,9 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         let isOld = unified ? r.kind == .removed : side == .original
         let isChange = r.block != nil
         // Signs are text and use the text-safe colours; behind text the clearer system hues stay fresh at low strength.
-        let tint = isOld ? c.danger : c.success
-        let wash = Colours.wash(isOld)
+        let tone: Colours.Tone = !isChange ? .plain : cell.move != nil ? .moved : isOld ? .old : .new
+        let tint = tone == .moved ? c.quiet : isOld ? c.danger : c.success
+        let wash = tone.wash
         if isChange {
             wash.withAlphaComponent(Colours.line).setFill(); box.fill()
             tint.withAlphaComponent(0.85).setFill(); NSRect(x: box.minX, y: box.minY, width: barWidth, height: box.height).fill()
@@ -294,9 +363,16 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         if !showsNumbers { x = box.minX + barWidth } else if unified { number(r.left?.no, right: x); x += Space.sm + numberWidth; number(r.right?.no, right: x) } else { number(cell.no, right: x) }
         let textTop = Space.xxs
         if isChange {
-            NSAttributedString(string: isOld ? "−" : "+", attributes: [.font: measure.font, .foregroundColor: tint]).draw(at: NSPoint(x: x + Space.sm, y: box.minY + textTop))
+            // An arrow to where the block is on the other side.
+            let sign = cell.move.map { $0.line + $0.index > cell.no ? "↓" : "↑" } ?? (isOld ? "−" : "+")
+            NSAttributedString(string: sign, attributes: [.font: measure.font, .foregroundColor: tint]).draw(at: NSPoint(x: x + Space.sm, y: box.minY + textTop))
         }
         let left = box.minX + gutter
+        if let note = moveNotes[i * 2 + (unified ? 0 : side.rawValue)] {
+            let s = NSAttributedString(string: note.text, attributes: [.font: noteFont, .foregroundColor: c.quiet]), last = line.starts.count - 1
+            let x = note.isBelow ? 0 : line.x(of: line.length, visual: last, measure) + Space.xl
+            s.draw(at: NSPoint(x: left + x, y: box.minY + CGFloat(note.isBelow ? last + 1 : last) * lineHeight + (lineHeight - s.size().height) / 2))
+        }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let picked = selection(in: i, side: side, line)
         let firstVisual = max(0, Int((dirty.minY - box.minY) / lineHeight))
@@ -325,8 +401,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             guard range.length > 0 else { continue }
             let s = NSMutableAttributedString(string: line.text.substring(with: range), attributes: [.font: measure.font, .foregroundColor: c.text])
             if let syntax = report?.syntax {
-                let onLine = c.tokens[!isChange ? 0 : isOld ? 1 : 2], from = unified && r.right != nil ? DiffSide.changed : unified ? .original : side
-                colour(s, line, range, onLine) { syntax.token(from, line: cell.no - 1, at: $0) }
+                let onLine = c.tokens[tone.rawValue], from = unified && r.right != nil ? DiffSide.changed : unified ? .original : side
+                colour(s, line, range, onLine) { syntax.token(from, line: cell.at ?? cell.no - 1, at: $0) }
             }
             for g in line.ghosts {
                 if let part = g.intersection(range), part.length > 0 {
@@ -506,7 +582,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
 
     override func menu(for event: NSEvent) -> NSMenu? {
         let p = convert(event.locationInWindow, from: nil)
-        guard let i = rowHit(p), !rows.rows[i].isFold else { return nil }
+        guard let i = rowHit(p), !rows.rows[i].isBar else { return nil }
         let r = rows.rows[i]
         let s: DiffSide = unified ? (r.right == nil ? .original : .changed) : side(p)
         let menu = NSMenu()
@@ -517,7 +593,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             if let edit = actions.edit { menu.addItem(DiffMenuItem("Edit \(s.title.lowercased()) here") { edit(s, c.no) }) }
             menu.addItem(.separator())
         }
-        menu.addItem(DiffMenuItem("Copy \(s.title.lowercased())") { [weak self] in self?.actions.copySide(s) })
+        if let copySide = actions.copySide { menu.addItem(DiffMenuItem("Copy \(s.title.lowercased())") { copySide(s) }) }
         menu.addItem(DiffMenuItem("Copy patch") { [weak self] in self?.actions.copyPatch() })
         return menu
     }
@@ -545,7 +621,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         if let searched { return searched }
         var out = Searched()
         let text = NSMutableString()
-        for (i, r) in rows.rows.enumerated() where !r.isFold {
+        for (i, r) in rows.rows.enumerated() where !r.isBar {
             func add(_ cell: DiffCell?, _ side: DiffSide) {
                 guard let cell else { return }
                 out.parts.append(.init(start: text.length, row: i, side: side))
@@ -586,10 +662,12 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         func say(_ c: DiffCell?) -> String { c.map { $0.text.trimmingCharacters(in: .whitespaces).isEmpty ? "blank" : $0.text } ?? "" }
         switch r.kind {
         case .fold(_, let n): return "Show \(n) unchanged lines"
+        case .file(let f): return [f.name, f.note, f.added > 0 ? "\(DiffWording.lines(f.added)) added" : nil, f.removed > 0 ? "\(DiffWording.lines(f.removed)) removed" : nil].compactMap { $0 }.joined(separator: ", ")
+        case .gap(let text): return text
         case .equal: return "Line \(r.right?.no ?? 0): \(say(r.right))"
         case .edited, .replaced: return "Changed, line \(r.left?.no ?? 0): \(say(r.left)). Now line \(r.right?.no ?? 0): \(say(r.right))"
-        case .removed: return "Removed, line \(r.left?.no ?? 0): \(say(r.left))"
-        case .added: return "Added, line \(r.right?.no ?? 0): \(say(r.right))"
+        case .removed: return "\(r.left?.move.map { "Moved to line \($0.line + $0.index)" } ?? "Removed"), line \(r.left?.no ?? 0): \(say(r.left))"
+        case .added: return "\(r.right?.move.map { "Moved from line \($0.line + $0.index)" } ?? "Added"), line \(r.right?.no ?? 0): \(say(r.right))"
         }
     }
 }
@@ -670,6 +748,7 @@ private final class DiffRowElement: NSAccessibilityElement {
         setAccessibilityParent(owner)
         setAccessibilityLabel(label)
         if case .fold = part { setAccessibilityRole(.button) } else { setAccessibilityRole(.staticText) }
+        if case .file = part { setAccessibilityRoleDescription("file") }
     }
 
     // AppKit asks on the main thread, but the class is not marked as belonging to it.

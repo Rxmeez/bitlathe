@@ -429,15 +429,130 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(DiffWording.identical(r), "The same JSON, ignoring key order, spacing and array order")
     }
 
+    /// The function went below `main`: that is one change, and not eight.
+    func testABlockThatMovedIsSaidToHaveMoved() {
+        let head = "import os\nimport sys\n\n", load = "def load(path):\n    with open(path) as f:\n        return f.read()\n\n", main = "def main():\n    data = load(sys.argv[1])\n    print(len(data))\n    return 0\n\n"
+        let end = "if __name__ == '__main__':\n    main()\n"
+        let r = report(head + load + main + end, head + main + load + end)
+        XCTAssertEqual(DiffWording.summary(r), "4 lines moved")
+        let pairs = r.model.parts.flatMap { part -> [DiffPair] in if case .change(_, let p) = part { p } else { [] } }
+        XCTAssertEqual(pairs.compactMap(\.left?.move), (0..<4).map { .init(line: 9, index: $0, count: 4) })
+        XCTAssertEqual(pairs.compactMap(\.right?.move), (0..<4).map { .init(line: 4, index: $0, count: 4) })
+        XCTAssertFalse(pairs.contains { $0.left != nil && $0.right != nil }, "a moved line faces nothing")
+
+        // Something else changed as well, right where the block was.
+        let more = report(head + load + main + end, head + "VERSION = 3\n\n" + main.replacingOccurrences(of: "return 0", with: "return 1") + load + end)
+        XCTAssertEqual(DiffWording.summary(more), "6 lines changed: 2 added, 1 edited, 3 moved")
+
+        // Too short, or there more than once.
+        XCTAssertEqual(report("a\nb\n}\n}\nx\ny\nz\nw", "x\ny\nz\nw\na\nb\n}\n}").model.moved, 0)
+        XCTAssertEqual(report(load + load + "x\ny\nz\nu\nv\nw\nq\nr\n1\n2", "x\ny\nz\nu\nv\nw\nq\nr\n1\n2\n" + load + load).model.moved, 0)
+    }
+
+    func testRowsRebuildBothTextsWhenBlocksMove() {
+        var g = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let blocks = (0..<Int.random(in: 2...7, using: &g)).map { b in (0..<Int.random(in: 1...6, using: &g)).map { "block \(b) has a line called number \($0)" } + (Bool.random(using: &g) ? [""] : []) }
+            let a = blocks.flatMap { $0 }, b = blocks.shuffled(using: &g).flatMap { $0 }.filter { _ in Int.random(in: 0..<12, using: &g) > 0 }
+            let m = DiffComputer.model(a, b, rules: .init(), highlight: "word")
+            let pairs = m.parts.flatMap { part -> [DiffPair] in switch part { case .equal(let p), .change(_, let p): p; default: [] } }
+            XCTAssertEqual(pairs.compactMap(\.left?.text), a); XCTAssertEqual(pairs.compactMap(\.right?.text), b)
+            for c in pairs.compactMap(\.left) { if let v = c.move { XCTAssertEqual(b[v.line - 1 + v.index], c.text) } }
+            for c in pairs.compactMap(\.right) { if let v = c.move { XCTAssertEqual(a[v.line - 1 + v.index], c.text) } }
+            XCTAssertEqual(pairs.count { $0.left?.move != nil }, m.moved)
+        }
+    }
+
+    /// Written by git 2 itself: an edit, a new file, a deleted one, a rename with a change, a mode, a binary file and a name with an accent.
+    func testAPatchIsReadFileByFile() throws {
+        let patch = """
+        diff --git a/app.py b/app.py
+        index 83db48f..bf2a9c1 100644
+        --- a/app.py
+        +++ b/app.py
+        @@ -1,3 +1,4 @@
+         import os
+        -DEBUG = True
+        +DEBUG = False
+        +PORT = 8080
+         print("x")
+        @@ -40,2 +41,2 @@ def main():
+        --- a comment
+        +++ b comment
+
+        \\ No newline at end of file
+        diff --git a/new file.txt b/new file.txt
+        new file mode 100644
+        index 0000000..ce01362
+        --- /dev/null
+        +++ b/new file.txt\t
+        @@ -0,0 +1 @@
+        +hello
+        diff --git a/gone.txt b/gone.txt
+        deleted file mode 100644
+        --- a/gone.txt
+        +++ /dev/null
+        @@ -1,2 +0,0 @@
+        -a
+        -b
+        diff --git a/old.go b/new.go
+        similarity index 90%
+        rename from old.go
+        rename to new.go
+        diff --git a/run.sh b/run.sh
+        old mode 100644
+        new mode 100755
+        diff --git "a/caf\\303\\251.png" "b/caf\\303\\251.png"
+        Binary files "a/caf\\303\\251.png" and "b/caf\\303\\251.png" differ
+        --\u{20}
+        2.39.0
+        """
+        let files = try XCTUnwrap(PatchFile.read(patch))
+        XCTAssertEqual(files.map(\.name), ["app.py", "new file.txt", "gone.txt", "new.go", "run.sh", "café.png"])
+        XCTAssertEqual(files.map(\.note), [nil, "New file", "Deleted", "Renamed from old.go. Nothing else changed", "Mode 100644 → 100755", "Not text"])
+        XCTAssertEqual(files.map { [$0.added, $0.removed] }, [[3, 2], [1, 0], [0, 2], [0, 0], [0, 0], [0, 0]])
+        let r = try XCTUnwrap(DiffComputer.patch(patch))
+        XCTAssertEqual(DiffWording.summary(r), "6 files changed: 4 lines added, 4 removed")
+        let rows = DiffLayout.build(r.model, unified: false, context: nil, expanded: []).rows
+        let edited = try XCTUnwrap(rows.first { $0.kind == .edited })
+        XCTAssertEqual(edited.left?.segs, [.init(text: "DEBUG = ", changed: false), .init(text: "True", changed: true)])
+        XCTAssertEqual(rows.compactMap { if case .gap(let s) = $0.kind { s } else { nil } }, ["36 lines not in the patch   def main():"])
+        XCTAssertEqual(rows.last { $0.right?.text == "+ b comment" || $0.right?.text == "++ b comment" }?.right?.no, 41)
+        XCTAssertNil(PatchFile.read("diff --cc a\n--- a/a\n+++ b/a\n@@@ -1,1 -1,1 +1,1 @@@\n- a\n -b\n++c"))
+        let merge = "diff --combined a\nnew file mode 100644\n--- a/a\n+++ b/a\n@@@ -1,1 -1,1 +1,1 @@@\n- a"
+        XCTAssertFalse(PatchView.reads(merge.replacingOccurrences(of: "--combined", with: "--git a/a b/a\ndiff --cc")), "what cannot be read stays text, never an empty view")
+        XCTAssertNotNil(DiffTool.detect("diff --git a/x b/y\nsimilarity index 100%\nrename from x\nrename to y"))
+        XCTAssertEqual(PatchFile.read("--- old.txt\t2024-05-01 10:00:00\n+++ new.txt\t2024-05-02\n@@ -1 +1 @@\n-a\r\n+b\r\n")?.first?.name, "new.txt")
+    }
+
+    @MainActor
+    func testAPatchAloneShowsItselfAndAnotherTextStillCompares() async throws {
+        let patch = "--- a\n+++ b\n@@ -1 +1 @@\n-x\n+y\n"
+        let alone = try await AnyTool(DiffTool.self).run(ToolInput(.text(patch)), options: ["surface": .bool(true)])
+        XCTAssertEqual(alone.text, patch, "what Copy gives is the patch")
+        let state = DiffState(session: ToolSession(tool: AnyTool(DiffTool.self)))
+        state.set(.original, patch)
+        state.report = DiffComputer.patch(patch)
+        XCTAssertEqual(state.mode, .patch)
+        state.comparesPatch = true
+        XCTAssertEqual(state.mode, .collecting)
+        state.set(.changed, patch + "z")
+        XCTAssertEqual(state.mode, .comparing)
+    }
+
     /// "é" and "e" with an accent after it are the same to Swift and not to a file: `patch` refused what the tool wrote.
     func testDifferencesNobodyCanSeeAreFoundAndNamed() async throws {
         let cases: [(String, String, String)] = [
             ("caf\u{E9}\nx", "cafe\u{301}\nx", "“\u{E9}” (U+00E9) in Original is “e\u{301}” (U+0065 + U+0301) in Changed"),
-            ("a\u{200B}b", "ab", "a zero-width space (U+200B) is only in Original"),
-            ("a b", "a\u{A0}b", "a space in Original is a no-break space (U+00A0) in Changed"),
-            ("\tif", "    if", "a tab in Original is 4 spaces in Changed"),
+            ("a\u{200B}b", "ab", "Original has a zero-width space (U+200B)"),
+            ("a b", "a\u{A0}b", "A space in Original is a no-break space (U+00A0) in Changed"),
+            ("\tif", "    if", "A tab in Original is 4 spaces in Changed"),
             ("p\u{430}y", "pay", "“\u{430}” (U+0430) in Original is “a” (U+0061) in Changed"),
-            ("a ", "a", "a space is only in Original"),
+            ("a ", "a", "Original has a space at the end"),
+            ("a\n  b\nc", "a\n    b\nc ", "Changed has 2 more spaces at the start of line 2 and a space at the end of line 3"),
+            ("if x\n\tgo\n\tgo on", "if x\n\t\tgo\n\t\tgo on", "Changed has one more tab at the start of lines 2 and 3"),
+            ("a b\nx", "a  b\nx ", "Changed has one more space in line 1 and a space at the end of line 2"),
+            ("a \nx", "a\n x", "Original has a space at the end of line 1. Changed has a space at the start of line 2"),
         ]
         for (a, b, note) in cases {
             let r = report(a, b)

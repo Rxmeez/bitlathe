@@ -4,9 +4,20 @@ import BitlatheCore
 /// One line on one side of the comparison. `segs` marks the words that changed, when the line was edited rather than replaced.
 struct DiffCell: Sendable, Equatable {
     struct Seg: Sendable, Equatable { var text: String; var changed: Bool }
+    /// This line is part of a block that stands somewhere else on the other side.
+    struct Move: Sendable, Equatable {
+        /// Where the block starts over there, from 1.
+        var line: Int
+        /// This line's place in the block, and how long that is.
+        var index: Int
+        var count: Int
+    }
     var no: Int
     var text: String
     var segs: [Seg]?
+    var move: Move?
+    /// The line in the whole text of this side, from 0. Of a patch only parts of the files are there, and `no` counts in those.
+    var at: Int?
 }
 
 /// One row: the same line on both sides, or what stands opposite it.
@@ -21,6 +32,9 @@ struct DiffModel: Sendable {
     enum Part: Sendable {
         case equal([DiffPair])
         case change(block: Int, pairs: [DiffPair])
+        /// In a patch: where a file starts, and lines of it that are not in the patch.
+        case file(PatchFile)
+        case gap(lines: Int, heading: String)
     }
     var parts: [Part] = []
     var blockCount = 0
@@ -28,7 +42,9 @@ struct DiffModel: Sendable {
     var added = 0
     var removed = 0
     var edited = 0
-    var changed: Int { added + removed + edited }
+    /// Lines that only stand somewhere else, counted once for the two places.
+    var moved = 0
+    var changed: Int { added + removed + edited + moved }
     var leftCount = 0
     var rightCount = 0
     var isIdentical: Bool { blockCount == 0 }
@@ -79,6 +95,11 @@ struct DiffReport: Sendable {
     var unseen: String?
     /// Token colours, for JSON and common code.
     var syntax: DiffSyntax?
+    /// The files, when this is a patch and not two texts.
+    var patch: [PatchFile]?
+
+    /// In characters, near enough to choose a layout by.
+    var longestLine: Int { [left, right].flatMap { $0.utf8.split(separator: 0x0A) }.map(\.count).max() ?? 0 }
 
     struct JSONMistake: Sendable, Equatable { var side: DiffSide; var error: ToolError }
 }
@@ -99,13 +120,14 @@ enum DiffComputer {
         }
         let la = DiffEngine.rawLines(r.left), lb = DiffEngine.rawLines(r.right)
         let ta = la.map(\.text), tb = lb.map(\.text)
-        r.model = model(ta, tb, rules: rules, highlight: r.basis == .json ? "word" : s.granularity)
+        r.model = model(ta, tb, rules: rules, highlight: r.basis == .json ? "word" : s.granularity, findsMoves: r.basis == .text)
         if r.basis == .text { r.footnote = footnote(la, lb) }
         if !r.model.isIdentical {
             let seen = DiffEngine.LineRules(ignoreWhitespace: s.ignoreWhitespace)
-            r.unseen = UnseenDifferences.note(r.model.parts.flatMap { part -> [(String, String)] in
+            let isShort = max(la.count, lb.count) == 1
+            r.unseen = UnseenDifferences.note(r.model.parts.flatMap { part -> [UnseenDifferences.Pair] in
                 guard case .change(_, let pairs) = part else { return [] }
-                return pairs.compactMap { p in p.left.flatMap { l in p.right.map { (seen.key(l.text), seen.key($0.text)) } } }
+                return pairs.compactMap { p in p.left.flatMap { l in p.right.map { .init(seen.key(l.text), seen.key($0.text), lines: isShort ? nil : (l.no, $0.no)) } } }
             })
             let notes = [r.unseen, r.footnote].compactMap { $0 }
             r.footnote = notes.isEmpty ? nil : notes.joined(separator: ". ")
@@ -136,11 +158,21 @@ enum DiffComputer {
     /// Characters worth of word-by-word comparison per report, so a huge rewrite still appears promptly.
     private static let highlightBudget = 3_000_000
 
-    static func model(_ la: [String], _ lb: [String], rules: DiffEngine.LineRules, highlight: String) -> DiffModel {
+    static func model(_ la: [String], _ lb: [String], rules: DiffEngine.LineRules, highlight: String, findsMoves: Bool = true) -> DiffModel {
+        let edits = DiffEngine.lineEdits(la, lb, rules: rules)
         var model = DiffModel()
         model.leftCount = la.count
         model.rightCount = lb.count
         var budget = highlightBudget
+        add(edits, la, lb, moves: moves(findsMoves ? edits : []), rules: rules, highlight: highlight, to: &model, budget: &budget)
+        return model
+    }
+
+    /// `first`: the number of the first line on each side, less one.
+    private static func add(_ edits: [DiffEngine.Edit<String>], _ la: [String], _ lb: [String], moves: (gone: [Int: DiffCell.Move], came: [Int: DiffCell.Move]) = ([:], [:]),
+                            rules: DiffEngine.LineRules, highlight: String, first: (Int, Int) = (0, 0), at: (Int, Int) = (0, 0), to model: inout DiffModel, budget: inout Int) {
+        func old(_ i: Int, _ segs: [DiffCell.Seg]? = nil) -> DiffCell { DiffCell(no: first.0 + i + 1, text: la[i], segs: segs, move: moves.gone[i], at: at.0 + i) }
+        func new(_ i: Int, _ segs: [DiffCell.Seg]? = nil) -> DiffCell { DiffCell(no: first.1 + i + 1, text: lb[i], segs: segs, move: moves.came[i], at: at.1 + i) }
         var equalRun: [DiffPair] = []
         var dels: [Int] = []
         var inss: [Int] = []
@@ -148,21 +180,31 @@ enum DiffComputer {
         func flushEqual() {
             if !equalRun.isEmpty { model.parts.append(.equal(equalRun)); equalRun = [] }
         }
+        /// A line that moved is not an edit of whatever stands where it was.
+        func aligned() -> [(Int?, Int?)] {
+            var out: [(Int?, Int?)] = [], gone = dels.filter { moves.gone[$0] != nil }[...], came = inss.filter { moves.came[$0] != nil }[...]
+            for (d, i) in align(dels.filter { moves.gone[$0] == nil }, inss.filter { moves.came[$0] == nil }, la, lb) {
+                while let d, let g = gone.first, g < d { out.append((g, nil)); gone.removeFirst() }
+                while let i, let c = came.first, c < i { out.append((nil, c)); came.removeFirst() }
+                out.append((d, i))
+            }
+            return out + gone.map { ($0, nil) } + came.map { (nil, $0) }
+        }
         func flushBlock() {
             guard !dels.isEmpty || !inss.isEmpty else { return }
             var pairs: [DiffPair] = []
-            for (d, i) in align(dels, inss, la, lb) {
+            for (d, i) in aligned() {
                 switch (d, i) {
                 case (let d?, let i?):
                     budget -= la[d].utf8.count + lb[i].utf8.count
                     let (l, r) = highlight == "line" || budget < 0 ? (nil, nil) : intraLine(la[d], lb[i], rules: rules, characters: highlight == "char")
-                    pairs.append(DiffPair(kind: .edited, left: DiffCell(no: d + 1, text: la[d], segs: l), right: DiffCell(no: i + 1, text: lb[i], segs: r)))
+                    pairs.append(DiffPair(kind: .edited, left: old(d, l), right: new(i, r)))
                 case (let d?, nil):
-                    pairs.append(DiffPair(kind: .removed, left: DiffCell(no: d + 1, text: la[d])))
+                    pairs.append(DiffPair(kind: .removed, left: old(d)))
                 case (nil, let i?):
                     // A line that went and an unrelated one that came share a row, which keeps the two sides level.
-                    let cell = DiffCell(no: i + 1, text: lb[i])
-                    if let k = freeRow(pairs) { pairs[k].kind = .replaced; pairs[k].right = cell }
+                    let cell = new(i)
+                    if cell.move == nil, let k = freeRow(pairs) { pairs[k].kind = .replaced; pairs[k].right = cell }
                     else { pairs.append(DiffPair(kind: .added, right: cell)) }
                 default: break
                 }
@@ -170,8 +212,8 @@ enum DiffComputer {
             for p in pairs {
                 switch p.kind {
                 case .edited, .replaced: model.edited += 1       // on screen both are one line facing another
-                case .removed: model.removed += 1
-                case .added: model.added += 1
+                case .removed: if p.left?.move == nil { model.removed += 1 }
+                case .added: if p.right?.move == nil { model.added += 1 } else { model.moved += 1 }
                 case .equal: break
                 }
             }
@@ -180,12 +222,12 @@ enum DiffComputer {
             dels = []; inss = []
         }
 
-        for e in DiffEngine.lineEdits(la, lb, rules: rules) {
+        for e in edits {
             switch e.op {
             case .equal:
                 flushBlock()
                 if let o = e.oldIndex, let n = e.newIndex {
-                    equalRun.append(DiffPair(kind: .equal, left: DiffCell(no: o + 1, text: la[o]), right: DiffCell(no: n + 1, text: lb[n])))
+                    equalRun.append(DiffPair(kind: .equal, left: old(o), right: new(n)))
                 }
             case .delete:
                 flushEqual()
@@ -197,14 +239,93 @@ enum DiffComputer {
         }
         flushBlock()
         flushEqual()
-        return model
+    }
+
+    // MARK: A patch
+
+    /// The files of a patch as the comparison shows two texts. What the patch leaves out stays out.
+    static func patch(_ text: String) -> DiffReport? {
+        guard let files = PatchFile.read(text) else { return nil }
+        var r = DiffReport(settings: DiffSettings(a: text, b: ""))
+        r.patch = files
+        var budget = highlightBudget, left: [String] = [], right: [String] = [], sections: [DiffSyntax.Section] = []
+        for f in files {
+            r.model.parts.append(.file(f))
+            var end = 0
+            let start = (left.count, right.count)
+            for h in f.hunks {
+                // An empty side is numbered by the line before it.
+                let isNew = !h.lines.contains { $0.op != .insert }, isGone = !h.lines.contains { $0.op != .delete }
+                let first = (isNew ? h.old : h.old - 1, isGone ? h.new : h.new - 1), skipped = max(0, first.1 - end)
+                if skipped > 0 || !h.heading.isEmpty { r.model.parts.append(.gap(lines: skipped, heading: h.heading)) }
+                var la: [String] = [], lb: [String] = []
+                let edits = h.lines.map { l in
+                    let e = DiffEngine.Edit(op: l.op, token: l.text, oldIndex: l.op == .insert ? nil : la.count, newIndex: l.op == .delete ? nil : lb.count)
+                    if l.op != .insert { la.append(l.text) }
+                    if l.op != .delete { lb.append(l.text) }
+                    return e
+                }
+                add(edits, la, lb, rules: DiffEngine.LineRules(), highlight: "word", first: first, at: (left.count, right.count), to: &r.model, budget: &budget)
+                left += la; right += lb
+                end = first.1 + lb.count
+                r.model.leftCount = max(r.model.leftCount, first.0 + la.count)
+                r.model.rightCount = max(r.model.rightCount, end)
+            }
+            sections.append(.init(name: f.name, left: Array(left[start.0...]), right: Array(right[start.1...])))
+        }
+        (r.left, r.right) = (left.joined(separator: "\n"), right.joined(separator: "\n"))
+        r.syntax = DiffSyntax(sections)
+        return r
     }
 
     /// The first row of the trailing run of removed-only rows: where an unrelated new line can stand opposite an old one.
     private static func freeRow(_ pairs: [DiffPair]) -> Int? {
         var k = pairs.count
-        while k > 0, pairs[k - 1].kind == .removed { k -= 1 }
+        while k > 0, pairs[k - 1].kind == .removed, pairs[k - 1].left?.move == nil { k -= 1 }
         return k < pairs.count ? k : nil
+    }
+
+    // MARK: What only moved
+
+    /// Fewer lines or letters than this are too likely to be alike by chance: a closing bracket, `return nil`.
+    private static let smallestMove = (lines: 3, letters: 30)
+
+    /// Blocks that went from one place and came in another, by line on each side. Each hangs on a line that is there once in the old
+    /// text and once in the new one, and reaches as far up and down from it as both places agree.
+    static func moves(_ edits: [DiffEngine.Edit<String>]) -> (gone: [Int: DiffCell.Move], came: [Int: DiffCell.Move]) {
+        typealias Exact = DiffEngine.Exact
+        var gone: [Int: Exact] = [:], came: [Int: Exact] = [:]
+        for e in edits {
+            if e.op == .delete, let o = e.oldIndex { gone[o] = Exact(e.token) } else if e.op == .insert, let n = e.newIndex { came[n] = Exact(e.token) }
+        }
+        guard gone.count >= smallestMove.lines, came.count >= smallestMove.lines else { return ([:], [:]) }
+        func letters(_ s: String) -> Int { s.unicodeScalars.reduce(0) { $0 + ($1.properties.isAlphabetic || $1.properties.numericType != nil ? 1 : 0) } }
+        func places(_ lines: [Int: Exact]) -> [Exact: Int] {
+            var out: [Exact: Int] = [:]
+            for (i, t) in lines { out[t] = out[t] == nil ? i : -1 }
+            return out
+        }
+        let new = places(came)
+        var anchors = places(gone).filter { $0.value >= 0 && new[$0.key] ?? -1 >= 0 && letters($0.key.text) > 0 }
+        guard !anchors.isEmpty else { return ([:], [:]) }
+        // One that also stands in what stayed the same says little about where it went.
+        for e in edits where e.op == .equal { anchors[Exact(e.token)] = nil }
+
+        var out: (gone: [Int: DiffCell.Move], came: [Int: DiffCell.Move]) = ([:], [:])
+        for (text, i) in anchors.sorted(by: { $0.value < $1.value }) {
+            guard out.gone[i] == nil, let j = new[text], out.came[j] == nil else { continue }
+            func agree(_ k: Int) -> Bool { gone[i + k].map { $0 == came[j + k] } ?? false && out.gone[i + k] == nil && out.came[j + k] == nil }
+            var up = 0, down = 0
+            while agree(-up - 1) { up += 1 }
+            while agree(down + 1) { down += 1 }
+            let sizes = (-up...down).map { letters(gone[i + $0]?.text ?? "") }
+            guard sizes.count(where: { $0 > 0 }) >= smallestMove.lines, sizes.reduce(0, +) >= smallestMove.letters else { continue }
+            for k in -up...down {
+                out.gone[i + k] = .init(line: j - up + 1, index: k + up, count: sizes.count)
+                out.came[j + k] = .init(line: i - up + 1, index: k + up, count: sizes.count)
+            }
+        }
+        return out
     }
 
     // MARK: Which old line became which new line
@@ -328,8 +449,9 @@ enum DiffComputer {
 enum DiffWording {
     /// "3 lines changed: 2 added, 1 edited", or just "1 line edited". For JSON it counts values, as lines there are only layout.
     static func summary(_ r: DiffReport, brief: Bool = false) -> String {
+        if let files = r.patch { return patch(files) }
         guard !r.model.isIdentical else { return identicalTitle(r) }
-        var counts = [(r.model.added, "added"), (r.model.edited, "edited"), (r.model.removed, "removed")]
+        var counts = [(r.model.added, "added"), (r.model.edited, "edited"), (r.model.removed, "removed"), (r.model.moved, "moved")]
         var noun = ("line", "lines")
         if r.basis == .json, !r.jsonChanges.isEmpty {
             noun = ("value", "values")
@@ -341,6 +463,13 @@ enum DiffWording {
         let start = "\(total.formatted()) \(total == 1 ? noun.0 : noun.1)"
         if counts.count == 1 { return "\(start) \(counts[0].1)" }
         return brief ? "\(start) changed" : "\(start) changed: " + counts.map { "\($0.0.formatted()) \($0.1)" }.joined(separator: ", ")
+    }
+
+    /// "3 files changed: 14 lines added, 3 removed", in the patch's own lines, as git counts them.
+    static func patch(_ files: [PatchFile]) -> String {
+        let added = files.reduce(0) { $0 + $1.added }, removed = files.reduce(0) { $0 + $1.removed }
+        let counts = [added > 0 ? "\(lines(added)) added" : nil, removed > 0 ? "\(added > 0 ? removed.formatted() : lines(removed)) removed" : nil].compactMap { $0 }
+        return (files.count == 1 ? "1 file changed" : "\(files.count.formatted()) files changed") + (counts.isEmpty ? "" : ": " + counts.joined(separator: ", "))
     }
 
     static func identicalTitle(_ r: DiffReport) -> String {
@@ -372,12 +501,14 @@ enum DiffWording {
 // MARK: - Rows
 
 struct DiffRow: Sendable {
-    enum Kind: Sendable, Equatable { case equal, edited, replaced, removed, added, fold(part: Int, count: Int) }
+    enum Kind: Sendable, Equatable { case equal, edited, replaced, removed, added, fold(part: Int, count: Int), file(PatchFile), gap(String) }
     var kind: Kind
     var left: DiffCell?
     var right: DiffCell?
     var block: Int?
     var isFold: Bool { if case .fold = kind { true } else { false } }
+    /// Says something about the text and is none of it.
+    var isBar: Bool { switch kind { case .fold, .file, .gap: true; default: false } }
 }
 
 struct DiffLayout: Sendable {
@@ -402,6 +533,9 @@ struct DiffLayout: Sendable {
                     out.rows.append(DiffRow(kind: .fold(part: p, count: hidden)))
                     add((lines.count - tail)..<lines.count)
                 } else { add(0..<lines.count) }
+            case .file(let f): out.rows.append(DiffRow(kind: .file(f)))
+            case .gap(let n, let heading):
+                out.rows.append(DiffRow(kind: .gap([n > 0 ? "\(DiffWording.lines(n)) not in the patch" : nil, heading.isEmpty ? nil : heading].compactMap { $0 }.joined(separator: "   "))))
             case .change(let block, let pairs):
                 let start = out.rows.count
                 if unified {

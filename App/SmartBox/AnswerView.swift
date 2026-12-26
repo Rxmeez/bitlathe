@@ -1,6 +1,7 @@
 import SwiftUI
 import BitlatheCore
 import BitlatheUI
+import BitlatheTools
 
 /// We know what it is: the source on top, one line saying what happened, the answer, and other things to do with it.
 struct AnswerView: View {
@@ -96,6 +97,8 @@ private struct AnswerBody: View {
                     AnswerRows(rows.beside(AnswerText.title(shown.action), headline: headline, request: shown.request), more: more, headline: headline, column: width, copy: model.copyValue)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
+                case .document where session.tool.id == "text.diff" && output.language == .diff && PatchView.reads(output.text):
+                    PatchView(output.text).frame(width: width).padding(.bottom, Space.sm)
                 case .document:
                     DocumentView(model: model, session: session, output: output, isWide: isWide, width: width)
                         .frame(maxWidth: isWide ? .infinity : width)

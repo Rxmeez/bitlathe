@@ -15,6 +15,9 @@ struct DiffBar: View {
             switch state.mode {
             case .collecting: collecting
             case .editing: editing
+            case .patch:
+                patch
+                CopyAnswerButton(session: state.session, title: "Copy patch") { state.copyPatch() }
             case .comparing:
                 comparing
                 CopyAnswerButton(session: state.session, title: "Copy patch") { state.copyPatch() }.tabStop("copy", order: 0, label: "Copy patch")
@@ -40,6 +43,16 @@ struct DiffBar: View {
             Button("Open two files…") { state.open() }.buttonStyle(SecondButtonStyle()).help("Choose two files, or one after the other (⌘O)")
         }
         FavouriteButton(tool: state.session.tool)
+    }
+
+    @ViewBuilder private var patch: some View {
+        if let r = state.report {
+            sentence(DiffWording.summary(r))
+            Spacer(minLength: Space.sm)
+            Button("Compare with another…") { state.comparesPatch = true }.buttonStyle(SecondButtonStyle()).help("Hold another text against this patch")
+            steps(r, false)
+            FavouriteButton(tool: state.session.tool)
+        }
     }
 
     @ViewBuilder private var editing: some View {

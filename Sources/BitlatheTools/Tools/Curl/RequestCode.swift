@@ -60,7 +60,7 @@ enum CodeGen {
     static func swift(_ r: inout HTTPRequestModel) -> String {
         if r.insecure { r.warn("Not translated: -k. URLSession accepts any certificate only through a delegate") }
         if r.proxy != nil { r.warn("Not translated: -x. Set connectionProxyDictionary on the session's configuration") }
-        var s = "import Foundation\n\nvar request = URLRequest(url: URL(string: \(swiftQ(r.url)))!)\nrequest.httpMethod = \(braced(r.method))\n"
+        var s = "import Foundation\n\nvar request = URLRequest(url: URL(string: \(swiftQ(WebAddress.strict(r.url))))!)\nrequest.httpMethod = \(braced(r.method))\n"
         if let t = r.timeout { s += "request.timeoutInterval = \(number(t))\n" }
         for (k, v) in r.headers { s += "request.setValue(\(swiftQ(v)), forHTTPHeaderField: \(braced(k)))\n" }
         if let (u, p) = r.basicAuth { s += "request.setValue(\"Basic \" + Data(\(swiftQ("\(u):\(p)")).utf8).base64EncodedString(), forHTTPHeaderField: \"Authorization\")\n" }

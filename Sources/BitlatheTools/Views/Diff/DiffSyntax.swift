@@ -20,6 +20,27 @@ struct DiffSyntax: Sendable {
         starts = [r.left, r.right].map { s in [0] + s.utf16.enumerated().compactMap { $1 == 0x0A ? $0 + 1 : nil } }
     }
 
+    /// One file of a patch. Its name says what it is, and what its lines look like when it does not.
+    struct Section { var name: String, left: [String], right: [String] }
+
+    init?(_ sections: [Section]) {
+        let texts = sections.map { [$0.left, $0.right].map { $0.joined(separator: "\n") } }
+        guard texts.joined().reduce(0, { $0 + $1.utf8.count }) <= Highlighter.sizeLimit else { return nil }
+        let languages = zip(sections, texts).map { Self.guess($1[0], $1[1], names: [$0.name]) }
+        guard let first = languages.first(where: { $0 != .plain }) else { return nil }
+        language = first
+        var tokens: [[UInt8]] = [[], []], starts = [[0], [0]]
+        for (k, language) in languages.enumerated() {
+            for (side, text) in texts[k].enumerated() where !(side == 0 ? sections[k].left : sections[k].right).isEmpty {
+                let from = tokens[side].count
+                tokens[side] += (language == .plain ? Array(repeating: 0, count: text.utf16.count) : Highlighter.tokens(in: text, language: language)) + [0]
+                starts[side] += text.utf16.enumerated().compactMap { $1 == 0x0A ? from + $0 + 1 : nil } + [tokens[side].count]
+            }
+        }
+        self.tokens = tokens
+        self.starts = starts
+    }
+
     /// `Highlighter.Token.rawValue` of a character in a line, both counted from 0; 0 for plain text.
     func token(_ side: DiffSide, line: Int, at offset: Int) -> UInt8 {
         let s = side.rawValue

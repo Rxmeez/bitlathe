@@ -43,7 +43,7 @@ final class DiffState {
     /// A text that arrived while both sides were full: the person says where it goes, nothing is overwritten by guessing.
     struct Pending: Equatable { var text: String; var name: String? }
     enum Layout: Equatable { case sideBySide, unified, paths }
-    enum Mode { case collecting, editing, comparing }
+    enum Mode { case collecting, editing, comparing, patch }
     private typealias Snapshot = DiffHistory.Snapshot
 
     let session: ToolSession
@@ -101,7 +101,11 @@ final class DiffState {
 
     /// The side the next paste goes to: the empty one, the original first.
     var nextSide: DiffSide? { DiffSide.allCases.first { text($0).isEmpty } }
-    var mode: Mode { nextSide != nil ? .collecting : (isEditing ? .editing : .comparing) }
+    var mode: Mode { nextSide != nil ? (report?.patch != nil && !isEditing && !comparesPatch ? .patch : .collecting) : (isEditing ? .editing : .comparing) }
+    /// A patch is shown as what it is, until somebody wants to hold another text against it.
+    var comparesPatch = false
+    /// What there is of a patch when only one side has a text.
+    var lonePatch: String? { [text(.original), text(.changed)].filter { !$0.isEmpty }.count == 1 && !comparesPatch ? text(text(.original).isEmpty ? .changed : .original) : nil }
 
     var isJSON: Bool { report?.basis == .json }
     var layout: Layout {
@@ -183,6 +187,7 @@ final class DiffState {
         DiffHistory.write(after, to: session)
         notice = [:]
         currentBlock = nil
+        comparesPatch = false
         if after.a.isEmpty || after.b.isEmpty { report = nil; isEditing = false }
         if let toast { ToastCenter.shared.show("\(toast). ⌘Z brings it back", symbol: "arrow.uturn.backward.circle.fill") }
     }
@@ -326,7 +331,7 @@ final class DiffState {
     // MARK: Moving between changes
 
     func step(_ d: Int) {
-        guard let n = report?.model.blockCount, n > 0, mode == .comparing, layout != .paths else { return }
+        guard let n = report?.model.blockCount, n > 0, mode == .comparing || mode == .patch, layout != .paths else { return }
         let next = currentBlock.map { ($0 + d + n) % n } ?? (d > 0 ? 0 : n - 1)
         currentBlock = next
         canvas.reveal(next)
@@ -336,6 +341,7 @@ final class DiffState {
 
     func copy(_ s: DiffSide) { Clipboard.copy(text(s), toast: "Copied \(s.title.lowercased())") }
     func copyPatch() {
+        if mode == .patch, let lonePatch { return Clipboard.copy(lonePatch, toast: "Copied the patch") }
         guard let p = session.copyPayload else { return ToastCenter.shared.show("Nothing differs, so there is no patch", symbol: "equal.circle") }
         Clipboard.copy(p, toast: report?.footnote == report?.unseen ? "Copied as a patch" : "Copied as a patch, line endings included")
     }
@@ -366,8 +372,8 @@ final class DiffState {
         case (.command, "e") where nextSide == nil:
             if mode == .editing { finishEditing() } else { edit(.changed) }
             return true
-        case (.option, _) where e.specialKey == .upArrow && mode == .comparing: step(-1); return true
-        case (.option, _) where e.specialKey == .downArrow && mode == .comparing: step(1); return true
+        case (.option, _) where e.specialKey == .upArrow && (mode == .comparing || mode == .patch): step(-1); return true
+        case (.option, _) where e.specialKey == .downArrow && (mode == .comparing || mode == .patch): step(1); return true
         case ([], "\u{1b}"):
             if mode == .editing { finishEditing(); return true }
             return false

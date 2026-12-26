@@ -13,7 +13,7 @@ public struct PatchView: View {
     public init(_ text: String) { self.text = text }
 
     /// Whether there is anything to show so. A patch of a merge has two old sides, and stays text.
-    public nonisolated static func reads(_ text: String) -> Bool { DiffTool.detect(text) != nil && !text.contains("\n@@@ ") }
+    public nonisolated static func reads(_ text: String) -> Bool { DiffTool.detect(text) != nil && PatchFile.read(text) != nil }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {

@@ -519,6 +519,8 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(rows.compactMap { if case .gap(let s) = $0.kind { s } else { nil } }, ["36 lines not in the patch   def main():"])
         XCTAssertEqual(rows.last { $0.right?.text == "+ b comment" || $0.right?.text == "++ b comment" }?.right?.no, 41)
         XCTAssertNil(PatchFile.read("diff --cc a\n--- a/a\n+++ b/a\n@@@ -1,1 -1,1 +1,1 @@@\n- a\n -b\n++c"))
+        let merge = "diff --combined a\nnew file mode 100644\n--- a/a\n+++ b/a\n@@@ -1,1 -1,1 +1,1 @@@\n- a"
+        XCTAssertFalse(PatchView.reads(merge.replacingOccurrences(of: "--combined", with: "--git a/a b/a\ndiff --cc")), "what cannot be read stays text, never an empty view")
         XCTAssertNotNil(DiffTool.detect("diff --git a/x b/y\nsimilarity index 100%\nrename from x\nrename to y"))
         XCTAssertEqual(PatchFile.read("--- old.txt\t2024-05-01 10:00:00\n+++ new.txt\t2024-05-02\n@@ -1 +1 @@\n-a\r\n+b\r\n")?.first?.name, "new.txt")
     }

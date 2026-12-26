@@ -56,7 +56,11 @@ public struct NumberBaseTool: DevTool {
         default: base = Int(options.inputBase) ?? 10
         }
         guard let magnitude = UInt64(text, radix: base) else {
-            if UInt64(text.prefix(1), radix: base) == nil { throw ToolError("\"\(text.prefix(1))\" is not a valid digit in base \(base)") }
+            if let wrong = text.first(where: { UInt64(String($0), radix: base) == nil }) {
+                let last = String(base - 1, radix: 36).uppercased()
+                throw ToolError("\"\(wrong)\" is not a valid digit in base \(base)", hint: "Base \(base) has the digits 0 to \(base <= 10 ? last : base == 11 ? "9 and A" : "9 and A to \(last)")")
+            }
+            guard !text.isEmpty else { throw ToolError("The digits are missing") }
             throw ToolError("Number is too large (max 64-bit)")
         }
         let bits: Int

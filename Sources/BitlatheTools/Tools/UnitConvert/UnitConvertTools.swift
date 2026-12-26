@@ -27,35 +27,47 @@ public struct ByteSizeTool: DevTool {
     ]
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        let text = input.text.trimmed().replacingOccurrences(of: ",", with: "")
+        let text = try WrittenNumber.normalised(input.text.trimmed())
         guard let m = text.captures("^((?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-z]*)$") else { throw ToolError("Enter a size like 1.5 GB, 512 MiB or 1024") }
-        guard let value = Double(m[1]), value < 1e60 else { throw ToolError("That number is too large") }
+        // Decimal and not Double, which has no 9007199254740993.
+        guard let value = Decimal(string: m[1], locale: Locale(identifier: "en_US_POSIX")), Double(m[1]).map({ $0 < 1e60 }) == true else { throw ToolError("That number is too large") }
         let unit = m[2].isEmpty ? "B" : m[2], lower = unit.lowercased()
-        let bytes: Double
-        if lower == "bit" || lower == "bits" || unit == "b" { bytes = value / 8 }
+        let exactBytes: Decimal
+        if lower == "bit" || lower == "bits" || unit == "b" { exactBytes = value / 8 }
         else if lower.hasSuffix("bit") || lower.hasSuffix("bits") {
             let prefix = lower.removingSuffix("s").removingSuffix("bit")
             guard let mult = ["k": 1e3, "m": 1e6, "g": 1e9, "t": 1e12, "ki": 1024, "mi": 1048576, "gi": 1073741824][prefix] else { throw ToolError("Unknown unit \"\(unit)\"") }
-            bytes = value * mult / 8
+            exactBytes = value * Decimal(mult) / 8
         } else {
             let normalized = lower.hasSuffix("ib") ? (lower.prefix(1).uppercased() + "iB") : (lower == "b" || lower == "bytes" || lower == "byte" ? "B" : lower.prefix(1).uppercased() + "B")
             guard let u = Self.units.first(where: { $0.0 == normalized }) else { throw ToolError("Unknown unit \"\(unit)\"", hint: "Use B, KB, MB, GB, TB, KiB, MiB, GiB, TiB or bits") }
-            bytes = value * u.1
+            exactBytes = value * Decimal(u.1)
+        }
+        let bytes = NSDecimalNumber(decimal: exactBytes).doubleValue
+        /// All its digits, when it is a whole number too long for a Double to hold.
+        func whole(_ amount: Decimal) -> String? {
+            let s = "\(amount)"
+            return s.count > 15 && s.count <= 30 && s.allSatisfy(\.isNumber) ? s : nil
+        }
+        func grouped(_ digits: String) -> String {
+            String(digits.reversed().enumerated().flatMap { $0.offset > 0 && $0.offset % 3 == 0 ? [",", $0.element] : [$0.element] }.reversed())
         }
         /// "1,500 MB", which copies as 1500. What is too small for the chosen decimals keeps its first digits instead of reading "0".
-        func row(_ label: String, _ amount: Double, _ unit: String) -> MetaRow {
+        func row(_ label: String, _ exact: Decimal, _ unit: String) -> MetaRow {
+            if let digits = whole(exact) { return MetaRow(label, "\(grouped(digits)) \(unit)\(["byte", "bit"].contains(unit) ? "s" : "")", style: .mono, copy: digits) }
+            let amount = NSDecimalNumber(decimal: exact).doubleValue
             let scale = pow(10, Double(options.precision))
             let rounded = amount >= 1 || options.precision == 0 ? (amount * scale).rounded() / scale : amount
             let shown = rounded.isFinite && (rounded > 0 || amount == 0) ? rounded : amount
             return MetaRow(label, "\(Readable.number(shown)) \(unit)\(["byte", "bit"].contains(unit) && Readable.number(shown) != "1" ? "s" : "")", style: .mono, copy: Readable.plain(shown))
         }
         func size(_ label: String, in table: ArraySlice<(String, Double)>) -> MetaRow {
-            guard let u = table.last(where: { bytes >= $0.1 }) else { return row(label, bytes, "byte") }
+            guard let u = table.last(where: { bytes >= $0.1 }) else { return row(label, exactBytes, "byte") }
             let two = (bytes / u.1 * 100).rounded() / 100
             return MetaRow(label, "\(Readable.number(two)) \(u.0)", copy: "\(Readable.plain(two)) \(u.0)")
         }
         let decimal = Self.units[1...5], binary = Self.units[6...]
-        var rows = [row("Bytes", bytes, "byte")] + Self.units.dropFirst().map { row($0.0, bytes / $0.1, $0.0) } + [row("Bits", bytes * 8, "bit")]
+        var rows = [row("Bytes", exactBytes, "byte")] + Self.units.dropFirst().map { row($0.0, exactBytes / Decimal($0.1), $0.0) } + [row("Bits", exactBytes * 8, "bit")]
         // Rows that would say 0.0000015 of something help nobody, unless it is the unit that was asked for.
         let wanted = options.to.isEmpty ? nil : rows.first { $0.label.lowercased() == options.to.lowercased() }
         if !options.to.isEmpty, wanted == nil { throw ToolError("Unknown unit \"\(options.to)\"", hint: "Use bytes, bits, KB, MB, GB, TB, KiB, MiB, GiB or TiB") }
@@ -63,7 +75,8 @@ public struct ByteSizeTool: DevTool {
         let sizes = [size("Size", in: decimal), size("Size (binary)", in: binary)]
         if let wanted {
             let factor = wanted.label == "Bytes" ? 1 : wanted.label == "Bits" ? 0.125 : Self.units.first { $0.0 == wanted.label }?.1 ?? 1
-            let exact = Readable.exactly(bytes / factor).flatMap { $0 == wanted.copyText ? nil : MetaRow("Exactly", $0, style: .mono) }
+            let digits = "\(exactBytes / Decimal(factor))"
+            let exact = (digits.count <= 26 ? digits : Readable.exactly(bytes / factor)).flatMap { $0 == wanted.copyText ? nil : MetaRow("Exactly", $0, style: .mono) }
             rows = [wanted] + (exact.map { [$0] } ?? []) + rows.filter { $0.label != wanted.label } + sizes
         } else if ["b", "byte", "bytes", "bit", "bits"].contains(lower) {
             // Bytes are what they came as; the readable size is what is new.
@@ -112,10 +125,11 @@ public struct UnitConverterTool: DevTool {
     private static let css = ["px", "pt", "rem", "em", "pc", "vw", "vh", "%"]
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        let text = input.text.trimmed()
+        var text = input.text.trimmed()
         guard !text.isEmpty else { throw ToolError.emptyInput }
         if let e = Currency.exchange(in: text + (options.to.isEmpty ? "" : " in " + options.to)) { return ToolOutput(text: "", metadata: Currency.rows(for: e)) }
-        let m = text.replacingOccurrences(of: ",", with: "").captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/%]*)$")
+        text = try WrittenNumber.normalised(text)
+        let m = text.captures("^(-?(?:[0-9]+(?:\\.[0-9]+)?|\\.[0-9]+))\\s*([A-Za-zµμ/%]*)$")
         let value = m.flatMap { Double($0[1]) }, unit = m?[2].lowercased() ?? ""
         if let value, abs(value) > 1e60 { throw ToolError("That number is too large") }
         switch options.kind {
@@ -244,16 +258,19 @@ public struct UnitConverterTool: DevTool {
         return String(format: "%02d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60) + (ms > 0 ? String(format: ".%03d", ms) : "")
     }
     static func iso(seconds: Double) -> String {
-        var rem = Int(nearest: seconds)
+        // ISO 8601 has fractions for the seconds: PT1.5S.
+        let fraction = abs(seconds) < 1e9 ? Int(((seconds - seconds.rounded(.down)) * 1000).rounded()) : 0
+        var rem = Int(nearest: fraction == 1000 ? seconds.rounded() : seconds.rounded(.down))
+        let ms = fraction == 1000 || fraction == 0 ? "" : String(format: ".%03d", fraction).replacingOccurrences(of: "0+$", with: "", options: .regularExpression)
         let d = rem / 86400; rem %= 86400
         let h = rem / 3600; rem %= 3600
         let m = rem / 60; rem %= 60
         var s = "P"
         if d > 0 { s += "\(d)D" }
-        if h > 0 || m > 0 || rem > 0 || d == 0 { s += "T" }
+        if h > 0 || m > 0 || rem > 0 || !ms.isEmpty || d == 0 { s += "T" }
         if h > 0 { s += "\(h)H" }
         if m > 0 { s += "\(m)M" }
-        if rem > 0 || (d == 0 && h == 0 && m == 0) { s += "\(rem)S" }
+        if rem > 0 || !ms.isEmpty || (d == 0 && h == 0 && m == 0) { s += "\(rem)\(ms)S" }
         return s
     }
 

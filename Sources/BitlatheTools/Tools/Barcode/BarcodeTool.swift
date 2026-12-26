@@ -171,15 +171,17 @@ public struct BarcodeTool: DevTool {
         switch options.symbology {
         case "pdf417", "aztec":
             let image: CIImage?
+            // Both codes stand for ISO Latin 1 unless they say otherwise, which Core Image has no way to do.
+            let latin = text.data(using: .isoLatin1), bytes = latin ?? Data(text.utf8)
             if options.symbology == "pdf417" {
-                let f = CIFilter.pdf417BarcodeGenerator(); f.message = Data(text.utf8); image = f.outputImage
+                let f = CIFilter.pdf417BarcodeGenerator(); f.message = bytes; image = f.outputImage
             } else {
-                let f = CIFilter.aztecCodeGenerator(); f.message = Data(text.utf8); f.correctionLevel = 23; image = f.outputImage
+                let f = CIFilter.aztecCodeGenerator(); f.message = bytes; f.correctionLevel = 23; image = f.outputImage
             }
             guard let img = image?.transformed(by: CGAffineTransform(scaleX: CGFloat(options.scale), y: CGFloat(options.scale))), let cg = ImageRender.render(ciImage: img), let png = ImageRender.encode(cg, format: .png) else {
                 throw ToolError("Could not generate the barcode", hint: "The payload may be too long")
             }
-            return ToolOutput(.image(png, .png), metadata: [MetaRow("Symbology", options.symbology.uppercased()), MetaRow("Size", "\(cg.width) × \(cg.height) px"), MetaRow("Payload", "\(text.utf8.count) bytes")], suggestedFileName: "barcode.png")
+            return ToolOutput(.image(png, .png), metadata: [MetaRow("Symbology", options.symbology.uppercased()), MetaRow("Size", "\(cg.width) × \(cg.height) px"), MetaRow("Payload", "\(bytes.count) bytes")], warnings: latin == nil ? ["This text has letters outside ISO Latin 1, so it is stored as UTF-8. Many readers will show it wrong; a QR code is safer."] : [], suggestedFileName: "barcode.png")
         default:
             let bits: [Bool]
             var label: String? = options.showText ? text : nil
@@ -191,12 +193,13 @@ public struct BarcodeTool: DevTool {
                 let (b, t) = try Self.ean(text.count == 11 || text.count == 12 ? "0" + text : text, length: 13); bits = b; label = options.showText ? String(t.dropFirst()) : nil
             default: bits = try Self.code128(text)
             }
+            let warnings = options.symbology == "code39" && text != text.uppercased() ? ["Code 39 has capital letters only, so a reader will give \(text.uppercased())"] : []
             let rows = [MetaRow("Symbology", options.symbology.uppercased()), MetaRow("Modules", "\(bits.count)"), MetaRow("Encoded", label ?? text, style: .mono)]
             if options.format == "svg" {
                 let svg = Self.svg(bits: bits, scale: options.scale, height: options.height, text: label)
-                return ToolOutput(.image(Data(svg.utf8), .svg), facets: [OutputFacet("SVG source", text: svg, language: .xml)], metadata: rows, suggestedFileName: "barcode.svg")
+                return ToolOutput(.image(Data(svg.utf8), .svg), facets: [OutputFacet("SVG source", text: svg, language: .xml)], metadata: rows, warnings: warnings, suggestedFileName: "barcode.svg")
             }
-            return ToolOutput(.image(try Self.png(bits: bits, scale: options.scale, height: options.height, text: label), .png), metadata: rows, suggestedFileName: "barcode.png")
+            return ToolOutput(.image(try Self.png(bits: bits, scale: options.scale, height: options.height, text: label), .png), metadata: rows, warnings: warnings, suggestedFileName: "barcode.png")
         }
     }
 

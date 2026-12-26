@@ -174,7 +174,7 @@ private struct DocumentView: View {
             .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         if hasFacts {
             // Facts this answer cannot do without, and a text in the column it was asked in, stay in that column.
-            TextWithFacts(output.metadata, copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
+            TextWithFacts(PageColumn.besides(output), copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
         } else {
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
             content.padding(.leading, isWide || !isTextView ? 0 : -5)

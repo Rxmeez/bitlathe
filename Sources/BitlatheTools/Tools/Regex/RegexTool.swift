@@ -184,7 +184,6 @@ public struct RegexTool: DevTool {
         if !result.groupNames.isEmpty { facets.append(OutputFacet("Groups as CSV", text: CSV.write(header: result.groupNames.enumerated().map { $0.element ?? "group\($0.offset + 1)" }, rows: result.matches.map { $0.groups.map { $0.text ?? "" } }))) }
         // Nothing to try it on is not the same as nothing found.
         let isAlone = text.trimmed().isEmpty && result.matches.isEmpty
-        if isAlone { rows.removeAll { $0.label == "Explanation" } }
         let body = isAlone ? result.explanation.joined(separator: "\n") : result.replaced ?? (lines.isEmpty ? "No matches" : lines.joined(separator: "\n"))
         return ToolOutput(text: body, facets: facets, metadata: rows, annotations: annotations, isValid: nil)
     }

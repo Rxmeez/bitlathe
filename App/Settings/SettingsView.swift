@@ -300,12 +300,14 @@ struct AdvancedSettings: View {
             }
             Button("Import settings…") {
                 if let url = FilePanels.open().first, let data = try? Data(contentsOf: url) {
-                    do { try settings.importJSON(data); message = "Imported." } catch { message = error.localizedDescription }
+                    ThemeSwitch.change {
+                        do { try settings.importJSON(data); message = "Imported." } catch { message = error.localizedDescription }
+                    }
                 }
             }
             Button("Reset to defaults…", role: .destructive) { confirmReset = true }
                 .confirmationDialog("Reset every setting to its default?", isPresented: $confirmReset) {
-                    Button("Reset", role: .destructive) { settings.resetToDefaults(); message = "Settings reset." }
+                    Button("Reset", role: .destructive) { ThemeSwitch.change { settings.resetToDefaults() }; message = "Settings reset." }
                 } message: {
                     Text("This includes the tools you have hidden, their order and your shortcuts. History, favourites and pipelines are kept.")
                 }

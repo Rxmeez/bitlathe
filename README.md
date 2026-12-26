@@ -97,7 +97,7 @@ A sortable, filterable table with per-column statistics and CSV or JSON export.
 - **Tool screens.** What went in is on a quiet card and what came out on a raised one, each named for what it is ("YAML", "JSON"). Formatters show one document. An error says what is wrong and where, with a fix when there is one. Emptying a tool goes back to the home page.
 - **History, favourites and pinned inputs** per tool, stored locally. An opt-in developer clipboard history is off by default.
 - **Options and history** in a side panel (<kbd>⌥⌘I</kbd>).
-- **Appearance.** Light, dark or automatic, six editor themes, configurable font and zoom.
+- **Appearance.** Seven themes for the whole app (Bitlathe, Linen, Solarized, Gruvbox, Catppuccin, Nord, Dracula), each light, dark or following the system, with code colours of your own choice, configurable font and zoom.
 - **Menu bar Quick Panel.** Press <kbd>⌃⌥Space</kbd> anywhere to see the clipboard already transformed, then press Return to copy. Option-click the menu bar icon to copy straight away. It reads the clipboard the way the Smart Box does: the same order you have taught it, chained steps, typed instructions such as `sha256 hello`, and a marker when the clipboard holds a secret.
 - **Pipelines.** Chain tools visually, with each step's output shown live. Pipelines can be saved, exported and run from the CLI.
 - **Scratchpad.** <kbd>⌥⌘P</kbd> opens a plain editor where any text tool applies in place, to each selection.

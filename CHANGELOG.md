@@ -10,6 +10,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 Tool screens that look like the home page, and wrong results put right.
 
 ### Added
+- **Themes.** Settings > General shows seven, each as a small picture of itself: Bitlathe, Linen, Solarized, Gruvbox, Catppuccin, Nord and Dracula. A theme changes every window together, with its text, accent, warnings, comparisons and code, and has a light and a dark side, so following the system works with all of them. In `⌘K`, type `theme`, `dark` or a theme's name: each shows while you move through the rows, `↩` keeps it and `Esc` puts back what you had.
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
 - **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
 - **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
@@ -51,7 +52,8 @@ Tool screens that look like the home page, and wrong results put right.
 - **`bl` keeps every byte where bytes count.** Hashes, checksums, Base64 and its relatives, hex, compression, AES and the String Inspector include the newline that `echo` adds, as `shasum` does. `--out` writes the rows of a tool that answers in rows, and an option that should be a number and is none is refused.
 - **`Tab` moves to Copy, the options and the rest**, and back to the text. It indents only in a source of several lines that you are writing in. `⌃Tab` always moves.
 - **In a small window the inspector makes room** for the tool, so nothing is cut off.
-- **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
+- **The editor theme is now called Code colours** (Settings > Editor) and follows the theme. One that you chose before is kept. Inks in them that were too faint are a little stronger.
+- **Settings:** light or dark, the accent colour and "Reduce motion" are in General, beside the themes. "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.

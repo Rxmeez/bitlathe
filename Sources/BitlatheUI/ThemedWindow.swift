@@ -22,6 +22,8 @@ private struct Themed: ViewModifier {
         let theme = Theme.shown
         content
             .tint(theme.isStandard ? nil : theme.colors.accent)
+            .toolbarBackground(theme.isStandard ? AnyShapeStyle(.bar) : AnyShapeStyle(theme.colors.chrome), for: .windowToolbar)
+            .toolbarBackground(theme.isStandard ? .automatic : .visible, for: .windowToolbar)
             .background(WindowColours(id: theme.id, colour: theme.isStandard ? nil : NSColor(theme.colors.chrome)))
     }
 }

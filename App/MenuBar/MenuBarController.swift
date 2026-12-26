@@ -119,9 +119,15 @@ final class MenuBarController: NSObject {
     }
 
     @objc private func menuOpenMain() { showMainWindow() }
-    @objc private func menuSettings() {
+    @objc private func menuSettings() { showSettings() }
+
+    /// SwiftUI has no way to open its settings from outside a view, and recent macOS ignores `showSettingsWindow:`. The
+    /// item in the app's own menu is always there, whether a window is open or not.
+    func showSettings() {
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        guard let menu = NSApp.mainMenu?.items.first?.submenu,
+              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) else { return }
+        menu.performActionForItem(at: index)
     }
 
     /// Option-click: run detection on the clipboard and put the top result straight back on it.

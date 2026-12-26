@@ -78,6 +78,7 @@ enum DebugSteps {
             scroll.reflectScrolledClipView(scroll.contentView)
         case "close": (app.window ?? mainWindow)?.performClose(nil)
         case "reopen": MenuBarController.shared.showMainWindow()
+        case "settings": MenuBarController.shared.showSettings()
         case "quickpanel":
             MenuBarController.shared.togglePanel(anchoredToStatusItem: false)
             try? await Task.sleep(for: .milliseconds(400))

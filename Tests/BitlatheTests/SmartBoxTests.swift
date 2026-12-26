@@ -218,6 +218,13 @@ final class SmartBoxTests: XCTestCase {
         XCTAssertEqual(Set(labels).count, labels.count, labels.joined(separator: ", "))
     }
 
+    func testTheCommaOfAnUnfinishedObjectIsPartOfIt() throws {
+        let unfinished = try analyse(#"{"a":1,"#)
+        XCTAssertEqual(unfinished.actions.first?.title, "Repair JSON")
+        XCTAssertFalse(unfinished.actions.contains { $0.reason.contains("without the comma") }, unfinished.actions.map(\.reason).joined(separator: "; "))
+        XCTAssertEqual(try analyse(#"{"a":1},"#).actions.first?.reason, "JSON without the comma after it")
+    }
+
     func testBrokenJSONIsOfferedARepairAndTheFormatter() async throws {
         let broken = #"{"name": "Bitlathe", "tags": ["a" "b"]"#
         let a = try analyse(broken)

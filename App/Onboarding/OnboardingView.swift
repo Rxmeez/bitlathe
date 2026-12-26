@@ -74,7 +74,8 @@ struct OnboardingView: View {
             .padding(Space.xl)
         }
         .frame(width: 580, height: 440)
-        .onExitCommand(perform: onFinish)
+        // Nothing in the sheet has the keyboard, so Esc has to be the shortcut of a button.
+        .background { Button("Close", action: onFinish).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
     }
 
     private var slide: AnyTransition {

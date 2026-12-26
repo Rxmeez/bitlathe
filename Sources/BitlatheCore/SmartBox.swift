@@ -185,6 +185,8 @@ public enum SmartBox {
                 let fits = inside.kind == .data && inside.confidence >= wrapped.minimum && (wrapped.only?.contains(inside.formatKey) ?? true)
                 // A block of Swift on its own: nothing to open it with, but it is that Swift and not a Markdown page.
                 guard fits || (inside.kind == .words && wrapped.place == "in a code block" && trimmed.hasPrefix("```") && Detect.shape(wrapped.inner) != nil) else { continue }
+                // {"a":1, is an object that is not finished: its comma is part of it, not something put after it.
+                if inside.formatName.hasSuffix("with a mistake"), wrapped.place.hasPrefix("without the ") { continue }
                 let already = inside.actions.contains { $0.inputOverride != nil }
                 for i in inside.actions.indices where inside.actions[i].inputOverride == nil {
                     if !inside.actions[i].opensTool { inside.actions[i].inputOverride = wrapped.inner }

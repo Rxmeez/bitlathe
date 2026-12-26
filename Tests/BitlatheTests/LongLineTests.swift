@@ -21,8 +21,8 @@ final class LongLineTests: XCTestCase {
         defer { withExtendedLifetime(storage) {} }
         let view = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 600), textContainer: container)
         manager.ensureLayout(forBoundingRect: view.bounds, in: container)
-        XCTAssertGreaterThan(manager.lineFragmentRect(forGlyphAt: 500, effectiveRange: nil, withoutAdditionalLayout: true).height, 0)
-        XCTAssertEqual(manager.lineFragmentRect(forGlyphAt: LongLineTypesetter.piece * 4, effectiveRange: nil, withoutAdditionalLayout: true).height, 0)
+        XCTAssertGreaterThan(manager.firstUnlaidCharacterIndex(), 500)
+        XCTAssertLessThan(manager.firstUnlaidCharacterIndex(), storage.length / 2)
     }
 
     func testEveryCharacterOfALongLineIsShownOnce() {

@@ -19,7 +19,7 @@ struct BitlatheApp: App {
         }
         .defaultSize(width: 1280, height: 820)
         .commands { BitlatheCommands() }
-        // scratchpad: Window menu entry + Scratchpad commands
+        // scratchpad: Scratchpad commands
         .commands { ScratchpadCommands() }
 
         // scratchpad: single large autosaved editor with the in-place tool picker
@@ -27,6 +27,7 @@ struct BitlatheApp: App {
             ScratchpadView(model: ScratchpadModel.shared)
         }
         .defaultSize(ScratchpadView.defaultSize)
+        .keyboardShortcut("p", modifiers: [.command, .option])
 
         // url-scheme: extra windows ("Open in new window"). Value = "<toolID>#<uuid>" so every request is a distinct window.
         WindowGroup("Bitlathe", id: "tool-window", for: String.self) { $value in

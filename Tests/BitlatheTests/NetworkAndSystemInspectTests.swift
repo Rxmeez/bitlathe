@@ -257,6 +257,7 @@ final class EnvAnswerTests: XCTestCase {
 
     func testTheFoldedSourceHidesItToo() {
         XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "DB_PASS=hunter2\nPORT=1"), "DB_PASS=•••••••")
+        XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "DB_PASS=hunter2secret\nPORT=1"), "DB_PASS=••••••••••••", "nothing of a short secret shows")
         XCTAssertEqual(EnvInspectTool.maskedFirstLine(of: "export API_KEY='abc'"), "export API_KEY=••••")
         XCTAssertNil(EnvInspectTool.maskedFirstLine(of: "DB_HOST=localhost\nDB_PASS=hunter2"))
         XCTAssertNil(EnvInspectTool.maskedFirstLine(of: "# notes\nDB_PASS=hunter2"))

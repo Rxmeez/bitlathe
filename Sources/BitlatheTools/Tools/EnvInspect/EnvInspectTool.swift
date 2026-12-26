@@ -151,7 +151,8 @@ public struct EnvInspectTool: DevTool {
         if !v.contains("?"), let r = v.range(of: "(?<=://)[^/:@]*:[^@/]+(?=@[^@]*$)", options: .regularExpression) {
             return v[..<r.lowerBound] + (v[r].split(separator: ":", omittingEmptySubsequences: false).first ?? "") + ":••••" + v[r.upperBound...]
         }
-        guard v.count > 8 else { return String(repeating: "•", count: max(v.count, 4)) }
+        // The ends help to tell long keys apart. Of a password they would give away half.
+        guard v.count >= 24 else { return String(repeating: "•", count: min(max(v.count, 4), 12)) }
         return v.prefix(3) + String(repeating: "•", count: min(v.count - 6, 12)) + v.suffix(3)
     }
 

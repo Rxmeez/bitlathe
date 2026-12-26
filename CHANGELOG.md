@@ -5,29 +5,18 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
-### Added
-- **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
-- **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
-- **`⌘K` knows the app's own commands**, with their shortcuts: New Pipeline, Scratchpad, Zoom, Clipboard History and the rest of the menus.
-- **A key that stands twice in a JSON object is named**, with the value most programs will read. Both stay in the text.
-
-### Changed
-- **An `.env` file is a list of names and values**, with secrets hidden, `DB_PASS` too, also in the folded source above. Copy gives the file as it is; JSON is `⌘2`.
-- **One family of controls.** Menus, segments, fields and numbers in the options look alike and work from the keyboard, and every main button is the same.
-- **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
-- **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
-- **A colour shows its swatch** on the home page as well.
-
-### Fixed
-- Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
-- Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
-
-## [0.3.0] - 2026-12-25
+## [0.3.0] - 2026-12-26
 
 Tool screens that look like the home page, and wrong results put right.
 
 ### Added
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
+- **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
+- **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
+- **`⌘K` knows the app's own commands**, with their shortcuts: New Pipeline, Scratchpad, Zoom, Clipboard History and the rest of the menus.
+- **A key that stands twice in a JSON object is named**, with the value most programs will read. Both stay in the text.
+- **Pick from data in plain words.** With a CSV or JSON: `only rows where age > 30 as json`, `keys only`, `just name and email`. With lines: `lines containing error`, `replace foo with bar`. The title says what was picked: "2 of 3 rows, age over 30, as JSON".
+- **Lists on one line are lists.** `userId, createdAt, isActive to snake case` gives three names.
 
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
@@ -38,6 +27,13 @@ Tool screens that look like the home page, and wrong results put right.
 - **Long texts keep their colours**, however many megabytes.
 - **Tool screens look like the home page.** What you paste folds to one line and the result has the room; a click or `⌘E` opens it, `Esc` folds it. No cards, arrows or descriptions.
 - **Every option has a name**, in the row under the title, in the popover and beside a generator, and the controls line up. With the inspector open they show once.
+- **An `.env` file is a list of names and values**, with secrets hidden, `DB_PASS` too, also in the folded source above. Copy gives the file as it is; JSON is `⌘2`.
+- **One family of controls.** Menus, segments, fields and numbers in the options look alike and work from the keyboard, and every main button is the same.
+- **Things line up.** Tables, filters and the line under an image start where the title does. A text beside its facts, and options beside their result, stay in the middle of a big window.
+- **The diff has the same title line as the tools**, and shows its map of changes only when the texts do not fit the window.
+- **A colour shows its swatch** on the home page as well.
+- **One field.** What you type on the home page slides to the top and stays the same field. Screens change without lying on top of each other, and Copy tints only what was copied.
+- **The answer comes first.** A title that only repeated your request is gone.
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
@@ -46,10 +42,14 @@ Tool screens that look like the home page, and wrong results put right.
 - **Minifying keeps the meaning.** `.card :hover` became `.card:hover`, `calc(1px + 2px)` lost its spaces, and HTML could join two words.
 - **No more crashes on the largest numbers**, in Number Base, MessagePack and CBOR, and in the box.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
+- Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
+- Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
+- Argon2id and scrypt hashes are written the standard way, which PHP and others accept. Hashes made before still verify.
+- Sort JSON Keys keeps long numbers to the last digit. YAML and TOML keep their values on the way to JSON and back.
 
 ### Good to know
 
-- Known and being fixed: Sort JSON Keys rounds very long numbers. Text Diff calls two texts identical when an accented letter is stored in two ways. Argon2id and scrypt hashes may be refused by other programs. cURL to code can leave out file uploads and logins. Converting unusual values between YAML, TOML, XML and JSON can change them.
+- Known and being fixed: cURL to code can leave out file uploads and logins. Text Diff calls two texts identical when an accented letter is stored in two ways. SVG and JSX conversion can lose parts of unusual files.
 
 ## [0.2.0] - 2026-12-25
 

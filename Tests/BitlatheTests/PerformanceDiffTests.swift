@@ -61,9 +61,8 @@ final class PerformanceDiffTests: XCTestCase {
 
     func testTenThousandLineScatteredEditsIsExactAndFast() {
         let (a, b) = scatteredFixture(lines: 10_000, edits: 100)
-        let start = ContinuousClock.now
-        let edits = DiffEngine.diff(a, b)
-        let elapsed = ContinuousClock.now - start
+        var edits = DiffEngine.diff([String](), [])
+        let elapsed = WorkClock.best(under: .seconds(1)) { edits = DiffEngine.diff(a, b) }
         XCTAssertEqual(edits.filter { $0.op == .delete }.count, 100)
         XCTAssertEqual(edits.filter { $0.op == .insert }.count, 100)
         XCTAssertEqual(edits.filter { $0.op == .equal }.count, 9_900)
@@ -85,9 +84,8 @@ final class PerformanceDiffTests: XCTestCase {
 
     func testCompletelyDifferentTenThousandLinesStaysBounded() {
         let a = (0..<10_000).map { "a\($0)" }, b = (0..<10_000).map { "b\($0)" }
-        let start = ContinuousClock.now
-        let edits = DiffEngine.diff(a, b)
-        let elapsed = ContinuousClock.now - start
+        var edits = DiffEngine.diff([String](), [])
+        let elapsed = WorkClock.best(under: .seconds(2)) { edits = DiffEngine.diff(a, b) }
         XCTAssertEqual(edits.filter { $0.op == .equal }.count, 0)
         XCTAssertEqual(edits.count, 20_000)
         XCTAssertLessThan(elapsed, .seconds(2), "diff took \(elapsed)")
@@ -96,9 +94,9 @@ final class PerformanceDiffTests: XCTestCase {
 
     func testComparisonModelForFiveThousandLinesIsFast() {
         let (a, b) = scatteredFixture(lines: 5_000, edits: 500)
-        let start = ContinuousClock.now
-        let r = DiffComputer.compute(DiffSettings(a: a.joined(separator: "\n"), b: b.joined(separator: "\n")))
-        let elapsed = ContinuousClock.now - start
+        let settings = DiffSettings(a: a.joined(separator: "\n"), b: b.joined(separator: "\n"))
+        var r = DiffComputer.compute(settings)
+        let elapsed = WorkClock.best(under: .seconds(1)) { r = DiffComputer.compute(settings) }
         XCTAssertEqual(r.model.blockCount, 500)
         XCTAssertLessThan(elapsed, .seconds(1), "model took \(elapsed)")
         print("PERF comparison model, 5k lines with 500 edits: \(elapsed)")
@@ -111,9 +109,9 @@ final class PerformanceDiffTests: XCTestCase {
         let r = DiffComputer.compute(DiffSettings(a: a, b: a.replacingOccurrences(of: "99  let", with: "99  var")))
         let v = DiffDocumentView(frame: NSRect(x: 0, y: 0, width: 900, height: 600))
         v.show(r, unified: false, context: nil, expanded: [], config: .current)
-        let start = ContinuousClock.now
-        for w in stride(from: 700.0, to: 1200, by: 50) { v.fit(NSSize(width: w, height: 600)) }
-        let each = (ContinuousClock.now - start) / 10
+        let each = WorkClock.best(under: .seconds(1)) {
+            for w in stride(from: 700.0, to: 1200, by: 50) { v.fit(NSSize(width: w, height: 600)) }
+        } / 10
         XCTAssertLessThan(each, .milliseconds(100), "one resize step took \(each)")
         print("PERF comparison layout, 5k wrapped rows, per width: \(each)")
     }

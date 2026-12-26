@@ -313,6 +313,8 @@ extension SmartBox {
                 if let size { options["length"] = .int(size) }
                 said = ", \(size ?? 20) characters"
                 noun = "Password"
+                if options["upper"] == .bool(false) { said += ", no capitals" }
+                if options["lower"] == .bool(false) { said += ", no small letters" }
                 if options["symbols"] == .bool(false) { said += ", no symbols" }
                 if options["digits"] == .bool(false) { said += ", no digits" }
             }

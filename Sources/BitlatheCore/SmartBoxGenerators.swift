@@ -204,6 +204,8 @@ extension SmartBox {
                 unmet.append(sentence.typed(c.at..<end))
                 i = max(end, i + 1); clause = nil
             }
+            // "a password without": the sentence is not finished.
+            guard s.polarity != .no || opened != words.count else { return nil }
             closeClause()
             guard s.thing != nil else { return nil }
             // A condition nobody can meet is only worth naming in something that is plainly a request.

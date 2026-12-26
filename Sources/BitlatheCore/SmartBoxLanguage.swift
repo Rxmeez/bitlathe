@@ -29,11 +29,16 @@ extension SmartBox {
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Understood {
         if let c = each(text, reading: { Command.chance($0, tools: tools) ?? reading(of: $0, tools: tools)?.command }) { return (c, nil) }
         // First, because a generator that knows nothing of "comma separated" would answer without it.
-        if let c = finished(text, tools: tools, reading: { Command.chance($0, tools: tools) ?? reading(of: $0, tools: tools)?.command ?? generated($0, tools: tools) }) { return (c, nil) }
+        if let c = finished(text, tools: tools, reading: { Command.chance($0, tools: tools) ?? making(of: $0, tools: tools)?.command }) { return (c, nil) }
         if let c = Command.chance(text, tools: tools) ?? Command.reckoned(text, tools: tools) ?? Command.sum(text, tools: tools) { return (c, nil) }
         if let c = column(in: text, tools: tools) { return (nil, c) }
         if let r = picked(text, tools: tools) { return r }
         if let c = curl(text, tools: tools) ?? permissions(text, tools: tools) { return (c, nil) }
+        return making(of: text, tools: tools) ?? (nil, nil)
+    }
+
+    /// The exact rules, and the one for things that are made with conditions: whichever took in more of what was said.
+    private static func making(of text: String, tools: [String: AnyTool]) -> Understood? {
         let r = reading(of: text, tools: tools)
         if let c = generated(text, tools: tools), let made = c.actions.first {
             // The rules for passwords and ids know fewer conditions, and other kinds to offer beside the answer.
@@ -42,7 +47,7 @@ extension SmartBox {
                 return (Command(name: known.name, actions: [made] + known.actions.dropFirst(), isExact: true), nil)
             }
         }
-        return r ?? (nil, nil)
+        return r
     }
 
     // MARK: - Word lists

@@ -695,6 +695,7 @@ final class SmartBoxModel {
             }
             let s = action.isComparison ? ToolSession(comparison: action) : ToolSession(tool: action.tool, input: input, options: options)
             if let second = action.secondaryInput { s.secondaryText = second }
+            if action.tool.id == SmartBox.wishesID { s.recordsHistory = false }
             session = s
             awaited = [:]
             follow(s)
@@ -863,6 +864,11 @@ final class SmartBoxModel {
         learn()
         if let step = action.then, let first = session {
             app.open(toolID: step.tool.id, input: first.outputText, options: step.options, answer: isCurrent ? chainSession : nil)
+            return
+        }
+        // Several answers in one have no screen of their own: the tool of the first opens.
+        if action.tool.id == SmartBox.wishesID {
+            if let id = action.options[SmartBox.opensKey]?.stringValue { app.open(toolID: id, input: nil) }
             return
         }
         // An earlier comparison would stand where the two texts are to go.

@@ -518,17 +518,18 @@ public enum SmartBox {
     }
 
     /// Credentials and keys that should be marked in the UI (and never leave the Mac).
-    public static func looksSecret(_ s: String) -> Bool {
+    /// Looks at the beginning of a long text; before anything is stored, at `all` of it.
+    public static func looksSecret(_ s: String, all: Bool = false) -> Bool {
         let patterns = [
             "-----BEGIN [A-Z ]*PRIVATE KEY-----", "(?i)authorization:\\s*(bearer|basic)\\s+\\S+", "\\bsk_(live|test)_[A-Za-z0-9]{6,}",
             "\\bgh[pousr]_[A-Za-z0-9]{20,}", "\\bAKIA[0-9A-Z]{16}\\b", "\\bxox[baprs]-[A-Za-z0-9-]{10,}",
-            "(?m)^\\s*(export\\s+)?[A-Z0-9_]*(PASS|PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)(_[A-Z0-9_]*)?\\s*=\\s*\\S",
+            "(?m)^[ \\t]*(export\\s+)?[A-Z0-9_]*(PASS|PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)(_[A-Z0-9_]*)?\\s*=\\s*\\S",
             "\\bASIA[0-9A-Z]{16}\\b", "\\bgithub_pat_\\w{40,}", "\\bglpat-[\\w-]{20,}", "\\brk_(live|test)_\\w{6,}", "\\bAIza[\\w-]{35}\\b", "\\bsk-(ant-|proj-)?[A-Za-z0-9][\\w-]{19,}", "\\bnpm_[A-Za-z0-9]{36}\\b", "\\bhf_[A-Za-z0-9]{30,}", "\\bwhsec_\\w{16,}",
             "(?i)\\b(password|passwd|secret|api[_-]?key|token)\\s*[=:]\\s*\\S{6,}", "^eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*$",
             // A quoted name, as in JSON: the quote stands between it and the colon. "string" is a description, not a password.
             "(?i)[\"'][\\w-]*(password|passwd|secret|api[_-]?key|token|private[_-]?key)[\"']\\s*:\\s*[\"'][^\"'\\s]{7,}[\"']",
         ]
-        let sample = String(s.prefix(16_384))
+        let sample = all ? s : String(s.prefix(16_384))
         return patterns.contains { sample.range(of: $0, options: .regularExpression) != nil }
     }
 }

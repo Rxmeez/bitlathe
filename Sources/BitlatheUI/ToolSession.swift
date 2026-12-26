@@ -336,12 +336,23 @@ public final class ToolSession: Identifiable {
         var opts = options
         if tool.io.dualInput, !secondaryText.isEmpty, secondaryText.utf8.count < Self.longestSecondInHistory { opts[Self.secondInHistory] = .string(secondaryText) }
         let kept = opts
-        unsaved = { try? await DataStore.shared.addHistory(toolID: toolID, input: s, options: kept) }
+        let tool = tool
+        unsaved = {
+            guard Self.mayKeep(s, options: kept, of: tool) else { return }
+            try? await DataStore.shared.addHistory(toolID: toolID, input: s, options: kept)
+        }
         historyTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             guard !Task.isCancelled else { return }
             await self?.saveHistory()
         }
+    }
+
+    /// The history is a plain file: a text with a key or a password in it is not written there. A tool made for secrets
+    /// keeps no history at all unless it was switched on for it, and then it keeps what it is given.
+    nonisolated static func mayKeep(_ input: String, options: OptionValues, of tool: AnyTool) -> Bool {
+        guard tool.historyEnabledByDefault else { return true }
+        return !SmartBox.looksSecret(input, all: true) && !options.values.contains { SmartBox.looksSecret($0.stringValue ?? "", all: true) }
     }
 
     /// The latest run, on its way to the history. It waits two seconds, so that half-typed text is not kept.

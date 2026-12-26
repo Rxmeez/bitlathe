@@ -208,8 +208,12 @@ struct HistorySettings: View {
                 Text("Suggestions go back to detection order. Your history is kept.")
             }
             ClipboardSettingsSection() // clipboard: opt-in capture, privacy note, exclude list
-            Section("Tools that never record history") {
+            Section {
                 ToolChoices(chosen: $s.historyDisabledTools, counted: "not recorded")
+            } header: {
+                Text("Tools that never record history")
+            } footer: {
+                SettingsFooter("Text that looks like it holds a password or a key is not recorded by the other tools either.")
             }
         }
         .formStyle(.grouped)

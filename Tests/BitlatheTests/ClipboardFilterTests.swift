@@ -58,4 +58,10 @@ final class ClipboardFilterTests: XCTestCase {
         // A concealed item from an excluded app is dropped without its text mattering.
         XCTAssertEqual(eval("{\"a\":1}", app: "com.1password.1password", types: plain + ["org.nspasteboard.ConcealedType"]), .skip(.privateType))
     }
+
+    func testKeysAndPasswordsAreNotKept() {
+        XCTAssertEqual(eval("APP_ENV=production\nDB_PASSWORD=hunter2hunter2\nPORT=8080"), .skip(.secret))
+        XCTAssertEqual(eval(#"{"user":"ann","password":"hunter2hunter2"}"#), .skip(.secret))
+        XCTAssertTrue(eval(#"{"user":"ann","age":36}"#).isKept)
+    }
 }

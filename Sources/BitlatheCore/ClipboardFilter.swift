@@ -14,7 +14,7 @@ public enum ClipboardFilter {
     ]
 
     public enum Skip: Sendable, Equatable {
-        case privateType, excludedApp, notText, empty, tooLarge, notDeveloperFormat
+        case privateType, excludedApp, notText, empty, tooLarge, secret, notDeveloperFormat
     }
 
     public enum Decision: Sendable, Equatable {
@@ -37,6 +37,9 @@ public enum ClipboardFilter {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return .skip(.empty) }
         let report = DetectionEngine.detect(text, tools: tools, minimumConfidence: minimumConfidence)
         guard let best = report.best else { return .skip(.notDeveloperFormat) }
+        // Not every program says that what it copies is secret; a key or a password can be told by its looks. A JWT is one of
+        // the formats this history is for, and switching it on says so.
+        if best.tool.id != "jwt.debug", SmartBox.looksSecret(text, all: true) { return .skip(.secret) }
         return .keep(toolID: best.tool.id, reason: best.score.reason)
     }
 }

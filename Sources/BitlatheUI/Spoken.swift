@@ -12,6 +12,8 @@ public enum Spoken {
         if let session, session.tool.historyEnabledByDefault == false || SmartBox.looksSecret(session.inputText) || SmartBox.looksSecret(session.outputText) {
             return "\(title). Contains a secret"
         }
+        // A password just made is nobody else's to hear.
+        if session?.tool.id == "random.string" { return title }
         let text = session?.copyPayload?.text?.tellingLine ?? ""
         let fact = session?.output?.metadata.first { !$0.isHeading }.map { "\($0.label): \($0.value)" } ?? ""
         let line = text.isEmpty ? fact : text

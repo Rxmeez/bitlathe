@@ -196,6 +196,8 @@ public enum SmartBox {
                 let fits = inside.kind == .data && inside.confidence >= wrapped.minimum && (wrapped.only?.contains(inside.formatKey) ?? true)
                 // A block of Swift on its own: nothing to open it with, but it is that Swift and not a Markdown page.
                 guard fits || (inside.kind == .words && wrapped.place == "in a code block" && trimmed.hasPrefix("```") && Detect.shape(wrapped.inner) != nil) else { continue }
+                // {"a":1, is an object that is not finished: its comma is part of it, not something put after it.
+                if inside.formatName.hasSuffix("with a mistake"), wrapped.place.hasPrefix("without the ") { continue }
                 let already = inside.actions.contains { $0.inputOverride != nil }
                 for i in inside.actions.indices where inside.actions[i].inputOverride == nil {
                     if !inside.actions[i].opensTool { inside.actions[i].inputOverride = wrapped.inner }
@@ -521,6 +523,8 @@ public enum SmartBox {
             "(?m)^\\s*(export\\s+)?[A-Z0-9_]*(PASS|PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_KEY|ACCESS_KEY)(_[A-Z0-9_]*)?\\s*=\\s*\\S",
             "\\bASIA[0-9A-Z]{16}\\b", "\\bgithub_pat_\\w{40,}", "\\bglpat-[\\w-]{20,}", "\\brk_(live|test)_\\w{6,}", "\\bAIza[\\w-]{35}\\b", "\\bsk-(ant-|proj-)?[A-Za-z0-9][\\w-]{19,}", "\\bnpm_[A-Za-z0-9]{36}\\b", "\\bhf_[A-Za-z0-9]{30,}", "\\bwhsec_\\w{16,}",
             "(?i)\\b(password|passwd|secret|api[_-]?key|token)\\s*[=:]\\s*\\S{6,}", "^eyJ[\\w-]+\\.eyJ[\\w-]+\\.[\\w-]*$",
+            // A quoted name, as in JSON: the quote stands between it and the colon. "string" is a description, not a password.
+            "(?i)[\"'][\\w-]*(password|passwd|secret|api[_-]?key|token|private[_-]?key)[\"']\\s*:\\s*[\"'][^\"'\\s]{7,}[\"']",
         ]
         let sample = String(s.prefix(16_384))
         return patterns.contains { sample.range(of: $0, options: .regularExpression) != nil }

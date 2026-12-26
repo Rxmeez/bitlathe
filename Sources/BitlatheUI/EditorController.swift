@@ -36,7 +36,7 @@ public final class EditorController {
 
     public func setSelectedRanges(_ ranges: [NSRange]) {
         guard let tv = textView else { return }
-        let length = (tv.string as NSString).length
+        let length = tv.length
         let valid = ranges.filter { NSMaxRange($0) <= length }
         guard !valid.isEmpty else { return }
         tv.setSelectedRanges(valid.map { NSValue(range: $0) }, affinity: .downstream, stillSelecting: false)
@@ -62,6 +62,9 @@ public final class EditorController {
 
     /// Whether `view` is this editor's text, to tell whose the keyboard or a click is.
     public func owns(_ view: NSResponder?) -> Bool { view != nil && view === textView }
+
+    /// Someone is writing a text of several lines here, so Tab belongs to the text.
+    public var isWriting: Bool { textView?.takesTab ?? false }
 
     public var isFocused: Bool { textView.map { $0.window?.firstResponder === $0 } ?? false }
 

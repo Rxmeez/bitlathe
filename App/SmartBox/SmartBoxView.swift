@@ -42,7 +42,9 @@ struct SmartBoxView: View {
                 clearAt = isClear ? .now + .seconds(old == .home ? Motion.travel * 0.7 : Motion.leave) : nil
             }
         }
+        .environment(\.tabStops, model.tabStops)
         .background(surface)
+        .background(SpokenAnswer(model: model))
         .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor)))
         .focusedSceneValue(\.toolSession, model.resultSession)
         .focusedSceneValue(\.smartBox, model)
@@ -60,6 +62,7 @@ struct SmartBoxView: View {
         }
         // Going away and straight back, the old screen is gone only after the new one has arrived.
         .onDisappear {
+            model.tabStops.drop()
             guard model.editorOnScreen === editor else { return }
             model.replaceInEditor = nil; model.isUndoing = nil
         }

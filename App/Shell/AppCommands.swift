@@ -56,8 +56,8 @@ struct AppCommand: Identifiable {
         case .scratchpad:
             AppCommand(id: id, title: "Scratchpad", symbol: "square.and.pencil", keys: Keys(key: "p", modifiers: [.command, .option]), words: "notes editor window") { openWindow(id: ScratchpadWindow.id) }
         case .inspector:
-            AppCommand(id: id, title: model.showInspector ? "Hide Options and History" : "Show Options and History", symbol: "sidebar.trailing", keys: Keys(key: "i", modifiers: [.command, .option]),
-                       words: "inspector toggle", isEnabled: model.inspectable) { model.showInspector.toggle() }
+            AppCommand(id: id, title: model.inspectorIsShown ? "Hide Options and History" : "Show Options and History", symbol: "sidebar.trailing", keys: Keys(key: "i", modifiers: [.command, .option]),
+                       words: "inspector toggle", isEnabled: model.inspectable) { model.toggleInspector() }
         case .sidebar:
             // The View menu has this from the system, with the same key.
             AppCommand(id: id, title: "Toggle Sidebar", symbol: "sidebar.leading", keys: Keys(key: "s", modifiers: [.command, .control]), words: "show hide tools list") {
@@ -70,7 +70,7 @@ struct AppCommand: Identifiable {
         case .actualSize:
             AppCommand(id: id, title: "Actual Size", symbol: "1.magnifyingglass", keys: Keys(key: "0"), words: "zoom reset normal text") { Settings.shared.resetZoom() }
         case .welcome:
-            AppCommand(id: id, title: "Show Welcome…", symbol: "hand.wave", words: "onboarding introduction tour") { OnboardingController.shared.isPresented = true }
+            AppCommand(id: id, title: "Show Welcome…", symbol: "hand.wave", words: "onboarding introduction tour") { OnboardingController.shared.present(in: model) }
         case .help:
             AppCommand(id: id, title: "Bitlathe Help", symbol: "questionmark.circle", words: "manual documentation readme") {
                 if let u = URL(string: "https://github.com/bitlathe/bitlathe#readme") { NSWorkspace.shared.open(u) }

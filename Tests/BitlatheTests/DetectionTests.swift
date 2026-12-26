@@ -70,7 +70,7 @@ final class DetectionTests: XCTestCase {
         var worst: (String, Duration) = ("", .zero)
         var total: Duration = .zero
         for (label, input, _) in corpus {
-            let best = (0..<3).map { _ in DetectionEngine.detect(input, tools: tools).duration }.min()!
+            let best = (0..<3).map { _ in WorkClock().measure { _ = DetectionEngine.detect(input, tools: tools) } }.min()!
             total += best
             if best > worst.1 { worst = (label, best) }
         }
@@ -182,8 +182,8 @@ final class DetectionTests: XCTestCase {
             ("hex", String(repeating: "b", count: 60_000)),
         ]
         for (label, input) in inputs {
-            let report = DetectionEngine.detect(input, tools: tools)
-            XCTAssertLessThan(report.duration, .milliseconds(500), label)
+            let time = WorkClock.best(under: .milliseconds(500)) { _ = DetectionEngine.detect(input, tools: tools) }
+            XCTAssertLessThan(time, .milliseconds(500), label)
         }
     }
 

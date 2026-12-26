@@ -21,6 +21,10 @@ Tool screens that look like the home page, and wrong results put right.
 - **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
 - **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
 - **`03/04/2026` can be two dates.** Your Mac's region decides which comes first, the answer says how the date was read, and the other reading is the next choice (`⌘2`).
+- **Find.** `⌘F`, `⌘G` and `⇧⌘G` search the text on screen, in answers, sources, tools, comparisons and pages, however large.
+- **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
+- **VoiceOver says the answer** once you pause: its title and first line, or only that it holds a secret. It also says the row the arrows move to, in `⌘K` and among the choices.
+- **Increase Contrast** gives darker text, and borders to fields and to what is chosen.
 
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
@@ -45,6 +49,9 @@ Tool screens that look like the home page, and wrong results put right.
 - **A number that can be read two ways is offered both ways:** `hex of 101 in binary` lists "101 read as hex" and "101 read as binary".
 - **Keys are named.** An AWS access key ID is called that, with a fingerprint and a comparison before anything else.
 - **`bl` keeps every byte where bytes count.** Hashes, checksums, Base64 and its relatives, hex, compression, AES and the String Inspector include the newline that `echo` adds, as `shasum` does. `--out` writes the rows of a tool that answers in rows, and an option that should be a number and is none is refused.
+- **`Tab` moves to Copy, the options and the rest**, and back to the text. It indents only in a source of several lines that you are writing in. `⌃Tab` always moves.
+- **In a small window the inspector makes room** for the tool, so nothing is cut off.
+- **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
@@ -61,6 +68,11 @@ Tool screens that look like the home page, and wrong results put right.
 - **.env** references see the line above them, and Compose output keeps its dollars. **JSON to types** writes Python that imports, and names each language accepts. **PHP** keys `1` and `01` stay apart. **Gzip** files joined together all come out.
 - **Read as written:** `1.000,5 MB`, exact byte counts, mail headers in any charset, and accents in PDF417 and Aztec codes.
 - **Cron** runs in both hours when the clocks go back, says when a schedule never runs, and says that six fields begin with seconds.
+- A file that is one very long line, such as minified JSON, no longer holds up the window. 5 MB opens.
+- `Tab` no longer adds spaces to an answer.
+- `Esc` closes the welcome, `Return` presses the button of the Quick Panel when it has no answer, and the Window menu lists Scratchpad once.
+- The Quick Panel says what is wrong with JSON that ends in a comma. Settings opens from the menu bar icon on every macOS.
+- A folded pipeline step shows more of its result than a bracket.
 
 ### Good to know
 

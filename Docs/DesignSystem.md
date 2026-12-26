@@ -186,8 +186,33 @@ The map of changes on the right shows only when the texts do not fit the window.
 ## Layout
 Three columns: sidebar (220–300 pt) → tool → inspector (260–360 pt, optional).
 Minimum window 900 × 600; every tool works there with nothing cut off.
+When both side columns would leave the tool less than `Layout.workMin`, the
+inspector is put away until there is room; asked for by name, it comes and the
+sidebar goes.
 
 ## Accessibility
 Every control has a label and hint. Keyboard focus order follows the visual
-order, and starts in the source. Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. All
+order, and starts in the source.
+
+**Tab** has one rule. It moves the focus: from the text to Copy, then to the
+options and what else can be done, and back to the text (⇧Tab the other way;
+`tabStop`). Space or Return presses, Esc goes back to the text, and anything else
+typed goes to the text. Only in a source of several lines that someone has typed
+or clicked into since it got its text is Tab a character of the text: it indents,
+⇧Tab takes the indent away. ⌃Tab moves the focus from there as well. In a list of
+choices Tab goes to the next one, and in the box it takes a completion.
+
+**Find** (⌘F, ⌘G, ⇧⌘G) opens the standard find bar over the text on screen: the
+one with the keyboard, or the largest when that is a single line. Views with a text
+of their own take part through `SearchableView`. ⌘E is the source, not "Use
+Selection for Find", which is in the menu without a key.
+
+**VoiceOver** is told of what appears by itself (`announces(at:)`): the title of an
+answer and the line it begins with, once the typing pauses, never at each key; of a
+secret only that it is one. The row the arrows move to, in ⌘K, among the choices and
+the completions, is said at once (`Announcement.post`).
+
+Contrast ≥ 4.5:1 for text, ≥ 3:1 for UI. With **Increase Contrast** the tokens in
+`Palette` go to 7:1 for text, and what only a tone tells apart (a field, the chosen
+row) gets a border: `contrastEdge(_:if:)`. All
 signals have text or icon. Icons are SF Symbols: no emoji in facts or labels.

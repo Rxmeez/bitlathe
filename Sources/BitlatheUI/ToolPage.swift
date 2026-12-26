@@ -283,6 +283,10 @@ private struct PageBar<Extras: View>: View {
                 WarningNote(output.warnings).padding(.bottom, Space.md)
             }
         }
+        .announces(at: session.runCount) {
+            guard session.runCount > 0, session.output != nil || session.mistake != nil, session.layout == .generator || !session.inputPayload.isEmpty else { return nil }
+            return Spoken.answer(name, session)
+        }
         .onChange(of: showsOptions, initial: true) { session.hasOptionRow = showsOptions }
     }
 
@@ -304,20 +308,21 @@ private struct PageBar<Extras: View>: View {
                 extras
                 if showsVariants, !isOriginal, !isOwnScreen { ResultVariants(session: session).padding(.trailing, Space.xs) }
                 if session.layout == .document, !session.isReadInPlace {
-                    OriginalToggle(isOn: isOriginal) { session.toggleSource() }.disabled(session.output == nil || session.error != nil)
+                    OriginalToggle(isOn: isOriginal) { session.toggleSource() }.tabStop("original", order: 1, label: "Original").disabled(session.output == nil || session.error != nil)
                 }
                 if ToolLayout.isRandom(session.tool, options: session.options, input: session.inputText) {
-                    QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { session.again() }
+                    QuietIconButton("New ones", symbol: "arrow.clockwise", help: "Make new ones (⌘R)") { session.again() }.tabStop("again", order: 2, label: "New ones")
                 }
                 if session.labels.reversal != nil {
                     QuietIconButton("Turn the conversion round", symbol: "arrow.up.arrow.down", help: "Turn round: use the result as the source (⇧⌘↩)") {
                         withAnimation(Motion.animation(Motion.normal)) { session.swapInputOutput() }
                     }
+                    .tabStop("turn", order: 3, label: "Turn the conversion round")
                     .disabled(session.copyPayload == nil)
                 }
-                ToolMenu(session: session)
+                ToolMenu(session: session).tabStop("more", order: 4, label: "More")
             }
-            CopyAnswerButton(session: session, title: style.copyTitle ?? copyTitle, action: style.copy).padding(.leading, Space.xs)
+            CopyAnswerButton(session: session, title: style.copyTitle ?? copyTitle, action: style.copy).tabStop("copy", order: 0, label: style.copyTitle ?? copyTitle).padding(.leading, Space.xs)
         }
     }
 

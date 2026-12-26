@@ -104,6 +104,7 @@ public struct CodeEditor: NSViewRepresentable {
         let storage = NSTextStorage()
         let layout = NSLayoutManager()
         layout.allowsNonContiguousLayout = true
+        layout.typesetter = LongLineTypesetter()
         layout.delegate = context.coordinator
         storage.addLayoutManager(layout)
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -115,8 +116,6 @@ public struct CodeEditor: NSViewRepresentable {
         tv.delegate = context.coordinator
         tv.isRichText = false
         tv.allowsUndo = true
-        tv.usesFindBar = true
-        tv.isIncrementalSearchingEnabled = true
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticTextReplacementEnabled = false
@@ -143,6 +142,7 @@ public struct CodeEditor: NSViewRepresentable {
 
         context.coordinator.textView = tv
         context.coordinator.copyAnswer = context.environment.copyAnswer
+        context.coordinator.tabStops = context.environment.tabStops
         controller?.textView = tv
         context.coordinator.ruler = ruler
         context.coordinator.apply(self, initial: true)
@@ -160,6 +160,7 @@ public struct CodeEditor: NSViewRepresentable {
     public func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         context.coordinator.copyAnswer = context.environment.copyAnswer
+        context.coordinator.tabStops = context.environment.tabStops
         controller?.textView = context.coordinator.textView
         context.coordinator.apply(self, initial: false)
         scroll.rulersVisible = config.lineNumbers
@@ -169,6 +170,7 @@ public struct CodeEditor: NSViewRepresentable {
     public final class Coordinator: NSObject, NSTextViewDelegate, NSLayoutManagerDelegate {
         var parent: CodeEditor
         var copyAnswer: (@MainActor () -> Void)?
+        weak var tabStops: TabStops?
         /// How far text moves up to sit in the middle of its taller line.
         nonisolated(unsafe) private var baselineLift: CGFloat = 0
         private var lastHeight: CGFloat = 0
@@ -210,14 +212,18 @@ public struct CodeEditor: NSViewRepresentable {
             defer { if p.config.staysAtTop { holdAtTop() } }
             let configChanged = lastConfig?.typesetting != p.config.typesetting
             if configChanged || initial {
-                tv.font = p.config.font
-                tv.backgroundColor = NSColor(hex: colors.background)
-                tv.enclosingScrollView?.backgroundColor = tv.backgroundColor
-                tv.insertionPointColor = NSColor(hex: colors.text)
-                tv.textColor = NSColor(hex: colors.text)
+                // Each of these makes the text lay itself out again, changed or not. In a line of a megabyte that is a
+                // second's work, and going from a column to the full width of the window changes none of them.
+                if tv.font != p.config.font { tv.font = p.config.font }
+                let background = NSColor(hex: colors.background), ink = NSColor(hex: colors.text)
+                if tv.backgroundColor != background { tv.backgroundColor = background }
+                tv.enclosingScrollView?.backgroundColor = background
+                tv.insertionPointColor = ink
+                if tv.textColor != ink { tv.textColor = ink }
                 tv.currentLineColor = NSColor(hex: colors.currentLine)
-                tv.layoutManager?.showsInvisibleCharacters = p.config.invisibles
-                tv.defaultParagraphStyle = Self.paragraphStyle(font: p.config.font, tabWidth: p.config.tabWidth)
+                if tv.layoutManager?.showsInvisibleCharacters != p.config.invisibles { tv.layoutManager?.showsInvisibleCharacters = p.config.invisibles }
+                let paragraph = Self.paragraphStyle(font: p.config.font, tabWidth: p.config.tabWidth), isNewParagraph = tv.defaultParagraphStyle != paragraph
+                if isNewParagraph { tv.defaultParagraphStyle = paragraph }
                 tv.typingAttributes = [.font: p.config.font, .foregroundColor: NSColor(hex: colors.text), .paragraphStyle: tv.defaultParagraphStyle!]
                 let font = p.config.font
                 baselineLift = (Self.lineHeight(font) - tv.layoutManager!.defaultLineHeight(for: font)) / 2
@@ -226,24 +232,29 @@ public struct CodeEditor: NSViewRepresentable {
                 ruler?.update(font: p.config.font, colors: colors)
                 // The font reaches the text that is already there; its line spacing has to be told. Lines set for a
                 // larger font sat too low, and in a strip one line high their lower half was cut off.
-                if let storage = tv.textStorage, storage.length > 0 {
+                if isNewParagraph, let storage = tv.textStorage, storage.length > 0 {
                     storage.addAttribute(.paragraphStyle, value: tv.defaultParagraphStyle!, range: NSRange(location: 0, length: storage.length))
                 }
             }
             lastConfig = p.config
 
-            if tv.string != p.text {
+            if !holds(p.text) {
                 // Text that arrives from outside (a paste, a sample, the result put back in) leaves the caret at its end,
                 // ready to go on typing. An edit made elsewhere keeps the caret where it was.
-                let old = tv.selectedRange(), oldLen = (tv.string as NSString).length
+                let old = tv.selectedRange(), oldLen = tv.length
                 let wasAtEnd = old.location >= oldLen || abs((p.text as NSString).length - oldLen) > 1
+                tv.isBeingWritten = false
+                tv.searchedTextWillChange()
                 tv.textStorage?.setAttributedString(NSAttributedString(string: p.text, attributes: tv.typingAttributes))
+                held = p.text
+                isPlain = true
                 ruler?.invalidateLineIndex()
                 if p.config.wrap, let clip = tv.enclosingScrollView?.contentView, clip.bounds.origin.x != -clip.contentInsets.left {
                     clip.scroll(to: NSPoint(x: -clip.contentInsets.left, y: clip.bounds.origin.y))
                 }
                 let newLen = (p.text as NSString).length
-                let caret = NSRange(location: p.isEditable ? (wasAtEnd ? newLen : min(old.location, newLen)) : 0, length: 0)
+                // The caret at the end of a very long text would have all of it laid out, just to be drawn there.
+                let caret = NSRange(location: p.isEditable && newLen <= Highlighter.sizeLimit ? (wasAtEnd ? newLen : min(old.location, newLen)) : 0, length: 0)
                 tv.setSelectedRange(caret)
                 highlightNow()
                 measure()
@@ -265,11 +276,18 @@ public struct CodeEditor: NSViewRepresentable {
             if let sel = p.selection?.wrappedValue {
                 let asked = sel != seenSelection && sel != sentSelection
                 seenSelection = sel
-                if asked, sel != tv.selectedRange(), NSMaxRange(sel) <= (tv.string as NSString).length { tv.setSelectedRange(sel) }
+                if asked, sel != tv.selectedRange(), NSMaxRange(sel) <= tv.length { tv.setSelectedRange(sel) }
             }
             applyAnnotations(p)
             ruler?.needsDisplay = true
         }
+
+        /// The text in the view, as Swift has it. Asking the view would copy all of it, and comparing that copy goes
+        /// character by character.
+        private var held = ""
+        private func holds(_ text: String) -> Bool { held.utf8.count == text.utf8.count && held == text && tv(has: held) }
+        /// Something changed the text without telling: it has another length.
+        private func tv(has text: String) -> Bool { textView?.length == text.utf16.count }
 
         /// A new text is read from its start. The panes settle and the keyboard arrives just after it does, and either
         /// would scroll to the caret at the end, so for a moment the editor goes back to the top.
@@ -340,7 +358,7 @@ public struct CodeEditor: NSViewRepresentable {
         /// that grows stops growing well before that.
         func measure() {
             guard let onHeight = parent.onHeight, let tv = textView, let lm = tv.layoutManager, let tc = tv.textContainer, tv.frame.width > 1 else { return }
-            let length = (tv.string as NSString).length
+            let length = tv.length
             var height = Self.lineHeight(parent.config.font)
             if length > 20_000 { height = 10_000 } else if length > 0 {
                 lm.ensureLayout(for: tc)
@@ -395,11 +413,15 @@ public struct CodeEditor: NSViewRepresentable {
         func highlightNow() {
             guard let tv = textView, let storage = tv.textStorage else { return }
             let top = tv.enclosingScrollView?.contentView.bounds.origin.y ?? 0
+            // A long text has one colour of its own, and those of its words only where it is seen.
+            let ink = colors.text, isLong = storage.length > Highlighter.sizeLimit
+            if isLong, isPlain, inkUsed == ink { painted.isEmpty ? () : unpaint(tv); paintSoon(); return }
+            isPlain = isLong
+            inkUsed = ink
             storage.beginEditing()
             Highlighter.highlight(storage, language: parent.language, colors: colors)
             storage.endEditing()
-            if !painted.isEmpty { tv.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: storage.length)) }
-            painted = []
+            unpaint(tv)
             paintSoon()
             // New colours make the text lay itself out again. Until it has, the view is short, and a long text that is
             // scrolled down would jump.
@@ -410,6 +432,14 @@ public struct CodeEditor: NSViewRepresentable {
             clip.scroll(to: NSPoint(x: clip.bounds.origin.x, y: top))
             scroll.reflectScrolledClipView(clip)
         }
+
+        private func unpaint(_ tv: EditorTextView) {
+            if !painted.isEmpty { tv.layoutManager?.removeTemporaryAttribute(.foregroundColor, forCharacterRange: NSRange(location: 0, length: tv.length)) }
+            painted = []
+        }
+        /// All of a long text has its one colour already, and which.
+        private var isPlain = false
+        private var inkUsed: UInt32?
 
         /// The parts of a very long text that have their colours. Colouring all of it at once would hold up the paste, so
         /// it is done for what is on screen, as it comes into view.
@@ -464,9 +494,12 @@ public struct CodeEditor: NSViewRepresentable {
             }
         }
 
+        private var hasMarks = false
         func applyAnnotations(_ p: CodeEditor) {
             guard let tv = textView, let lm = tv.layoutManager else { return }
-            let len = (tv.string as NSString).length
+            let len = tv.length
+            if p.annotations.isEmpty, p.error == nil, !hasMarks { return }
+            hasMarks = !p.annotations.isEmpty || p.error != nil
             lm.removeTemporaryAttribute(.underlineStyle, forCharacterRange: NSRange(location: 0, length: len))
             lm.removeTemporaryAttribute(.underlineColor, forCharacterRange: NSRange(location: 0, length: len))
             lm.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: len))
@@ -509,7 +542,11 @@ public struct CodeEditor: NSViewRepresentable {
             ruler?.invalidateLineIndex()
             measure()
             updateScroller()
-            parent.text = tv.string
+            // A text view's string is AppKit's, and everything that looks at one of those goes through it a unit at a time.
+            var text = tv.longPaste.flatMap { $0.utf16.count == tv.length ? $0 : nil } ?? tv.string
+            text.makeContiguousUTF8()
+            held = text
+            parent.text = text
             scheduleHighlight()
         }
 
@@ -552,13 +589,37 @@ extension CodeEditor {
     }
 }
 
+// MARK: - Long lines
+
+/// A paragraph is always laid out whole, and a file of minified JSON is one paragraph: showing its first screen took as
+/// long as laying out five megabytes. Here such a line is laid out in pieces. All that shows is that a line of text now and
+/// then ends a few characters early, once in a thousand lines or more.
+final class LongLineTypesetter: NSATSTypesetter {
+    static let piece = 128 * 1024
+
+    override func setParagraphGlyphRange(_ range: NSRange, separatorGlyphRange: NSRange) {
+        guard range.length > Self.piece * 2 else { return super.setParagraphGlyphRange(range, separatorGlyphRange: separatorGlyphRange) }
+        var end = range.location + Self.piece
+        // Not in the middle of a character.
+        if let text = attributedString?.string as NSString?, let lm = layoutManager {
+            let at = lm.characterIndexForGlyph(at: end)
+            if at > 0, at < text.length { end = max(range.location + 1, lm.glyphIndexForCharacter(at: text.rangeOfComposedCharacterSequence(at: at).location)) }
+        }
+        super.setParagraphGlyphRange(NSRange(location: range.location, length: end - range.location), separatorGlyphRange: NSRange(location: end, length: 0))
+    }
+}
+
 // MARK: - NSTextView subclass
 
 public final class EditorTextView: NSTextView {
     weak var coordinator: CodeEditor.Coordinator?
-    var placeholder = "" { didSet { needsDisplay = true } }
+    var placeholder = "" { didSet { if placeholder != oldValue { needsDisplay = true } } }
+    var length: Int { textStorage?.length ?? 0 }
     var highlightCurrentLine = true
     var currentLineColor = NSColor.clear
+    /// The find bar, once it has been asked for.
+    var search: TextSearch?
+    var searchClient: EditorSearchClient?
 
     override public var acceptsFirstResponder: Bool { true }
 
@@ -595,6 +656,7 @@ public final class EditorTextView: NSTextView {
             lineRect.fill()
         }
         super.draw(dirtyRect)
+        if isSearched { search?.drawMatches(in: shownCharacters) }
         if string.isEmpty, !placeholder.isEmpty {
             let attrs: [NSAttributedString.Key: Any] = [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor(Palette.placeholder)]
             let size = (placeholder as NSString).size(withAttributes: attrs)
@@ -602,6 +664,17 @@ public final class EditorTextView: NSTextView {
             let origin = NSPoint(x: textContainerInset.width + 5, y: textContainerInset.height + (lineHeight - size.height) / 2)
             (placeholder as NSString).draw(at: origin, withAttributes: attrs)
         }
+    }
+
+    // Services and other apps' menus use the same action.
+    override public func performTextFinderAction(_ sender: Any?) {
+        if let action = NSTextFinder.Action(rawValue: (sender as? NSValidatedUserInterfaceItem)?.tag ?? 0) { find(action) }
+    }
+
+    override public func shouldChangeText(inRanges ranges: [NSValue], replacementStrings: [String]?) -> Bool {
+        let may = super.shouldChangeText(inRanges: ranges, replacementStrings: replacementStrings)
+        if may { searchedTextWillChange() }
+        return may
     }
 
     override public func becomeFirstResponder() -> Bool {
@@ -618,8 +691,30 @@ public final class EditorTextView: NSTextView {
         let string = Clipboard.string
         if let string, let onPaste = coordinator?.parent.onPaste { onPaste(string) }
         guard isEditable else { return }
+        if let string, string.utf8.count > Highlighter.sizeLimit { return pasteLong(string) }
         // Screenshot launches have their own clipboard, which the system's paste knows nothing about.
         if StorePaths.isHarnessLaunch, let string { insertText(string, replacementRange: selectedRange()) } else { pasteAsPlainText(sender) }
+    }
+
+    /// A very long text is read from where it begins. The caret at its end would have all of it laid out first.
+    private func pasteLong(_ text: String) {
+        let range = selectedRange()
+        guard shouldChangeText(in: range, replacementString: text) else { return }
+        longPaste = text
+        textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: text, attributes: typingAttributes))
+        setSelectedRange(NSRange(location: range.location, length: 0))
+        didChangeText()
+        longPaste = nil
+        updateInsertionPointStateAndRestartTimer(true)
+        scrollRangeToVisible(selectedRange())
+    }
+
+    /// The text of a long paste, while it goes in.
+    private(set) var longPaste: String?
+
+    /// While it does the caret stands at its end for a moment, and is not to be drawn there.
+    override public func updateInsertionPointStateAndRestartTimer(_ restart: Bool) {
+        if longPaste == nil { super.updateInsertionPointStateAndRestartTimer(restart) }
     }
 
     /// ⌘C with nothing selected would do nothing at all. In a tool it copies the answer.
@@ -644,10 +739,65 @@ public final class EditorTextView: NSTextView {
         return super.performDragOperation(sender)
     }
 
-    // Keep tab key inserting spaces according to the tab width.
+    // MARK: Tab
+
+    /// Typed or clicked into since the text got here. Until then an editor only has the keyboard because it is the main
+    /// thing on the screen, and Tab means "on to the next control".
+    var isBeingWritten = false
+
+    /// The one rule for Tab in the app: it is a character of the text only in a source of several lines that someone is
+    /// writing. Everywhere else it moves the focus, and ⌃Tab always does.
+    var takesTab: Bool { isEditable && coordinator?.parent.onEdit == nil && isBeingWritten && (textStorage?.mutableString.range(of: "\n").location ?? NSNotFound) != NSNotFound }
+
+    override public func keyDown(with event: NSEvent) {
+        let flags = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        if event.keyCode == 48, flags.contains(.control), flags.subtracting([.control, .shift]).isEmpty { moveFocus(back: flags.contains(.shift)); return }
+        // Letters, Return and the two deletes; arrows and Esc only look around.
+        let c = event.charactersIgnoringModifiers?.unicodeScalars.first?.value ?? 0
+        if event.keyCode != 48, event.keyCode != 53, !flags.contains(.command), !(0xF700...0xF8FF).contains(c) || event.keyCode == 117 { isBeingWritten = true }
+        super.keyDown(with: event)
+    }
+
+    override public func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        isBeingWritten = true
+    }
+
+    private func moveFocus(back: Bool) {
+        isBeingWritten = false
+        if let window, coordinator?.tabStops?.move(back ? -1 : 1, in: window) == true { return }
+        if back { window?.selectPreviousKeyView(self) } else { window?.selectNextKeyView(self) }
+    }
+
     override public func insertTab(_ sender: Any?) {
+        guard takesTab else { return moveFocus(back: false) }
+        let width = coordinator?.parent.config.tabWidth ?? 4, indent = String(repeating: " ", count: width)
+        // With lines selected they all move in; with less than that it goes where the caret is.
+        guard (string as NSString).substring(with: selectedRange()).hasNewline else { return insertText(indent, replacementRange: selectedRange()) }
+        changeLines { $0.isEmpty ? $0 : indent + $0 }
+    }
+
+    override public func insertBacktab(_ sender: Any?) {
+        guard takesTab else { return moveFocus(back: true) }
         let width = coordinator?.parent.config.tabWidth ?? 4
-        insertText(String(repeating: " ", count: width), replacementRange: selectedRange())
+        changeLines { line in
+            if line.hasPrefix("\t") { return String(line.dropFirst()) }
+            return String(line.dropFirst(min(width, line.prefix { $0 == " " }.count)))
+        }
+    }
+
+    /// Changes each line the selection touches, as one step to undo.
+    private func changeLines(_ change: (String) -> String) {
+        let text = string as NSString, selected = selectedRange()
+        var range = text.lineRange(for: selected)
+        if range.length > 0, text.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
+        let old = text.substring(with: range), new = old.components(separatedBy: "\n").map(change).joined(separator: "\n")
+        guard new != old, shouldChangeText(in: range, replacementString: new) else { return }
+        textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: new, attributes: typingAttributes))
+        didChangeText()
+        let grown = (new as NSString).length - (old as NSString).length
+        setSelectedRange(selected.length > 0 ? NSRange(location: range.location, length: (new as NSString).length)
+                         : NSRange(location: max(range.location, selected.location + grown), length: 0))
     }
 }
 
@@ -689,18 +839,7 @@ public final class LineNumberRulerView: NSRulerView {
     private func rebuildLineIndex() {
         guard let tv = textView else { return }
         var starts = [0]
-        // Scan the backing NSString in 64K-unit chunks: iterating `string.utf16` on a bridged 10 MB string is
-        // an order of magnitude slower than bulk `getCharacters`.
-        let ns = tv.string as NSString
-        let total = ns.length
-        var buffer = [unichar](repeating: 0, count: 65_536)
-        var base = 0
-        while base < total {
-            let n = min(buffer.count, total - base)
-            ns.getCharacters(&buffer, range: NSRange(location: base, length: n))
-            for k in 0..<n where buffer[k] == 10 { starts.append(base + k + 1) }
-            base += n
-        }
+        UnitScan.positions(of: 10, in: tv.textStorage?.mutableString ?? "") { starts.append($0 + 1); return true }
         lineStarts = starts
         lineIndexValid = true
         let digits = max(2, String(starts.count).count)
@@ -743,7 +882,7 @@ public final class LineNumberRulerView: NSRulerView {
         let yOffset = convert(NSPoint.zero, from: tv).y
         let total = lineStarts.count
         var line = lineNumber(for: charRange.location)
-        let length = (tv.string as NSString).length
+        let length = tv.textStorage?.length ?? 0
 
         func draw(_ n: Int, at rectY: CGFloat, height: CGFloat) {
             let label = String(n) as NSString

@@ -44,7 +44,9 @@ public struct OptionBar: View {
         let keys = Set(shown.map(\.key))
         let rest = session.visibleOptions.filter { !keys.contains($0.key) }
         return HStack(spacing: Space.lg) {
-            ForEach(shown) { OptionControl(field: $0, session: session) }
+            ForEach(Array(shown.enumerated()), id: \.element.key) { i, field in
+                OptionControl(field: field, session: session).tabStop("option \(field.key)", order: 10 + i, label: field.label, press: next(field))
+            }
             // The inspector has the rest of them while it shows options.
             if !rest.isEmpty, !optionsInInspector { restButton(rest, alone: shown.isEmpty) }
         }
@@ -71,6 +73,23 @@ public struct OptionBar: View {
         .padding(.leading, alone ? -Space.sm : 0)
         .help("Options that are not shown here")
         .popover(isPresented: $showsRest, arrowEdge: .bottom) { OptionsPopover(session: session, fields: rest) }
+        .tabStop("options", order: 30, label: alone ? "Options" : "More options")
+    }
+
+    /// With the keyboard a switch goes to the other side, and a row of choices to the next one.
+    private func next(_ field: OptionField) -> (() -> Void)? {
+        let value = session.option(field.key)
+        switch field.kind {
+        case .toggle: return { session.setOption(field.key, .bool(!value.boolValue)) }
+        case .segmented(let choices):
+            guard let at = choices.firstIndex(where: { $0.value == value.stringValue }) else { return nil }
+            return {
+                let choice = choices[(at + 1) % choices.count]
+                session.setOption(field.key, .string(choice.value))
+                Announcement.post(choice.label)
+            }
+        default: return nil
+        }
     }
 }
 

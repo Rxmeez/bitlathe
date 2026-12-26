@@ -6,7 +6,7 @@ extension AppModel {
     /// Notes the editors on screen now, before the screen changes: they fade out for a moment and must not be picked.
     func rememberOutgoingEditors() {
         outgoingEditors.removeAllObjects()
-        guard NSApp != nil, let root = Self.windowInFront?.contentView else { return }
+        guard NSApp != nil, let root = windowInFront?.contentView else { return }
         Self.editors(in: root).forEach(outgoingEditors.add)
     }
 
@@ -18,7 +18,7 @@ extension AppModel {
             for attempt in 0..<25 {
                 try? await Task.sleep(for: .milliseconds(16))
                 guard !Task.isCancelled else { return }
-                guard let window = Self.windowInFront, let root = window.contentView else { continue }
+                guard let window = windowInFront, let root = window.contentView else { continue }
                 let found = Self.workEditors(in: root)
                 // Going there and straight back can reuse an editor that was on its way out: take it in the end.
                 guard let editor = found.first(where: { !outgoingEditors.contains($0) }) ?? (attempt == 24 ? found.first : nil) else { continue }
@@ -33,9 +33,9 @@ extension AppModel {
         return view.subviews.flatMap(editors(in:))
     }
 
-    /// Without a key window (the app is in the background, or still launching) the one that will be.
-    private static var windowInFront: NSWindow? {
-        NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
+    /// This one's own. Without it (still launching), the window that will be.
+    private var windowInFront: NSWindow? {
+        window ?? NSApp.keyWindow ?? NSApp.mainWindow ?? NSApp.orderedWindows.first { $0.isVisible && $0.canBecomeMain && !($0 is NSPanel) }
     }
 
     /// Editors to type in, leftmost and then topmost first: the text to work on, before any field in the options column.
@@ -53,11 +53,7 @@ extension AppModel {
         if let text = window.firstResponder as? NSTextView {
             if text.hasMarkedText(), let event = NSApp.currentEvent { text.interpretKeyEvents([event]); return }
             // The find bar, or a field in the options: back to the text.
-            if let finding = Self.editors(in: window.contentView ?? NSView()).first(where: { $0.enclosingScrollView?.isFindBarVisible == true }) {
-                finding.enclosingScrollView?.isFindBarVisible = false
-                window.makeFirstResponder(finding)
-                return
-            }
+            if TextFinding.close(in: window) { return }
             if text.isFieldEditor { focusEditor(); return }
         }
         // A source opened to look at is folded again before the tool is left.

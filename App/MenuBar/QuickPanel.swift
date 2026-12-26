@@ -304,10 +304,17 @@ struct QuickPanelView: View {
             Text(hasText ? "It is not a format Bitlathe knows. The box can still count, change or compare it."
                          : "Copy some JSON, a token, a timestamp or a colour, or a request such as “sha256 hello”.")
                 .font(.callout).foregroundStyle(Palette.subtle).multilineTextAlignment(.center)
-            Button(hasText ? "Put it in the box" : "Open Bitlathe") {
-                if hasText { AppModel.shared.goHome(); AppModel.shared.smartBox.paste(model.clipboardText) }
+            Button {
+                if hasText { let app = AppModel.front; app.goHome(); app.smartBox.paste(model.clipboardText) }
                 openInApp()
+            } label: {
+                HStack(spacing: Space.sm) {
+                    Text(hasText ? "Put it in the box" : "Open Bitlathe")
+                    Text("↩").opacity(0.8).accessibilityHidden(true)
+                }
             }
+            .buttonStyle(.borderedProminent)
+            .keyboardShortcut(.defaultAction)
             .padding(.top, Space.xs)
         }
         .frame(maxWidth: .infinity)
@@ -316,7 +323,8 @@ struct QuickPanelView: View {
 
     private var shortcuts: some View {
         ZStack {
-            Button("", action: copy).keyboardShortcut(.defaultAction).disabled((model.computed?.copyText ?? "").isEmpty)
+            // Without an answer, Return belongs to the one button of the empty panel.
+            if model.current != nil { Button("", action: copy).keyboardShortcut(.defaultAction).disabled((model.computed?.copyText ?? "").isEmpty) }
             Button("", action: close).keyboardShortcut(.cancelAction)
             ForEach(0..<4, id: \.self) { i in
                 Button("") { if i < model.alternatives.count { model.select(model.alternatives[i].index) } }

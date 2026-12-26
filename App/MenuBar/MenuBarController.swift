@@ -119,9 +119,15 @@ final class MenuBarController: NSObject {
     }
 
     @objc private func menuOpenMain() { showMainWindow() }
-    @objc private func menuSettings() {
+    @objc private func menuSettings() { showSettings() }
+
+    /// SwiftUI has no way to open its settings from outside a view, and recent macOS ignores `showSettingsWindow:`. The
+    /// item in the app's own menu is always there, whether a window is open or not.
+    func showSettings() {
         NSApp.activate(ignoringOtherApps: true)
-        NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        guard let menu = NSApp.mainMenu?.items.first?.submenu,
+              let index = menu.items.firstIndex(where: { $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command }) else { return }
+        menu.performActionForItem(at: index)
     }
 
     /// Option-click: run detection on the clipboard and put the top result straight back on it.
@@ -236,7 +242,7 @@ final class MenuBarController: NSObject {
     }
 
     private func openInApp() {
-        let model = AppModel.shared
+        let model = AppModel.front
         if let r = panelModel.current {
             model.open(toolID: r.tool.id, input: r.inputOverride ?? panelModel.clipboardText, options: r.options)
         }
@@ -248,7 +254,7 @@ final class MenuBarController: NSObject {
 
     func showMainWindow() {
         NSApp.activate(ignoringOtherApps: true)
-        if let w = NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) && $0.identifier?.rawValue.contains("settings") != true && $0.title == "Bitlathe" }) ?? NSApp.windows.first(where: { $0.canBecomeMain && !($0 is NSPanel) }) {
+        if let w = AppModel.front.window {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
         } else {

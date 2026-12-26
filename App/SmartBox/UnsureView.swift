@@ -78,6 +78,13 @@ struct UnsureView: View {
 
 /// A few words on what each choice gives.
 enum ChoiceText {
+    @MainActor static func title(_ action: SmartBox.Action) -> String {
+        if action.reason == SmartBox.Advisor.reason { return action.headline ?? action.title }
+        return action.title == action.tool.name ? AnswerText.chip(action) : action.title
+    }
+
+    @MainActor static func spoken(_ action: SmartBox.Action) -> String { "\(title(action)), \(explanation(action))" }
+
     static func explanation(_ action: SmartBox.Action) -> String {
         if let condition = action.unmet { return "Not done: “\(condition)”" }
         if action.reason == SmartBox.Advisor.reason { return "A guess by the model on this Mac" }
@@ -110,7 +117,7 @@ private struct ChoiceRow: View {
                     .foregroundStyle(isHighlighted ? AnyShapeStyle(Palette.accent) : AnyShapeStyle(Palette.subtle))
                     .frame(width: SmartMetrics.iconButton)
                 VStack(alignment: .leading, spacing: Space.xxs) {
-                    Text(action.reason == SmartBox.Advisor.reason ? action.headline ?? action.title : action.title == action.tool.name ? AnswerText.chip(action) : action.title).fontWeight(.medium).lineLimit(1)
+                    Text(ChoiceText.title(action)).fontWeight(.medium).lineLimit(1)
                     Text(ChoiceText.explanation(action)).font(.callout).foregroundStyle(Palette.subtle).lineLimit(1)
                 }
                 Spacer(minLength: Space.md)
@@ -121,6 +128,7 @@ private struct ChoiceRow: View {
             .frame(height: SmartMetrics.choiceHeight)
             .background(isHighlighted ? Palette.accent.opacity(0.1) : hovering ? Palette.raised : .clear,
                         in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            .contrastEdge(Radius.medium, if: isHighlighted)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

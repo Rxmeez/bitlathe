@@ -100,6 +100,7 @@ private struct CompletionRow: View {
             .frame(height: SmartMetrics.completionHeight)
             .background(isPointedAt ? Palette.accent.opacity(0.1) : hovering ? Palette.raised : .clear,
                         in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+            .contrastEdge(Radius.medium, if: isPointedAt)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

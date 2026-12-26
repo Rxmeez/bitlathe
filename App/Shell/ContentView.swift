@@ -26,7 +26,7 @@ struct ContentView: View {
         .focusedSceneValue(\.appModel, model)
         .overlay { CommandPaletteOverlay() }
         // onboarding: welcome sheet (first launch, or Help > Show Welcome)
-        .sheet(isPresented: $onboarding.isPresented) {
+        .sheet(isPresented: Binding { onboarding.isPresented(in: model) } set: { if !$0 { onboarding.isPresented = false } }) {
             OnboardingView { onboarding.finish(); model.focusEditor() }.interactiveDismissDisabled()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
@@ -39,14 +39,15 @@ struct ContentView: View {
             model.focusEditor()
         }
         .onAppear {
-            onboarding.presentIfFirstLaunch() // onboarding
+            onboarding.presentIfFirstLaunch(in: model) // onboarding
             model.detectClipboardIfNeeded()
             #if DEBUG
             if UserDefaults.standard.bool(forKey: "BLSettings") { openSettings() }
             #endif
         }
         // On closing rather than on opening, so a link or the Quick Panel can open the window straight on a tool.
-        .onDisappear { if model === AppModel.shared { model.windowClosed() } }
+        .onDisappear { if onboarding.isPresented(in: model) { onboarding.isPresented = false }; model.left() }
+        .background(WindowReader { model.entered($0) })
     }
 
     // MARK: Toolbar
@@ -64,8 +65,8 @@ struct ContentView: View {
         ToolbarItem(placement: .automatic) { Spacer() }
         ToolbarItem(placement: .automatic) {
             if model.inspectable {
-                Button { model.showInspector.toggle() } label: { Label("Details", systemImage: "sidebar.trailing") }
-                    .help(model.showInspector ? "Hide options and history (⌥⌘I)" : "Show options and history (⌥⌘I)")
+                Button { model.toggleInspector() } label: { Label("Details", systemImage: "sidebar.trailing") }
+                    .help(model.inspectorIsShown ? "Hide options and history (⌥⌘I)" : "Show options and history (⌥⌘I)")
             }
         }
         ToolbarItem(placement: .automatic) { SearchButton { model.togglePalette() } }
@@ -75,7 +76,7 @@ struct ContentView: View {
     private var escape: some View {
         Button("Go back") { model.stepBack() }
             .keyboardShortcut(.cancelAction)
-            .disabled(model.isHome || model.showPalette || onboarding.isPresented)
+            .disabled(model.isHome || model.showPalette || onboarding.isPresented(in: model))
             .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
     }
 
@@ -89,6 +90,8 @@ struct ContentView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Surface.plain.color)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= Layout.inspectorIdeal + Layout.workMin } action: { model.hasRoomForInspector = $0 }
+        .onChange(of: model.sidebarGivesWay) { withAnimation(Motion.animation(Motion.normal)) { columnVisibility = .detailOnly } }
         .animation(model.sharedAnswer == nil ? Motion.animation(Motion.leave) : nil, value: model.selectedToolID)
     }
 
@@ -103,13 +106,13 @@ struct ContentView: View {
             PipelineEditorView(editor: editor)
         } else if let session = model.currentSession {
             ToolScreen(session: session)
-                .environment(\.optionsInInspector, model.showInspector && model.inspectorTab == 0)
+                .environment(\.optionsInInspector, model.inspectorIsShown && model.inspectorTab == 0)
                 .environment(\.bringsInOptions, model.sharedAnswer === session)
                 .overlay(alignment: .bottom) { ClipboardSuggestion(session: session) }
                 .modifier(EmptyMeansHome(session: session))
                 // Part of the screen, so it fades in and out with it. Shared by all of them, it would slide in and out
                 // between home and a tool, and drag the arriving screen sideways.
-                .inspector(isPresented: $model.showInspector) {
+                .inspector(isPresented: Binding { model.inspectorIsShown } set: { if model.hasRoomForInspector { model.showInspector = $0 } }) {
                     InspectorView(session: session, tab: $model.inspectorTab)
                         .inspectorColumnWidth(min: Layout.inspectorMin, ideal: Layout.inspectorIdeal, max: Layout.inspectorMax)
                 }
@@ -185,6 +188,7 @@ private struct SearchButton: View {
             .frame(width: Self.width, height: Space.xl)
             .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Radius.small, style: .continuous).strokeBorder(Palette.separator.opacity(hovering ? 1 : 0)))
+            .contrastEdge(Radius.small)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

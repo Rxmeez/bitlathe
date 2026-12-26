@@ -8,9 +8,13 @@ import BitlatheUI
 @MainActor
 @Observable
 final class PipelineLibrary {
+    /// One for all windows: a pipeline made in one is in the list of the others.
+    static let shared = PipelineLibrary()
     private(set) var pipelines: [Pipeline] = []
     @ObservationIgnored private var editors: [UUID: PipelineEditor] = [:]
-    @ObservationIgnored private weak var model: AppModel?
+    @ObservationIgnored private var hasStarted = false
+    /// The window a command was given in.
+    private var model: AppModel { .front }
     @ObservationIgnored private let seededKey = "pipelines.seeded"
 
     static let fileType = UTType(filenameExtension: "bitlathe-pipeline", conformingTo: .json) ?? .json
@@ -18,7 +22,8 @@ final class PipelineLibrary {
     // MARK: Lifecycle
 
     func bootstrap(model: AppModel) async {
-        self.model = model
+        guard !hasStarted else { return }
+        hasStarted = true
         var list = (try? await DataStore.shared.pipelines()) ?? []
         // A harness launch has a database of its own, which starts empty whatever these settings remember.
         if list.isEmpty, StorePaths.isHarnessLaunch || !UserDefaults.standard.bool(forKey: seededKey) {
@@ -120,7 +125,7 @@ final class PipelineLibrary {
         do {
             try await DataStore.shared.save(p)
             upsert(p)
-            model?.selectedToolID = p.toolID
+            model.selectedToolID = p.toolID
         } catch {
             ToastCenter.shared.show("Could not save: \(error.localizedDescription)", symbol: "xmark.octagon.fill")
         }
@@ -130,14 +135,14 @@ final class PipelineLibrary {
         var p = editor.draft
         p.name = uniqueName(p.name, excluding: p.id)
         p.updatedAt = .now
-        let wasSelected = model?.selectedToolID == editor.saved.toolID
+        let wasSelected = model.selectedToolID == editor.saved.toolID
         do { try await DataStore.shared.save(p) } catch {
             ToastCenter.shared.show("Could not save: \(error.localizedDescription)", symbol: "xmark.octagon.fill")
             return
         }
         editor.didSave(p)
         upsert(p)
-        if wasSelected { model?.selectedToolID = p.toolID }
+        if wasSelected { model.selectedToolID = p.toolID }
         ToastCenter.shared.show("Saved “\(p.name)”")
     }
 
@@ -152,7 +157,8 @@ final class PipelineLibrary {
             editors[id] = nil
             PipelineEditor.storeInput("", for: id)
             register()
-            if let m = model, m.selectedTool == nil || m.selectedToolID == editor.saved.toolID {
+            let m = model
+            if m.selectedTool == nil || m.selectedToolID == editor.saved.toolID {
                 m.selectedToolID = pipelines.first?.toolID ?? m.registry.native.first?.id
             }
             ToastCenter.shared.show("Deleted pipeline", symbol: "trash.fill")

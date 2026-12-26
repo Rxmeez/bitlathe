@@ -22,7 +22,7 @@ struct SourceLayout {
     init(model: SmartBoxModel) {
         // Something typed stays a prominent line while it wraps; a long token that was pasted folds away.
         masked = model.maskedFirstLine
-        isOneLine = masked == nil && model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.utf8.contains(10)
+        isOneLine = masked == nil && model.text.utf8.count <= (model.isTyped ? 400 : 90) && !model.text.hasNewline
         isExpanded = model.isEditingSource
         isLong = model.text.utf8.count > 800 || model.text.utf8.lazy.filter { $0 == 10 }.count > 8
         isDocument = model.screen == .answer && model.showsInPlace

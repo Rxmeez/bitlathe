@@ -22,7 +22,7 @@ enum DeepLinkRouter {
     }
 
     private static func perform(_ link: DeepLink) async throws {
-        let model = AppModel.shared
+        let model = AppModel.front
         let input = link.input ?? ""
         switch link.target {
         case .tool(let id):

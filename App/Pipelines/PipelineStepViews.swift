@@ -61,7 +61,7 @@ struct StepCardView: View {
                 optionsRow(tool)
             }
             if !expanded, let out = result?.output, case .text(let s) = out.payload, !s.isEmpty {
-                Text(s.split(separator: "\n", omittingEmptySubsequences: true).first.map(String.init) ?? "")
+                Text(s.tellingLine)
                     .font(Typography.captionMono).foregroundStyle(Palette.subtle).lineLimit(1).truncationMode(.tail)
             }
             if expanded { preview }

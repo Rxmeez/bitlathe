@@ -55,6 +55,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         let sameTexts = report.left == self.report?.left && report.right == self.report?.right
         if !(sameTexts && unified == self.unified) { anchor = nil; head = nil }
         self.report = report; self.unified = unified; self.context = context; self.expanded = expanded; self.config = config
+        searchWillChange()
         rows = DiffLayout.build(report.model, unified: unified, context: context, expanded: expanded)
         if !sameTexts || head.map({ $0.row >= rows.rows.count }) == true { anchor = nil; head = nil }
         laidOutWidth = 0
@@ -239,6 +240,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             NSRect(x: at.x, y: at.y, width: size.width + Space.sm, height: size.height).fill()   // a long one crosses the divider
             s.draw(at: at)
         }
+        if isSearched, let range = visibleCharacterRanges.first?.rangeValue { search?.drawMatches(in: range) }
         if let b = currentBlock, blockMarks.indices.contains(b) {
             // An outline as well as a colour, so the change you are on is plain without telling the tints apart.
             c.accent.setStroke()
@@ -520,6 +522,49 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         return menu
     }
 
+    // MARK: Find
+
+    private var search: TextSearch?
+    /// Every line in reading order as one text: the original's, then the changed one's beside it.
+    private struct Searched {
+        struct Part { var start: Int; var row: Int; var side: DiffSide }
+        var text: NSString = ""
+        var parts: [Part] = []
+        func part(at i: Int) -> Part? {
+            guard !parts.isEmpty else { return nil }
+            var lo = 0, hi = parts.count - 1
+            while lo < hi { let mid = (lo + hi + 1) / 2; if parts[mid].start <= i { lo = mid } else { hi = mid - 1 } }
+            return parts[lo]
+        }
+    }
+    private var searched: Searched?
+
+    private func searchWillChange() { search?.textWillChange(); searched = nil }
+
+    private var searchedText: Searched {
+        if let searched { return searched }
+        var out = Searched()
+        let text = NSMutableString()
+        for (i, r) in rows.rows.enumerated() where !r.isFold {
+            func add(_ cell: DiffCell?, _ side: DiffSide) {
+                guard let cell else { return }
+                out.parts.append(.init(start: text.length, row: i, side: side))
+                text.append(cell.text); text.append("\n")
+            }
+            if unified { add(cell(i, .original), r.right == nil ? .original : .changed) } else { add(r.left, .original); add(r.right, .changed) }
+        }
+        out.text = text.copy() as? NSString ?? ""
+        searched = out
+        return out
+    }
+
+    /// Where a stretch of that text is drawn. A match does not run over a line end.
+    private func place(_ range: NSRange) -> (part: Searched.Part, line: DiffShownLine, range: NSRange)? {
+        guard let part = searchedText.part(at: range.location), part.row < rows.rows.count, let line = line(part.row, part.side) else { return nil }
+        let from = line.shown(range.location - part.start), to = line.shown(NSMaxRange(range) - part.start)
+        return (part, line, NSRange(location: from, length: max(0, min(to, line.length) - from)))
+    }
+
     // MARK: Accessibility: a list with one element per row
 
     override func isAccessibilityElement() -> Bool { true }
@@ -546,6 +591,68 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         case .removed: return "Removed, line \(r.left?.no ?? 0): \(say(r.left))"
         case .added: return "Added, line \(r.right?.no ?? 0): \(say(r.right))"
         }
+    }
+}
+
+extension DiffDocumentView: SearchableView, @preconcurrency NSTextFinderClient {
+    var isSearched: Bool { search?.isOpen == true }
+    var hasTextToSearch: Bool { !rows.rows.isEmpty }
+    func endSearch() { search?.close() }
+
+    func find(_ action: NSTextFinder.Action) {
+        if search == nil, let scroll = enclosingScrollView { search = TextSearch(self, view: self, in: scroll) }
+        // Something in the unchanged lines that are folded away is in the texts all the same.
+        if action == .showFindInterface { for r in rows.rows { if case .fold(let part, _) = r.kind { actions.expand(part) } } }
+        search?.perform(action)
+    }
+
+    var string: String { searchedText.text as String }
+    var isSelectable: Bool { true }
+    var isEditable: Bool { false }
+    var allowsMultipleSelection: Bool { false }
+
+    var firstSelectedRange: NSRange {
+        guard let (a, b) = ordered ?? anchor.map({ ($0, $0) }), let part = searchedText.parts.first(where: { $0.row == a.row && (unified || $0.side == selectionSide) }),
+              let line = line(a.row, selectionSide) else { return NSRange() }
+        let from = part.start + line.original(a.offset)
+        return NSRange(location: from, length: a.row == b.row ? max(0, line.original(b.offset) - line.original(a.offset)) : 0)
+    }
+    var selectedRanges: [NSValue] {
+        get { [NSValue(range: firstSelectedRange)] }
+        set {
+            guard let range = newValue.first?.rangeValue, let (part, _, shown) = place(range) else { return }
+            selectionSide = part.side
+            anchor = Spot(row: part.row, offset: shown.location)
+            head = Spot(row: part.row, offset: NSMaxRange(shown))
+            needsDisplay = true
+        }
+    }
+    func scrollRangeToVisible(_ range: NSRange) {
+        guard let rect = rects(forCharacterRange: range)?.first?.rectValue, let clip = enclosingScrollView?.contentView, !clip.bounds.insetBy(dx: 0, dy: lineHeight).contains(rect) else { return }
+        scroll(toY: rect.midY - clip.bounds.height / 2, animated: false)
+    }
+    func contentView(at index: Int, effectiveCharacterRange range: NSRangePointer) -> NSView {
+        range.pointee = NSRange(location: 0, length: searchedText.text.length)
+        return self
+    }
+    func rects(forCharacterRange range: NSRange) -> [NSValue]? {
+        guard let (part, line, shown) = place(range) else { return nil }
+        let left = sideX(part.side) + gutter
+        return line.starts.indices.compactMap { v in
+            guard let piece = shown.intersection(line.range(of: v)), piece.length > 0 else { return nil }
+            let from = line.x(of: piece.location, visual: v, measure), to = line.x(of: NSMaxRange(piece), visual: v, measure)
+            return NSValue(rect: NSRect(x: left + from, y: tops[part.row] + CGFloat(v) * lineHeight, width: to - from, height: lineHeight))
+        }
+    }
+    var visibleCharacterRanges: [NSValue] {
+        guard let first = row(atY: visibleRect.minY), let last = row(atY: visibleRect.maxY), let from = searchedText.parts.first(where: { $0.row >= first }) else { return [] }
+        let end = searchedText.parts.first { $0.row > last }?.start ?? searchedText.text.length
+        return [NSValue(range: NSRange(location: from.start, length: max(0, end - from.start)))]
+    }
+    func drawCharacters(in range: NSRange, forContentView view: NSView) {
+        guard let (part, line, shown) = place(range), let at = rects(forCharacterRange: range)?.first?.rectValue else { return }
+        _ = part
+        NSAttributedString(string: line.text.substring(with: shown), attributes: [.font: measure.font, .foregroundColor: NSColor.black]).draw(at: NSPoint(x: at.minX, y: at.minY + Space.xxs))
     }
 }
 

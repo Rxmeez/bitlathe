@@ -242,18 +242,19 @@ public struct Highlighter: Sendable {
         var start = lines.location
         if part.location - start > longest {
             let from = part.location - longest / 4
-            var inString = false, escaped = false, at = start
-            var buffer = [unichar](repeating: 0, count: 64 * 1024)
+            let lineStart = start
+            var inString = false
             start = from
-            scan: while language == .json, at < part.location {
-                let n = min(buffer.count, part.location - at)
-                text.getCharacters(&buffer, range: NSRange(location: at, length: n))
-                for k in 0..<n {
-                    if !inString, at + k >= from { start = at + k; break scan }
-                    let c = buffer[k]
-                    if escaped { escaped = false } else if c == 0x5C { escaped = inString } else if c == 0x22 { inString.toggle() }
+            if language == .json {
+                UnitScan.positions(of: 0x22, in: text, range: NSRange(location: lineStart, length: part.location - lineStart)) { at in
+                    if at >= from, !inString { return false }
+                    var slashes = 0
+                    while at - slashes > lineStart, text.character(at: at - slashes - 1) == 0x5C { slashes += 1 }
+                    if !inString || slashes.isMultiple(of: 2) { inString.toggle() }
+                    // The first place past the mark that is not in a string.
+                    if at >= from, !inString { start = at + 1 }
+                    return at < from || inString
                 }
-                at += n
             }
         }
         let end = min(NSMaxRange(lines), NSMaxRange(part) + longest / 4)

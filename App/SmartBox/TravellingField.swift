@@ -76,6 +76,7 @@ struct TravellingField: View {
                 // Only what is said here moves at a pace of its own: where these stand, they share with the field.
                 .overlay(shape.strokeBorder(Palette.accent.opacity(hovering ? 0.8 : 0.55), lineWidth: Layout.focusRing)
                     .animation(isHome ? Motion.arrive : Motion.animation(Motion.leave)) { $0.opacity(isHome ? 1 : 0) })
+                .contrastEdge(Radius.large)
                 .contentShape(shape)
                 .onTapGesture { controller.focus() }
                 .animation(isDocument ? Motion.animation(Motion.leave) : Motion.arrive) { $0.opacity(isDocument ? 0 : 1) }
@@ -98,6 +99,7 @@ struct TravellingField: View {
             placeholder(layout).placed(field)
             if isLong {
                 SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }
+                    .tabStop("source", order: 1, label: "Source")
                     .onGeometryChange(for: CGFloat.self, of: \.size.width) { toggleWidth = $0 }
                     .padding(.trailing, Space.sm)
                     .padding(.vertical, Space.sm)

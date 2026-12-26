@@ -1,15 +1,11 @@
 import SwiftUI
 import BitlatheCore
 
-/// Window-menu entry plus the Scratchpad commands (enabled only while the Scratchpad window is focused).
+/// The Scratchpad commands, enabled only while the Scratchpad window is focused. Its entry in the Window menu comes with the window.
 struct ScratchpadCommands: Commands {
-    @Environment(\.openWindow) private var openWindow
     @FocusedValue(\.scratchpad) private var scratchpad
 
     var body: some Commands {
-        CommandGroup(after: .windowArrangement) {
-            CommandItem(.scratchpad, .shared, openWindow)
-        }
         CommandMenu("Scratchpad") {
             Button("Apply Tool…") { scratchpad?.openPicker() }.disabled(scratchpad == nil)
             Button("Repeat Last Tool") { scratchpad?.repeatLast() }

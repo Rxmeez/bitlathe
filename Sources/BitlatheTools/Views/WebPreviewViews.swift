@@ -48,7 +48,7 @@ struct WebPreview: NSViewRepresentable {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
         config.defaultWebpagePreferences.allowsContentJavaScript = javascript
-        let web = WKWebView(frame: .zero, configuration: config)
+        let web = SearchableWebView(frame: .zero, configuration: config)
         web.navigationDelegate = context.coordinator
         web.allowsBackForwardNavigationGestures = false
         web.alphaValue = waitsForPage ? 0 : 1

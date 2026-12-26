@@ -4,6 +4,7 @@ import BitlatheCore
 /// A tool's own screen: the page they all share, or a view of the tool's own.
 public struct ToolScreen: View {
     @Bindable var session: ToolSession
+    @State private var tabStops = TabStops()
 
     public init(session: ToolSession) { self.session = session }
 
@@ -16,6 +17,8 @@ public struct ToolScreen: View {
         .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .top)
         .focusedSceneValue(\.toolSession, session)
         .environment(\.copyAnswer, { session.copyOutput() })
+        .environment(\.tabStops, tabStops)
+        .onDisappear { tabStops.drop() }
         .background(Surface.plain.color)
         .background(ReturnKey([.command, .shift], enabled: session.tool.io.input != .none && session.copyPayload != nil) { session.swapInputOutput() })
     }

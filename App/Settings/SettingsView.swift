@@ -118,6 +118,35 @@ struct AppearanceSettings: View {
     }
 }
 
+/// Every tool with a switch, by category. A closed category says how many are on.
+private struct ToolChoices: View {
+    @Binding var chosen: [String]
+    let counted: String
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        ForEach(ToolCategory.allCases.filter { $0 != .scripting }) { category in
+            let tools = model.registry.tools(in: category)
+            let count = tools.filter { chosen.contains($0.id) }.count
+            if !tools.isEmpty {
+                DisclosureGroup {
+                    ForEach(tools) { tool in
+                        Toggle(isOn: Binding(get: { chosen.contains(tool.id) }, set: { on in
+                            if on { chosen.append(tool.id) } else { chosen.removeAll { $0 == tool.id } }
+                        })) { Label(tool.name, systemImage: tool.symbol) }
+                    }
+                } label: {
+                    HStack {
+                        Text(category.title)
+                        Spacer()
+                        if count > 0 { Text("\(count) \(counted)").font(.caption).foregroundStyle(Palette.subtle).monospacedDigit() }
+                    }
+                }
+            }
+        }
+    }
+}
+
 struct DetectionSettings: View {
     @State private var settings = Settings.shared
     @State private var modelStatus: ModelAdvisor.Status?
@@ -136,25 +165,7 @@ struct DetectionSettings: View {
             }
             .task { modelStatus = await ModelAdvisor.status(refresh: true) }
             Section {
-                ForEach(ToolCategory.allCases.filter { $0 != .scripting }) { category in
-                    let tools = model.registry.tools(in: category)
-                    let ignored = tools.filter { s.detectionIgnoreList.contains($0.id) }.count
-                    if !tools.isEmpty {
-                        DisclosureGroup {
-                            ForEach(tools) { tool in
-                                Toggle(isOn: Binding(get: { s.detectionIgnoreList.contains(tool.id) }, set: { on in
-                                    if on { s.detectionIgnoreList.append(tool.id) } else { s.detectionIgnoreList.removeAll { $0 == tool.id } }
-                                })) { Label(tool.name, systemImage: tool.symbol) }
-                            }
-                        } label: {
-                            HStack {
-                                Text(category.title)
-                                Spacer()
-                                if ignored > 0 { Text("\(ignored) ignored").font(.caption).foregroundStyle(Palette.subtle).monospacedDigit() }
-                            }
-                        }
-                    }
-                }
+                ToolChoices(chosen: $s.detectionIgnoreList, counted: "ignored")
             } header: {
                 Text("Ignore during detection")
             } footer: {
@@ -198,11 +209,7 @@ struct HistorySettings: View {
             }
             ClipboardSettingsSection() // clipboard: opt-in capture, privacy note, exclude list
             Section("Tools that never record history") {
-                ForEach(model.registry.native) { tool in
-                    Toggle(tool.name, isOn: Binding(get: { s.historyDisabledTools.contains(tool.id) }, set: { on in
-                        if on { s.historyDisabledTools.append(tool.id) } else { s.historyDisabledTools.removeAll { $0 == tool.id } }
-                    }))
-                }
+                ToolChoices(chosen: $s.historyDisabledTools, counted: "not recorded")
             }
         }
         .formStyle(.grouped)
@@ -236,6 +243,7 @@ struct ToolsSettings: View {
 struct AdvancedSettings: View {
     @State private var settings = Settings.shared
     @State private var message = ""
+    @State private var confirmReset = false
     var body: some View {
         Form {
             Button("Export settings…") {
@@ -246,7 +254,12 @@ struct AdvancedSettings: View {
                     do { try settings.importJSON(data); message = "Imported." } catch { message = error.localizedDescription }
                 }
             }
-            Button("Reset to defaults", role: .destructive) { settings.resetToDefaults(); message = "Settings reset." }
+            Button("Reset to defaults…", role: .destructive) { confirmReset = true }
+                .confirmationDialog("Reset every setting to its default?", isPresented: $confirmReset) {
+                    Button("Reset", role: .destructive) { settings.resetToDefaults(); message = "Settings reset." }
+                } message: {
+                    Text("This includes the tools you have hidden, their order and your shortcuts. History, favourites and pipelines are kept.")
+                }
             if !message.isEmpty { Text(message).font(.caption).foregroundStyle(Palette.subtle) }
             Section("Data") {
                 Text("Database: \(StorePaths.database.path)").font(Typography.captionMono).textSelection(.enabled)

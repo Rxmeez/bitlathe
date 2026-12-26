@@ -37,7 +37,10 @@ struct DiffToolView: View {
         // Restoring from history replaces every option, including the one that says this screen is showing.
         .onChange(of: state.session.options) { state.adoptSession() }
         .task(id: state.settings) { await compare() }
+        .announces(at: spoken) { spoken }
     }
+
+    private var spoken: String? { state.mode == .comparing ? state.report.map { DiffWording.summary($0) } : nil }
 
     private func compare() async {
         let s = state.settings

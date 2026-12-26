@@ -15,7 +15,9 @@ final class WindowOpener {
     func ensureMainWindow() {
         let visible = NSApp.windows.contains { $0.isVisible && !$0.isMiniaturized && $0.canBecomeMain }
         if !visible { openMain?() }
-        for w in NSApp.windows where w.isMiniaturized { w.deminiaturize(nil) }
+        guard let window = AppModel.front.window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.orderFront(nil)
     }
 }
 

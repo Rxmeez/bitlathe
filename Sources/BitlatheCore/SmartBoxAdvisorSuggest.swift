@@ -25,7 +25,7 @@ extension SmartBox.Advisor {
             // "replace foo with bar" has said all the tool needs.
             let strength = strength(of: id, in: wish) + (id == "regex.test" && query.named[id]?["replacement"] != nil ? 2 : 0)
                 // "as json", over rows: the format alone is a common word, and between two formats there is one converter.
-                + (id.hasPrefix("convert.") && query.found[id] != nil && !formats.isDisjoint(with: tokens(wish)) && !Set(tokens(id)).isDisjoint(with: tokens(wish)) ? 1 : 0)
+                + (query.found[id] != nil && namesFormat(of: id, wish) ? 1 : 0)
             guard strength >= 1, let tool = tools.first(where: { $0.id == id }) else { continue }
             // With nothing to work on, a tool is only worth opening when more than one word speaks of it.
             let isWorthOpening = wordsNaming(id, in: wish).filter { !everydayWords.contains($0) }.count >= 2
@@ -69,6 +69,12 @@ extension SmartBox.Advisor {
         let spoken = " " + tokens(request).joined(separator: " ") + " "
         if nativeTerms[id]?.phrases.contains(where: { spoken.contains(" " + $0 + " ") }) == true { sum += 1 }
         return sum
+    }
+
+    /// "as json" is said of a converter with JSON on one side.
+    private static func namesFormat(of id: String, _ wish: String) -> Bool {
+        let words = tokens(wish)
+        return id.hasPrefix("convert.") && !formats.isDisjoint(with: words) && !Set(tokens(id)).isDisjoint(with: words)
     }
 
     private static let formats: Set<String> = ["json", "yaml", "yml", "csv", "xml", "toml", "html", "markdown", "plist"]
@@ -156,6 +162,20 @@ extension SmartBox.Advisor {
             let named = analysis.actions.filter { !$0.key.hasPrefix("open:") || $0.reason == "Shows what changed between two versions" || strength(of: $0.tool.id, in: text) >= 1 }
             if named.count >= 2 { analysis.actions = named }
         }
+        // A picture of "https://… in green" leads nowhere. The address is what it is of, and the colour is not done.
+        if analysis.kind == .command, let answer = analysis.actions.first, ["qr.code", "barcode"].contains(answer.tool.id), let input = answer.inputOverride,
+           let m = input.wholeMatch(of: /(?i)((?:https?:\/\/|www\.)\S+)\s+((?:in|with|as|at|and|but|without|on)\s.+)/) {
+            analysis.actions[0].inputOverride = String(m.output.1)
+            analysis.actions[0].unmet = String(m.output.2)
+        }
+        // "cron for every day at 7 but not on bank holidays": the rules know the rest of it.
+        if analysis.kind == .words, !analysis.isSensitive, !text.contains("\n"), let condition = condition(in: text), case let rest = text.replacingOccurrences(of: condition, with: "").trimmingCharacters(in: CharacterSet(charactersIn: " ,;")), rest.count > 2,
+           let known = SmartBox.analyse(rest, tools: tools), known.kind == .command, var answer = known.actions.first, !meets(answer, condition) {
+            answer.unmet = condition
+            answer.inputOverride = answer.inputOverride ?? (answer.tool.io.input == .none ? nil : rest)
+            analysis.actions = [answer] + analysis.actions.filter { $0.tool.id != answer.tool.id }
+            return analysis
+        }
         guard let query = query(for: text, analysis: analysis, tools: tools) else { return analysis }
         // "To JSON", over rows of which only some were wanted: the rules' own ideas say what they pass over as well.
         if analysis.kind == .words, let read = reading(of: text, tools: tools), !read.body.isEmpty {
@@ -173,7 +193,7 @@ extension SmartBox.Advisor {
         // owns up to not being about it.
         let other = found.first.map { strength(of: $0.tool.id, in: query.request) } ?? 0
         // Encoded text is there to be decoded, however that is said ("which sign is &copy;").
-        if analysis.kind == .data, let answer = result.actions.first, found.first?.tool.id != answer.tool.id, answer.unmet == nil, answer.tool.category != .encode || !found.isEmpty,
+        if analysis.kind == .data, let answer = result.actions.first, found.first?.tool.id != answer.tool.id, answer.tool.category != .encode || !found.isEmpty,
            query.unfit.contains(answer.tool.id) || wordsNaming(answer.tool.id, in: query.request).isEmpty || other >= strength(of: answer.tool.id, in: query.request) + 1 { result.actions[0].unmet = query.request }
         guard !found.isEmpty else { return result }
         if analysis.kind == .data {
@@ -204,7 +224,9 @@ extension SmartBox.Advisor {
         // Both readings are on offer already, and the model does not know better which was meant.
         if pick.reading != nil, actions.contains(where: { $0.reading == pick.reading }) { return actions }
         var rest = actions.filter { $0.tool.id != pick.tool.id }
-        let yields = strength(of: pick.tool.id, in: request) < 0.5 && (rest.first.map { !$0.reason.hasPrefix("Works on") && strength(of: $0.tool.id, in: request) >= 1.5 } ?? false)
+        let own = strength(of: pick.tool.id, in: request), first = rest.first.flatMap { $0.reason.hasPrefix("Works on") ? nil : $0 }
+        // Nor does a pick that leaves something undone go before a tool the request speaks of as plainly ("… as json").
+        let yields = first.map { let other = strength(of: $0.tool.id, in: request) + (namesFormat(of: $0.tool.id, request) ? 1 : 0); return own < 0.5 && other >= 1.5 || pick.unmet != nil && other >= max(own, 1) } ?? false
         rest.insert(pick, at: yields ? 1 : 0)
         return Array(rest.prefix(limit))
     }

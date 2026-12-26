@@ -28,6 +28,20 @@ final class SmartBoxLimitTests: XCTestCase {
         }
     }
 
+    func testAPictureOfAnAddressHoldsOnlyTheAddress() async throws {
+        let made = try await screen("qr code for https://example.org/tickets in green with a logo").actions.first, code = try XCTUnwrap(made)
+        XCTAssertEqual(code.tool.id, "qr.code")
+        XCTAssertEqual(code.inputOverride, "https://example.org/tickets")
+        XCTAssertEqual(code.unmet, "in green with a logo")
+    }
+
+    func testTheRulesReadARequestWithoutItsCondition() async throws {
+        let cron = try await screen("cron for every day at 7 but not on bank holidays")
+        XCTAssertEqual(cron.kind, .words, "suggested, not answered")
+        XCTAssertEqual(cron.actions.first?.tool.id, "cron.parse")
+        XCTAssertEqual(cron.actions.first?.unmet, "but not on bank holidays")
+    }
+
     func testReasonsAndPlacesAreNotParts() async throws {
         for text in [
             "who can read a file with permissions 640", "pull this link apart https://example.org:8443/a/b?x=1&y=2#top", "could use three uuids over here", "I need a primary key for a new row",
@@ -52,6 +66,15 @@ final class SmartBoxLimitTests: XCTestCase {
         }
         XCTAssertEqual(Advisor.Given.options(for: try XCTUnwrap(tools.first { $0.id == "number.base" }), in: "101 from hex to binary")["inputBase"], .string("16"))
         XCTAssertNil(Advisor.Given.options(for: try XCTUnwrap(tools.first { $0.id == "number.base" }), in: "255 in hex")["inputBase"])
+    }
+
+    func testAPickThatLeavesSomethingUndoneDoesNotOvertake() async throws {
+        let request = "only rows where age > 30 as json", rows = await unread("id,name,age\n1,Ann,34\n2,Bo,19\n3,Cy,41\n\n" + request).actions
+        XCTAssertEqual(rows.first?.tool.id, "convert.json-csv")
+        var table = SmartBox.Action(key: "csv.viewer", tool: try XCTUnwrap(tools.first { $0.id == "csv.viewer" }), options: [:], then: nil, inputOverride: nil, opensTool: false,
+                                    title: "Table", detail: nil, reason: "Picked by the on-device model", confidence: 0.5, learned: 0)
+        table.unmet = "where age > 30"
+        XCTAssertEqual(Advisor.choices(rows, with: table, request: request).first?.tool.id, "convert.json-csv")
     }
 
     // MARK: Nothing here does that

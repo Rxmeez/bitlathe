@@ -485,7 +485,7 @@ final class SmartBoxModel {
                 withAnimation(Motion.animation(Motion.normal)) {
                     self.stopAsking()
                     if pick == nil, isDone { self.showNoTool(for: snapshot) }
-                    if self.late != nil { self.showLate(pick?.action) } else if let pick { self.show(pick, for: request.request, about: result) }
+                    if self.late != nil { self.showLate(pick?.action, for: request.request) } else if let pick { self.show(pick, for: request.request, about: result) }
                 }
             } else if let identify, let reply = await ModelAdvisor.ask(identify), !Task.isCancelled, let self, self.text == snapshot,
                       let label = SmartBox.Advisor.identification(fromReply: reply, query: identify), self.screen == .unsure, !self.isReconsidering {
@@ -561,8 +561,10 @@ final class SmartBoxModel {
     }
 
     /// The choices are being read already. The pick takes the place kept for it, or marks the row that offers the same.
-    private func showLate(_ pick: SmartBox.Action?) {
+    private func showLate(_ pick: SmartBox.Action?, for request: String) {
         guard let pick, screen == .unsure else { late = .nothing; return }
+        // The place above the list is for a pick that would have led it.
+        if let actions = analysis?.actions, SmartBox.Advisor.choices(actions, with: pick, request: request).first?.key != pick.key { late = .nothing; return }
         if analysis?.actions.prefix(SmartMetrics.maxActionsWithShortcuts).contains(where: { $0.key == pick.key && $0.inputOverride == pick.inputOverride }) == true { late = .nothing } else { late = .found(pick) }
     }
 

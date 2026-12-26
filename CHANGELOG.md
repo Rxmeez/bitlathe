@@ -9,7 +9,11 @@ and versions follow [Semantic Versioning](https://semver.org).
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
 
 ### Changed
-- **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
+- **A condition is not dropped.** Any part of a request that a tool passes over ("only rows where age > 30", "comma separated", "and sum them") is named: the row says "Not done:" with those words before you choose it, and the result keeps the note. A QR code for an address holds only the address.
+- **It says what it can't do.** `is github down` gets "Bitlathe works offline", `translate this into french` "Bitlathe can't translate languages", and other requests that no tool fits "No tool here does that". A hash can't be reversed, so the box offers to check a password against it.
+- **A tool opens with what you said.** `replace foo with bar`, `10 random numbers between 1 and 6` and a hash to check are filled in.
+- **A number that can be read two ways is offered both ways:** `hex of 101 in binary` lists "101 read as hex" and "101 read as binary".
+- **Keys are named.** An AWS access key ID is called that, with a fingerprint and a comparison before anything else.
 - **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
 - **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.
 - **CSV is a table and Markdown a page**, on the home page as well. A click on a column's title sorts, and Copy CSV follows. Copy HTML copies the page.

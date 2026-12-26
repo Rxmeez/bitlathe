@@ -46,6 +46,7 @@ extension SmartBox.Advisor {
     /// left only says what it is for ("for the cafe", "so I can test").
     static func passedOver(in request: String, body: String, by action: SmartBox.Action) -> String? {
         if let condition = condition(in: request), !meets(action, condition) { return condition }
+        // Opening a tool promises nothing, and the tool may well be able to.
         guard !action.opensTool else { return nil }
         let left = Set(leftOver(of: request, body: body, by: action))
         let input = Set(tokens((action.inputOverride ?? "") + " " + (action.secondaryInput ?? "")))

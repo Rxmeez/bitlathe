@@ -177,7 +177,7 @@ final class AdvisorEvalTests: XCTestCase {
                 let told = refusal.map { "[\($0.title)] " } ?? "", lead = answer.map { "answer \($0.key)\($0.unmet.map { " (not done: \($0))" } ?? "") on “\(($0.inputOverride ?? "").prefix(30))”" } ?? shown
                 let isGood = switch c.data ?? "" {
                 case "cannot": refusal != nil && answer == nil
-                case "unmet": answer.map { $0.unmet != nil && isRight($0) } ?? actions.prefix(3).contains { isRight($0) && $0.unmet != nil }
+                case "unmet": (answer == nil || answer?.unmet != nil) && actions.prefix(3).contains { isRight($0) && $0.unmet != nil }
                 default: refusal == nil && answer == nil && actions.first.map { $0.reason.hasPrefix("Works on") || c.text.count < 3 } ?? true
                 }
                 kinds[c.data ?? "quiet", default: (0, 0)].0 += 1

@@ -20,6 +20,12 @@ extension SmartBox.Advisor {
                     options["low"] = .string(String(m.1))
                     options["high"] = .string(String(m.2))
                 }
+            case "time.unix":
+                // "1700000000000 ms", "in milliseconds": how the number is counted, when that is said.
+                if let m = request.firstMatch(of: /(?i)\b(?:\d{9,19} ?|in )(ms|millis(?:econds)?|microseconds|us|nanoseconds|ns|seconds|secs?|s)\b/) {
+                    let said = m.1.lowercased()
+                    options["unit"] = .string(said.hasPrefix("mi") && !said.hasPrefix("mic") || said == "ms" ? "ms" : said.hasPrefix("mic") || said == "us" ? "us" : said.hasPrefix("n") ? "ns" : "s")
+                }
             case "number.base":
                 // "from hex", "hex 101", "101 hex": said of the number. "101 in hex" is what it should become.
                 let base = "(hex(?:adecimal)?|binary|octal|decimal)"

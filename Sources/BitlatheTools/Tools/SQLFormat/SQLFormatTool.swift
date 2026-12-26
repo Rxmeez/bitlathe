@@ -40,8 +40,9 @@ public struct SQLFormatTool: DevTool {
             let short = Minify.sql(text, dialect: options.dialect)
             return ToolOutput(text: short.text, language: .sql, warnings: Minify.commentsLeftOut(short.comments))
         }
-        let cfg: [String: Any] = [
-            "language": options.dialect,
+        let dialect = options.dialect == "sql" ? Self.grammar(for: text) : options.dialect
+        var cfg: [String: Any] = [
+            "language": dialect,
             "keywordCase": options.keywordCase,
             "dataTypeCase": options.keywordCase,
             "functionCase": options.keywordCase,
@@ -51,13 +52,31 @@ public struct SQLFormatTool: DevTool {
             "logicalOperatorNewline": options.logicalOperatorNewline,
             "linesBetweenQueries": options.linesBetweenQueries,
         ]
+        // dbt and shell scripts fill these in before the database sees them.
+        if text.contains("{{") || text.contains("{%") || text.contains("{#") || text.contains("${") {
+            cfg["paramTypes"] = ["custom": [#"\{\{[\s\S]*?\}\}"#, #"\{%[\s\S]*?%\}"#, #"\{#[\s\S]*?#\}"#, #"\$\{[^}\n]*\}"#].map { ["regex": $0] }]
+        }
         let cfgJSON = String(decoding: try JSONSerialization.data(withJSONObject: cfg), as: UTF8.self)
-        let out: String
+        var out: String
         do {
             out = try await JSRuntime.shared.evaluate("return sqlFormatter.format(__source, \(cfgJSON));", in: JSBundles.sqlFormatter, arguments: ["__source": text])
         } catch let e as ToolError { throw PlainErrors.sql(e) }
+        guard let named = Minify.sqlNames(of: text, in: out, dialect: dialect) else {
+            throw ToolError("This SQL cannot be formatted without changing it", hint: "Choose your database under Dialect. The original is unchanged")
+        }
+        out = named
         let statements = out.split(separator: ";").filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.count
         return ToolOutput(text: out, language: .sql, metadata: [MetaRow("Statements", "\(statements)")])
+    }
+
+    /// The dialect to read "standard" SQL with. Some spellings belong to one database, and read as anything else they would be refused, or
+    /// come apart: E'a\nb' would become a column E called 'a\nb'.
+    static func grammar(for text: String) -> String {
+        let bare = text.replacing(/--[^\n]*|\/\*[\s\S]*?\*\/|(\b[eE])?'(?:[^']|'')*'|"[^"]*"/) { $0.1 == nil ? "''" : "E''" }
+        if bare.contains(/\$(?:[A-Za-z_]\w*)?\$|\bE''|::\s*[A-Za-z"]|\$\d|->>|@>|<@|\bARRAY\s*\[|[\w)]\[\d*\]/.ignoresCase()) { return "postgresql" }
+        if bare.contains(/(?:^|[\s.,(])\[[A-Za-z_][\w $]*\]/) { return "tsql" }
+        if bare.contains("`") { return "mysql" }
+        return "sql"
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

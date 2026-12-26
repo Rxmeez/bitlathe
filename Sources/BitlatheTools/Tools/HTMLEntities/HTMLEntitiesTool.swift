@@ -79,7 +79,7 @@ public enum HTMLEntityTable {
             "empty": 8709, "nabla": 8711, "isin": 8712, "notin": 8713, "ni": 8715, "prod": 8719, "sum": 8721, "minus": 8722, "lowast": 8727, "radic": 8730, "prop": 8733,
             "infin": 8734, "ang": 8736, "and": 8743, "or": 8744, "cap": 8745, "cup": 8746, "int": 8747, "there4": 8756, "sim": 8764, "cong": 8773, "asymp": 8776, "ne": 8800,
             "equiv": 8801, "le": 8804, "ge": 8805, "sub": 8834, "sup": 8835, "nsub": 8836, "sube": 8838, "supe": 8839, "oplus": 8853, "otimes": 8855, "perp": 8869, "sdot": 8901,
-            "lceil": 8968, "rceil": 8969, "lfloor": 8970, "rfloor": 8971, "lang": 9001, "rang": 9002, "loz": 9674, "spades": 9824, "clubs": 9827, "hearts": 9829, "diams": 9830,
+            "lceil": 8968, "rceil": 8969, "lfloor": 8970, "rfloor": 8971, "lang": 10216, "rang": 10217, "loz": 9674, "spades": 9824, "clubs": 9827, "hearts": 9829, "diams": 9830,
             "check": 10003, "cross": 10007, "star": 9734, "starf": 9733, "phone": 9742, "female": 9792, "male": 9794, "hyphen": 8208, "dash": 8208, "nbsp;": 160,
             "Tab": 9, "NewLine": 10, "excl": 33, "num": 35, "dollar": 36, "percnt": 37, "lpar": 40, "rpar": 41, "ast": 42, "plus": 43, "comma": 44, "period": 46, "sol": 47,
             "colon": 58, "semi": 59, "equals": 61, "quest": 63, "commat": 64, "lsqb": 91, "bsol": 92, "rsqb": 93, "Hat": 94, "lowbar": 95, "grave": 96, "lcub": 123, "verbar": 124,
@@ -98,7 +98,7 @@ public enum HTMLEntityTable {
 
     public static let nameFor: [UInt32: String] = {
         var m: [UInt32: String] = [:]
-        for (k, v) in entities where m[v] == nil || k.count < m[v]!.count { m[v] = k }   // swiftlint:disable:this force_unwrapping
+        for (k, v) in entities.sorted(by: { $0.key < $1.key }) where m[v] == nil || k.count < m[v]!.count { m[v] = k }   // swiftlint:disable:this force_unwrapping
         m[39] = "#39"
         m[160] = "nbsp"
         m[8212] = "mdash"

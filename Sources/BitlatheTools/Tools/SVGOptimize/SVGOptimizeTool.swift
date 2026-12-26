@@ -28,23 +28,33 @@ public struct SVGOptimizeTool: DevTool {
     public init() {}
 
     static let editorNamespaces = ["inkscape", "sodipodi", "sketch", "figma", "illustrator", "xlink", "rdf", "dc", "cc", "i", "x", "serif", "adobe"]
-    static let defaultAttrs: [String: String] = ["fill-opacity": "1", "stroke-opacity": "1", "opacity": "1", "stroke-width": "1", "stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-miterlimit": "4", "fill-rule": "nonzero", "stroke-dasharray": "none", "stroke": "none", "display": "inline", "overflow": "visible", "font-weight": "normal", "font-style": "normal", "stop-opacity": "1", "clip-rule": "nonzero"]
+    /// What may be written as an attribute instead of in a style. `mix-blend-mode` and the like may not.
+    static let presentation = Set("""
+        alignment-baseline baseline-shift clip-path clip-rule color color-interpolation color-interpolation-filters cursor direction display dominant-baseline fill fill-opacity fill-rule filter \
+        flood-color flood-opacity font-family font-size font-size-adjust font-stretch font-style font-variant font-weight image-rendering letter-spacing lighting-color marker-end marker-mid \
+        marker-start mask opacity overflow pointer-events shape-rendering stop-color stop-opacity stroke stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin stroke-miterlimit \
+        stroke-opacity stroke-width text-anchor text-decoration text-rendering unicode-bidi vector-effect visibility word-spacing writing-mode
+        """.split(separator: " ").map(String.init))
+    static let defaultAttrs: [String: String] = ["fill-opacity": "1", "stroke-opacity": "1", "opacity": "1", "stroke-width": "1", "stroke-linecap": "butt", "stroke-linejoin": "miter", "stroke-miterlimit": "4", "fill-rule": "nonzero", "stroke-dasharray": "none", "stroke": "none", "display": "inline", "font-weight": "normal", "font-style": "normal", "stop-opacity": "1", "clip-rule": "nonzero"]
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard text.contains("<svg") else { throw ToolError("This is not an SVG", hint: "Paste markup that has an <svg> element") }
         let before = text.utf8.count
         let doc: XMLDocument
-        do { doc = try XMLDocument(xmlString: text, options: [.nodePreserveCDATA]) } catch { throw XMLFormatTool.translate(error, text: text) }
+        do { doc = try XMLDocument(xmlString: text, options: [.nodePreserveCDATA, .nodePreserveWhitespace]) } catch { throw XMLFormatTool.translate(error, text: text) }
         guard let root = doc.rootElement() else { throw ToolError("This has no <svg> element at its top") }
         var removedNodes = 0, removedAttrs = 0
-        var referenced = Set<String>()
-        for m in text.matches(of: /url\(#([^)]+)\)|href="#([^"]+)"|xlink:href="#([^"]+)"/) { referenced.insert(String(m.1 ?? m.2 ?? m.3 ?? "")) }
+        /// An id is in use when it is anywhere else: in url(#…), an href, a style sheet, an animation's begin, aria-labelledby.
+        func isUsed(_ id: String) -> Bool { !id.isEmpty && text.components(separatedBy: id).count > 2 }
+        // A style sheet may give an element what its own attribute would undo, and a <use> what the drawing it repeats leaves open.
+        // Then no default is without effect, and a style is stronger than the attribute it would become.
+        let hasStyles = text.contains("<style") || text.contains(":style"), keepsDefaults = hasStyles || text.contains("<use") || text.contains(":use")
         /// A group that says nothing about what is in it only takes up room.
         func unwrapGroups(_ el: XMLElement) {
             for case let child as XMLElement in el.children ?? [] {
                 unwrapGroups(child)
-                guard child.name == "g", (child.attributes ?? []).isEmpty, (child.namespaces ?? []).isEmpty else { continue }
+                guard child.name == "g", el.name != "switch", el.name != "clipPath", (child.attributes ?? []).isEmpty, (child.namespaces ?? []).isEmpty else { continue }
                 let at = child.index, inner = child.children ?? []
                 inner.forEach { $0.detach() }
                 child.detach()
@@ -52,34 +62,26 @@ public struct SVGOptimizeTool: DevTool {
                 removedNodes += 1
             }
         }
-        let fmt = NumberFormatter()
-        fmt.minimumFractionDigits = 0
-        fmt.maximumFractionDigits = options.precision
-        fmt.decimalSeparator = "."
-        fmt.usesGroupingSeparator = false
-        func roundNumbers(_ s: String) -> String {
-            guard let re = try? NSRegularExpression(pattern: "-?\\d*\\.\\d+(?:e-?\\d+)?|-?\\d+\\.?(?:e-?\\d+)?") else { return s }
-            let ns = s as NSString
-            var out = ""
-            var cursor = 0
-            for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
-                out += ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))
-                let token = ns.substring(with: m.range)
-                // "01.5" is an arc's two flags and a number run together, not one number.
-                let isFlags = token.count > 1 && token.first == "0" && token.dropFirst().first?.isNumber == true
-                if !isFlags, let d = Double(token), let f = fmt.string(from: NSNumber(value: d)) {
-                    let rounded = f == "-0" ? "0" : f
-                    // "1.04.5" is two numbers; rounded they must not become "1.5".
-                    if m.range.location == cursor, cursor > 0, out.last?.isNumber == true, rounded.first != "-" { out += " " }
-                    out += rounded
-                } else { out += token }
-                cursor = NSMaxRange(m.range)
-            }
-            out += ns.substring(from: cursor)
-            return out.replacingOccurrences(of: " -", with: "-").replacingOccurrences(of: ", ", with: ",").replacingOccurrences(of: ",-", with: "-")
+        // Two decimals are plenty in a drawing of 24 by 24, and far too few in one of 1 by 1, or in one that is then drawn 100 times larger.
+        func value(_ n: String) -> String { root.attribute(forName: n)?.stringValue ?? "" }
+        let seen = SVGPath.numbers(value("viewBox")) ?? []
+        let sides: [Double] = seen.count == 4 ? [abs(seen[2]), abs(seen[3])] : ["width", "height"].compactMap { Double(value($0).prefix { $0.isNumber || $0 == "." }) }
+        let box = max(sides.max() ?? 100, 1e-9)
+        let forSize = max(0, Int(ceil(log10(9 / box))))
+        func decimals(_ zoom: Double) -> Int {
+            let forZoom = max(0, Int(ceil(log10(max(zoom, 1e-9)) - 0.01)))
+            return min(options.precision + forSize + forZoom, 12)
+        }
+        /// Numbers and perhaps a unit. Anything else, such as calc(100% - 2px), is not for rounding.
+        func round(_ v: String, _ decimals: Int, significant: Int = 0) -> String {
+            if let n = SVGPath.numbers(v) { return SVGPath.join(n.map { SVGPath.text($0, decimals: decimals, significant: significant) }) }
+            guard let m = v.trimmed().wholeMatch(of: /([-+]?[\d.]+(?:[eE][-+]?\d+)?)(px|%|em|ex|rem|mm|cm|in|pt|pc)/), let n = Double(m.1) else { return v }
+            return SVGPath.text(n, decimals: decimals, significant: significant) + m.2
         }
         /// `set` holds the properties an ancestor gives a value, which a default further in then undoes on purpose.
-        func clean(_ el: XMLElement, set outer: Set<String> = []) {
+        func clean(_ el: XMLElement, set outer: Set<String> = [], zoom outerZoom: Double = 1, inText: Bool = false) {
+            let steps = SVGTransform.steps(el.attribute(forName: "transform")?.stringValue ?? ""), zoom = outerZoom * (steps.map { SVGTransform($0).zoom } ?? 1)
+            let isText = inText || ["text", "style", "script", "title", "desc", "foreignObject"].contains(el.name ?? "")
             var set = outer
             for a in el.attributes ?? [] { set.insert(a.name ?? "") }
             for d in (el.attribute(forName: "style")?.stringValue ?? "").split(separator: ";") { set.insert(String(d.prefix { $0 != ":" }).trimmed()) }
@@ -90,13 +92,13 @@ public struct SVGOptimizeTool: DevTool {
             }
             for child in el.children ?? [] {
                 if child.kind == .comment || child.kind == .processingInstruction { child.detach(); removedNodes += 1; continue }
-                if child.kind == .text, (child.stringValue ?? "").trimmed().isEmpty, el.name != "text", el.name != "tspan" { child.detach(); continue }
+                if child.kind == .text, (child.stringValue ?? "").trimmed().isEmpty, !isText { child.detach(); continue }
                 guard let ce = child as? XMLElement else { continue }
                 let name = ce.name ?? ""
                 let prefix = name.split(separator: ":").first.map(String.init) ?? ""
                 if name == "metadata" || Self.editorNamespaces.contains(prefix) && name.contains(":") || (!options.keepTitle && (name == "title" || name == "desc")) { ce.detach(); removedNodes += 1; continue }
-                clean(ce, set: set)
-                if name == "g" || name == "defs", (ce.children ?? []).isEmpty, (ce.attributes ?? []).allSatisfy({ ($0.name ?? "") == "id" && !referenced.contains($0.stringValue ?? "") }) { ce.detach(); removedNodes += 1; continue }
+                clean(ce, set: set, zoom: zoom, inText: isText)
+                if name == "g" || name == "defs", (ce.children ?? []).isEmpty, (ce.attributes ?? []).allSatisfy({ ($0.name ?? "") == "id" && !isUsed($0.stringValue ?? "") }) { ce.detach(); removedNodes += 1; continue }
             }
             for attr in el.attributes ?? [] {
                 let n = attr.name ?? ""
@@ -104,19 +106,21 @@ public struct SVGOptimizeTool: DevTool {
                 let prefix = n.split(separator: ":").first.map(String.init) ?? ""
                 if n.hasPrefix("xmlns:"), Self.editorNamespaces.contains(String(n.dropFirst(6))) { el.removeAttribute(forName: n); removedAttrs += 1; continue }
                 if n.contains(":"), Self.editorNamespaces.contains(prefix), prefix != "xlink" { el.removeAttribute(forName: n); removedAttrs += 1; continue }
-                if n == "id", options.removeIDs, !referenced.contains(v) { el.removeAttribute(forName: n); removedAttrs += 1; continue }
-                if let d = Self.defaultAttrs[n], d == v || Double(d) != nil && Double(d) == Double(v), !outer.contains(n) { el.removeAttribute(forName: n); removedAttrs += 1; continue }
-                if n == "version" || n == "baseProfile" || n == "enable-background" || n == "xml:space" { el.removeAttribute(forName: n); removedAttrs += 1; continue }
-                if n == "transform", v.replacingOccurrences(of: " ", with: "") == "translate(0,0)" || v == "matrix(1,0,0,1,0,0)" { el.removeAttribute(forName: n); removedAttrs += 1; continue }
+                if n == "id", options.removeIDs, !isUsed(v) { el.removeAttribute(forName: n); removedAttrs += 1; continue }
+                if !keepsDefaults, let d = Self.defaultAttrs[n], d == v || Double(d) != nil && Double(d) == Double(v), !outer.contains(n) { el.removeAttribute(forName: n); removedAttrs += 1; continue }
+                if n == "version" || n == "baseProfile" || n == "enable-background" || n == "xml:space" && !isText && !text.contains("<text") { el.removeAttribute(forName: n); removedAttrs += 1; continue }
+                if n == "transform", let steps, SVGTransform(steps).isIdentity { el.removeAttribute(forName: n); removedAttrs += 1; continue }
                 if options.removeDimensions, el === root, n == "width" || n == "height", root.attribute(forName: "viewBox") != nil { el.removeAttribute(forName: n); removedAttrs += 1; continue }
                 if n == "style" {
+                    // "url(data:…;base64,…)" has the sign in it that ends a declaration.
+                    guard !hasStyles, !v.contains("data:"), !v.contains("!important"), !v.contains("/*") else { continue }
                     // Expand style into attributes, dropping defaults.
                     var kept: [String] = []
                     for decl in v.split(separator: ";") {
                         let kv = decl.split(separator: ":", maxSplits: 1).map { $0.trimmed() }
                         guard kv.count == 2 else { continue }
-                        if let d = Self.defaultAttrs[kv[0]], d == kv[1], !outer.contains(kv[0]), el.attribute(forName: kv[0]) == nil { removedAttrs += 1; continue }
-                        if el.attribute(forName: kv[0]) == nil, kv[0].range(of: "^[a-z-]+$", options: .regularExpression) != nil {
+                        if !keepsDefaults, let d = Self.defaultAttrs[kv[0]], d == kv[1], !outer.contains(kv[0]), el.attribute(forName: kv[0]) == nil { removedAttrs += 1; continue }
+                        if el.attribute(forName: kv[0]) == nil, Self.presentation.contains(kv[0]) {
                             let a = XMLNode.attribute(withName: kv[0], stringValue: kv[1]) as! XMLNode   // swiftlint:disable:this force_cast
                             el.addAttribute(a)
                         } else { kept.append("\(kv[0]):\(kv[1])") }
@@ -124,13 +128,23 @@ public struct SVGOptimizeTool: DevTool {
                     if kept.isEmpty { el.removeAttribute(forName: "style") } else { attr.stringValue = kept.joined(separator: ";") }
                     continue
                 }
-                if ["d", "points", "viewBox", "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "y1", "x2", "y2", "transform", "stroke-width", "opacity", "offset", "dx", "dy"].contains(n) {
-                    var nv = roundNumbers(v)
-                    if n == "d" { nv = nv.replacingOccurrences(of: "\\s*([MLHVCSQTAZmlhvcsqtaz])\\s*", with: "$1", options: .regularExpression).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression) }
-                    if (n == "width" || n == "height"), nv.hasSuffix("px") { nv.removeLast(2) }
-                    attr.stringValue = nv
+                // Gradients and patterns are measured from 0 to 1.
+                let fine = (el.name ?? "").hasSuffix("Gradient") || ["pattern", "mask", "filter", "marker", "stop"].contains(el.name ?? "") || (el.name ?? "").hasPrefix("fe") ? 3 : 0
+                let places = decimals(zoom) + fine
+                switch n {
+                case "d":
+                    let path = SVGPath(v)
+                    if path.isWhole { attr.stringValue = path.rounded(decimals: places) }
+                case "transform": if let steps { attr.stringValue = SVGTransform.text(steps, decimals: decimals(outerZoom)) }
+                case "viewBox": attr.stringValue = round(v, places + 1)
+                case "points", "x", "y", "cx", "cy", "x1", "y1", "x2", "y2", "dx", "dy": attr.stringValue = round(v, places)
+                case "width", "height", "r", "rx", "ry", "stroke-width":
+                    let nv = round(v, places, significant: 2)
+                    attr.stringValue = nv.hasSuffix("px") ? String(nv.dropLast(2)) : nv
+                case "opacity", "offset": attr.stringValue = round(v, max(options.precision, 3), significant: 2)
+                default: break
                 }
-                if n == "fill" || n == "stroke" || n == "stop-color", v.hasPrefix("#") || v.hasPrefix("rgb"), let parsed = ColorParser.parse(v) {
+                if n == "fill" || n == "stroke" || n == "stop-color", v.hasPrefix("#") || v.hasPrefix("rgb"), let parsed = ColorParser.parse(v), parsed.0.a >= 1 {
                     attr.stringValue = Self.shortHex(parsed.0.hex.lowercased())
                 }
             }
@@ -141,8 +155,8 @@ public struct SVGOptimizeTool: DevTool {
         if !(root.namespaces ?? []).contains(where: { ($0.name ?? "").isEmpty }) {
             root.addNamespace(XMLNode.namespace(withName: "", stringValue: "http://www.w3.org/2000/svg") as! XMLNode)   // swiftlint:disable:this force_cast
         }
-        var out = root.xmlString(options: options.pretty ? [.nodePrettyPrint, .nodeCompactEmptyElement] : [.nodeCompactEmptyElement])
-        if !options.pretty { out = out.replacingOccurrences(of: ">\\s+<", with: "><", options: .regularExpression) }
+        var out = root.xmlString(options: [.nodeCompactEmptyElement, .nodePreserveCDATA])
+        if options.pretty { out = XMLLayout.write(out, indent: "  ", declaration: false) }
         guard (try? XMLDocument(xmlString: out)) != nil else { throw ToolError("Could not shrink this SVG without breaking it", hint: "The original is unchanged") }
         let after = out.utf8.count
         let rows = [MetaRow("Size", "\(ByteFormatter.string(before)) → \(ByteFormatter.string(after))"), MetaRow("Saved", String(format: "%.1f%%", Double(before - after) / Double(before) * 100), style: .success),

@@ -27,12 +27,14 @@ public struct SVGToCSSTool: DevTool {
         guard svg.contains("<svg") else { throw ToolError("This is not an SVG", hint: "Paste markup that starts with <svg") }
         if !svg.contains("xmlns=") { svg = svg.replacingOccurrences(of: "<svg", with: "<svg xmlns=\"http://www.w3.org/2000/svg\"") }
         svg = svg.replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
-        svg = svg.replacingOccurrences(of: ">\\s+<", with: "><", options: .regularExpression).replacingOccurrences(of: "\\s{2,}", with: " ", options: .regularExpression)
+        // Space in a <text> is drawn, and a style sheet may need the end of its lines.
+        svg = XMLLayout.write(svg, indent: nil, declaration: false)
         let uri: String
         if options.encoding == "base64" {
             uri = "data:image/svg+xml;base64," + Data(svg.utf8).base64EncodedString()
         } else {
-            var s = svg.replacingOccurrences(of: "\"", with: "'")
+            // 'Single' quotes are shorter in a URL, but not where the drawing has some of its own: font-family="'Inter'".
+            var s = svg.contains("'") ? svg : svg.replacingOccurrences(of: "\"", with: "'")
             var allowed = CharacterSet.alphanumerics
             allowed.insert(charactersIn: " -_.~!*'();:@&=+$,/?[]")
             s = s.addingPercentEncoding(withAllowedCharacters: allowed) ?? s
@@ -80,33 +82,31 @@ public struct SVGToCodeTool: DevTool {
         let text = input.text.trimmed()
         guard text.contains("<svg") else { throw ToolError("This is not an SVG") }
         let doc: XMLDocument
-        do { doc = try XMLDocument(xmlString: text, options: []) } catch { throw XMLFormatTool.translate(error, text: text) }
+        do { doc = try XMLDocument(xmlString: text, options: [.nodePreserveWhitespace]) } catch { throw XMLFormatTool.translate(error, text: text) }
         guard let root = doc.rootElement() else { throw ToolError("No <svg> root") }
         let name = options.name.isEmpty ? "IconShape" : options.name
         if options.target == "react" {
-            var out = ""
-            Self.renderReact(root, into: &out, level: 2)
+            guard case .element("svg", let attributes, let children)? = JSXNode(root) else { throw ToolError("This is not an SVG") }
+            var writer = JSXWriter()
+            // The properties come last, so that whoever uses the icon has the last word on its size and colour.
+            let body = writer.write([.element(name: "svg", attributes: attributes + [("{...props}", nil)], children: children)], level: 2)
             let sig = options.typescript ? "export function \(name)(props: React.SVGProps<SVGSVGElement>) {" : "export function \(name)(props) {"
-            let body = out.trimmingCharacters(in: .newlines)
-            let code = "\(sig)\n  return (\n\(body.replacingOccurrences(of: "<svg", with: "<svg {...props}"))\n  );\n}"
-            return ToolOutput(text: code, language: options.typescript ? .typescript : .javascript)
+            return ToolOutput(text: "\(sig)\n  return (\n\(body)\n  );\n}", language: options.typescript ? .typescript : .javascript, warnings: writer.warnings)
         }
+
         // SwiftUI
-        let viewBox = (root.attribute(forName: "viewBox")?.stringValue ?? "0 0 24 24").split { $0 == " " || $0 == "," }.compactMap { Double($0) }
-        let vw = viewBox.count == 4 ? viewBox[2] : 24
-        let vh = viewBox.count == 4 ? viewBox[3] : 24
-        var lines: [String] = []
-        var count = 0
-        Self.collectSwift(root, into: &lines, count: &count)
-        let body = lines.isEmpty ? "        // No drawable elements found" : lines.joined(separator: "\n")
+        var pen = SwiftPen(root)
+        pen.draw(root, SVGTransform(e: -pen.box.minX, f: -pen.box.minY))
+        let body = pen.lines.isEmpty ? "        // No drawable elements found" : pen.lines.joined(separator: "\n")
+        let vw = Self.num(pen.box.width), vh = Self.num(pen.box.height)
         let code = """
         import SwiftUI
 
-        /// Generated from SVG (viewBox \(Self.num(vw)) × \(Self.num(vh))). Scales to the proposed rect.
+        /// Generated from SVG (viewBox \(vw) × \(vh)). Scales to the proposed rect.
         struct \(name): Shape {
             func path(in rect: CGRect) -> Path {
-                let sx = rect.width / \(Self.num(vw))
-                let sy = rect.height / \(Self.num(vh))
+                let sx = rect.width / \(vw)
+                let sy = rect.height / \(vh)
                 var p = Path()
         \(body)
                 return p.applying(CGAffineTransform(translationX: rect.minX, y: rect.minY).scaledBy(x: sx, y: sy))
@@ -115,75 +115,142 @@ public struct SVGToCodeTool: DevTool {
 
         #Preview {
             \(name)()
-                .stroke(.primary, lineWidth: 2)
+                .\(pen.isFilled ? pen.usesEvenOdd ? "fill(.primary, style: FillStyle(eoFill: true))" : "fill(.primary)" : "stroke(.primary, lineWidth: 2)")
                 .frame(width: 96, height: 96)
                 .padding()
         }
         """
-        return ToolOutput(text: code, language: .swift, metadata: [MetaRow("Elements", "\(count)")])
+        return ToolOutput(text: code, language: .swift, metadata: [MetaRow("Elements", "\(pen.count)")], warnings: pen.warnings)
     }
 
-    static func num(_ d: Double) -> String { d == d.rounded() && abs(d) < 1e15 ? String(Int(d)) : String(format: "%.3f", d).replacingOccurrences(of: "0+$", with: "", options: .regularExpression) }
+    static func num(_ d: Double) -> String { SVGPath.text(d, decimals: 3, significant: 4) }
 
-    static func collectSwift(_ el: XMLElement, into lines: inout [String], count: inout Int) {
-        func attr(_ n: String) -> Double? { el.attribute(forName: n)?.stringValue.flatMap(Double.init) }
-        switch el.name {
-        case "path":
-            if let d = el.attribute(forName: "d")?.stringValue {
-                count += 1
-                lines.append("        // path")
-                lines += SVGPathParser.swiftUI(d).map { "        " + $0 }
-            }
-        case "rect":
-            count += 1
-            let x = attr("x") ?? 0, y = attr("y") ?? 0, w = attr("width") ?? 0, h = attr("height") ?? 0, rx = attr("rx") ?? attr("ry") ?? 0
-            if rx > 0 { lines.append("        p.addRoundedRect(in: CGRect(x: \(num(x)), y: \(num(y)), width: \(num(w)), height: \(num(h))), cornerSize: CGSize(width: \(num(rx)), height: \(num(rx))))") }
-            else { lines.append("        p.addRect(CGRect(x: \(num(x)), y: \(num(y)), width: \(num(w)), height: \(num(h))))") }
-        case "circle":
-            count += 1
-            let cx = attr("cx") ?? 0, cy = attr("cy") ?? 0, r = attr("r") ?? 0
-            lines.append("        p.addEllipse(in: CGRect(x: \(num(cx - r)), y: \(num(cy - r)), width: \(num(r * 2)), height: \(num(r * 2))))")
-        case "ellipse":
-            count += 1
-            let cx = attr("cx") ?? 0, cy = attr("cy") ?? 0, rx = attr("rx") ?? 0, ry = attr("ry") ?? 0
-            lines.append("        p.addEllipse(in: CGRect(x: \(num(cx - rx)), y: \(num(cy - ry)), width: \(num(rx * 2)), height: \(num(ry * 2))))")
-        case "line":
-            count += 1
-            lines.append("        p.move(to: CGPoint(x: \(num(attr("x1") ?? 0)), y: \(num(attr("y1") ?? 0))))")
-            lines.append("        p.addLine(to: CGPoint(x: \(num(attr("x2") ?? 0)), y: \(num(attr("y2") ?? 0))))")
-        case "polyline", "polygon":
-            count += 1
-            let pts = (el.attribute(forName: "points")?.stringValue ?? "").split { $0 == " " || $0 == "," || $0 == "\n" }.compactMap { Double($0) }
-            var i = 0
-            while i + 1 < pts.count {
-                lines.append(i == 0 ? "        p.move(to: CGPoint(x: \(num(pts[i])), y: \(num(pts[i + 1]))))" : "        p.addLine(to: CGPoint(x: \(num(pts[i])), y: \(num(pts[i + 1]))))")
-                i += 2
-            }
-            if el.name == "polygon" { lines.append("        p.closeSubpath()") }
-        default: break
-        }
-        for c in el.children ?? [] { if let ce = c as? XMLElement { collectSwift(ce, into: &lines, count: &count) } }
-    }
+    /// Writes what an SVG draws as calls on a SwiftUI `Path`.
+    private struct SwiftPen {
+        let root: XMLElement
+        let box: CGRect
+        var lines: [String] = []
+        var count = 0
+        var isFilled = false
+        var usesEvenOdd = false
+        var warnings: [String] = []
+        private var depth = 0
+        private var fillSeen: String?
 
-    static func renderReact(_ el: XMLElement, into out: inout String, level: Int) {
-        let pad = String(repeating: "  ", count: level)
-        var attrs = ""
-        for a in el.attributes ?? [] {
-            let raw = a.name ?? ""
-            if raw.hasPrefix("xmlns:") { continue }
-            let name = HTMLToJSXTool.attributeMap[raw.lowercased()] ?? (raw.contains("-") ? TypeModel.camel(raw) : raw)
-            if raw == "style" { attrs += " style={{\(HTMLToJSXTool.styleObject(a.stringValue ?? ""))}}"; continue }
-            attrs += " \(name)=\"\(a.stringValue ?? "")\""
+        init(_ root: XMLElement) {
+            self.root = root
+            let n = SVGPath.numbers(root.attribute(forName: "viewBox")?.stringValue ?? "") ?? []
+            func side(_ name: String) -> Double? { root.attribute(forName: name)?.stringValue.flatMap { $0.hasSuffix("%") ? nil : Double($0.prefix { $0.isNumber || $0 == "." }) } }
+            box = n.count == 4 && n[2] > 0 && n[3] > 0 ? CGRect(x: n[0], y: n[1], width: n[2], height: n[3]) : CGRect(x: 0, y: 0, width: side("width") ?? 24, height: side("height") ?? 24)
         }
-        let children = (el.children ?? []).compactMap { $0 as? XMLElement }
-        if children.isEmpty {
-            if let t = el.stringValue?.trimmed(), !t.isEmpty { out += "\(pad)<\(el.name ?? "g")\(attrs)>\(t)</\(el.name ?? "g")>\n" }
-            else { out += "\(pad)<\(el.name ?? "g")\(attrs) />\n" }
-            return
+
+        private mutating func warn(_ s: String) { if !warnings.contains(s) { warnings.append(s) } }
+
+        /// A length, with the unit it may have. A percentage is of the drawing's width, height or diagonal.
+        private func length(_ el: XMLElement, _ name: String) -> Double? {
+            guard let v = el.attribute(forName: name)?.stringValue?.trimmed(), let m = v.wholeMatch(of: /([-+]?[\d.]+(?:[eE][-+]?\d+)?)\s*(px|%|in|cm|mm|pt|pc)?/), let n = Double(m.1) else { return nil }
+            switch m.2 {
+            case "%": return n / 100 * (["x", "cx", "width", "rx", "x1", "x2"].contains(name) ? box.width : ["y", "cy", "height", "ry", "y1", "y2"].contains(name) ? box.height : hypot(box.width, box.height) / 2.squareRoot())
+            case "in": return n * 96
+            case "cm": return n * 96 / 2.54
+            case "mm": return n * 96 / 25.4
+            case "pt": return n * 96 / 72
+            case "pc": return n * 16
+            default: return n
+            }
         }
-        out += "\(pad)<\(el.name ?? "g")\(attrs)>\n"
-        for c in children { renderReact(c, into: &out, level: level + 1) }
-        out += "\(pad)</\(el.name ?? "g")>\n"
+
+        /// `fill` and the like, from the element's style or attribute, or from what it is in.
+        private func property(_ el: XMLElement, _ name: String) -> String? {
+            var at: XMLNode? = el
+            while let e = at as? XMLElement {
+                for d in (e.attribute(forName: "style")?.stringValue ?? "").split(separator: ";") {
+                    let kv = d.split(separator: ":", maxSplits: 1).map { $0.trimmed() }
+                    if kv.count == 2, kv[0] == name { return kv[1] }
+                }
+                if let v = e.attribute(forName: name)?.stringValue { return v }
+                at = e.parent
+            }
+            return nil
+        }
+
+        mutating func draw(_ el: XMLElement, _ outer: SVGTransform) {
+            let tag = el.localName ?? el.name ?? ""
+            func num(_ d: Double) -> String { SVGToCodeTool.num(d) }
+            switch tag {
+            // Drawn only where something refers to them.
+            case "defs", "symbol", "clipPath", "mask", "pattern", "marker", "linearGradient", "radialGradient", "filter", "title", "desc", "metadata", "style", "script", "namedview": return
+            case "text", "image", "foreignObject": return warn("<\(tag)> is left out: a Shape holds only outlines")
+            default: break
+            }
+            let own = el.attribute(forName: "display")?.stringValue ?? (el.attribute(forName: "style")?.stringValue ?? "").firstMatch(of: /display:\s*(\w+)/).map { String($0.1) }
+            if own == "none" { return }
+            for name in ["clip-path", "mask"] where (el.attribute(forName: name)?.stringValue ?? "none") != "none" { warn("\(name) is left out") }
+            var here = outer
+            if let t = el.attribute(forName: "transform")?.stringValue, !t.trimmed().isEmpty {
+                if let steps = SVGTransform.steps(t) { here = outer.after(SVGTransform(steps)) } else { warn("transform=\"\(t)\" could not be read and is left out") }
+            }
+            var calls: [String] = []
+            func value(_ n: String) -> Double { length(el, n) ?? 0 }
+            func point(_ x: Double, _ y: Double) -> String { "CGPoint(x: \(num(x)), y: \(num(y)))" }
+            func frame(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> String { "CGRect(x: \(num(x)), y: \(num(y)), width: \(num(w)), height: \(num(h)))" }
+            switch tag {
+            case "path":
+                let path = SVGPath(el.attribute(forName: "d")?.stringValue ?? "")
+                if !path.isWhole { warn("A path has something in it that is not path data. It stops there, as in a browser") }
+                calls = path.swiftUI()
+            case "rect":
+                let w = value("width"), h = value("height"), rx = length(el, "rx"), ry = length(el, "ry")
+                let cx = min(rx ?? ry ?? 0, w / 2), cy = min(ry ?? rx ?? 0, h / 2)
+                guard w > 0, h > 0 else { return }
+                calls = [cx > 0 && cy > 0 ? "p.addRoundedRect(in: \(frame(value("x"), value("y"), w, h)), cornerSize: CGSize(width: \(num(cx)), height: \(num(cy))), style: .circular)" : "p.addRect(\(frame(value("x"), value("y"), w, h)))"]
+            case "circle", "ellipse":
+                let rx = tag == "circle" ? value("r") : length(el, "rx") ?? value("ry"), ry = tag == "circle" ? rx : length(el, "ry") ?? rx
+                guard rx > 0, ry > 0 else { return }
+                calls = ["p.addEllipse(in: \(frame(value("cx") - rx, value("cy") - ry, rx * 2, ry * 2)))"]
+            case "line": calls = ["p.move(to: \(point(value("x1"), value("y1"))))", "p.addLine(to: \(point(value("x2"), value("y2"))))"]
+            case "polyline", "polygon":
+                let n = SVGPath.numbers(el.attribute(forName: "points")?.stringValue ?? "") ?? []
+                for i in stride(from: 0, to: n.count - 1, by: 2) { calls.append((i == 0 ? "p.move" : "p.addLine") + "(to: \(point(n[i], n[i + 1])))") }
+                if tag == "polygon", !calls.isEmpty { calls.append("p.closeSubpath()") }
+            case "use":
+                let id = (el.attribute(forName: "href") ?? el.attribute(forName: "xlink:href"))?.stringValue?.removingPrefix("#") ?? ""
+                guard depth < 8, let target = Self.find(id, in: root) else { return warn("<use> refers to “\(id)”, which is not here") }
+                let moved = here.after(SVGTransform(e: value("x"), f: value("y")))
+                depth += 1
+                if ["symbol", "svg"].contains(target.localName) {
+                    if target.attribute(forName: "viewBox") != nil { warn("A symbol is drawn at its own size, whatever <use> says") }
+                    for case let c as XMLElement in target.children ?? [] { draw(c, moved) }
+                } else { draw(target, moved) }
+                depth -= 1
+                return
+            default:
+                for case let c as XMLElement in el.children ?? [] { draw(c, here) }
+                return
+            }
+            guard !calls.isEmpty else { return }
+            count += 1
+            let fill = property(el, "fill"), rule = property(el, "fill-rule")
+            if fill != "none", tag != "line" {
+                if let known = fillSeen, known != fill ?? "black" { warn("Its parts have different colours, and a Shape has one") }
+                fillSeen = fill ?? "black"
+                isFilled = true
+                if rule == "evenodd" { usesEvenOdd = true; warn("Fill it with FillStyle(eoFill: true), as fill-rule=\"evenodd\" says") }
+            }
+            lines.append("        // \(tag)")
+            if here.isIdentity { lines += calls.map { "        " + $0 }; return }
+            let t = here
+            func factor(_ v: Double) -> String { SVGPath.text(abs(v) < t.zoom * 1e-9 ? 0 : v, decimals: 0, significant: 7) }
+            lines.append("        p.addPath(Path { p in")
+            lines += calls.map { "            " + $0 }
+            lines.append("        }, transform: CGAffineTransform(a: \(factor(t.a)), b: \(factor(t.b)), c: \(factor(t.c)), d: \(factor(t.d)), tx: \(num(t.e)), ty: \(num(t.f))))")
+        }
+
+        private static func find(_ id: String, in el: XMLElement) -> XMLElement? {
+            if el.attribute(forName: "id")?.stringValue == id { return el }
+            for case let c as XMLElement in el.children ?? [] { if let found = find(id, in: c) { return found } }
+            return nil
+        }
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -191,105 +258,54 @@ public struct SVGToCodeTool: DevTool {
     }
 }
 
-/// Converts SVG path data to SwiftUI Path calls (absolute coordinates, arcs approximated with Béziers).
-enum SVGPathParser {
-    static func swiftUI(_ d: String) -> [String] {
+extension SVGPath {
+    /// The path as calls on a SwiftUI `Path`: absolute coordinates, arcs as Bézier curves.
+    func swiftUI() -> [String] {
         var out: [String] = []
-        var tokens: [String] = []
-        var current = ""
-        for c in d {
-            if c.isLetter, c != "e", c != "E" {
-                if !current.isEmpty { tokens.append(current); current = "" }
-                tokens.append(String(c))
-            } else if c == "," || c.isWhitespace {
-                if !current.isEmpty { tokens.append(current); current = "" }
-            } else if c == "-", !current.isEmpty, !current.hasSuffix("e"), !current.hasSuffix("E") {
-                tokens.append(current); current = "-"
-            } else if c == ".", current.contains(".") {
-                tokens.append(current); current = "."
-            } else {
-                current.append(c)
-            }
-        }
-        if !current.isEmpty { tokens.append(current) }
-
-        var i = 0
-        var cmd = ""
-        var x = 0.0, y = 0.0, startX = 0.0, startY = 0.0
-        var lastCtrlX = 0.0, lastCtrlY = 0.0
-        var lastCmd = ""
-        func n() -> Double { defer { i += 1 }; return i < tokens.count ? Double(tokens[i]) ?? 0 : 0 }
+        var x = 0.0, y = 0.0, startX = 0.0, startY = 0.0, controlX = 0.0, controlY = 0.0
+        var before: Character = " "
         func pt(_ px: Double, _ py: Double) -> String { "CGPoint(x: \(SVGToCodeTool.num(px)), y: \(SVGToCodeTool.num(py)))" }
-        while i < tokens.count {
-            if let f = tokens[i].first, f.isLetter { cmd = tokens[i]; i += 1 }
-            let rel = cmd == cmd.lowercased()
-            switch cmd.uppercased() {
+        for c in commands {
+            let n = c.numbers, dx = c.isRelative ? x : 0, dy = c.isRelative ? y : 0
+            // The mirror image of the last control point, for S and T after a curve of their kind.
+            let smooth = c.kind == "S" ? "CS".contains(before) : "QT".contains(before)
+            let mirrorX = smooth ? 2 * x - controlX : x, mirrorY = smooth ? 2 * y - controlY : y
+            switch c.kind {
             case "M":
-                let nx = n(), ny = n()
-                x = rel ? x + nx : nx; y = rel ? y + ny : ny
-                startX = x; startY = y
+                (x, y) = (dx + n[0], dy + n[1])
+                (startX, startY) = (x, y)
                 out.append("p.move(to: \(pt(x, y)))")
-                cmd = rel ? "l" : "L"
-            case "L":
-                let nx = n(), ny = n()
-                x = rel ? x + nx : nx; y = rel ? y + ny : ny
+            case "L", "H", "V":
+                (x, y) = c.kind == "H" ? (dx + n[0], y) : c.kind == "V" ? (x, dy + n[0]) : (dx + n[0], dy + n[1])
                 out.append("p.addLine(to: \(pt(x, y)))")
-            case "H":
-                let nx = n()
-                x = rel ? x + nx : nx
-                out.append("p.addLine(to: \(pt(x, y)))")
-            case "V":
-                let ny = n()
-                y = rel ? y + ny : ny
-                out.append("p.addLine(to: \(pt(x, y)))")
-            case "C":
-                let x1 = n(), y1 = n(), x2 = n(), y2 = n(), nx = n(), ny = n()
-                let c1x = rel ? x + x1 : x1, c1y = rel ? y + y1 : y1, c2x = rel ? x + x2 : x2, c2y = rel ? y + y2 : y2
-                x = rel ? x + nx : nx; y = rel ? y + ny : ny
-                out.append("p.addCurve(to: \(pt(x, y)), control1: \(pt(c1x, c1y)), control2: \(pt(c2x, c2y)))")
-                lastCtrlX = c2x; lastCtrlY = c2y
-            case "S":
-                let x2 = n(), y2 = n(), nx = n(), ny = n()
-                let c1x = ["C", "S"].contains(lastCmd.uppercased()) ? 2 * x - lastCtrlX : x
-                let c1y = ["C", "S"].contains(lastCmd.uppercased()) ? 2 * y - lastCtrlY : y
-                let c2x = rel ? x + x2 : x2, c2y = rel ? y + y2 : y2
-                x = rel ? x + nx : nx; y = rel ? y + ny : ny
-                out.append("p.addCurve(to: \(pt(x, y)), control1: \(pt(c1x, c1y)), control2: \(pt(c2x, c2y)))")
-                lastCtrlX = c2x; lastCtrlY = c2y
-            case "Q":
-                let x1 = n(), y1 = n(), nx = n(), ny = n()
-                let cx = rel ? x + x1 : x1, cy = rel ? y + y1 : y1
-                x = rel ? x + nx : nx; y = rel ? y + ny : ny
-                out.append("p.addQuadCurve(to: \(pt(x, y)), control: \(pt(cx, cy)))")
-                lastCtrlX = cx; lastCtrlY = cy
-            case "T":
-                let nx = n(), ny = n()
-                let cx = ["Q", "T"].contains(lastCmd.uppercased()) ? 2 * x - lastCtrlX : x
-                let cy = ["Q", "T"].contains(lastCmd.uppercased()) ? 2 * y - lastCtrlY : y
-                x = rel ? x + nx : nx; y = rel ? y + ny : ny
-                out.append("p.addQuadCurve(to: \(pt(x, y)), control: \(pt(cx, cy)))")
-                lastCtrlX = cx; lastCtrlY = cy
+            case "C", "S":
+                let first = c.kind == "C" ? (dx + n[0], dy + n[1]) : (mirrorX, mirrorY), at = c.kind == "C" ? 2 : 0
+                (controlX, controlY) = (dx + n[at], dy + n[at + 1])
+                (x, y) = (dx + n[at + 2], dy + n[at + 3])
+                out.append("p.addCurve(to: \(pt(x, y)), control1: \(pt(first.0, first.1)), control2: \(pt(controlX, controlY)))")
+            case "Q", "T":
+                (controlX, controlY) = c.kind == "Q" ? (dx + n[0], dy + n[1]) : (mirrorX, mirrorY)
+                (x, y) = (dx + n[n.count - 2], dy + n[n.count - 1])
+                out.append("p.addQuadCurve(to: \(pt(x, y)), control: \(pt(controlX, controlY)))")
             case "A":
-                let rx = n(), ry = n(), rot = n(), large = n(), sweep = n(), nx = n(), ny = n()
-                let ex = rel ? x + nx : nx, ey = rel ? y + ny : ny
-                for seg in arcToBeziers(x0: x, y0: y, rx: rx, ry: ry, rotation: rot, largeArc: large != 0, sweep: sweep != 0, x: ex, y: ey) {
-                    out.append("p.addCurve(to: \(pt(seg.4, seg.5)), control1: \(pt(seg.0, seg.1)), control2: \(pt(seg.2, seg.3)))")
+                let end = (dx + n[5], dy + n[6])
+                if n[0] == 0 || n[1] == 0 { out.append("p.addLine(to: \(pt(end.0, end.1)))") } else if end != (x, y) {
+                    for s in Self.arcToBeziers(x0: x, y0: y, rx: n[0], ry: n[1], rotation: n[2], largeArc: n[3] != 0, sweep: n[4] != 0, x: end.0, y: end.1) {
+                        out.append("p.addCurve(to: \(pt(s.4, s.5)), control1: \(pt(s.0, s.1)), control2: \(pt(s.2, s.3)))")
+                    }
                 }
-                x = ex; y = ey
-            case "Z":
-                out.append("p.closeSubpath()")
-                x = startX; y = startY
+                (x, y) = end
             default:
-                i += 1
+                out.append("p.closeSubpath()")
+                (x, y) = (startX, startY)
             }
-            lastCmd = cmd
+            before = c.kind
         }
         return out
     }
 
     /// Standard SVG arc → cubic Bézier conversion (W3C implementation notes F.6.5).
     static func arcToBeziers(x0: Double, y0: Double, rx: Double, ry: Double, rotation: Double, largeArc: Bool, sweep: Bool, x: Double, y: Double) -> [(Double, Double, Double, Double, Double, Double)] {
-        if rx == 0 || ry == 0 { return [(x0, y0, x, y, x, y)] }
         var rx = abs(rx), ry = abs(ry)
         let phi = rotation * .pi / 180
         let cosPhi = cos(phi), sinPhi = sin(phi)

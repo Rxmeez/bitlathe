@@ -184,7 +184,7 @@ final class ConfigFormatTests: XCTestCase {
         await check(SQLFormatTool.self, "select (a\nfrom b", "The SQL stops before it is finished", line: 2)
         await check(SQLFormatTool.self, "select a) from b", "This closing bracket has no opening one", line: 1)
         await check(SQLFormatTool.self, "select 'abc from b", "This quote is never closed", line: 1)
-        await check(SQLFormatTool.self, "select a from [x]", "“[x]” is not standard SQL", line: 1)
+        await check(SQLFormatTool.self, #"select a from \x"#, #"“\x” is not standard SQL"#, line: 1)
         await check(XMLFormatTool.self, "<a>\n<b>\n</a>", "<b> is not closed before </a>", line: 3)
         await check(XMLFormatTool.self, "<a>\n<b>x", "<b> is never closed", line: 2)
         await check(XMLFormatTool.self, "<a>x & y</a>", "A bare & is not allowed", line: 1)

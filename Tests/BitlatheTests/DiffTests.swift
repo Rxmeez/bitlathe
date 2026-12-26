@@ -429,6 +429,35 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(DiffWording.identical(r), "The same JSON, ignoring key order, spacing and array order")
     }
 
+    /// "é" and "e" with an accent after it are the same to Swift and not to a file: `patch` refused what the tool wrote.
+    func testDifferencesNobodyCanSeeAreFoundAndNamed() async throws {
+        let cases: [(String, String, String)] = [
+            ("caf\u{E9}\nx", "cafe\u{301}\nx", "“\u{E9}” (U+00E9) in Original is “e\u{301}” (U+0065 + U+0301) in Changed"),
+            ("a\u{200B}b", "ab", "a zero-width space (U+200B) is only in Original"),
+            ("a b", "a\u{A0}b", "a space in Original is a no-break space (U+00A0) in Changed"),
+            ("\tif", "    if", "a tab in Original is 4 spaces in Changed"),
+            ("p\u{430}y", "pay", "“\u{430}” (U+0430) in Original is “a” (U+0061) in Changed"),
+            ("a ", "a", "a space is only in Original"),
+        ]
+        for (a, b, note) in cases {
+            let r = report(a, b)
+            XCTAssertFalse(r.model.isIdentical, note)
+            XCTAssertEqual(r.unseen, note)
+            XCTAssertEqual(DiffEngine.unified(a, b).isEmpty, false, note)
+            XCTAssertNil(report(a, b) { $0.ignoreWhitespace = true }.onlyDiffersBy)
+        }
+        XCTAssertNil(report("one", "two").unseen)
+        XCTAssertNil(report("{\"a\": \"\u{E9}\"}", "{\"a\": \"\u{E9}\"}").unseen)
+        XCTAssertEqual(report("{\"a\": \"\u{E9}\"}", "{\"a\": \"e\u{301}\"}") { $0.granularity = "json" }.jsonChanges.count, 1)
+        XCTAssertNotEqual(DiffSettings(a: "\u{E9}", b: ""), DiffSettings(a: "e\u{301}", b: ""), "the screen has to compare again")
+        // Written by the tool, applied by `patch`: every byte of the second text, in the order it was typed.
+        XCTAssertEqual(Array(DiffEngine.unified("\u{E9}\n", "e\u{301}\n").utf8), Array("--- a\n+++ b\n@@ -1,1 +1,1 @@\n-\u{E9}\n+e\u{301}\n".utf8))
+        let words = try await AnyTool(DiffTool.self).run(ToolInput(.text("a\u{E9}"), secondary: .text("ae\u{301}")), options: ["granularity": .string("word")])
+        XCTAssertEqual(words.warnings, ["“\u{E9}” (U+00E9) in the first is “e\u{301}” (U+0065 + U+0301) in the second"])
+        let spaces = try await AnyTool(DiffTool.self).run(ToolInput(.text("a  b"), secondary: .text("a b")), options: ["granularity": .string("word"), "ignoreWhitespace": .bool(true)])
+        XCTAssertEqual(spaces.text, "No differences")
+    }
+
     func testIdenticalSaysUnderWhichRules() {
         XCTAssertEqual(DiffWording.identical(report("a", "a")), "Every character matches")
         XCTAssertEqual(DiffWording.identical(report("a  b", "a b") { $0.ignoreWhitespace = true }), "Every line matches, ignoring whitespace")

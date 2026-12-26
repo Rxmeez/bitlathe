@@ -95,6 +95,57 @@ extension Minify {
         return (out, closed)
     }
 
+    /// Words that are never a name where a name can stand, so that writing them in capitals changes nothing.
+    private static let sqlReserved = Set("""
+    ALL ANALYZE AND ANY ARRAY AS ASC BETWEEN BY CASE CAST CHECK COLLATE CONSTRAINT CREATE CROSS CURRENT_DATE CURRENT_TIME CURRENT_TIMESTAMP CURRENT_USER DEFAULT DELETE DESC DISTINCT DROP ELSE END ESCAPE EXCEPT EXISTS EXPLAIN FALSE FETCH FOREIGN FROM FULL GRANT GROUP HAVING IF ILIKE IN INNER INSERT INTERSECT INTERVAL INTO IS JOIN LATERAL LEFT LIKE LIMIT LOCALTIME LOCALTIMESTAMP MERGE NATURAL NOT NULL OFFSET ON ONLY OR ORDER OUTER PARTITION PRIMARY RECURSIVE REFERENCES RETURNING REVOKE RIGHT ROW ROWS SELECT SESSION_USER SET SOME TABLE THEN TO TOP TRUE UNION UNIQUE UNNEST UPDATE USING VALUES VIEW WHEN WHERE WINDOW WITH
+    """.split { $0 == " " || $0 == "\n" }.map(String.init))
+
+    /// Gives names their case back. A formatter that writes keywords in capitals takes a table called `groups` for one, and on some
+    /// databases GROUPS is another table. A column called `value` would come back from the query as VALUE.
+    /// Nil when the two are not the same words and quoted pieces in the same order, so that the second does not mean what the first does.
+    static func sqlNames(of original: String, in formatted: String, dialect: String) -> String? {
+        struct Word { var range: Range<Int>; var isQuoted: Bool }
+        func words(_ s: [UInt8], _ kind: [SQLKind]) -> [Word] {
+            var out: [Word] = [], i = 0
+            while i < s.count {
+                let start = i
+                switch kind[i] {
+                case .comment: i += 1
+                case .kept:
+                    while i < s.count, kind[i] == .kept { i += 1 }
+                    out.append(Word(range: start..<i, isQuoted: true))
+                case .code:
+                    if isName(s[i]) { while i < s.count, kind[i] == .code, isName(s[i]) { i += 1 } } else { i += 1; if isSpace(s[start]) { continue } }
+                    out.append(Word(range: start..<i, isQuoted: false))
+                }
+            }
+            return out
+        }
+        /// What dbt fills in, as one long word: a quote in there is not SQL's.
+        func filled(_ s: String) -> [UInt8] { Array(s.replacing(/\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}|\{#[\s\S]*?#\}/) { String(repeating: "_", count: $0.0.utf8.count) }.utf8) }
+        let a = filled(original), b = filled(formatted)
+        guard let how = readings(dialect).first(where: { kinds(a, $0).closed }) else { return formatted }
+        // A semicolon may be added or taken away between statements.
+        func isMark(_ s: [UInt8], _ w: Word) -> Bool { !w.isQuoted && s[w.range.lowerBound] == 0x3B }
+        let x = words(a, kinds(a, how).kinds).filter { !isMark(a, $0) }, y = words(b, kinds(b, how).kinds).filter { !isMark(b, $0) }
+        func upper(_ s: [UInt8], _ w: Word) -> String { String(decoding: s[w.range], as: UTF8.self).uppercased() }
+        guard x.count == y.count else { return nil }
+        var out = Array(formatted.utf8)
+        for i in x.indices {
+            let from = a[x[i].range], to = b[y[i].range]
+            if from.elementsEqual(to) { continue }
+            guard x[i].isQuoted == y[i].isQuoted, !x[i].isQuoted, from.count == to.count, upper(a, x[i]) == upper(b, y[i]) else { return nil }
+            let before = i > 0 ? x[i - 1].isQuoted ? "'" : upper(a, x[i - 1]) : "", after = i + 1 < x.count ? x[i + 1].isQuoted ? "'" : upper(a, x[i + 1]) : ""
+            let word = upper(a, x[i])
+            let isPlace = ["FROM", "JOIN", "INTO", "UPDATE", "TABLE", "EXISTS", "VIEW", "REFERENCES"].contains(before)
+            let isName = before == "." || after == "." || !sqlReserved.contains(word) && (isPlace && after != "'" || after != "(" && after != "'" && (
+                ["AS", "SELECT", "DISTINCT", "BY", "WHERE", "AND", "OR", "ON", "HAVING", "WHEN", "THEN", "ELSE", "NOT", ",", "(", "=", "<", ">", "+", "-", "*", "/", "|"].contains(before) && !(before == "ON" && word == "CONFLICT" || before == "ON" && word == "DUPLICATE")
+                    || ["=", "<", ">", "!", "IN", "IS", "LIKE", "BETWEEN"].contains(after)))
+            if isName { out.replaceSubrange(y[i].range, with: from) }
+        }
+        return String(decoding: out, as: UTF8.self)
+    }
+
     /// SQL on as few lines as it can be: comments go, and space wherever it is not part of a quoted text or name.
     static func sql(_ text: String, dialect: String = "sql") -> (text: String, comments: Int) {
         let s = Array(text.utf8)

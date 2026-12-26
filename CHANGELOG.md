@@ -75,10 +75,6 @@ Tool screens that look like the home page, and wrong results put right.
 - The Quick Panel says what is wrong with JSON that ends in a comma. Settings opens from the menu bar icon on every macOS.
 - A folded pipeline step shows more of its result than a bracket.
 
-### Good to know
-
-- Known and being fixed: cURL to code can leave out file uploads and logins. Text Diff calls two texts identical when an accented letter is stored in two ways. SVG and JSX conversion can lose parts of unusual files.
-
 ## [0.2.0] - 2026-12-25
 
 The home page and the tool screens were redesigned around the answer.

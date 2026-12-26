@@ -372,24 +372,44 @@ public struct JSONQueryStringTool: DevTool {
         if toJSON {
             if let q = text.firstIndex(of: "?"), text.contains("://") || text.hasPrefix("?") { text = String(text[text.index(after: q)...]) }
             if let h = text.firstIndex(of: "#") { text = String(text[..<h]) }
+            if text.contains(/^\w+:\/\/[^=&]*$/) { throw ToolError("This address has no query", hint: "A query comes after a ?, as in ?page=2") }
             var root: [(key: String, value: JSONValue)] = []
             for pair in text.split(separator: "&") {
                 let kv = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
                 let key = Self.decode(String(kv[0]))
                 let raw = kv.count > 1 ? Self.decode(String(kv[1])) : ""
-                let value: JSONValue = options.typed ? CSV.typed(raw) : .string(raw)
+                // "a=" is an empty text. Only "a" on its own has no value.
+                let value: JSONValue = kv.count > 1 && raw.isEmpty ? .string("") : options.typed ? CSV.typed(raw) : .string(raw)
                 Self.insert(path: Self.parseKey(key), value: value, into: &root)
             }
+            root = root.map { ($0.key, Self.listed($0.value)) }
             return ToolOutput(text: JSONSerializer.string(.object(root)), language: .json, metadata: [MetaRow("Parameters", "\(text.split(separator: "&").count)")])
         }
         let v = try JSONParser.parse(text, options: .json5)
         guard case .object(let o) = v else { throw ToolError("Expected a JSON object") }
         var parts: [String] = []
         for (k, val) in o { Self.flatten(val, key: k, into: &parts) }
-        return ToolOutput(text: parts.joined(separator: "&"))
+        func hasEmpty(_ v: JSONValue) -> Bool { switch v { case .array(let a): a.isEmpty || a.contains(where: hasEmpty); case .object(let o): o.isEmpty || o.contains { hasEmpty($0.value) }; default: false } }
+        return ToolOutput(text: parts.joined(separator: "&"), warnings: o.contains { hasEmpty($0.value) } ? ["Empty lists and objects are left out, as a query has no way to write them"] : [])
     }
 
-    static func decode(_ s: String) -> String { s.replacingOccurrences(of: "+", with: " ").removingPercentEncoding ?? s }
+    /// a[0]=x&a[1]=y is a list with its places written out.
+    static func listed(_ v: JSONValue) -> JSONValue {
+        switch v {
+        case .array(let a): return .array(a.map(listed))
+        case .object(let o):
+            let inner = o.map { (key: $0.key, value: listed($0.value)) }
+            let isList = !inner.isEmpty && Set(inner.map(\.key)) == Set((0..<inner.count).map(String.init))
+            return isList ? .array(inner.sorted { Int($0.key)! < Int($1.key)! }.map(\.value)) : .object(inner)
+        default: return v
+        }
+    }
+
+    /// A % that starts no code, as in "100%", stays, and what follows it is still read.
+    static func decode(_ s: String) -> String {
+        let plain = s.replacingOccurrences(of: "+", with: " ")
+        return plain.removingPercentEncoding ?? plain.replacing(/%(?![0-9a-fA-F]{2})/, with: "%25").removingPercentEncoding ?? plain
+    }
     static func encode(_ s: String) -> String {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-._~")
@@ -397,43 +417,39 @@ public struct JSONQueryStringTool: DevTool {
     }
 
     static func parseKey(_ key: String) -> [String] {
-        guard let b = key.firstIndex(of: "[") else { return [key] }
-        var parts = [String(key[..<b])]
-        let rest = key[b...]
-        for m in rest.matches(of: /\[([^\]]*)\]/) { parts.append(String(m.1)) }
-        return parts
+        guard let b = key.firstIndex(of: "["), b > key.startIndex else { return [key] }
+        let parts = key[b...].matches(of: /\[([^\]]*)\]/).map { String($0.1) }
+        return parts.isEmpty ? [key] : [String(key[..<b])] + parts
     }
 
+    /// a[] is the next free place in a, which is what makes a[][x]=1&a[][x]=2 two items. `listed` turns the places into lists.
     static func insert(path: [String], value: JSONValue, into obj: inout [(key: String, value: JSONValue)]) {
         guard let first = path.first else { return }
-        let rest = Array(path.dropFirst())
-        if rest.isEmpty {
-            if let i = obj.firstIndex(where: { $0.key == first }) {
-                if case .array(var arr) = obj[i].value { arr.append(value); obj[i].value = .array(arr) } else { obj[i].value = .array([obj[i].value, value]) }
-            } else {
-                obj.append((key: first, value: value))
-            }
+        let rest = Array(path.dropFirst()), at = obj.firstIndex { $0.key == first }
+        guard !rest.isEmpty else {
+            guard let at else { obj.append((key: first, value: value)); return }
+            // a=1&a=2
+            if case .array(let list) = obj[at].value { obj[at].value = .array(list + [value]) } else { obj[at].value = .array([obj[at].value, value]) }
             return
         }
-        if rest == [""] {
-            if let i = obj.firstIndex(where: { $0.key == first }), case .array(var arr) = obj[i].value { arr.append(value); obj[i].value = .array(arr) }
-            else { obj.append((key: first, value: .array([value]))) }
-            return
+        var child: [(key: String, value: JSONValue)] = switch at.map({ obj[$0].value }) {
+        case nil: []
+        case .object(let o)?: o
+        case .array(let a)?: a.enumerated().map { (String($0.offset), $0.element) }
+        case let v?: [("0", v)]
         }
-        var child: [(key: String, value: JSONValue)] = []
-        var existingIndex: Int?
-        if let i = obj.firstIndex(where: { $0.key == first }) {
-            existingIndex = i
-            if case .object(let o) = obj[i].value { child = o }
-        }
-        insert(path: rest, value: value, into: &child)
-        if let i = existingIndex { obj[i].value = .object(child) } else { obj.append((key: first, value: .object(child))) }
+        let next = rest[0].isEmpty ? [String((child.compactMap { Int($0.key) }.max() ?? -1) + 1)] + rest.dropFirst() : rest
+        insert(path: next, value: value, into: &child)
+        if let at { obj[at].value = .object(child) } else { obj.append((key: first, value: .object(child))) }
     }
 
     static func flatten(_ v: JSONValue, key: String, into parts: inout [String]) {
         switch v {
         case .object(let o): for (k, val) in o { flatten(val, key: "\(key)[\(k)]", into: &parts) }
-        case .array(let a): for val in a { flatten(val, key: "\(key)[]", into: &parts) }
+        case .array(let a):
+            // In a[][x]=1&a[][y]=2 nobody can tell where one item ends, so items that hold more than a value are numbered.
+            let isDeep = a.contains { switch $0 { case .array, .object: true; default: false } }
+            for (i, val) in a.enumerated() { flatten(val, key: isDeep ? "\(key)[\(i)]" : "\(key)[]", into: &parts) }
         case .null: parts.append(encode(key))
         default: parts.append("\(encode(key))=\(encode(XMLJSON.scalar(v)))")
         }

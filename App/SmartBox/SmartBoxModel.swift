@@ -355,6 +355,11 @@ final class SmartBoxModel {
         isCompleting = false
     }
 
+    /// The text of a window that was closed: in the box, or one ⌘Z away.
+    func takeUp(_ old: String, isShown: Bool) {
+        if isShown { setText(old) } else { history.changed(from: old, to: "") }
+    }
+
     /// Back to a text that was here before, and to its answer as it was.
     func bringBack(_ old: String) {
         userChose = false

@@ -70,7 +70,8 @@ struct BitlatheCommands: Commands {
             Button("Source Beside Result") { session?.turnLayout() }
                 .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session?.layout != .convert || atHome)
         }
-        CommandGroup(after: .sidebar) {
+        CommandGroup(replacing: .sidebar) {
+            item(.sidebar)
             item(.inspector)
             Divider()
             item(.zoomIn)

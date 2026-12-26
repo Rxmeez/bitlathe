@@ -98,7 +98,8 @@ struct TravellingField: View {
                     .accessibilityLabel("Source, with its secrets hidden")
                     .placed(textPlace(layout, in: field, isLong: isLong))
             }
-            placeholder(layout).placed(field)
+            // It stays where it belongs and comes when the field is back there, so it never crosses the field's edge.
+            placeholder(layout).placed(FieldPlace.home(window))
             if isLong {
                 SourceToggle(size: SourceToggle.size(of: model.text), isOpen: model.isEditingSource) { model.toggleSource() }
                     .tabStop("source", order: 1, label: "Source")
@@ -177,7 +178,7 @@ struct TravellingField: View {
         .padding(.trailing, Space.lg)
         .frame(maxHeight: .infinity)
         .onHover { hovering = $0 }
-        .animation(isEmpty ? Motion.arrive : nil) { $0.opacity(isEmpty ? 1 : 0) }
+        .animation(isEmpty ? Motion.animation(Motion.fast, after: Motion.travel) : nil) { $0.opacity(isEmpty ? 1 : 0) }
         .allowsHitTesting(isEmpty)
         .accessibilityHidden(!isEmpty)
     }

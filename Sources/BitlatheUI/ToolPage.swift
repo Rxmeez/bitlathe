@@ -46,7 +46,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
                     .allowsHitTesting(showsSource)
                     .accessibilityHidden(!showsSource)
                 PageBar(session: session, style: style, extras: extras, hasTitle: hasTitle, isOriginal: swapsInPlace && showsSource && !session.isReadInPlace,
-                        showsError: (swapsInPlace || !hasResult) && !style.showsOwnErrors, onJump: { editor.reveal($0) })
+                        showsError: !swapsInPlace && !hasResult && !style.showsOwnErrors, onJump: { editor.reveal($0) })
                 ZStack(alignment: .top) {
                     if hasResult { result(frame, reader).opacity(swapsInPlace && showsSource ? 0 : session.mistake == nil ? 1 : 0.35) }
                     if !swapsInPlace, hasResult, let error = session.mistake, !style.showsOwnErrors {
@@ -56,7 +56,19 @@ public struct ToolPage<Extras: View, Result: View>: View {
                 }
                 .allowsHitTesting(!(swapsInPlace && showsSource))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                if hasResult, QueryBar.applies(to: session.tool), !(swapsInPlace && showsSource) || session.isReadInPlace { QueryBar(session: session, column: frame.column) }
+                let hasQuery = hasResult && QueryBar.applies(to: session.tool) && (!(swapsInPlace && showsSource) || session.isReadInPlace)
+                // Under a text that is being written: over it, the line with the caret would jump down.
+                let mistake = swapsInPlace && !style.showsOwnErrors ? session.mistake : nil
+                if hasQuery || mistake != nil {
+                    VStack(spacing: 0) {
+                        if let mistake {
+                            ErrorNote(mistake, onJump: { editor.reveal(mistake) }, onFix: { session.setOption($0.option, $0.value) })
+                                .frame(width: frame.column).padding(.vertical, Space.md).transition(.opacity)
+                        }
+                        if hasQuery { QueryBar(session: session, column: frame.column) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
             .animation(swapsInPlace ? nil : Motion.animation(Motion.normal), value: layout)
         }

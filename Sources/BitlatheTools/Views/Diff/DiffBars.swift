@@ -17,7 +17,7 @@ struct DiffBar: View {
             case .editing: editing
             case .comparing:
                 comparing
-                CopyAnswerButton(session: state.session, title: "Copy patch") { state.copyPatch() }
+                CopyAnswerButton(session: state.session, title: "Copy patch") { state.copyPatch() }.tabStop("copy", order: 0, label: "Copy patch")
             }
         }
         .padding(.horizontal, Space.xl)
@@ -71,7 +71,7 @@ struct DiffBar: View {
             Spacer(minLength: 0)
             steps(r, brief)
             if !r.model.isIdentical || state.showsIdenticalText { layouts(icons: icons) }
-            options(r)
+            options(r).tabStop("options", order: 4, label: "Options and more")
         }
     }
 
@@ -113,13 +113,14 @@ struct DiffBar: View {
     private func step(_ symbol: String, _ title: String, _ by: Int) -> some View {
         Button { state.step(by) } label: { Image(systemName: symbol) }
             .buttonStyle(QuietButtonStyle()).help(title).accessibilityLabel(by < 0 ? "Previous change" : "Next change")
+            .tabStop("step \(by)", order: by < 0 ? 1 : 2, label: by < 0 ? "Previous change" : "Next change") { state.step(by) }
     }
 
     private func layouts(icons: Bool) -> some View {
         ChoiceSegments("Layout", [.init(DiffState.Layout.sideBySide, "Side by side", symbol: icons ? "rectangle.split.2x1" : nil),
                                   .init(DiffState.Layout.unified, "Unified", symbol: icons ? "rectangle" : nil)]
                        + (state.isJSON ? [.init(DiffState.Layout.paths, "Paths", symbol: icons ? "list.bullet" : nil)] : []),
-                       selection: Binding(get: { state.layout }, set: { state.choose($0) }))
+                       selection: Binding(get: { state.layout }, set: { state.choose($0) })).tabStops(order: 3)
     }
 
     private func flag(_ key: String) -> Binding<Bool> {
@@ -379,13 +380,15 @@ struct DiffPastedCard: View {
                     .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.small, style: .continuous))
                     .accessibilityLabel("Pasted text: \(preview(lines))")
                 HStack(spacing: Space.md) {
-                    choice("Replace original", "←", .original)
-                    choice("Replace changed", "→", .changed)
+                    choice("Replace original", "←", .original).tabStop("original", order: 0, label: "Replace original") { state.resolvePending(.original) }
+                    choice("Replace changed", "→", .changed).tabStop("changed", order: 1, label: "Replace changed") { state.resolvePending(.changed) }
                 }
                 HStack {
                     Button("Start a new comparison with it") { state.resolvePending(nil) }.buttonStyle(.link)
+                        .tabStop("new", order: 2, label: "Start a new comparison with it") { state.resolvePending(nil) }
                     Spacer()
                     Button { state.pending = nil } label: { Text("Leave both as they are") + Text("  esc").foregroundStyle(Palette.subtle) }.buttonStyle(.borderless)
+                        .tabStop("leave", order: 3, label: "Leave both as they are") { state.pending = nil }
                 }
                 .font(.callout)
             }

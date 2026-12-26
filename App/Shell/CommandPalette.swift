@@ -358,7 +358,7 @@ struct CommandPalette: View {
 
     private func toolItem(_ tool: AnyTool, q: String) -> PaletteItem {
         PaletteItem(id: "tool:\(tool.id)", title: tool.name, subtitle: tool.summary, symbol: tool.symbol, highlight: q) { [model] in
-            model.open(toolID: tool.id)
+            model.openWithBoxText(tool)
         }
     }
 

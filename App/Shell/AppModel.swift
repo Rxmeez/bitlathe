@@ -221,6 +221,19 @@ final class AppModel {
         selectedToolID = toolID
     }
 
+    /// A tool chosen by name gets the text in the box along, when it can read it. A request in the box is not a text for it.
+    func openWithBoxText(_ tool: AnyTool) {
+        let text = smartBox.text
+        guard isHome, tool.io.input == .text, !smartBox.isEmpty, smartBox.analysis?.kind != .command else { return open(toolID: tool.id) }
+        let isKnown = smartBox.analysis?.actions.contains { $0.tool.id == tool.id } == true
+        Task {
+            // One that is known but has a mistake goes along too: that is what the tool is wanted for. Waiting ends soon.
+            let canRead = isKnown || tool.io.dualInput || text.utf8.count > 200_000 ? true : await Task.detached { (try? await tool.run(text: text)) != nil }.value
+            guard isHome, smartBox.text == text else { return }
+            if canRead { open(toolID: tool.id, input: text, secondary: tool.io.dualInput ? "" : nil) } else { open(toolID: tool.id) }
+        }
+    }
+
     /// A file goes in the box, and two are compared. An image has a screen of its own.
     func openInBox(_ files: [URL]) {
         guard let first = files.first else { return }

@@ -7,7 +7,6 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ## [0.3.0] - 2026-12-26
 
-
 Tool screens that look like the home page, and wrong results put right.
 
 ### Added
@@ -45,6 +44,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **A tool opens with what you said.** `replace foo with bar`, `10 random numbers between 1 and 6` and a hash to check are filled in.
 - **A number that can be read two ways is offered both ways:** `hex of 101 in binary` lists "101 read as hex" and "101 read as binary".
 - **Keys are named.** An AWS access key ID is called that, with a fingerprint and a comparison before anything else.
+- **`bl` keeps every byte where bytes count.** Hashes, checksums, Base64 and its relatives, hex, compression, AES and the String Inspector include the newline that `echo` adds, as `shasum` does. `--out` writes the rows of a tool that answers in rows, and an option that should be a number and is none is refused.
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
@@ -55,8 +55,12 @@ Tool screens that look like the home page, and wrong results put right.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
 - Repairing JSON that was cut off keeps everything before the cut where it was. A half-written key is left out, and the note names it.
 - Labels, row numbers and the examples in empty fields are dark enough to read, in light and in dark mode.
-- Argon2id and scrypt hashes are written the standard way, which PHP and others accept. Hashes made before still verify.
-- Sort JSON Keys keeps long numbers to the last digit. YAML and TOML keep their values on the way to JSON and back.
+- **Argon2id and scrypt hashes are ones other programs accept.** Hashes made by earlier versions are still verified.
+- **Numbers keep their digits** in Sort JSON Keys and JSON to Markdown Table. The scripts in your folder are replaced unless you changed them. A script of your own that rounds a number gets a warning.
+- **Converters keep values.** YAML reads `017`, `.5` and `.inf` and merges `<<`; text that YAML would take for something else is quoted. TOML keeps its order, fractions of a second and long numbers. JSON to XML writes one root, every list and names in any script. What a format cannot hold is said in a warning.
+- **.env** references see the line above them, and Compose output keeps its dollars. **JSON to types** writes Python that imports, and names each language accepts. **PHP** keys `1` and `01` stay apart. **Gzip** files joined together all come out.
+- **Read as written:** `1.000,5 MB`, exact byte counts, mail headers in any charset, and accents in PDF417 and Aztec codes.
+- **Cron** runs in both hours when the clocks go back, says when a schedule never runs, and says that six fields begin with seconds.
 
 ### Good to know
 

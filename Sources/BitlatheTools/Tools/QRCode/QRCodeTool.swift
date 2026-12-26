@@ -141,7 +141,9 @@ public struct QRCodeTool: DevTool {
         var rows: [MetaRow] = []
         var texts: [String] = []
         for r in results {
-            let payload = r.payloadStringValue ?? r.barcodeDescriptor.map { String(describing: $0) } ?? "(binary payload)"
+            var payload = r.payloadStringValue ?? r.barcodeDescriptor.map { String(describing: $0) } ?? "(binary payload)"
+            // UTF-8 in one of these, which many programs write, is read as Latin 1: Ã© for é.
+            if [.pdf417, .microPDF417, .aztec].contains(r.symbology), !payload.allSatisfy(\.isASCII), let bytes = payload.data(using: .isoLatin1), let utf8 = String(data: bytes, encoding: .utf8) { payload = utf8 }
             texts.append(payload)
             rows.append(MetaRow(r.symbology.rawValue.replacingOccurrences(of: "VNBarcodeSymbology", with: ""), payload, style: .mono))
             rows.append(MetaRow("  Confidence", String(format: "%.0f%%", r.confidence * 100)))

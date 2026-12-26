@@ -278,7 +278,8 @@ public struct JSONXMLTool: DevTool {
             return ToolOutput(text: JSONSerializer.string(try XMLJSON.toJSON(text, attributesPrefix: options.attributesPrefix, textKey: options.textKey)), language: .json)
         }
         let v = try JSONParser.parse(text, options: .json5)
-        return ToolOutput(text: XMLJSON.toXML(v, rootName: options.rootName.isEmpty ? "root" : options.rootName, attributesPrefix: options.attributesPrefix, textKey: options.textKey), language: .xml)
+        let xml = XMLJSON.toXML(v, rootName: options.rootName.isEmpty ? "root" : options.rootName, attributesPrefix: options.attributesPrefix, textKey: options.textKey)
+        return ToolOutput(text: xml.text, language: .xml, warnings: xml.warnings)
     }
 }
 

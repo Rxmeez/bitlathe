@@ -93,6 +93,9 @@ func parseArgs(_ args: [String], fields: [OptionField]) throws -> (options: Opti
                 else if case .toggle = field.kind, i + 1 >= args.count || args[i + 1].hasPrefix("--") { value = "true"; i += 1 }
                 else if i + 1 < args.count { value = args[i + 1]; i += 2 }
                 else { throw CLIError.usage("Missing value for --\(key)") }
+                if let complaint = CommandLineIO.complaint(about: value, for: field) { throw CLIError.usage(complaint) }
+                if case .picker(let choices) = field.kind, !choices.contains(where: { $0.value.caseInsensitiveCompare(value) == .orderedSame }) { stderr("warning: \(value) is not among the values listed for --\(key)") }
+                if case .segmented(let choices) = field.kind, !choices.contains(where: { $0.value == value }) { throw CLIError.usage("--\(key) takes \(choices.map(\.value).joined(separator: ", ")), not \"\(value)\"") }
                 options[key] = OptionValue.parse(value, like: field)
             } else {
                 throw CLIError.usage("Unknown option --\(key). Run with --help to see options.")
@@ -113,16 +116,17 @@ func loadInput(_ positional: [String], tool: AnyTool) throws -> ToolInput {
         if tool.io.dualInput, positional.count > 1, let s = try? String(contentsOf: URL(fileURLWithPath: positional[1]), encoding: .utf8) { secondary = .text(s) }
         if let f = ImageFormat.sniff(data), f != .svg || tool.io.input == .image { return ToolInput(.image(data, f), secondary: secondary, fileName: url.lastPathComponent) }
         if tool.io.input == .file { return ToolInput(.file(url), secondary: secondary, fileName: url.lastPathComponent) }
-        if let s = String(data: data, encoding: .utf8) { return ToolInput(.text(s), secondary: secondary, fileName: url.lastPathComponent) }
-        return ToolInput(.data(data), secondary: secondary, fileName: url.lastPathComponent)
+        return ToolInput(CommandLineIO.payload(data, for: tool.id, isPiped: false), secondary: secondary, fileName: url.lastPathComponent)
     }
     if tool.io.input == .none { return ToolInput(.none) }
     let data = readStdin()
     if let f = ImageFormat.sniff(data), f != .svg || tool.io.input == .image { return ToolInput(.image(data, f)) }
-    if let s = String(data: data, encoding: .utf8) {
-        return ToolInput(.text(s.hasSuffix("\n") && !s.hasSuffix("\n\n") ? String(s.dropLast()) : s))
-    }
-    return ToolInput(.data(data))
+    return ToolInput(CommandLineIO.payload(data, for: tool.id, isPiped: true))
+}
+
+func write(_ data: Data, to path: String, quiet: Bool) throws {
+    try data.write(to: URL(fileURLWithPath: path))
+    if !quiet { stderr("wrote \(ByteFormatter.string(data.count)) to \(path)") }
 }
 
 func emit(_ output: ToolOutput, outPath: String?, quiet: Bool, json: Bool) throws {
@@ -133,19 +137,21 @@ func emit(_ output: ToolOutput, outPath: String?, quiet: Bool, json: Bool) throw
         if !output.facets.isEmpty { obj["facets"] = output.facets.reduce(into: [String: String]()) { $0[$1.title] = $1.payload.text ?? "" } }
         if !output.warnings.isEmpty { obj["warnings"] = output.warnings }
         if let v = output.isValid { obj["valid"] = v }
-        print(String(decoding: try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self))
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: obj, options: [.prettyPrinted, .sortedKeys]), as: UTF8.self)
+        if let outPath { try write(Data((text + "\n").utf8), to: outPath, quiet: quiet) } else { print(text) }
         return
     }
     if !quiet { for w in output.warnings { stderr("warning: \(w)") } }
     if let outPath {
-        guard let data = output.payload.data else { throw CLIError.tool("No output to write") }
-        try data.write(to: URL(fileURLWithPath: outPath))
-        if !quiet { stderr("wrote \(ByteFormatter.string(data.count)) to \(outPath)") }
+        // A tool that answers in rows has no text; the rows are what there is to write.
+        guard let data = CommandLineIO.report(output).map({ Data($0.utf8) }) ?? output.payload.data else { throw CLIError.tool("No output to write") }
+        try write(data, to: outPath, quiet: quiet)
         return
     }
     switch output.payload {
     case .text(let t):
-        print(t)
+        // One newline at the end for the terminal, and no second one after text that has its own.
+        print(t, terminator: t.utf8.last == 0x0A ? "" : "\n")
         if t.isEmpty, !output.metadata.isEmpty {
             for m in output.metadata { print("\(m.label): \(m.copyText)") }
         }

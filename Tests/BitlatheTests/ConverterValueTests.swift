@@ -99,4 +99,24 @@ final class ConverterValueTests: XCTestCase {
         XCTAssertTrue(plist.contains("<integer>18446744073709551615</integer>"), plist)
         try await AEq(try compact(try await T.text(JSONPlistTool.self, plist, opt("direction", "plist2json"))), json)
     }
+
+    func testJSONToXMLHasOneRootAndKeepsEveryList() async throws {
+        func xml(_ s: String) async throws -> ToolOutput { try await T.run(JSONXMLTool.self, s, opt("direction", "json2xml")) }
+        func body(_ s: String) async throws -> String { try await xml(s).text.split(separator: "\n").dropFirst().map { $0.trimmingCharacters(in: .whitespaces) }.joined() }
+        try await AEq(try await body("[1,[2,[]],{\"a\":3}]"), "<root><item>1</item><item><item>2</item><item/></item><item><a>3</a></item></root>")
+        try await AEq(try await body(#"{"prénom":"Zoé","名":[[1,2],[]],"e":[],"a b":1,"p:q":2}"#), "<root><prénom>Zoé</prénom><名><item>1</item><item>2</item></名><名/><e/><a_b>1</a_b><p_q>2</p_q></root>")
+        try await AEq(try await body(#"{"s:Env":{"@xmlns:s":"urn:x","@a":"x\n\ty","s:Body":"1\r2"}}"#), ##"<s:Env xmlns:s="urn:x" a="x&#10;&#9;y"><s:Body>1&#13;2</s:Body></s:Env>"##)
+        let out = try await xml(#"{"a b":[],"c":"x\u0000y"}"#)
+        XCTAssertEqual(out.warnings, ["“a b” is written as a_b: XML names have no spaces and few signs.", "The empty list “a b” is written as an empty element: XML has no empty list.", "1 control character was left out: XML cannot hold it."])
+        let plain = try await xml(#"{"prénom":[1,2]}"#)
+        XCTAssertEqual(plain.warnings, [])
+    }
+
+    func testXMLLabelledLatin1() async throws {
+        func json(_ s: String) async throws -> String { try compact(try await T.text(JSONXMLTool.self, s, opt("direction", "xml2json"))) }
+        try await AEq(try await json("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><a>é</a>"), #"{"a":"é"}"#)
+        try await AEq(try await json("<?xml version='1.0' encoding='UTF-16'?>\n<a>é&#233;<![CDATA[ <]]></a>"), #"{"a":"éé <"}"#)
+        try await AEq(try await json("<s:a xmlns=\"u:x\" xmlns:s=\"u:y\"><b/></s:a>"), #"{"s:a":{"@xmlns":"u:x","@xmlns:s":"u:y","b":""}}"#)
+        try await AEq(try await T.text(XMLFormatTool.self, "<?xml version=\"1.0\" encoding=\"UTF-16\"?><a>é</a>", opt("mode", "validate")), "<?xml version=\"1.0\" encoding=\"UTF-16\"?><a>é</a>")
+    }
 }

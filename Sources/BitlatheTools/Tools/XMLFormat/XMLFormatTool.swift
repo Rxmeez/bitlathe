@@ -28,7 +28,7 @@ public struct XMLFormatTool: DevTool {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         let doc: XMLDocument
         do {
-            doc = try XMLDocument(xmlString: text, options: [.nodePreserveCDATA])
+            doc = try XMLDocument(xmlString: XMLJSON.asUTF8(text), options: [.nodePreserveCDATA])
         } catch {
             throw Self.translate(error, text: text)
         }

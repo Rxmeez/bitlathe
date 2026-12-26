@@ -326,7 +326,7 @@ final class MiscConverterTests: XCTestCase {
         let plain = try await T.run(ByteSizeTool.self, "1073741824")
         XCTAssertEqual(m(plain, "GiB"), "1")
         let d = try await T.run(UnitConverterTool.self, "90061001 ms")
-        XCTAssertEqual(m(d, "ISO 8601"), "P1DT1H1M1S")
+        XCTAssertEqual(m(d, "ISO 8601"), "P1DT1H1M1.001S")
         XCTAssertEqual(m(d, "HH:MM:SS"), "25:01:01.001")
         let css = try await T.run(UnitConverterTool.self, "24px", ["kind": .string("css")])
         XCTAssertEqual(m(css, "pt"), "18pt")

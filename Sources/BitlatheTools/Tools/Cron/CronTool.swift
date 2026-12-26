@@ -33,11 +33,19 @@ public struct CronTool: DevTool {
         let df = DateFormatter()
         df.dateFormat = "EEE, dd MMM yyyy HH:mm:ss"
         df.timeZone = zone
-        var rows = [MetaRow("Description", expr.description), MetaRow("Expression", text, style: .mono), MetaRow("Syntax", expr.syntax.title), MetaRow("Fields", expr.fieldSummary)]
+        var rows = [MetaRow("Description", expr.description), MetaRow("Expression", text, style: .mono), MetaRow("Syntax", expr.syntax.title + (expr.hasSecondsField && expr.syntax == .standard ? ", with seconds" : "")), MetaRow("Fields", expr.fieldSummary)]
+        var warnings: [String] = []
+        if expr.isSixFieldGuess { warnings.append("Six fields are read with seconds first. With a year last instead, choose EventBridge.") }
+        warnings += expr.clockNotes(after: .now, until: runs.last, zone: zone)
+        if runs.isEmpty {
+            let never = expr.neverReason ?? "It has no run in the next \(CronExpression.horizon) years."
+            rows.append(MetaRow("Next run", "Never", style: .warning))
+            return ToolOutput(text: "Never", metadata: rows, warnings: ["This never runs. " + never] + warnings, isValid: true)
+        }
         if let first = runs.first { rows.append(MetaRow("Next run", df.string(from: first) + " (" + UnixTimeTool.relative(first) + ")")) }
         if let gap = expr.interval(after: .now) { rows.append(MetaRow("Interval", Readable.duration(gap))) }
         let listing = runs.enumerated().map { "\(String($0.offset + 1).padding(toLength: 3, withPad: " ", startingAt: 0))\(df.string(from: $0.element))  \(zone.abbreviation(for: $0.element) ?? "")" }.joined(separator: "\n")
-        return ToolOutput(text: listing, metadata: rows, isValid: true)
+        return ToolOutput(text: listing, metadata: rows, warnings: warnings, isValid: true)
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -67,6 +75,8 @@ public struct CronExpression: Sendable {
         var nth: (weekday: Int, n: Int)?   // d#n
         var lastDayOffset = 0          // L-3
         func matches(_ v: Int) -> Bool { any || values.contains(v) }
+        /// Cron looks at the first sign only: */2 counts as a star when it decides between "and" and "or".
+        var isStar: Bool { any || raw.hasPrefix("*") }
     }
 
     public var seconds: Field
@@ -78,6 +88,9 @@ public struct CronExpression: Sendable {
     public var year: Field?
     public var syntax: Syntax
     public var original: String
+    var hasSecondsField = false
+    /// Six fields without a `?` or a year: seconds first is the likely reading, not the only one.
+    var isSixFieldGuess = false
 
     static let monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"]
     static let dayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]
@@ -97,11 +110,12 @@ public struct CronExpression: Sendable {
                 // Quartz: `?` sits in the day-of-month (index 3) or day-of-week (index 5) slot.
                 // EventBridge: `?` sits at index 2 or 4 and the last field is a year.
                 if parts[3] == "?" || parts[5] == "?" { mode = .quartz }
-                else if parts[2] == "?" || parts[4] == "?" || parts[5].range(of: "^(\\*|\\d{4}(-\\d{4})?(,\\d{4})*|\\d{4}/\\d+)$", options: .regularExpression) != nil { mode = .eventbridge }
+                else if parts[2] == "?" || parts[4] == "?" || parts[5].range(of: "^(\\d{4}(-\\d{4})?(,\\d{4})*|\\d{4}/\\d+)$", options: .regularExpression) != nil { mode = .eventbridge }
                 else { mode = parts[0].range(of: "^[0-5]?\\d$|^\\*$|^[0-9,/*-]+$", options: .regularExpression) != nil && parts[5].range(of: "^[A-Za-z]{3}", options: .regularExpression) != nil ? .quartz : .standard }
             }
             else { throw ToolError("Expected 5 fields (minute hour day month weekday), got \(parts.count)", hint: "Quartz uses 6–7 fields starting with seconds; EventBridge uses 6 fields ending with year") }
         }
+        let isGuess = syntax == "auto" && parts.count == 6 && !parts.contains("?") && mode != .eventbridge
         let s = mode!   // swiftlint:disable:this force_unwrapping
         var fields = parts
         var sec = Field(values: [0], any: false, raw: "0")
@@ -124,7 +138,7 @@ public struct CronExpression: Sendable {
         let mon = try parseField(fields[3], min: 1, max: 12, name: "month", names: monthNames)
         let dow = try parseField(fields[4], min: 0, max: 7, name: "day of week", names: dayNames, isDayOfWeek: true, quartzDays: s != .standard)
         if s != .standard, dom.raw != "?", dow.raw != "?", !dom.any, !dow.any { throw ToolError("Specify ? for either day-of-month or day-of-week", hint: "Quartz and EventBridge do not allow both to be set") }
-        return CronExpression(seconds: sec, minutes: min, hours: hr, dayOfMonth: dom, month: mon, dayOfWeek: dow, year: year, syntax: s, original: raw)
+        return CronExpression(seconds: sec, minutes: min, hours: hr, dayOfMonth: dom, month: mon, dayOfWeek: dow, year: year, syntax: s, original: raw, hasSecondsField: s == .quartz || s == .standard && parts.count == 6, isSixFieldGuess: isGuess)
     }
 
     static func parseField(_ raw: String, min: Int, max: Int, name: String, names: [String] = [], isDayOfMonth: Bool = false, isDayOfWeek: Bool = false, quartzDays: Bool = false) throws -> Field {
@@ -211,7 +225,7 @@ public struct CronExpression: Sendable {
         }
         if syntax == .standard {
             // Vixie cron: if both restricted, either matches.
-            if !dayOfMonth.any && !dayOfWeek.any { return domMatch || dowMatch }
+            if !dayOfMonth.isStar && !dayOfWeek.isStar { return domMatch || dowMatch }
             return domMatch && dowMatch
         }
         return dayOfMonth.raw == "?" ? dowMatch : (dayOfWeek.raw == "?" ? domMatch : (domMatch && dowMatch))
@@ -221,12 +235,13 @@ public struct CronExpression: Sendable {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = zone
         var results: [Date] = []
-        let hasSeconds = syntax == .quartz || !seconds.values.isSubset(of: [0]) || seconds.any
+        let hasSeconds = hasSecondsField || !seconds.values.isSubset(of: [0]) || seconds.any
         var t = cal.date(bySetting: .nanosecond, value: 0, of: start) ?? start
         t = t.addingTimeInterval(hasSeconds ? 1 : 60 - Double(cal.component(.second, from: t)))
         if !hasSeconds { t = cal.date(bySetting: .second, value: 0, of: t) ?? t }
         var iterations = 0
-        let limit = cal.date(byAdding: .year, value: 30, to: start) ?? start
+        guard neverReason == nil else { return [] }
+        let limit = cal.date(byAdding: .year, value: Self.horizon, to: start) ?? start
         while results.count < count, iterations < 2_000_000, t < limit {
             iterations += 1
             let c = cal.dateComponents([.year, .month, .day, .hour, .minute, .second], from: t)
@@ -245,21 +260,66 @@ public struct CronExpression: Sendable {
                 continue
             }
             if !hours.matches(c.hour!) {   // swiftlint:disable:this force_unwrapping
-                t = cal.date(from: DateComponents(year: c.year, month: c.month, day: c.day, hour: c.hour! + 1))!   // swiftlint:disable:this force_unwrapping
+                // By the time that passes and not by the clock, which shows some hours twice.
+                t = t.addingTimeInterval(Double(3600 - c.minute! * 60 - c.second!))   // swiftlint:disable:this force_unwrapping
                 continue
             }
             if !minutes.matches(c.minute!) {   // swiftlint:disable:this force_unwrapping
-                t = cal.date(from: DateComponents(year: c.year, month: c.month, day: c.day, hour: c.hour, minute: c.minute! + 1))!   // swiftlint:disable:this force_unwrapping
+                t = t.addingTimeInterval(Double(60 - c.second!))   // swiftlint:disable:this force_unwrapping
                 continue
             }
             if hasSeconds, !seconds.matches(c.second!) {   // swiftlint:disable:this force_unwrapping
                 t = t.addingTimeInterval(1)
                 continue
             }
-            results.append(t)
+            // When clocks go back, what runs every hour or minute goes on, and what has a fixed hour runs once.
+            if hours.isStar || !Self.isSecondShowing(of: t, zone: zone) { results.append(t) }
             t = t.addingTimeInterval(hasSeconds ? 1 : 60)
         }
         return results
+    }
+
+    /// How far ahead a run is looked for. 29 February falls on a given weekday once in 28 years, and in 40 around 2100.
+    static let horizon = 45
+
+    /// Whether the clock has shown this time of day before, because it was put back since.
+    private static func isSecondShowing(of t: Date, zone: TimeZone) -> Bool {
+        guard let change = zone.nextDaylightSavingTimeTransition(after: t.addingTimeInterval(-10_800)), change <= t else { return false }
+        let back = zone.secondsFromGMT(for: change.addingTimeInterval(-1)) - zone.secondsFromGMT(for: change)
+        return back > 0 && t.timeIntervalSince(change) < Double(back)
+    }
+
+    /// Why there can be no run at all, when the days and the months rule each other out.
+    var neverReason: String? {
+        guard !month.any, !dayOfMonth.any, !dayOfMonth.values.isEmpty, !dayOfMonth.lastDay, dayOfMonth.nearestWeekday == nil, syntax != .standard || dayOfWeek.isStar || dayOfMonth.isStar,
+              let first = dayOfMonth.values.min() else { return nil }
+        let lengths = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], months = month.values.sorted()
+        guard months.allSatisfy({ lengths[$0 - 1] < first }) else { return nil }
+        let names = months.map { Self.monthName($0) }
+        return "\(names.count == 1 ? names[0] : names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]) \(names.count == 1 ? "has" : "have") no \(ordinal(first))."
+    }
+
+    static func monthName(_ m: Int) -> String { ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"][m - 1] }
+
+    /// A run at a fixed hour that falls into the hour the clocks leave out is one that cron programs treat in different ways.
+    func clockNotes(after start: Date, until end: Date?, zone: TimeZone) -> [String] {
+        guard let end, !hours.isStar else { return [] }
+        var cal = Calendar(identifier: .gregorian), from = start
+        cal.timeZone = zone
+        while let change = zone.nextDaylightSavingTimeTransition(after: from), change < end {
+            from = change
+            let gap = zone.secondsFromGMT(for: change) - zone.secondsFromGMT(for: change.addingTimeInterval(-1))
+            guard gap > 0, matchesDay(change, cal: cal) else { continue }
+            var fixed = cal
+            fixed.timeZone = TimeZone(secondsFromGMT: zone.secondsFromGMT(for: change.addingTimeInterval(-1))) ?? zone
+            for minute in 0..<gap / 60 {
+                let c = fixed.dateComponents([.year, .month, .day, .hour, .minute], from: change.addingTimeInterval(Double(minute) * 60))
+                if let h = c.hour, let m = c.minute, let d = c.day, let mon = c.month, let y = c.year, hours.matches(h), minutes.matches(m), month.matches(mon) {
+                    return ["Clocks go forward on \(d) \(Self.monthName(mon)) \(y) and leave out \(String(format: "%02d:%02d", h, m)). Some cron programs skip that run, others start it right after."]
+                }
+            }
+        }
+        return []
     }
 
     /// The time between two runs, when it is always the same. A schedule for weekdays has none: Friday to Monday is
@@ -279,7 +339,7 @@ public struct CronExpression: Sendable {
 
     public var fieldSummary: String {
         var parts = ["minute \(minutes.raw)", "hour \(hours.raw)", "day \(dayOfMonth.raw)", "month \(month.raw)", "weekday \(dayOfWeek.raw)"]
-        if syntax == .quartz { parts.insert("second \(seconds.raw)", at: 0) }
+        if hasSecondsField { parts.insert("second \(seconds.raw)", at: 0) }
         if let y = year { parts.append("year \(y.raw)") }
         return parts.joined(separator: " · ")
     }
@@ -306,7 +366,8 @@ public struct CronExpression: Sendable {
         var time: String
         if minutes.any && hours.any {
             time = seconds.any ? "every second" : "every minute"
-            if let s = stepOf(seconds, max: 59) { time = "every \(s) seconds" }
+            if !seconds.any, let s = stepOf(seconds, max: 59) { time = "every \(s) seconds" }
+            else if !seconds.any, seconds.values != [0] { time += ", at second \(list(seconds.values.sorted()) { String($0) })" }
         } else if hours.any {
             if let step = stepOf(minutes, max: 59) { time = "every \(step) minutes" }
             else if minutes.values.count == 1 { time = "at minute \(minutes.values.first!) past every hour" }   // swiftlint:disable:this force_unwrapping
@@ -324,6 +385,11 @@ public struct CronExpression: Sendable {
         } else {
             time = "at \(list(minutes.values.sorted()) { String($0) }) minutes past the hour, \(during)"
         }
+        if !(minutes.any && hours.any), seconds.any || seconds.values != [0] {
+            if seconds.any { time += ", every second of that minute" }
+            else if let s = stepOf(seconds, max: 59) { time += ", every \(s) seconds of that minute" }
+            else { time += ", at second \(list(seconds.values.sorted()) { String($0) })" }
+        }
         var when: [String] = []
         if !dayOfMonth.any, dayOfMonth.raw != "?" {
             var parts: [String] = []
@@ -340,11 +406,11 @@ public struct CronExpression: Sendable {
             else if !days.isEmpty { parts.append("on " + list(days) { Self.fullDay($0) }) }
             if let lw = dayOfWeek.lastWeekday { parts.append("on the last \(Self.fullDay(lw)) of the month") }
             if let nth = dayOfWeek.nth { parts.append("on the \(ordinal(nth.n)) \(Self.fullDay(nth.weekday)) of the month") }
-            when.append((syntax == .standard && !dayOfMonth.any ? "or " : "") + parts.joined(separator: " and "))
+            when.append((syntax == .standard && !dayOfMonth.isStar && !dayOfWeek.isStar ? "or " : "") + parts.joined(separator: " and "))
         }
         if !month.any {
             let months = month.values.sorted()
-            when.append("in " + list(months) { DateFormatter().monthSymbols[$0 - 1] })
+            when.append("in " + list(months) { Self.monthName($0) })
         }
         if let y = year, !y.any { when.append("in " + list(y.values.sorted().prefix(5).map { $0 }) { String($0) } + (y.values.count > 5 ? "…" : "")) }
         var s = time.capitalizedFirst()

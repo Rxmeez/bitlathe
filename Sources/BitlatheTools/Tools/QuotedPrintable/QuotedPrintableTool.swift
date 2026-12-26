@@ -38,35 +38,79 @@ public struct QuotedPrintableTool: DevTool {
             }
             return ToolOutput(text: out.replacingOccurrences(of: "\r\n", with: "\n"))
         }
-        var s = text
-        var ignored = 0
-        // Encoded-word headers
-        s = UnicodeEscapeTool.replace(s, pattern: "=\\?([^?]+)\\?[Qq]\\?([^?]*)\\?=", count: &ignored) { m in
-            guard let inner = m.captures("=\\?([^?]+)\\?[Qq]\\?([^?]*)\\?=") else { return nil }
-            return Self.decodeQP(inner[2].replacingOccurrences(of: "_", with: " "))
+        var warnings: [String] = []
+        // The rest of a message has a charset of its own, named in its headers.
+        let named = text.captures("(?i)charset\\s*=\\s*\"?([A-Za-z0-9_.:-]+)")?[1]
+        var isGuess = false
+        func body(_ s: String) -> String {
+            let bytes = Self.bytes(s)
+            if let named, let t = Self.text(bytes, charset: named) { return t }
+            if let t = Self.text(bytes, charset: "utf-8") { return t }
+            isGuess = true
+            return Self.text(bytes, charset: "windows-1252") ?? Self.text(bytes, charset: "iso-8859-1") ?? String(decoding: bytes, as: UTF8.self)
         }
-        s = UnicodeEscapeTool.replace(s, pattern: "=\\?([^?]+)\\?[Bb]\\?([^?]*)\\?=", count: &ignored) { m in
-            guard let inner = m.captures("=\\?([^?]+)\\?[Bb]\\?([^?]*)\\?="), let d = Data(base64Encoded: inner[2]) else { return nil }
-            return String(data: d, encoding: .utf8)
+        // =?ISO-8859-1?Q?=E9?= in a header. The space between two of them is not part of the text, and a letter may begin in one
+        // and end in the next.
+        let word = "=\\?[^?\\s]+\\?[QqBb]\\?[^?]*\\?="
+        guard let words = try? NSRegularExpression(pattern: "\(word)(?:\\s+\(word))*"), let one = try? NSRegularExpression(pattern: word) else { return ToolOutput(text: body(text)) }
+        var out = "", end = text.startIndex
+        for m in words.matches(in: text, range: text.nsRange) {
+            guard let r = Range(m.range, in: text) else { continue }
+            out += body(String(text[end..<r.lowerBound]))
+            end = r.upperBound
+            var parts: [(charset: String, bytes: [UInt8], source: String)] = []
+            for w in one.matches(in: text, range: m.range).compactMap({ Range($0.range, in: text) }) {
+                let source = String(text[w])
+                guard let c = source.captures("=\\?([^?*\\s]+)(?:\\*[^?]*)?\\?([QqBb])\\?([^?]*)\\?=") else { continue }
+                let base64 = c[3].filter { !$0.isWhitespace && $0 != "=" }
+                let bytes = c[2].lowercased() == "q" ? Self.bytes(c[3].replacingOccurrences(of: "_", with: " ")) : Data(base64Encoded: base64 + String(repeating: "=", count: (4 - base64.count % 4) % 4)).map(Array.init)
+                guard let bytes else { parts.append(("", [], source)); continue }
+                if let last = parts.last, last.charset == c[1].lowercased() { parts[parts.count - 1].bytes += bytes; parts[parts.count - 1].source += " " + source } else { parts.append((c[1].lowercased(), bytes, source)) }
+            }
+            for p in parts {
+                if let t = Self.text(p.bytes, charset: p.charset) { out += t } else {
+                    out += p.source
+                    warnings.append("\(p.source.prefix(60)) is left as it is: \(p.charset.isEmpty ? "its Base64 is broken" : "its bytes are not \(p.charset)")")
+                }
+            }
         }
-        return ToolOutput(text: Self.decodeQP(s))
+        out += body(String(text[end...]))
+        if isGuess { warnings.append("These bytes are not UTF-8, and no charset is named, so they are read as Windows-1252") }
+        return ToolOutput(text: out, warnings: warnings)
     }
 
-    static func decodeQP(_ s: String) -> String {
-        var bytes: [UInt8] = []
-        var i = s.startIndex
-        while i < s.endIndex {
-            let c = s[i]
-            if c == "=" {
-                let next = s.index(after: i)
-                if next < s.endIndex, s[next] == "\n" || s[next] == "\r\n" { i = s.index(after: next); continue }
-                if next < s.endIndex, s[next] == "\r" { i = s.index(after: next); if i < s.endIndex, s[i] == "\n" { i = s.index(after: i) }; continue }
-                if let end = s.index(i, offsetBy: 3, limitedBy: s.endIndex), let b = UInt8(s[next..<end], radix: 16) { bytes.append(b); i = end; continue }
+    /// The bytes as text, or nil when they are none in that charset or nobody knows it.
+    static func text(_ bytes: [UInt8], charset: String) -> String? {
+        let encoding = CFStringConvertIANACharSetNameToEncoding(charset as CFString)
+        guard encoding != kCFStringEncodingInvalidId else { return nil }
+        // The label says Latin 1 and the bytes are what Windows calls so: curly quotes sit where Latin 1 has nothing.
+        let isWindows = charset.lowercased() == "iso-8859-1" && bytes.contains { (0x80...0x9F).contains($0) }
+        return String(data: Data(bytes), encoding: isWindows ? .windowsCP1252 : String.Encoding(rawValue: CFStringConvertEncodingToNSStringEncoding(encoding)))
+    }
+
+    static func bytes(_ s: String) -> [UInt8] {
+        let u = Array(s.utf8)
+        var out: [UInt8] = [], i = 0
+        func hex(_ b: UInt8) -> UInt8? {
+            switch b {
+            case 0x30...0x39: b - 0x30
+            case 0x41...0x46: b - 0x37
+            case 0x61...0x66: b - 0x57
+            default: nil
             }
-            bytes.append(contentsOf: Array(String(c).utf8))
-            i = s.index(after: i)
         }
-        return String(decoding: bytes, as: UTF8.self)
+        while i < u.count {
+            if u[i] == 0x3D {
+                // A soft line break, which may have spaces before it.
+                var j = i + 1
+                while j < u.count, u[j] == 0x20 || u[j] == 0x09 { j += 1 }
+                if j < u.count, u[j] == 0x0D || u[j] == 0x0A { i = u[j] == 0x0D && j + 1 < u.count && u[j + 1] == 0x0A ? j + 2 : j + 1; continue }
+                if i + 2 < u.count, let a = hex(u[i + 1]), let b = hex(u[i + 2]) { out.append(a << 4 | b); i += 3; continue }
+            }
+            out.append(u[i])
+            i += 1
+        }
+        return out
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

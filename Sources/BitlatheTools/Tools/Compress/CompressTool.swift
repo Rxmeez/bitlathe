@@ -63,14 +63,17 @@ public struct CompressTool: DevTool {
                 else { throw ToolError("Could not detect the compression format", hint: "Choose the algorithm explicitly") }
             }
         }
-        let out = try Compressor.decompress(data, algorithm: algo!)   // swiftlint:disable:this force_unwrapping
-        let meta = [MetaRow("Algorithm", algo!.title), MetaRow("Compressed", ByteFormatter.string(data.count)), MetaRow("Decompressed", ByteFormatter.string(out.count))]   // swiftlint:disable:this force_unwrapping
+        let (out, members, rest) = try Compressor.decompressing(data, algorithm: algo!)   // swiftlint:disable:this force_unwrapping
+        // Tapes and disks pad with zeros, which are no loss.
+        let extra = rest > 0 && data.suffix(rest).contains(where: { $0 != 0 }) ? ["\(rest) byte\(rest == 1 ? "" : "s") after the end of the compressed data \(rest == 1 ? "was" : "were") left out"] : []
+        var meta = [MetaRow("Algorithm", algo!.title), MetaRow("Compressed", ByteFormatter.string(data.count)), MetaRow("Decompressed", ByteFormatter.string(out.count))]   // swiftlint:disable:this force_unwrapping
+        if members > 1 { meta.append(MetaRow("Joined files", "\(members)")) }
         if let s = String(data: out, encoding: .utf8) {
             let lang: CodeLanguage = JSONFormatTool.detect(s.trimmed()) != nil ? .json : .plain
-            return ToolOutput(text: s, language: lang, metadata: meta)
+            return ToolOutput(text: s, language: lang, metadata: meta, warnings: extra)
         }
-        if let f = ImageFormat.sniff(out) { return ToolOutput(.image(out, f), metadata: meta) }
-        return ToolOutput(.data(out), metadata: meta, warnings: ["Decompressed data is binary"])
+        if let f = ImageFormat.sniff(out) { return ToolOutput(.image(out, f), metadata: meta, warnings: extra) }
+        return ToolOutput(.data(out), metadata: meta, warnings: ["Decompressed data is binary"] + extra)
     }
 
     public static func detect(_ s: String) -> DetectionScore? {

@@ -358,6 +358,8 @@ $ echo 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjMifQ.x' | bl detect
  98%  jwt.debug               JSON Web Token
 ```
 
+The last newline of piped input is left out, except where every byte counts: `echo hi | bl hash.generate` gives what `echo hi | shasum` does.
+
 Exit codes: 0 success, 1 tool error, 2 usage error. Options for each tool are listed by `bl <tool.id> --help`.
 
 ## Privacy

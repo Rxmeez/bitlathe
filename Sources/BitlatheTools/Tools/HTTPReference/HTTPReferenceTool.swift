@@ -125,7 +125,10 @@ public struct HTTPReferenceTool: DevTool {
         if q.isEmpty { return pool }
         if let n = Int(q) {
             if let exact = pool.first(where: { $0.kind == "status" && $0.name == String(n) }) { return [exact] }
-            return pool.filter { $0.name.hasPrefix(q) }
+            // 22 is no status, and what begins with it (226) is not what was asked for. Two figures may be a port.
+            if scope == "all", let port = ports.first(where: { $0.name == q }) { return [port] }
+            let begun = pool.filter { $0.name.hasPrefix(q) }
+            return begun.count > 1 ? begun : []
         }
         // "4xx" is the whole family.
         if q.count == 3, q.hasSuffix("xx"), q.first?.isNumber == true { return pool.filter { $0.kind == "status" && $0.name.hasPrefix(q.prefix(1)) } }
@@ -166,6 +169,7 @@ public struct HTTPReferenceTool: DevTool {
             let families = ["1": "Informational (1xx)", "2": "Success (2xx)", "3": "Redirect (3xx)", "4": "Client error (4xx)", "5": "Server error (5xx)"]
             return ToolOutput(text: "\(e.name) \(e.title)", metadata: [MetaRow("Meaning", e.detail), MetaRow("Kind", families[String(e.name.prefix(1))] ?? "Status code"), MetaRow("Defined in", e.spec)])
         case "header": return ToolOutput(text: e.name, metadata: [MetaRow("Meaning", e.detail), MetaRow("Example", e.spec, style: .mono)])
+        case "port": return ToolOutput(text: e.name, metadata: [MetaRow("Meaning", e.detail), MetaRow("Kind", "Port")])
         default: return ToolOutput(text: e.name, metadata: [MetaRow("Meaning", e.detail)])
         }
     }

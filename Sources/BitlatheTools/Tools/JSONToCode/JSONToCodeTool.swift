@@ -160,8 +160,30 @@ struct TypeModel {
         objects.contains { $0[key]?.isNull == true }
     }
 
+    private static let taken: Set<String> = ["Any", "AnyCodable", "Array", "BaseModel", "Bool", "Boolean", "Codable", "CodingKey", "CodingKeys", "Decoder", "Deserialize", "Double", "Encoder", "Error", "False", "Field", "Float", "Int", "Integer",
+                                             "JsonProperty", "JsonPropertyName", "List", "Long", "None", "Object", "Option", "Optional", "Partial", "Protocol", "Record", "Result", "Self", "SerialName", "Serializable", "Serialize", "String", "True", "Type", "Vec"]
+
+    /// Names the language takes, one for each field: no digit first, no word of the language, none twice.
+    static func names(_ fields: [Field], style: (String) -> String, keywords: Set<String>, escape: (String) -> String) -> [String] {
+        var used: Set<String> = []
+        return fields.map { f in
+            var name = style(f.jsonName)
+            if name.isEmpty || !name.contains(where: { $0.isLetter || $0.isNumber }) { name = style("value") }
+            if name.first?.isNumber == true { name = style("n") + name }
+            let base = name
+            var i = 2
+            while used.contains(name) { name = base + String(i); i += 1 }
+            used.insert(name)
+            return keywords.contains(name) ? escape(name) : name
+        }
+    }
+
     private mutating func uniqueName(_ base: String) -> String {
-        var name = base.isEmpty ? "Item" : base
+        // A type called String or Optional would stand in for the one the code around it means.
+        var base = base.isEmpty ? "Item" : base
+        if base.first?.isNumber == true { base = "Type" + base }
+        if Self.taken.contains(base) { base += "Model" }
+        var name = base
         var i = 2
         while usedNames.contains(name) { name = base + String(i); i += 1 }
         usedNames.insert(name)
@@ -239,7 +261,7 @@ struct TypeScriptEmitter: CodeEmitter {
             let head = export ? "export " : ""
             let open = kind == "type" ? "\(head)type \(def.name) = {" : "\(head)interface \(def.name) {"
             let body = def.fields.map { f in
-                let name = TypeModel.isIdentifier(f.name) ? f.name : "\"\(f.name)\""
+                let name = TypeModel.isIdentifier(f.name) ? f.name : JSONSerializer.quoted(f.name)
                 return "  \(name)\(f.optional ? "?" : ""): \(type(f.shape))\(f.optional && f.shape != .any ? " | null" : "");"
             }.joined(separator: "\n")
             return open + "\n" + body + "\n}" + (kind == "type" ? ";" : "")
@@ -270,15 +292,12 @@ struct SwiftEmitter: CodeEmitter {
             var lines = ["\(kind == "class" ? "final class" : "struct") \(def.name): Codable {"]
             var keys: [String] = []
             var needsKeys = false
-            for f in def.fields {
-                var name = TypeModel.camel(f.jsonName)
-                if name.isEmpty { name = "value" }
-                if Self.keywords.contains(name) { name = "`\(name)`" }
+            for (f, name) in zip(def.fields, TypeModel.names(def.fields, style: TypeModel.camel, keywords: Self.keywords, escape: { $0 == "self" || $0 == "Self" || $0 == "init" ? $0 + "Value" : "`\($0)`" })) {
                 if name.replacingOccurrences(of: "`", with: "") != f.jsonName { needsKeys = true }
                 let t = type(f.shape)
                 if t.contains("AnyCodable") { usesAny = true }
                 lines.append("    \(decl) \(name): \(t)\(f.optional ? "?" : "")")
-                keys.append(name.replacingOccurrences(of: "`", with: "") == f.jsonName ? "case \(name)" : "case \(name) = \"\(f.jsonName)\"")
+                keys.append(name.replacingOccurrences(of: "`", with: "") == f.jsonName ? "case \(name)" : "case \(name) = \(JSONSerializer.quoted(f.jsonName).replacingOccurrences(of: "\\/", with: "/"))")
             }
             if needsKeys {
                 lines.append("")
@@ -342,11 +361,12 @@ struct GoEmitter: CodeEmitter {
     }
     func emit(_ model: TypeModel) -> String {
         "package main\n\n" + ordered(model).map { def in
-            let width = def.fields.map { TypeModel.pascal($0.jsonName).count }.max() ?? 0
-            let body = def.fields.map { f in
+            let names = TypeModel.names(def.fields, style: TypeModel.pascal, keywords: [], escape: { $0 })
+            let width = names.map(\.count).max() ?? 0
+            let body = zip(def.fields, names).map { f, name in
                 var t = type(f.shape)
                 if f.optional, pointers, !t.hasPrefix("[]"), t != "interface{}" { t = "*" + t }
-                let name = TypeModel.pascal(f.jsonName).padding(toLength: width, withPad: " ", startingAt: 0)
+                let name = name.padding(toLength: width, withPad: " ", startingAt: 0)
                 return "\t\(name) \(t) `json:\"\(f.jsonName)\(f.optional ? ",omitempty" : "")\"`"
             }.joined(separator: "\n")
             return "type \(def.name) struct {\n\(body)\n}"
@@ -368,12 +388,12 @@ struct KotlinEmitter: CodeEmitter {
         case .object(let n): n
         }
     }
+    static let keywords: Set<String> = ["as", "break", "class", "continue", "do", "else", "false", "for", "fun", "if", "in", "interface", "is", "null", "object", "package", "return", "super", "this", "throw", "true", "try", "typealias", "typeof", "val", "var", "when", "while"]
     func emit(_ model: TypeModel) -> String {
         let header = serializable ? "import kotlinx.serialization.SerialName\nimport kotlinx.serialization.Serializable\n\n" : ""
         return header + ordered(model).map { def in
-            let body = def.fields.map { f in
-                let name = TypeModel.camel(f.jsonName)
-                let ann = serializable && name != f.jsonName ? "    @SerialName(\"\(f.jsonName)\")\n" : ""
+            let body = zip(def.fields, TypeModel.names(def.fields, style: TypeModel.camel, keywords: Self.keywords, escape: { "`\($0)`" })).map { f, name in
+                let ann = serializable && name.replacingOccurrences(of: "`", with: "") != f.jsonName ? "    @SerialName(\(JSONSerializer.quoted(f.jsonName).replacingOccurrences(of: "$", with: "\\$")))\n" : ""
                 return "\(ann)    val \(name): \(type(f.shape))\(f.optional ? "? = null" : "")"
             }.joined(separator: ",\n")
             return (serializable ? "@Serializable\n" : "") + "data class \(def.name)(\n\(body)\n)"
@@ -394,13 +414,12 @@ struct RustEmitter: CodeEmitter {
         case .object(let n): n
         }
     }
-    static let keywords: Set<String> = ["type", "match", "ref", "struct", "enum", "fn", "let", "mut", "pub", "impl", "use", "mod", "self", "super", "crate", "where", "as", "in", "loop", "move", "return", "static", "trait", "true", "false", "while", "for", "if", "else", "break", "continue", "const", "dyn", "async", "await"]
+    static let keywords: Set<String> = ["type", "match", "ref", "struct", "enum", "fn", "let", "mut", "pub", "impl", "use", "mod", "self", "super", "crate", "where", "as", "in", "loop", "move", "return", "static", "trait", "true", "false", "while", "for", "if", "else", "break", "continue", "const", "dyn", "async", "await", "extern", "unsafe", "abstract", "become", "box", "do", "final", "gen", "macro", "override", "priv", "try", "typeof", "unsized", "virtual", "yield"]
     func emit(_ model: TypeModel) -> String {
         "use serde::{Deserialize, Serialize};\n\n" + ordered(model).map { def in
-            let body = def.fields.map { f in
-                var name = TypeModel.snake(f.jsonName)
-                if Self.keywords.contains(name) { name = "r#" + name }
-                let rename = name.replacingOccurrences(of: "r#", with: "") != f.jsonName ? "    #[serde(rename = \"\(f.jsonName)\")]\n" : ""
+            // `self`, `super` and `crate` cannot be made plain names even with r#.
+            let body = zip(def.fields, TypeModel.names(def.fields, style: TypeModel.snake, keywords: Self.keywords, escape: { ["self", "super", "crate"].contains($0) ? $0 + "_" : "r#" + $0 })).map { f, name in
+                let rename = name.replacingOccurrences(of: "r#", with: "") != f.jsonName ? "    #[serde(rename = \(JSONSerializer.quoted(f.jsonName)))]\n" : ""
                 let t = f.optional ? "Option<\(type(f.shape))>" : type(f.shape)
                 return "\(rename)    pub \(name): \(t),"
             }.joined(separator: "\n")
@@ -423,21 +442,25 @@ struct PythonEmitter: CodeEmitter {
         case .object(let n): n
         }
     }
+    /// The words of the language, the types used here (a field `str` would hide the type for those below it), and what a model of pydantic has already.
+    static let keywords: Set<String> = ["false", "none", "true", "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while", "with", "yield",
+                                        "bool", "int", "float", "str", "list", "dataclass", "copy", "dict", "json", "schema", "validate", "construct", "model_config", "model_fields"]
     func emit(_ model: TypeModel) -> String {
-        var defs = ordered(model)
-        defs.reverse()   // dependencies first
-        let header = pydantic ? "from typing import Any, Optional\n\nfrom pydantic import BaseModel, Field\n\n\n" : "from dataclasses import dataclass, field\nfrom typing import Any, Optional\n\n\n"
+        // A class has to stand above those that name it. The model was built from the inside out, so that is its own order.
+        let defs = model.types
+        let header = pydantic ? "from typing import Any, Optional\n\nfrom pydantic import BaseModel, Field\n\n\n" : "from dataclasses import dataclass\nfrom typing import Any, Optional\n\n\n"
         return header + defs.map { def in
-            let body = def.fields.isEmpty ? "    pass" : def.fields.map { f in
-                let name = TypeModel.snake(f.jsonName)
+            let named = zip(def.fields, TypeModel.names(def.fields, style: TypeModel.snake, keywords: Self.keywords, escape: { $0 + "_" })).map { (f: $0, name: $1) }
+            // A dataclass wants the fields with a default after all others.
+            let body = def.fields.isEmpty ? "    pass" : (pydantic ? named : named.filter { !$0.f.optional } + named.filter(\.f.optional)).map { f, name in
                 let t = f.optional ? "Optional[\(type(f.shape))]" : type(f.shape)
                 if pydantic {
-                    let alias = name != f.jsonName ? "alias=\"\(f.jsonName)\"" : ""
+                    let alias = name != f.jsonName ? "alias=\(JSONSerializer.quoted(f.jsonName))" : ""
                     let dflt = f.optional ? "None" : ""
                     let args = [dflt, alias].filter { !$0.isEmpty }.joined(separator: ", ")
                     return "    \(name): \(t)" + (args.isEmpty ? "" : " = Field(\(args))")
                 }
-                return "    \(name): \(t)" + (f.optional ? " = None" : "")
+                return "    \(name): \(t)" + (f.optional ? " = None" : "") + (name == f.jsonName ? "" : "  # \(JSONSerializer.quoted(f.jsonName))")
             }.joined(separator: "\n")
             let decorator = pydantic ? "" : "@dataclass\n"
             let base = pydantic ? "(BaseModel)" : ""
@@ -461,10 +484,11 @@ struct CSharpEmitter: CodeEmitter {
     }
     func emit(_ model: TypeModel) -> String {
         "using System.Collections.Generic;\nusing System.Text.Json.Serialization;\n\n" + ordered(model).map { def in
-            let body = def.fields.map { f in
+            // A property may not be called what its class is.
+            let body = zip(def.fields, TypeModel.names(def.fields, style: TypeModel.pascal, keywords: [def.name], escape: { $0 + "Value" })).map { f, name in
                 let t = type(f.shape)
                 let nullable = f.optional && ["bool", "long", "double"].contains(t) ? t + "?" : t
-                return "    [JsonPropertyName(\"\(f.jsonName)\")]\n    public \(nullable) \(TypeModel.pascal(f.jsonName)) { get; set; }"
+                return "    [JsonPropertyName(\(JSONSerializer.quoted(f.jsonName)))]\n    public \(nullable) \(name) { get; set; }"
             }.joined(separator: "\n\n")
             return "public class \(def.name)\n{\n\(body)\n}"
         }.joined(separator: "\n\n")
@@ -474,6 +498,8 @@ struct CSharpEmitter: CodeEmitter {
 struct JavaEmitter: CodeEmitter {
     let records: Bool
     var language: CodeLanguage { .java }
+    static let keywords: Set<String> = ["abstract", "assert", "boolean", "break", "byte", "case", "catch", "char", "class", "const", "continue", "default", "do", "double", "else", "enum", "extends", "false", "final", "finally", "float", "for", "goto", "if", "implements", "import", "instanceof", "int", "interface", "long", "native", "new", "null", "package",
+                                        "private", "protected", "public", "return", "short", "static", "strictfp", "super", "switch", "synchronized", "this", "throw", "throws", "transient", "true", "try", "void", "volatile", "while", "clone", "finalize", "getClass", "hashCode", "notify", "notifyAll", "toString", "wait"]
     func type(_ s: TypeModel.Shape) -> String {
         switch s {
         case .null, .any: "Object"
@@ -487,16 +513,16 @@ struct JavaEmitter: CodeEmitter {
     }
     func emit(_ model: TypeModel) -> String {
         "import java.util.List;\nimport com.fasterxml.jackson.annotation.JsonProperty;\n\n" + ordered(model).map { def in
+            let named = zip(def.fields, TypeModel.names(def.fields, style: TypeModel.camel, keywords: Self.keywords, escape: { $0 + "_" })).map { (f: $0, name: $1) }
             if records {
-                let body = def.fields.map { f in "    @JsonProperty(\"\(f.jsonName)\") \(type(f.shape)) \(TypeModel.camel(f.jsonName))" }.joined(separator: ",\n")
+                let body = named.map { f, name in "    @JsonProperty(\(JSONSerializer.quoted(f.jsonName))) \(type(f.shape)) \(name)" }.joined(separator: ",\n")
                 return "public record \(def.name)(\n\(body)\n) {}"
             }
             var lines = ["public class \(def.name) {"]
-            for f in def.fields { lines.append("    @JsonProperty(\"\(f.jsonName)\")\n    private \(type(f.shape)) \(TypeModel.camel(f.jsonName));") }
+            for (f, name) in named { lines.append("    @JsonProperty(\(JSONSerializer.quoted(f.jsonName)))\n    private \(type(f.shape)) \(name);") }
             lines.append("")
-            for f in def.fields {
-                let n = TypeModel.camel(f.jsonName)
-                let p = TypeModel.pascal(f.jsonName)
+            for (f, n) in named {
+                let p = n == "class_" ? "Class_" : n.capitalizedFirst()      // getClass() is every object's own
                 lines.append("    public \(type(f.shape)) get\(p)() { return \(n); }")
                 lines.append("    public void set\(p)(\(type(f.shape)) \(n)) { this.\(n) = \(n); }")
             }

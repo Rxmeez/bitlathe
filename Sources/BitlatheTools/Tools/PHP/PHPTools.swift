@@ -31,14 +31,48 @@ public struct PHPArrayJSONTool: DevTool {
         }
         if toJSON {
             text = text.removingPrefix("<?php").trimmed()
+            if text.hasPrefix("return ") { text = String(text.dropFirst(7)).trimmed() }
             if let eq = text.firstIndex(of: "="), text[..<eq].trimmed().hasPrefix("$") { text = String(text[text.index(after: eq)...]).trimmed() }
             if text.hasSuffix(";") { text.removeLast() }
             var p = PHPLiteralParser(text)
-            let v = try p.parse()
-            return ToolOutput(text: JSONSerializer.string(v), language: .json)
+            let (v, warnings) = try p.parse().inJSON()
+            return ToolOutput(text: JSONSerializer.string(v), language: .json, warnings: warnings)
         }
         let v = try JSONParser.parse(text, options: .json5)
-        return ToolOutput(text: Self.php(v, long: options.syntax == "long", level: 0) + ";", language: .php)
+        return ToolOutput(text: Self.php(v, long: options.syntax == "long", level: 0) + ";", language: .php, warnings: Self.rounded(v))
+    }
+
+    /// PHP makes a float of a whole number past 9223372036854775807, and a float holds 17 digits at most.
+    static func rounded(_ v: JSONValue) -> [String] {
+        func first(_ v: JSONValue) -> String? {
+            switch v {
+            case .number(let n): return Int(n) == nil && JSONNumber.fitsDouble(n) == false ? n : nil
+            case .array(let a): return a.lazy.compactMap(first).first
+            case .object(let o): return o.lazy.compactMap { first($0.value) }.first
+            default: return nil
+            }
+        }
+        return first(v).map { ["\($0) is more than a PHP number holds: PHP will round it. Quote it to keep it."] } ?? []
+    }
+
+    /// A number as PHP writes it.
+    static func number(_ s: String) -> String {
+        switch s {
+        case "Infinity": "INF"
+        case "-Infinity": "-INF"
+        case "NaN": "NAN"
+        default: s
+        }
+    }
+
+    /// PHP keeps a key that is a whole number, written the usual way, as one. "01" and "-0" stay text.
+    static func isIntegerKey(_ k: String) -> Bool { Int(k).map(String.init) == k }
+
+    /// The entries of a PHP array as JSON has them: a later one replaces an earlier one with the same key, and 0, 1, 2 … make a list.
+    static func json(_ pairs: [(key: String, value: JSONValue)]) -> JSONValue {
+        var at: [String: Int] = [:], out: [(key: String, value: JSONValue)] = []
+        for p in pairs { if let i = at[p.key] { out[i].value = p.value } else { at[p.key] = out.count; out.append(p) } }
+        return out.enumerated().allSatisfy { $0.element.key == String($0.offset) } ? .array(out.map(\.value)) : .object(out)
     }
 
     static func php(_ v: JSONValue, long: Bool, level: Int) -> String {
@@ -49,14 +83,14 @@ public struct PHPArrayJSONTool: DevTool {
         switch v {
         case .null: return "null"
         case .bool(let b): return b ? "true" : "false"
-        case .number(let s): return s
+        case .number(let s): return number(s)
         case .string(let s): return "'" + s.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'") + "'"
         case .array(let a):
             if a.isEmpty { return open + close }
             return open + "\n" + a.map { pad + php($0, long: long, level: level + 1) + "," }.joined(separator: "\n") + "\n" + end + close
         case .object(let o):
             if o.isEmpty { return open + close }
-            return open + "\n" + o.map { pad + "'\($0.key.replacingOccurrences(of: "'", with: "\\'"))' => " + php($0.value, long: long, level: level + 1) + "," }.joined(separator: "\n") + "\n" + end + close
+            return open + "\n" + o.map { pad + php(.string($0.key), long: long, level: 0) + " => " + php($0.value, long: long, level: level + 1) + "," }.joined(separator: "\n") + "\n" + end + close
         }
     }
 
@@ -108,22 +142,28 @@ struct PHPLiteralParser {
         guard pos < chars.count else { throw error("Unexpected end of input") }
         let c = chars[pos]
         if c == "[" { pos += 1; return try array(close: "]") }
-        if String(chars[pos..<min(pos + 6, chars.count)]).lowercased() == "array(" { pos += 6; return try array(close: ")") }
+        // var_export writes a space: array ( … ), and (object) array( … ).
+        if let m = String(chars[pos..<min(pos + 40, chars.count)]).prefixMatch(of: /(?i:\(object\)\s*)?(?i:array)\s*\(/) { pos += m.output.count; return try array(close: ")") }
+        if let m = String(chars[pos..<min(pos + 40, chars.count)]).prefixMatch(of: /(?i:\(object\)\s*)\[/) { pos += m.output.count; return try array(close: "]") }
         if c == "'" || c == "\"" { return .string(try string()) }
         if c == "-" || c == "+" || c.isNumber || c == "." {
             let start = pos
             pos += 1
-            while pos < chars.count, chars[pos].isNumber || chars[pos] == "." || chars[pos] == "e" || chars[pos] == "E" || chars[pos] == "_" || ((chars[pos] == "-" || chars[pos] == "+") && (chars[pos - 1] == "e" || chars[pos - 1] == "E")) { pos += 1 }
-            var s = String(chars[start..<pos]).replacingOccurrences(of: "_", with: "")
-            if s.hasPrefix("+") { s.removeFirst() }
-            if Double(s) == nil { throw error("Invalid number \(s)") }
-            return .number(s)
+            let isHex = c == "0" && pos < chars.count && "xX".contains(chars[pos])
+            while pos < chars.count, chars[pos].isNumber || isHex && (chars[pos].isHexDigit || "xX".contains(chars[pos])) || c == "0" && "oObB".contains(chars[pos]) || chars[pos] == "." || chars[pos] == "e" || chars[pos] == "E" || chars[pos] == "_" || ((chars[pos] == "-" || chars[pos] == "+") && (chars[pos - 1] == "e" || chars[pos - 1] == "E")) { pos += 1 }
+            let s = String(chars[start..<pos]).lowercased()
+            if ["-", "+"].contains(s), String(chars[pos..<min(pos + 3, chars.count)]).uppercased() == "INF" { pos += 3; return .number(s == "-" ? "-Infinity" : "Infinity") }
+            // 017 is 15, .5 is 0.5, as in YAML 1.1.
+            guard case .number(let n) = YAMLBridge.plain(s) else { throw error("Invalid number \(s)") }
+            return .number(n)
         }
         let word = String(chars[pos...].prefix { $0.isLetter || $0 == "_" }).lowercased()
         switch word {
         case "true": pos += 4; return .bool(true)
         case "false": pos += 5; return .bool(false)
         case "null": pos += 4; return .null
+        case "inf": pos += 3; return .number("Infinity")
+        case "nan": pos += 3; return .number("NaN")
         default: throw error("Unexpected '\(c)'")
         }
     }
@@ -148,7 +188,20 @@ struct PHPLiteralParser {
                 case "\\": out.append("\\")
                 case "\"": out.append("\"")
                 case "$": out.append("$")
-                case "0": out.append("\0")
+                case "e": out.append("\u{1B}")
+                case "v": out.append("\u{0B}")
+                case "f": out.append("\u{0C}")
+                case "0"..."7", "x", "u":
+                    // \101, \x41 and \u{1F600}. The first two are bytes; more than one in a row may spell a character.
+                    var bytes: [UInt8] = []
+                    while let m = String(chars[pos..<min(pos + 12, chars.count)]).prefixMatch(of: /\\(?:([0-7]{1,3})|x([0-9A-Fa-f]{1,2})|u\{([0-9A-Fa-f]{1,6})\})/) {
+                        if let o = m.1 { bytes.append(UInt8(truncatingIfNeeded: Int(o, radix: 8) ?? 0)) }
+                        else if let x = m.2 { bytes.append(UInt8(x, radix: 16) ?? 0) }
+                        else if let u = m.3.flatMap({ UInt32($0, radix: 16) }).flatMap(Unicode.Scalar.init) { bytes += Array(String(Character(u)).utf8) }
+                        pos += m.0.count
+                    }
+                    if bytes.isEmpty { out.append(c); out.append(n); pos += 2 } else { out += String(decoding: bytes, as: UTF8.self) }
+                    continue
                 default: out.append(c); out.append(n)
                 }
                 pos += 2
@@ -180,7 +233,7 @@ struct PHPLiteralParser {
                 isMap = true
                 let key: String = switch first {
                 case .string(let s): s
-                case .number(let n): n
+                case .number(let n): Double(n).flatMap { Int(exactly: $0.rounded(.towardZero)) }.map { Int(n) ?? $0 }.map(String.init) ?? n
                 case .bool(let b): b ? "1" : "0"
                 default: ""
                 }
@@ -197,8 +250,7 @@ struct PHPLiteralParser {
             if pos < chars.count, chars[pos] == close { pos += 1; break }
             throw error("Expected ',' or '\(close)'")
         }
-        if isMap { return .object(pairs) }
-        return .array(items)
+        return isMap ? PHPArrayJSONTool.json(pairs) : .array(items)
     }
 }
 
@@ -229,21 +281,23 @@ public struct PHPSerializeTool: DevTool {
         }
         if unserialize {
             var p = PHPUnserializer(text)
-            let v = try p.parse()
-            return ToolOutput(text: JSONSerializer.string(v), language: .json)
+            let (v, warnings) = try p.parse().inJSON()
+            let rest = p.bytes.count - p.pos
+            return ToolOutput(text: JSONSerializer.string(v), language: .json,
+                              warnings: warnings + (rest == 0 ? [] : ["\(rest) byte\(rest == 1 ? "" : "s") after the end of the value \(rest == 1 ? "was" : "were") left out."]))
         }
         let v = try JSONParser.parse(text, options: .json5)
-        return ToolOutput(text: Self.serialize(v), language: .php)
+        return ToolOutput(text: Self.serialize(v), language: .php, warnings: PHPArrayJSONTool.rounded(v))
     }
 
     static func serialize(_ v: JSONValue) -> String {
         switch v {
         case .null: return "N;"
         case .bool(let b): return "b:\(b ? 1 : 0);"
-        case .number(let s): return Int(s) != nil ? "i:\(s);" : "d:\(s);"
+        case .number(let s): return Int(s) != nil && s != "-0" ? "i:\(s);" : "d:\(PHPArrayJSONTool.number(s));"
         case .string(let s): return "s:\(s.utf8.count):\"\(s)\";"
         case .array(let a): return "a:\(a.count):{" + a.enumerated().map { "i:\($0.offset);" + serialize($0.element) }.joined() + "}"
-        case .object(let o): return "a:\(o.count):{" + o.map { (Int($0.key).map { "i:\($0);" } ?? "s:\($0.key.utf8.count):\"\($0.key)\";") + serialize($0.value) }.joined() + "}"
+        case .object(let o): return "a:\(o.count):{" + o.map { (PHPArrayJSONTool.isIntegerKey($0.key) ? "i:\($0.key);" : "s:\($0.key.utf8.count):\"\($0.key)\";") + serialize($0.value) }.joined() + "}"
         }
     }
 
@@ -311,8 +365,7 @@ struct PHPUnserializer {
                 pairs.append((key: k.stringValue ?? XMLJSON.scalar(k), value: v))
             }
             try expect(UInt8(ascii: "}"))
-            let isList = pairs.enumerated().allSatisfy { $0.element.key == String($0.offset) }
-            return isList ? .array(pairs.map(\.value)) : .object(pairs)
+            return PHPArrayJSONTool.json(pairs)
         case UInt8(ascii: "O"):
             try expect(UInt8(ascii: ":"))
             _ = try readUntil(UInt8(ascii: ":"))

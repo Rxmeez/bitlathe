@@ -36,7 +36,7 @@ extension SmartBox {
         if a.opensTool { return nil }
         if a.key.hasSuffix("&lines") { return "Joined into one array" }
         if a.reason == "ISO 8601 duration" { return "Duration" }
-        if a.reason == "HTTP headers" || a.reason == "HTTP request" { return a.reason }
+        if a.reason.hasPrefix("HTTP header") && a.reason.count <= 12 || a.reason == "HTTP request" { return a.reason }
         // "HTTP response: 200 OK". Without a body the status itself is what is shown large.
         if a.reason.hasPrefix("HTTP response") { return a.reason.split(separator: ": ", maxSplits: 1).last.map { $0.first?.isNumber == true ? "HTTP \($0)" : String($0) } }
         if a.reason.hasSuffix(", cut off") { return a.tool.id == "jwt.debug" ? "Decoded part of a token" : "Decoded part of a Base64 text" }

@@ -21,6 +21,10 @@ Tool screens that look like the home page, and wrong results put right.
 - **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
 - **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
 - **`03/04/2026` can be two dates.** Your Mac's region decides which comes first, the answer says how the date was read, and the other reading is the next choice (`⌘2`).
+- **HTTP responses are read.** Status with its meaning, headers as rows, and the body in its own format, also from `curl -i`, `-L` and `-v`. Headers alone are rows, and a raw request can be read or turned into cURL.
+- **A regular expression by itself is explained**, with a line for a text to try it on.
+- **Half a token or half a Base64 text** shows what can be read and says where it breaks off.
+- **Emoji have names**, with their code points. Errors of npm, Git, the shell, curl and compilers are named, and the commonest explained.
 - **Find.** `⌘F`, `⌘G` and `⇧⌘G` search the text on screen, in answers, sources, tools, comparisons and pages, however large.
 - **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
 - **VoiceOver says the answer** once you pause: its title and first line, or only that it holds a secret. It also says the row the arrows move to, in `⌘K` and among the choices.
@@ -54,6 +58,11 @@ Tool screens that look like the home page, and wrong results put right.
 - **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
+- **A bracket is not a document.** `data["user"]["id"]` in a stack trace, code or a sentence no longer turns into "Formatted JSON". JSON is taken out of a text only when the text carries it, and what was left out, such as the time and level of a log line, is said.
+- **A letter is not a table**, however many commas its lines have. Real CSV with sentences in its cells still is one.
+- **"Self-signed" is a fact, not a fault.** A certificate is "Invalid" when it has expired, is not valid yet, or its signature does not match. Small remarks do not make an `.env` file invalid either, nor JSON Lines suspect.
+- **"2 years 7 months ago"** is no longer "3 years ago", in every tool.
+- The facts beside a token no longer repeat its payload, and a family emoji is no longer reported as hidden characters.
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
 - **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.

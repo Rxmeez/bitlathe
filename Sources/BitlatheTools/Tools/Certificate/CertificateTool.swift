@@ -40,6 +40,7 @@ public struct CertificateTool: DevTool {
             if blocks.isEmpty {
                 if let d = Data(base64Encoded: t.filter { !$0.isWhitespace }), (try? ASN1.parse(d)) != nil { blocks = [PEM.Block(label: "CERTIFICATE", data: d, headers: [:])] }
                 else if let d = Data(hex: t.trimmed()), (try? ASN1.parse(d)) != nil { blocks = [PEM.Block(label: "CERTIFICATE", data: d, headers: [:])] }
+                else if t.contains("-----BEGIN") { throw ToolError("This breaks off: the line that begins with -----END is missing", hint: "Copy it again, down to the last line") }
                 else { throw ToolError("No PEM block found", hint: "Expected -----BEGIN CERTIFICATE-----, CERTIFICATE REQUEST, PUBLIC KEY or PRIVATE KEY") }
             }
         default:

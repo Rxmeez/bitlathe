@@ -178,7 +178,7 @@ public struct HTTPReferenceTool: DevTool {
 
     public static func detect(_ s: String) -> DetectionScore? {
         if s.range(of: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+ HTTP/[\\d.]+\\r?\\n\\S", options: .regularExpression) != nil { return DetectionScore(0.7, "HTTP request") }
-        if let kind = HTTPMessage.kind(of: s) { return DetectionScore(kind == "HTTP headers" ? 0.9 : 0.97, kind) }
+        if let kind = HTTPMessage.kind(of: s) { return DetectionScore(kind == "HTTP header" ? 0.65 : kind == "HTTP headers" ? 0.9 : 0.97, kind) }
         // Status codes and header names are short single tokens; bail out before any per-header work on long input.
         guard s.utf8.count <= 64 else { return nil }
         let lowered = s.lowercased()

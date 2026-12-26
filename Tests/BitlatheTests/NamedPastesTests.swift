@@ -40,6 +40,8 @@ final class NamedPastesTests: XCTestCase {
     func testHeadersAndRequests() async throws {
         let bare = try await answer("Content-Type: application/json\nCache-Control: no-store\nX-Request-Id: abc-123")
         XCTAssertEqual(bare.top.headline, "HTTP headers"); XCTAssertEqual(bare.out.metadata.map(\.label), ["Content-Type", "Cache-Control", "X-Request-Id"]); XCTAssertEqual(bare.out.text, "")
+        let one = try await answer("Set-Cookie: id=abc; Path=/; HttpOnly")
+        XCTAssertEqual(one.a.formatName, "HTTP header"); XCTAssertEqual(one.out.metadata.map(\.value), ["id=abc; Path=/; HttpOnly", "Send a cookie to the client."])
         let request = try await answer("POST /v1/items HTTP/1.1\nHost: api.example.com\nContent-Type: application/json\n\n{\"a\":1}")
         XCTAssertEqual(request.top.tool.id, "code.to-curl")
         let read = try XCTUnwrap(request.a.actions.first { $0.tool.id == "http.reference" })

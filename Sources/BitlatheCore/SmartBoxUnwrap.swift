@@ -28,9 +28,10 @@ extension SmartBox {
     }
 
     private static func leftOut(_ pieces: [Substring], isLogLine: Bool) -> String? {
-        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`“”‘’=:,;(>"))
+        let edges = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\"'`“”‘’=:,;("))
+        var seen: Set<String> = []
         let lines = pieces.flatMap { $0.split(whereSeparator: \.isNewline) }.filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("```") }
-            .map { $0.trimmingCharacters(in: edges) }.filter { $0.contains { $0.isLetter || $0.isNumber } }
+            .map { $0.trimmingCharacters(in: edges) }.filter { $0.contains { $0.isLetter || $0.isNumber } && seen.insert($0).inserted }
         guard let first = lines.first else { return nil }
         let name = isLogLine ? "Rest of the line: " : "Left out: "
         let all = lines.joined(separator: " … ")

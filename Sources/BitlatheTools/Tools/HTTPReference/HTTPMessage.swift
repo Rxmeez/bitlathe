@@ -15,7 +15,7 @@ struct HTTPMessage {
 
     init?(_ text: String) {
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").trimmed().components(separatedBy: "\n")
-        guard lines.count > 1 else { return nil }
+        guard lines.count > 1 || Self.isHeader(lines[0]) else { return nil }
         if lines.contains(where: { $0.hasPrefix("< HTTP/") }) { readVerbose(lines) } else { read(lines[...]) }
         guard status != nil || request != nil || !headers.isEmpty else { return nil }
     }
@@ -68,6 +68,12 @@ struct HTTPMessage {
         body = text.isEmpty ? nil : text
     }
 
+    /// "Set-Cookie: id=abc", by itself. "Date: tomorrow" could be anything.
+    private static func isHeader(_ line: String) -> Bool {
+        guard let m = line.prefixMatch(of: /([A-Za-z]+(?:-[A-Za-z]+)+):\s*\S/) else { return false }
+        return HTTPReferenceTool.headers.contains { $0.name.lowercased() == m.1.lowercased() }
+    }
+
     // MARK: The answer
 
     func output() async -> ToolOutput {
@@ -86,6 +92,7 @@ struct HTTPMessage {
             rows.append(MetaRow("Address", (status == nil && request.target.hasPrefix("/") ? host ?? "" : "") + request.target, style: .mono))
         }
         rows += headers.map { MetaRow($0.name, $0.value.isEmpty ? "(empty)" : $0.value, style: .mono, copy: $0.value) }
+        if headers.count == 1, status == nil, request == nil, let known = HTTPReferenceTool.headers.first(where: { $0.name.lowercased() == headers[0].name.lowercased() }) { rows.append(MetaRow("Meaning", known.detail)) }
         var text = "", language = CodeLanguage.plain
         if let body {
             (text, language) = await Self.formatted(body, type: headers.first { $0.name.lowercased() == "content-type" }?.value.lowercased() ?? "")
@@ -111,7 +118,7 @@ struct HTTPMessage {
 
     /// What the box calls it, or nil when it is no such thing.
     static func kind(of s: String) -> String? {
-        guard s.contains("\n") else { return nil }
+        guard s.contains("\n") else { return isHeader(s) ? "HTTP header" : nil }
         // Only the start of a long response is looked at.
         let isVerbose = s.range(of: "(?m)^< HTTP/[\\d.]+ \\d{3}", options: .regularExpression) != nil && (s.hasPrefix("*") || s.hasPrefix(">") || s.hasPrefix("<"))
         guard isVerbose || Detect.looksLikeHeaders(s), let message = HTTPMessage(s) else { return nil }

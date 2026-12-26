@@ -6,46 +6,31 @@ enum WebFormatting {
     static func format(_ text: String, parser: String, mode: String, indent: Int, printWidth: Int, singleQuote: Bool = false,
                        semi: Bool = true, language: CodeLanguage) async throws -> ToolOutput {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        let before = text.utf8.count
-        let out: String
         do {
-            out = try await written(text, parser: parser, mode: mode, indent: indent, printWidth: printWidth, singleQuote: singleQuote, semi: semi, language: language)
-        } catch let e as ToolError { throw PlainErrors.web(e, language: language) }
-        let after = out.utf8.count
-        var lost = 0
-        if mode == "minify" {
-            func comments(_ s: String) -> Int {
-                switch language {
-                case .html: s.matches(of: /<!--(?!\[if)/).count
-                case .css: Minify.commentCount(s, line: [])
-                default: Minify.commentCount(s, line: ["//"], quotes: ["\"", "'", "`"])
-                }
+            guard mode == "minify" else {
+                var opts: [String: Any] = ["tabWidth": indent, "printWidth": printWidth, "singleQuote": singleQuote, "semi": semi]
+                if indent == 0 { opts["useTabs"] = true; opts["tabWidth"] = 4 }
+                // Pages are often templates: ERB, PHP, Blade, Twig, Handlebars.
+                let out = parser == "html" ? try await TemplateTags.format(text, options: opts) : try await Prettier.format(text, parser: parser, options: opts)
+                return ToolOutput(text: out, language: language)
             }
-            lost = max(comments(text) - comments(out), 0)
-        }
-        let meta = [MetaRow("Size", "\(ByteFormatter.string(before)) → \(ByteFormatter.string(after))")]
-        return ToolOutput(text: out, language: language, metadata: mode == "minify" ? meta : [], warnings: Minify.commentsLeftOut(lost))
-    }
-
-    private static func written(_ text: String, parser: String, mode: String, indent: Int, printWidth: Int, singleQuote: Bool, semi: Bool,
-                                language: CodeLanguage) async throws -> String {
-        switch mode {
-        case "minify":
+            let short: (text: String, comments: Int)
             switch language {
-            case .css: return Minify.css(text)
-            case .html: return Minify.html(text)
-            case .javascript, .typescript:
-                return try await JSRuntime.shared.evaluate("""
-                return Terser.minify(__source, { module: false, compress: true, mangle: __mangle === "1" }).then(function(r){ return r.code; });
-                """, in: JSBundles.terser, arguments: ["__source": text, "__mangle": "1"])
+            case .css:
+                // SCSS and LESS end up here too, and what follows their // would be taken for the next rule.
+                let kind = Detect.styleSheet(text)?.kind
+                short = Minify.css(text, lineComments: kind == .scss || kind == .less)
+            case .html: short = Minify.html(text)
             default:
-                return text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.joined(separator: " ")
+                func comments(_ s: String) -> Int { Minify.commentCount(s, line: ["//"], quotes: ["\"", "'", "`"]) }
+                let out = try await JSRuntime.shared.evaluate("""
+                return Terser.minify(__source, { module: false, compress: true, mangle: true }).then(function(r){ return r.code; });
+                """, in: JSBundles.terser, arguments: ["__source": text])
+                short = (out, max(comments(text) - comments(out), 0))
             }
-        default:
-            var opts: [String: Any] = ["tabWidth": indent, "printWidth": printWidth, "singleQuote": singleQuote, "semi": semi]
-            if indent == 0 { opts["useTabs"] = true; opts["tabWidth"] = 4 }
-            return try await Prettier.format(text, parser: parser, options: opts)
-        }
+            let size = MetaRow("Size", "\(ByteFormatter.string(text.utf8.count)) → \(ByteFormatter.string(short.text.utf8.count))")
+            return ToolOutput(text: short.text, language: language, metadata: [size], warnings: Minify.commentsLeftOut(short.comments))
+        } catch let e as ToolError { throw PlainErrors.web(e, language: language) }
     }
 
     static let indentField = OptionField.picker("indent", "Indent", [.init("2", "2 spaces"), .init("4", "4 spaces"), .init("0", "Tab")], default: "2", visibleWhen: ("mode", ["format"]))
@@ -264,29 +249,7 @@ public struct ERBFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        let text = input.text
-        guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        // Protect <% ... %> tags as comments that Prettier keeps, then restore them.
-        var tags: [String] = []
-        let ns = text as NSString
-        let re = try NSRegularExpression(pattern: "<%[\\s\\S]*?%>")
-        var protected = ""
-        var cursor = 0
-        for m in re.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
-            protected += ns.substring(with: NSRange(location: cursor, length: m.range.location - cursor))
-            let tag = ns.substring(with: m.range)
-            tags.append(tag)
-            let isBlock = tag.range(of: "<%-?\\s*(if|unless|else|elsif|end|do|each|while|case|when)\\b|\\bdo\\s*(\\|[^|]*\\|)?\\s*-?%>", options: .regularExpression) != nil
-            protected += isBlock ? "<!--ERB\(tags.count - 1)-->" : "<erb-\(tags.count - 1)></erb-\(tags.count - 1)>"
-            cursor = NSMaxRange(m.range)
-        }
-        protected += ns.substring(from: cursor)
-        var out = try await Prettier.format(protected, parser: "html", options: ["tabWidth": Int(options.indent) ?? 2, "printWidth": options.printWidth])
-        for (i, tag) in tags.enumerated() {
-            out = out.replacingOccurrences(of: "<!--ERB\(i)-->", with: tag)
-            out = out.replacingOccurrences(of: "<erb-\(i)></erb-\(i)>", with: tag)
-        }
-        return ToolOutput(text: out, language: .html)
+        try await WebFormatting.format(input.text, parser: "html", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .html)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         s.contains("<%") && s.contains("%>") && s.contains("<") ? DetectionScore(0.85, "ERB template") : nil

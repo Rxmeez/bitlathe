@@ -26,65 +26,61 @@ public struct UnixTimeTool: DevTool {
     public init() {}
 
     public struct Parsed: Sendable {
-        public var date: Date
+        var instant: DateText.Instant
+        public var date: Date { instant.date }
         public var source: String
-        public var fractional: Bool
+        /// What had to be assumed to read it.
+        public var notes: [String] = []
     }
 
-    public static func parse(_ raw: String, unit: String = "auto") -> Parsed? {
+    /// Nil for anything `read` refuses.
+    public static func parse(_ raw: String, unit: String = "auto", zone: TimeZone = .current) -> Parsed? {
+        try? read(raw, unit: unit, zone: zone)
+    }
+
+    /// A date without a zone is read in `zone`.
+    public static func read(_ raw: String, unit: String = "auto", zone: TimeZone = .current) throws -> Parsed {
         let text = raw.trimmed()
-        if text.isEmpty { return nil }
-        if ["now", "today"].contains(text.lowercased()) { return Parsed(date: .now, source: "now", fractional: false) }
-        let digits = text.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: "_", with: "")
-        if let d = Double(digits), digits.range(of: "^-?\\d+(\\.\\d+)?$", options: .regularExpression) != nil {
-            let magnitude = abs(d)
-            var seconds: Double
-            var source: String
-            switch unit {
-            case "s": seconds = d; source = "seconds"
-            case "ms": seconds = d / 1e3; source = "milliseconds"
-            case "us": seconds = d / 1e6; source = "microseconds"
-            case "ns": seconds = d / 1e9; source = "nanoseconds"
-            default:
-                if digits.contains(".") || magnitude < 1e11 { seconds = d; source = "seconds" }
-                else if magnitude < 1e14 { seconds = d / 1e3; source = "milliseconds" }
-                else if magnitude < 1e17 { seconds = d / 1e6; source = "microseconds" }
-                else { seconds = d / 1e9; source = "nanoseconds" }
-            }
-            return Parsed(date: Date(timeIntervalSince1970: seconds), source: "Unix \(source)", fractional: seconds != seconds.rounded())
+        guard !text.isEmpty else { throw ToolError.emptyInput }
+        if ["now", "today"].contains(text.lowercased()) {
+            let t = Date.now.timeIntervalSince1970
+            return Parsed(instant: .init(seconds: Int64(t.rounded(.down)), nanos: Int(t.truncatingRemainder(dividingBy: 1) * 1e9)), source: "now")
         }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let d = iso.date(from: text) { return Parsed(date: d, source: "ISO 8601", fractional: true) }
-        iso.formatOptions = [.withInternetDateTime]
-        if let d = iso.date(from: text) { return Parsed(date: d, source: "ISO 8601", fractional: false) }
-        iso.formatOptions = [.withFullDate, .withTime, .withColonSeparatorInTime, .withTimeZone]
-        if let d = iso.date(from: text) { return Parsed(date: d, source: "ISO 8601", fractional: false) }
-        iso.formatOptions = [.withFullDate]
-        if let d = iso.date(from: text) { return Parsed(date: d, source: "Date", fractional: false) }
-        let formats = ["yyyy-MM-dd HH:mm:ss.SSSZZZZZ", "yyyy-MM-dd HH:mm:ssZZZZZ", "yyyy-MM-dd HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm:ss.SSSSSSSXXXXX",
-                       "yyyy-MM-dd'T'HH:mm:ss", "yyyy/MM/dd HH:mm:ss", "yyyy/MM/dd", "dd/MM/yyyy HH:mm", "dd/MM/yyyy", "MM/dd/yyyy", "EEE, dd MMM yyyy HH:mm:ss Z", "EEE MMM dd HH:mm:ss zzz yyyy",
-                       "dd MMM yyyy HH:mm:ss Z", "dd MMM yyyy", "MMM d, yyyy", "MMMM d, yyyy", "d MMMM yyyy", "yyyyMMdd'T'HHmmss'Z'", "yyyyMMddHHmmss", "yyyyMMdd", "HH:mm:ss", "@yyyy-MM-dd"]
-        let df = DateFormatter()
-        df.locale = Locale(identifier: "en_US_POSIX")
-        df.timeZone = .current
-        for f in formats {
-            df.dateFormat = f
-            if let d = df.date(from: text) { return Parsed(date: d, source: f.contains("EEE") ? "RFC 2822" : "Date string", fractional: false) }
-        }
-        // Natural language via Foundation data detector
+        if let number = try number(text, unit: unit) { return number }
+        if let written = try DateText.read(text, zone: zone) { return Parsed(instant: written.instant, source: written.source, notes: written.notes) }
+        // "next friday", "tomorrow at 3pm". All of it has to be the date: what is left out could be what matters.
         if let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.date.rawValue),
-           let m = detector.firstMatch(in: text, range: text.nsRange), let d = m.date, m.range.length >= text.count - 2 {
-            return Parsed(date: d, source: "Natural language", fractional: false)
+           let m = detector.firstMatch(in: text, range: text.nsRange), let d = m.date, m.range == text.nsRange {
+            var t = Int64(d.timeIntervalSince1970.rounded(.down)), notes: [String] = []
+            // The detector reads a clock without a zone on this Mac's clock.
+            if m.timeZone == nil, zone != .current, text.range(of: "\\b(in \\d|\\d+ \\w+ ago)", options: [.regularExpression, .caseInsensitive]) == nil { t = DateText.resolve(t + Int64(TimeZone.current.secondsFromGMT(for: d)), in: zone, notes: &notes) }
+            return Parsed(instant: .init(seconds: t), source: "Natural language", notes: notes)
         }
-        return nil
+        throw ToolError("Could not understand \"\(text.prefix(80))\" as a time", hint: "Try a Unix timestamp, ISO 8601, RFC 2822 or 'now'")
+    }
+
+    /// Counted in tens, so that every digit of a nanosecond timestamp survives: a Double has room for sixteen of them.
+    private static func number(_ text: String, unit: String) throws -> Parsed? {
+        guard text.range(of: "^-?(\\d{1,3}(,\\d{3})+|\\d[\\d_]*)(\\.\\d+)?$", options: .regularExpression) != nil else { return nil }
+        let digits = text.filter { $0 != "," && $0 != "_" }
+        let tooFar = ToolError("\(text.prefix(40)) is too far away to be a date", hint: "Choose the unit it is in under \"Number is in\"")
+        guard digits.count <= 36, let n = Decimal(string: digits, locale: Locale(identifier: "en_US_POSIX")) else { throw tooFar }
+        let size = abs(n), units = ["s": 0, "ms": 3, "us": 6, "ns": 9]
+        let power = units[unit] ?? (digits.contains(".") || size < Decimal(sign: .plus, exponent: 11, significand: 1) ? 0 : size < Decimal(sign: .plus, exponent: 14, significand: 1) ? 3 : size < Decimal(sign: .plus, exponent: 17, significand: 1) ? 6 : 9)
+        var seconds = n * Decimal(sign: .plus, exponent: -power, significand: 1), whole = Decimal()
+        NSDecimalRound(&whole, &seconds, 0, .down)
+        // The furthest a date goes in JavaScript, and past what the calendar here can name.
+        guard abs(whole) <= 8_640_000_000_000 else { throw tooFar }
+        var rest = (seconds - whole) * 1_000_000_000, nanos = Decimal()
+        NSDecimalRound(&nanos, &rest, 0, .down)
+        return Parsed(instant: .init(seconds: Int64("\(whole)") ?? 0, nanos: Int("\(nanos)") ?? 0), source: "Unix " + ([0: "seconds", 3: "milliseconds", 6: "microseconds"][power] ?? "nanoseconds"))
     }
 
     public static func relative(_ date: Date, to now: Date = .now) -> String {
         let delta = date.timeIntervalSince(now), size = abs(delta)
         if size < 5 { return "just now" }
         // To the nearest of what is left, never cut short: three weeks less a second is not "2 weeks", nor 9½ hours "9 hours".
-        func many(_ n: Double, _ one: String) -> String { Readable.count(Int(n), one) }
+        func many(_ n: Double, _ one: String) -> String { Readable.count(Int(nearest: n), one) }
         let minutes = (size / 60).rounded(), days = (size / 86_400).rounded(), months = (size / 2_629_746).rounded()
         let said: String
         if size < 59.5 { said = many(size.rounded(), "second") }
@@ -96,13 +92,19 @@ public struct UnixTimeTool: DevTool {
         return delta < 0 ? said + " ago" : "in " + said
     }
 
-    public static func rows(for date: Date, zone: TimeZone, cities: [TimeZone]) -> [MetaRow] {
-        let utc = TimeZone(identifier: "UTC")!   // swiftlint:disable:this force_unwrapping
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let isoLocal = ISO8601DateFormatter()
-        isoLocal.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        isoLocal.timeZone = zone
+    /// "2023-11-14T22:13:20.123456Z": as many digits after the point as there are, in threes, and at least `least`.
+    static func iso(_ at: DateText.Instant, _ zone: TimeZone, least: Int) -> String {
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime]
+        f.timeZone = zone
+        let whole = f.string(from: Date(timeIntervalSince1970: Double(at.seconds)))
+        let digits = String(format: "%09d", at.nanos), kept = at.nanos == 0 ? 0 : at.nanos % 1_000_000 == 0 ? 3 : at.nanos % 1000 == 0 ? 6 : 9
+        let shown = max(least, kept), cut = whole.index(whole.startIndex, offsetBy: whole.count - (whole.hasSuffix("Z") ? 1 : 6))
+        return shown == 0 ? whole : whole[..<cut] + "." + digits.prefix(shown) + whole[cut...]
+    }
+
+    static func rows(for at: DateText.Instant, zone: TimeZone, cities: [TimeZone]) -> [MetaRow] {
+        let date = at.date
         let rfc = DateFormatter()
         rfc.locale = Locale(identifier: "en_US_POSIX")
         rfc.dateFormat = "EEE, dd MMM yyyy HH:mm:ss Z"
@@ -122,13 +124,13 @@ public struct UnixTimeTool: DevTool {
             MetaRow("Local (\(zone.identifier))", human.string(from: date)),
             MetaRow("Time", clock(date, zone)),
             MetaRow("Relative", relative(date)),
-            MetaRow("ISO 8601 (UTC)", iso.string(from: date), style: .mono),
-            MetaRow("ISO 8601 (local)", isoLocal.string(from: date), style: .mono),
+            MetaRow("ISO 8601 (UTC)", Self.iso(at, .gmt, least: 3), style: .mono),
+            MetaRow("ISO 8601 (local)", Self.iso(at, zone, least: 3), style: .mono),
             MetaRow("RFC 2822", rfc.string(from: date), style: .mono),
-            MetaRow("Unix seconds", Self.whole(t.rounded(.down)), style: .mono),
-            MetaRow("Unix milliseconds", Self.whole((t * 1000).rounded(.down)), style: .mono),
-            MetaRow("Unix microseconds", Self.whole((t * 1e6).rounded(.down)), style: .mono),
-            MetaRow("Unix nanoseconds", Self.whole((t * 1e9).rounded(.down)), style: .mono),
+            MetaRow("Unix seconds", String(at.seconds), style: .mono),
+            MetaRow("Unix milliseconds", Self.count(at, 3), style: .mono),
+            MetaRow("Unix microseconds", Self.count(at, 6), style: .mono),
+            MetaRow("Unix nanoseconds", Self.count(at, 9), style: .mono),
             MetaRow("Date", "\(weekday), \(Self.day(date, zone))"),
             MetaRow("Day", weekday),
             MetaRow("ISO week", "Week \(comps.weekOfYear ?? 0) of \(comps.yearForWeekOfYear ?? 0)", copy: String(comps.weekOfYear ?? 0)),
@@ -138,7 +140,6 @@ public struct UnixTimeTool: DevTool {
             MetaRow("Mac absolute time", String(format: "%.3f", date.timeIntervalSinceReferenceDate), style: .mono),
             MetaRow("Julian day", String(format: "%.5f", t / 86400 + 2440587.5), style: .mono),
         ]
-        _ = utc
         let cityFmt = DateFormatter()
         cityFmt.locale = Locale.current
         cityFmt.dateFormat = "EEE HH:mm (dd MMM)"
@@ -184,8 +185,9 @@ public struct UnixTimeTool: DevTool {
         return MetaRow(date < now ? "How long since" : "How long until", Readable.count(n, name) + left, copy: unit == name + "s" && rest == 0 ? String(n) : nil)
     }
 
-    public static func offset(_ zone: TimeZone, _ date: Date) -> String {
-        let s = zone.secondsFromGMT(for: date)
+    public static func offset(_ zone: TimeZone, _ date: Date) -> String { offset(zone.secondsFromGMT(for: date)) }
+
+    static func offset(_ s: Int) -> String {
         let sign = s < 0 ? "-" : "+"
         return String(format: "UTC%@%02d:%02d", sign, abs(s) / 3600, (abs(s) % 3600) / 60)
     }
@@ -199,33 +201,37 @@ public struct UnixTimeTool: DevTool {
         let cities = options.cities.split(separator: ",").compactMap { TimeZone(identifier: $0.trimmed()) }
         if lines.count > 1 {
             // Batch mode: one line per timestamp.
-            let iso = ISO8601DateFormatter()
-            iso.timeZone = zone
-            var out: [String] = []
+            var out: [String] = [], notes: [String] = []
             for l in lines {
-                if let p = Self.parse(l, unit: options.unit) { out.append("\(l)  →  \(iso.string(from: p.date))  (\(Self.relative(p.date)))") } else { out.append("\(l)  →  ?") }
+                do {
+                    let p = try Self.read(l, unit: options.unit, zone: zone)
+                    out.append("\(l)  →  \(Self.iso(p.instant, zone, least: 0))  (\(Self.relative(p.date)))")
+                    for n in p.notes where !notes.contains(n) { notes.append(n) }
+                } catch let e as ToolError {
+                    out.append("\(l)  →  ?" + (e.message.hasPrefix("Could not") ? "" : "  (\(e.message))"))
+                }
             }
-            return ToolOutput(text: out.joined(separator: "\n"))
+            return ToolOutput(text: out.joined(separator: "\n"), warnings: notes)
         }
-        guard let parsed = Self.parse(text, unit: options.unit) else {
-            throw ToolError("Could not understand \"\(text)\" as a time", hint: "Try a Unix timestamp, ISO 8601, RFC 2822 or 'now'")
-        }
+        let parsed = try Self.read(text, unit: options.unit, zone: zone)
         var rows = [MetaRow("Interpreted as", parsed.source)]
-        rows += Self.rows(for: parsed.date, zone: zone, cities: cities)
+        rows += Self.rows(for: parsed.instant, zone: zone, cities: cities)
         if options.countIn != "off" {
             // "In 11 months" beside "365 days" only raises a question.
             rows.removeAll { $0.label == "Relative" }
             rows.insert(Self.count(to: parsed.date, in: options.countIn, zone: zone), at: 1)
         }
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime]
-        iso.timeZone = zone
-        return ToolOutput(text: "", facets: [OutputFacet("ISO 8601", text: iso.string(from: parsed.date)), OutputFacet("Unix seconds", text: String(Int64(parsed.date.timeIntervalSince1970)))], metadata: rows)
+        var shown = parsed.instant
+        // Nobody asks the time to the nanosecond.
+        if parsed.source == "now" { shown.nanos = 0 }
+        return ToolOutput(text: "", facets: [OutputFacet("ISO 8601", text: Self.iso(shown, zone, least: 0)), OutputFacet("Unix seconds", text: String(parsed.instant.seconds))], metadata: rows, warnings: parsed.notes)
     }
 
-    /// A date far enough away has more nanoseconds than an Int64 holds.
-    private static func whole(_ value: Double) -> String {
-        Int64(exactly: value).map(String.init) ?? value.formatted(.number.grouping(.never).precision(.fractionLength(0)).locale(Locale(identifier: "en_US_POSIX")))
+    /// How many thousandths, millionths or billionths of a second since 1970; there are more of the last than an Int64 holds.
+    private static func count(_ at: DateText.Instant, _ power: Int) -> String {
+        var n = (Decimal(at.seconds) * 1_000_000_000 + Decimal(at.nanos)) * Decimal(sign: .plus, exponent: power - 9, significand: 1), whole = Decimal()
+        NSDecimalRound(&whole, &n, 0, .down)
+        return NSDecimalNumber(decimal: whole).description(withLocale: Locale(identifier: "en_US_POSIX"))
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -247,6 +253,7 @@ public struct UnixTimeTool: DevTool {
         }
         let day = "\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])"
         if s.range(of: "^\(day)[T ]([01]\\d|2[0-3]):[0-5]\\d(:[0-6]\\d([.,]\\d+)?)?\\s?(Z|UTC|GMT|[+-]\\d{2}:?(\\d{2})?)?$", options: .regularExpression) != nil { return DetectionScore(0.95, "ISO 8601 date") }
+        if s.range(of: "^\(day)[T ]\\d{2}:\\d{2}(:\\d{2})? ?[A-Z]{2,5}$", options: .regularExpression) != nil, parse(s) != nil { return DetectionScore(0.95, "ISO 8601 date") }
         if s.range(of: "^\\d{8}T\\d{6}Z$", options: .regularExpression) != nil { return DetectionScore(0.92, "ISO 8601 date") }
         if s.range(of: "^\(day)$", options: .regularExpression) != nil { return DetectionScore(0.88, "Date") }
         if s.range(of: "^\\d{4}/\\d{2}/\\d{2}$|^\\d{2}/\\d{2}/\\d{4}$", options: .regularExpression) != nil, parse(s) != nil { return DetectionScore(0.7, "Date") }

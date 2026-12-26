@@ -31,8 +31,8 @@ public struct CSVViewerTool: DevTool {
         public var unique: Int
         public var min: String?
         public var max: String?
-        public var mean: Double?
-        public var sum: Double?
+        public var mean: String?
+        public var sum: String?
     }
 
     public static func parse(_ text: String, options: Options) throws -> CSV.Table {
@@ -43,17 +43,25 @@ public struct CSVViewerTool: DevTool {
         table.header.indices.map { c in
             let values = table.rows.map { c < $0.count ? $0[c] : "" }
             let nonEmpty = values.filter { !$0.isEmpty }
-            let numbers = nonEmpty.compactMap { Double($0.replacingOccurrences(of: ",", with: "")) }
+            let numbers = nonEmpty.compactMap(JSONNumber.plain)
             let isNumeric = !nonEmpty.isEmpty && numbers.count == nonEmpty.count
             let isDate = !nonEmpty.isEmpty && nonEmpty.allSatisfy { $0.range(of: "^\\d{4}-\\d{2}-\\d{2}", options: .regularExpression) != nil }
             let isBool = !nonEmpty.isEmpty && nonEmpty.allSatisfy { ["true", "false", "yes", "no", "0", "1"].contains($0.lowercased()) }
-            let kind = isNumeric ? (numbers.allSatisfy { $0 == $0.rounded() } ? "integer" : "number") : (isDate ? "date" : (isBool ? "boolean" : "text"))
+            let kind = isNumeric ? (numbers.allSatisfy { JSONNumber.isWhole($0) } ? "integer" : "number") : (isDate ? "date" : (isBool ? "boolean" : "text"))
             var s = ColumnStats(name: table.header[c], kind: kind, nonEmpty: nonEmpty.count, unique: Set(nonEmpty).count)
             if isNumeric {
-                s.min = numbers.min().map(format)
-                s.max = numbers.max().map(format)
-                s.sum = numbers.reduce(0, +)
-                s.mean = numbers.isEmpty ? nil : s.sum! / Double(numbers.count)   // swiftlint:disable:this force_unwrapping
+                s.min = numbers.min { JSONNumber.order($0, $1) == .orderedAscending }
+                s.max = numbers.max { JSONNumber.order($0, $1) == .orderedAscending }
+                // Added in tens: money adds up to the penny.
+                if let sum = numbers.reduce(Optional(Decimal()), { a, b in a.flatMap { a in Decimal(string: b).map { a + $0 } } }), !sum.isNaN {
+                    s.sum = "\(sum)"
+                    var mean = sum / Decimal(numbers.count), short = Decimal()
+                    NSDecimalRound(&short, &mean, abs(mean) < 1 ? 6 : 4, .plain)
+                    s.mean = "\(short)"
+                } else {
+                    let sum = numbers.compactMap(Double.init).reduce(0, +)
+                    if sum.isFinite { s.sum = "\(sum)"; s.mean = "\(sum / Double(numbers.count))" }
+                }
             } else {
                 s.min = nonEmpty.min()
                 s.max = nonEmpty.max()
@@ -66,8 +74,8 @@ public struct CSVViewerTool: DevTool {
     static func describe(_ s: ColumnStats) -> String {
         var out = "\(s.kind) · \(s.nonEmpty) filled · \(s.unique) unique"
         if let low = s.min, let high = s.max { out += " · \(low) … \(high)" }
-        if let mean = s.mean { out += " · mean \(format(mean))" }
-        if let sum = s.sum { out += " · sum \(format(sum))" }
+        if let mean = s.mean { out += " · mean \(mean)" }
+        if let sum = s.sum { out += " · sum \(sum)" }
         return out
     }
 
@@ -85,8 +93,6 @@ public struct CSVViewerTool: DevTool {
         guard let sort, header.indices.contains(sort.column) else { return "" }
         return (sort.ascending ? "" : "-") + header[sort.column]
     }
-
-    static func format(_ d: Double) -> String { d == d.rounded() ? String(Int(d)) : String(format: "%.4g", d) }
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text

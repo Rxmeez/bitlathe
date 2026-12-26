@@ -37,7 +37,7 @@ public struct SQLFormatTool: DevTool {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         if options.minify {
-            let short = Minify.sql(text)
+            let short = Minify.sql(text, dialect: options.dialect)
             return ToolOutput(text: short.text, language: .sql, warnings: Minify.commentsLeftOut(short.comments))
         }
         let cfg: [String: Any] = [

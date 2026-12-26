@@ -354,4 +354,31 @@ final class MeaningTests: XCTestCase {
         let e = await T.error(PHPSerializeTool.self, "i:5;i:6;")
         XCTAssertNotNil(e, "what follows the value is not dropped without a word")
     }
+
+    // MARK: Queries and Markdown
+
+    /// The lists and maps are those of PHP's parse_str.
+    func testQueriesKeepEmptyTextsAndNestedLists() async throws {
+        func json(_ q: String) async throws -> String { try await T.text(JSONQueryStringTool.self, q, ["direction": .string("query2json")]).filter { $0 != "\n" }.replacingOccurrences(of: "  ", with: "") }
+        for (q, want) in [("a=&b", #"{"a": "","b": null}"#), ("a[][x]=1&a[][x]=2", #"{"a": [{"x": 1},{"x": 2}]}"#), ("a[0]=x&a[1]=y", #"{"a": ["x","y"]}"#), ("a=100%&b=50%+x%20y", #"{"a": "100%","b": "50% x y"}"#), ("a[b=1", #"{"a[b": 1}"#)] {
+            try await AEq(try await json(q), want)
+        }
+        try await AEq(try await T.text(JSONQueryStringTool.self, #"{"a":[{"x":1,"y":2},{"x":3}]}"#), "a%5B0%5D%5Bx%5D=1&a%5B0%5D%5By%5D=2&a%5B1%5D%5Bx%5D=3")
+        let empty = try await T.run(JSONQueryStringTool.self, #"{"a":[],"b":1}"#)
+        XCTAssertEqual(empty.warnings.count, 1)
+    }
+
+    /// Each was rendered again by marked and compared with the page it came from.
+    func testHTMLToMarkdownRendersToTheSamePage() async throws {
+        for (html, want) in [
+            ("<p>a*b* snake_case 2 * 3 &lt;b&gt; http://x.y/a_b_</p><p># no head</p><p>1. no list</p>", "a\\*b\\* snake_case 2 * 3 \\<b> http://x.y/a_b_\n\n\\# no head\n\n1\\. no list"),
+            ("<p><b>a:</b>b <b>x </b>y H<sub>2</sub>O</p>", "<strong>a:</strong>b **x** y H<sub>2</sub>O"),
+            ("<ol start=3><li>a<ul><li>b</ul><li><p>c</p><pre>d\n e</pre></ol>", "3. a\n\n   - b\n\n4. c\n\n   ```\n   d\n    e\n   ```"),
+            ("<ul><li>a</ul><div><ul><li>b</ul></div>", "- a\n\n<!-- -->\n\n- b"),
+            ("<table><tr><th align=right>a|b<th>c<tr><td><code>x|y</code><td>1<br>2</table>", "| a\\|b | c |\n| ---: | --- |\n| `x\\|y` | 1<br>2 |"),
+            ("<pre><code class='hljs language-js'>a ``` b</code></pre>", "````js\na ``` b\n````"),
+            ("<p><code>a`b</code><code>c</code> <a href='x (y)' title='t'>[l]</a></p>", "``a`b``<code>c</code> [\\[l\\]](<x (y)> \"t\")"),
+            ("<a href=u><h3>T</h3></a>", "### [T](u)"),
+        ] { try await AEq(try await T.text(MarkdownHTMLTool.self, html, ["direction": .string("html2md")]), want) }
+    }
 }

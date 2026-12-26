@@ -49,17 +49,6 @@ public struct HTMLToJSXTool: DevTool {
         return ToolOutput(text: body, language: options.typescript ? .typescript : .javascript, warnings: warnings)
     }
 
-    /// Tidy wraps fragments in html/body; dig down to the original content.
-    static func findContent(_ el: XMLElement?) -> XMLElement? {
-        guard let el else { return nil }
-        if el.name == "root" { return el }
-        for c in el.children ?? [] {
-            if let ce = c as? XMLElement, let found = findContent(ce) { return found }
-        }
-        if el.name == "body" { return el }
-        return nil
-    }
-
     public static func detect(_ s: String) -> DetectionScore? {
         guard let h = HTMLFormatTool.detect(s), h.confidence >= 0.8, !s.lowercased().hasPrefix("<!doctype"), !s.lowercased().hasPrefix("<html") else { return nil }
         return DetectionScore(0.6, "HTML snippet → JSX")

@@ -15,7 +15,7 @@ public struct IDGeneratorTool: DevTool {
         .mode([.init("generate", "Generate"), .init("decode", "Decode")], default: "generate"),
         .picker("kind", "Kind", [.init("uuid4", "UUID v4 (random)"), .init("uuid7", "UUID v7 (time-ordered)"), .init("uuid1", "UUID v1 (time + node)"), .init("uuid5", "UUID v5 (SHA-1 name)"), .init("uuid3", "UUID v3 (MD5 name)"),
                                  .init("ulid", "ULID"), .init("nanoid", "Nano ID"), .init("objectid", "MongoDB ObjectId"), .init("nil", "Nil / Max UUID")], default: "uuid4", visibleWhen: ("mode", ["generate"])),
-        .stepper("count", "Count", min: 1, max: 1000, default: 5, visibleWhen: ("mode", ["generate"])),
+        .stepper("count", "Count", min: 1, max: 100_000, default: 5, visibleWhen: ("mode", ["generate"])),
         .toggle("uppercase", "Uppercase", visibleWhen: ("mode", ["generate"])),
         .toggle("hyphens", "Hyphens", default: true, visibleWhen: ("kind", ["uuid4", "uuid7", "uuid1", "uuid5", "uuid3", "nil"])),
         .toggle("braces", "Braces {…}", visibleWhen: ("kind", ["uuid4", "uuid7", "uuid1", "uuid5", "uuid3", "nil"]), advanced: true),

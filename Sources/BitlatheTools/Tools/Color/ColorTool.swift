@@ -11,11 +11,17 @@ public struct ColorTool: DevTool {
     public static let samples = [ToolSample("Hex", "#3D7BFF"), ToolSample("OKLCH", "oklch(70% 0.15 250)"), ToolSample("Named", "rebeccapurple"), ToolSample("SwiftUI", "Color(red: 0.24, green: 0.48, blue: 1.0)")]
     public static let optionFields: [OptionField] = [
         .text("against", "Contrast vs", placeholder: "#FFFFFF", default: "#FFFFFF", help: "Background colour for the WCAG contrast check"),
+        .picker("adjust", "Change", [.init("none", "As it is"), .init("lighten", "Lighter"), .init("darken", "Darker"), .init("saturate", "More saturated"), .init("desaturate", "Less saturated"), .init("opacity", "Opacity"), .init("mix", "Mixed with")], default: "none"),
+        .stepper("amount", "By, in %", min: 0, max: 100, default: 20, visibleWhen: ("adjust", ["lighten", "darken", "saturate", "desaturate", "opacity", "mix"])),
+        .text("mixWith", "The other colour", placeholder: "#FFFFFF", default: "#FFFFFF", visibleWhen: ("adjust", ["mix"])),
         .picker("paletteKind", "Palette", [.init("tints", "Tints & shades"), .init("harmony", "Harmonies"), .init("scale", "Tailwind-style scale")], default: "tints"),
         EachItem.field,
     ]
     public struct Options: ToolOptions {
         public var against = "#FFFFFF"
+        public var adjust = "none"
+        public var amount = 20
+        public var mixWith = "#FFFFFF"
         public var paletteKind = "tints"
         public var each = ""
         public init() {}
@@ -67,7 +73,8 @@ public struct ColorTool: DevTool {
         }
         let normal = grade(ratio, 4.5, 7), large = grade(ratio, 3, 4.5), ui = grade(ratio, 3, 3)
         return [
-            MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f:1", ratio), style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger)),
+            MetaRow("Contrast vs \(bg.hex)", String(format: "%.2f:1", ratio) + (ratio >= 7 ? ", passes AAA" : ratio >= 4.5 ? ", passes AA" : ratio >= 3 ? ", fails AA except for large text" : ", fails AA"),
+                    style: ratio >= 4.5 ? .success : (ratio >= 3 ? .warning : .danger), copy: String(format: "%.2f:1", ratio)),
             MetaRow("Normal text (AA 4.5, AAA 7)", normal.0, style: normal.1),
             MetaRow("Large text (AA 3, AAA 4.5)", large.0, style: large.1),
             MetaRow("UI components (3)", ui.0 == "Fail" ? "Fail" : "AA", style: ui.1),
@@ -75,6 +82,23 @@ public struct ColorTool: DevTool {
             MetaRow("On black", String(format: "%.2f:1", fg.contrast(with: RGBA(r: 0, g: 0, b: 0))), style: .mono),
             MetaRow("Best text colour", fg.contrast(with: RGBA(r: 1, g: 1, b: 1)) >= fg.contrast(with: RGBA(r: 0, g: 0, b: 0)) ? "White" : "Black"),
         ]
+    }
+
+    /// As Sass does it, and with it most of the web: the lightness or the saturation of HSL goes up or down by that many points.
+    static func adjusted(_ c: RGBA, _ o: Options) throws -> RGBA {
+        let t = Double(min(max(o.amount, 0), 100)) / 100, hsl = c.hsl
+        func with(_ s: Double, _ l: Double) -> RGBA { RGBA.fromHSL(h: hsl.h, s: min(max(s, 0), 1), l: min(max(l, 0), 1), a: c.a) }
+        switch o.adjust {
+        case "lighten": return with(hsl.s, hsl.l + t)
+        case "darken": return with(hsl.s, hsl.l - t)
+        case "saturate": return with(hsl.s + t, hsl.l)
+        case "desaturate": return with(hsl.s - t, hsl.l)
+        case "opacity": var out = c; out.a = t; return out
+        case "mix":
+            guard let (other, _) = ColorParser.parse(o.mixWith) else { throw ToolError("Could not parse \"\(o.mixWith)\" as a colour", hint: "Try #FFFFFF or a CSS name") }
+            return c.mixed(with: other, t)
+        default: return c
+        }
     }
 
     public static func palette(_ c: RGBA, kind: String) -> [(String, RGBA)] {
@@ -118,10 +142,12 @@ public struct ColorTool: DevTool {
             }
             return ToolOutput(text: out.joined(separator: "\n"), metadata: rows)
         }
-        guard let (color, source) = ColorParser.parse(text) else {
+        guard let (given, source) = ColorParser.parse(text) else {
             throw ToolError("Could not parse \"\(text)\" as a colour", hint: "Try #3D7BFF, rgb(61 123 255), hsl(220 100% 62%), oklch(70% 0.15 250), a CSS name or a SwiftUI Color literal")
         }
+        let color = try Self.adjusted(given, options)
         var rows = [MetaRow("Parsed as", source)]
+        if options.adjust != "none" { rows.append(MetaRow("Before", given.hex, style: .mono)) }
         if !color.inGamut { rows.append(MetaRow("Gamut", "Outside sRGB, so the sRGB values are clipped", style: .warning)) }
         let formats = Self.formats(color)
         rows += formats.map { MetaRow($0.0, $0.1, style: .mono) }

@@ -30,6 +30,9 @@ Tool screens that look like the home page, and wrong results put right.
 - **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
 - **VoiceOver says the answer** once you pause: its title and first line, or only that it holds a secret. It also says the row the arrows move to, in `⌘K` and among the choices.
 - **Increase Contrast** gives darker text, and borders to fields and to what is chosen.
+- **Two wishes give two answers**: `a uuid and a 16 char password`, `md5 of cat and a uuid`, `5 km in miles and 10 kg in pounds`.
+- **Random numbers and passwords take conditions**: even, odd, primes, multiples of 5, not 7; at least 3 digits, 2 symbols or 4 capitals. Up to 100,000 IDs at once, and a note where a limit cuts in.
+- **Colours can be changed**: `lighten #3b82f6 by 20%`, `#333 at 50% opacity`, `mix red and blue`. An answer about contrast says whether it passes AA or AAA.
 
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.

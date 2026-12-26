@@ -14,7 +14,8 @@ public struct StringEscapeTool: DevTool {
         .mode([.init("escape", "Escape"), .init("unescape", "Unescape")], default: "escape"),
         .picker("language", "Target", [.init("json", "JSON"), .init("swift", "Swift"), .init("javascript", "JavaScript"), .init("python", "Python"), .init("go", "Go"), .init("java", "Java / Kotlin / C#"),
                                        .init("c", "C / C++"), .init("sql", "SQL"), .init("shell", "Shell (POSIX)"), .init("powershell", "PowerShell"), .init("regex", "Regex"), .init("csv", "CSV"), .init("html", "HTML attribute"), .init("xml", "XML"), .init("yaml", "YAML"), .init("php", "PHP")], default: "json"),
-        .toggle("quotes", "Include quotes", default: true),
+        // Where the result is a literal in code. HTML, a pattern and a cell of CSV have no quotes of their own around them.
+        .toggle("quotes", "Include quotes", default: true, visibleWhen: ("language", ["json", "swift", "javascript", "python", "go", "java", "c", "sql", "powershell", "php"])),
     ]
     public struct Options: ToolOptions {
         public var mode = "escape"
@@ -94,7 +95,7 @@ public struct StringEscapeTool: DevTool {
         case "csv":
             if s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r") { return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
             return s
-        case "html": return wrap(s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "'", with: "&#39;"), "\"")
+        case "html": return s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "'", with: "&#39;")
         case "xml": return s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "'", with: "&apos;")
         case "yaml": return JSONSerializer.quoted(s)
         default: return s

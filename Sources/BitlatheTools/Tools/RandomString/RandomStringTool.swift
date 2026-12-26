@@ -22,10 +22,13 @@ public struct RandomStringTool: DevTool {
         .toggle("upper", "Capitals", default: true, visibleWhen: ("kind", ["password"])),
         .toggle("digits", "Digits", default: true, visibleWhen: ("kind", ["password"])),
         .toggle("symbols", "Symbols", default: true, visibleWhen: ("kind", ["password"])),
+        .stepper("minDigits", "At least, digits", min: 0, max: 64, default: 0, visibleWhen: ("kind", ["password"])),
+        .stepper("minSymbols", "At least, symbols", min: 0, max: 64, default: 0, visibleWhen: ("kind", ["password"])),
+        .stepper("minCapitals", "At least, capitals", min: 0, max: 64, default: 0, visibleWhen: ("kind", ["password"])),
         .toggle("excludeAmbiguous", "Leave out 0O1lI|", default: true, visibleWhen: ("kind", ["password", "alnum"])),
         .text("without", "Leave out", placeholder: "aeiou", help: "Characters that are not used", visibleWhen: ("kind", ["password", "alnum", "pin"])),
         .text("alphabet", "Alphabet", placeholder: "characters to pick from", visibleWhen: ("kind", ["custom"])),
-        .stepper("count", "Count", min: 1, max: 100, default: 5),
+        .stepper("count", "Count", min: 1, max: 1000, default: 5),
     ]
     public struct Options: ToolOptions {
         public var kind = "password"
@@ -39,6 +42,9 @@ public struct RandomStringTool: DevTool {
         public var upper = true
         public var digits = true
         public var symbols = true
+        public var minDigits = 0
+        public var minSymbols = 0
+        public var minCapitals = 0
         public var excludeAmbiguous = true
         public var alphabet = ""
         public var without = ""
@@ -140,7 +146,7 @@ public struct RandomStringTool: DevTool {
                 let chars = Array(pool)
                 var s: String
                 repeat {
-                    s = String((0..<options.length).map { _ in chars[Self.randomIndex(chars.count)] })
+                    s = String(try Self.characters(options.length, from: chars, options))
                 } while options.kind == "password" && options.length >= 4 && !Self.hasEachClass(s, options, pool)
                 results.append(s)
                 bits = Self.entropyBits(poolSize: chars.count, length: options.length)
@@ -150,6 +156,21 @@ public struct RandomStringTool: DevTool {
         let st = Self.strength(bits: bits)
         let rows = [MetaRow("Entropy", String(format: "%.0f bits (%@)", bits, detail)), MetaRow("Strength", st.label, style: st.style), MetaRow("Offline crack time", st.crackTime), MetaRow("Source", "SecRandomCopyBytes (CSPRNG)")]
         return ToolOutput(text: results.joined(separator: "\n"), metadata: rows)
+    }
+
+    /// With so many of a kind at least: those first, then any, and then all of them in another order.
+    static func characters(_ length: Int, from pool: [Character], _ o: Options) throws -> [Character] {
+        let least: [(Int, String, (Character) -> Bool)] = o.kind == "password" ? [(o.minDigits, "digit", \.isNumber), (o.minSymbols, "symbol", { !$0.isLetter && !$0.isNumber }), (o.minCapitals, "capital", \.isUppercase)].filter { $0.0 > 0 } : []
+        guard !least.isEmpty else { return (0..<length).map { _ in pool[randomIndex(pool.count)] } }
+        guard least.reduce(0, { $0 + $1.0 }) <= length else { throw ToolError("That many do not fit in \(length) characters", hint: "Make it longer") }
+        var out: [Character] = []
+        for (n, name, isKind) in least {
+            let some = pool.filter(isKind)
+            guard !some.isEmpty else { throw ToolError("Every \(name) is left out") }
+            out += (0..<n).map { _ in some[randomIndex(some.count)] }
+        }
+        out += (out.count..<length).map { _ in pool[randomIndex(pool.count)] }
+        return out.shuffled(using: &SystemRNG.shared)
     }
 
     /// One of each kind that was chosen, as far as anything of that kind is left to pick from.

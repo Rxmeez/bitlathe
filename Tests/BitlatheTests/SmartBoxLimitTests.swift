@@ -37,9 +37,10 @@ final class SmartBoxLimitTests: XCTestCase {
 
     func testTheRulesReadARequestWithoutItsCondition() async throws {
         let cron = try await screen("cron for every day at 7 but not on bank holidays")
-        XCTAssertEqual(cron.kind, .words, "suggested, not answered")
+        // The part that is known is answered, and the condition is named beside it.
+        XCTAssertEqual(cron.kind, .command)
         XCTAssertEqual(cron.actions.first?.tool.id, "cron.parse")
-        XCTAssertEqual(cron.actions.first?.unmet, "but not on bank holidays")
+        XCTAssertEqual(cron.actions.first?.unmet, "not on bank holidays")
     }
 
     func testReasonsAndPlacesAreNotParts() async throws {

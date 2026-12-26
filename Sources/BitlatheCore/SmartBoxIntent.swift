@@ -406,7 +406,11 @@ extension SmartBox {
                 if l == "url" || l == "unicode" { return codec(l, undo ? "decode" : "encode") }
                 guard let name = Self.languages[l] else { return nil }
                 let id = ["typescript": "javascript", "kotlin": "java", "csharp": "java"][l] ?? l
-                return Answer(name: "encode", actions: [act("string.escape", mode.merging(["language": .string(id)]) { $1 }, "\(undo ? "Unescape" : "Escape") \(name)", "\(undo ? "Unescaped from" : "Escaped for") \(name)")])
+                // Escaped text, as it was asked for. A literal, with the quotation marks around it, has to be said.
+                var how = mode
+                how["language"] = .string(id)
+                if !undo, tools["string.escape"]?.optionFields.contains(where: { $0.key == "quotes" }) == true, l != "html", sentence.source.prefix(120).firstMatch(of: /(?i)\b(?:literal|quoted|in (?:double |single )?quotes|with quotes)\b/) == nil { how["quotes"] = .bool(false) }
+                return Answer(name: "encode", actions: [act("string.escape", how, "\(undo ? "Unescape" : "Escape") \(name)", "\(undo ? "Unescaped from" : "Escaped for") \(name)")])
             }
 
             // MARK: Encoders
@@ -514,13 +518,22 @@ extension SmartBox {
                 else if mode == "minify" { guard id == "sql.format" else { return nil }; options["minify"] = .bool(true) }
                 else if mode == "validate" { options = [:] }
                 if order.mentioned.contains("json5") { options["inputMode"] = .string("json5") }
+                var order = order
+                // "with tabs" cuts lines in a list, and indents a document.
+                if order.delimiter == "\t", order.options["indent"] == nil { order.options["indent"] = .string("tab") }
                 if let indent = order.options["indent"], choices(of: tool, "indent").contains(indent.stringValue) { options["indent"] = indent }
                 if order.sortKeys { guard tool.optionFields.contains(where: { $0.key == "sortKeys" }) else { return nil }; options["sortKeys"] = .bool(true) }
                 let headline = order.sortKeys ? "\(name) with sorted keys" : mode == "minify" ? "Minified \(name)" : mode == "validate" ? "\(name) check" : "Formatted \(name)"
                 let title = order.sortKeys ? "Sort keys" : "\(mode.capitalized) \(name)"
                 // JSON that needs mending: show the mistake, and offer the repair beside it.
+                func said(_ a: Action?) -> Action? {
+                    // "with 3 spaces", where the tool knows 2 and 4.
+                    guard var a, mode == "format", let indent = order.options["indent"]?.stringValue, options["indent"] == nil else { return a }
+                    a.unmet = indent == "tab" ? "tabs" : "\(indent) spaces"
+                    return a
+                }
                 let fix = id == "json.format" && detected(id, atLeast: 0.8) == nil && looksLikeBrokenJSON(data) ? mended(confidence: mode == "validate" ? 0.9 : 0.98) : nil
-                return Answer(name: "mode:\(mode)", actions: mode == "validate" || fix == nil ? [act(id, options, title, headline), fix] : [fix, act(id, options, title, headline)])
+                return Answer(name: "mode:\(mode)", actions: mode == "validate" || fix == nil ? [said(act(id, options, title, headline)), fix] : [fix, said(act(id, options, title, headline))])
             }
 
             /// "What's wrong with this?" is answered by what was mended, and where.
@@ -1063,7 +1076,8 @@ extension SmartBox {
             ("with|by|on|at|using? a|the? comma|commas", .delimiter(",")), ("with|by|on|at|using a? space|spaces", .delimiter(" ")), ("with|by|on|at|using? a|the? semicolon|semicolons", .delimiter(";")), ("with|by|on|at|using? a|the? pipe|pipes", .delimiter("|")), ("with|by|on|at|using? a|the? tab|tabs", .delimiter("\t")),
             ("alphabetically|ascending", .set("sortMode", .string("alpha"))), ("a to z", .set("sortMode", .string("alpha"))), ("in|into alphabetical|alphabetic order", .line("sort", sure: true)), ("in ascending order", .set("sortMode", .string("alpha"))), ("descending", .set("sortMode", .string("alphaDesc"))), ("in? reverse|descending alphabetical? order", .set("sortMode", .string("alphaDesc"))), ("z to a", .set("sortMode", .string("alphaDesc"))),
             ("numerically", .set("sortMode", .string("numeric"))), ("by number|value|size", .set("sortMode", .string("numeric"))), ("in numerical|numeric order", .set("sortMode", .string("numeric"))), ("by length", .set("sortMode", .string("length"))), ("naturally", .set("sortMode", .string("natural"))), ("ignoring|ignore case", .set("caseInsensitive", .bool(true))), ("case sensitive", .set("caseInsensitive", .bool(false))),
-            ("sort|order|alphabetize the? keys of|in|for?", .sortKeys), ("sort by key|keys", .sortKeys), ("with? sorted keys", .sortKeys), ("with|using tab", .set("indent", .string("tab"))),
+            ("sort|order|alphabetize the? keys of|in|for?", .sortKeys), ("sort by key|keys", .sortKeys), ("with? sorted keys", .sortKeys), ("with? the? keys|key sorted|alphabetical|alphabetically|ordered", .sortKeys), ("with? the? keys sorted alphabetically", .sortKeys), ("with? the? keys in alphabetical? order", .sortKeys), ("keys|key a-z", .sortKeys),
+            ("indented? with|using|by tab|tabs", .set("indent", .string("tab"))), ("with|using tab|tabs indentation|indent", .set("indent", .string("tab"))), ("tab|tabs indentation|indented", .set("indent", .string("tab"))),
         ]
         // Hashes
         private static let hashWords: [(String, Part)] = [

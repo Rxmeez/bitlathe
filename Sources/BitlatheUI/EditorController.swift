@@ -57,9 +57,6 @@ public final class EditorController {
     public func undo() { textView?.undoManager?.undo() }
     public func redo() { textView?.undoManager?.redo() }
 
-    /// The change being made right now takes one back, or makes it again.
-    public var isUndoing: Bool { textView?.undoManager.map { $0.isUndoing || $0.isRedoing } ?? false }
-
     /// Whether `view` is this editor's text, to tell whose the keyboard or a click is.
     public func owns(_ view: NSResponder?) -> Bool { view != nil && view === textView }
 
@@ -97,15 +94,13 @@ public final class EditorController {
     public func replace(ranges: [NSRange], with strings: [String]) -> Bool {
         guard let tv = textView, let storage = tv.textStorage, ranges.count == strings.count, !ranges.isEmpty else { return false }
         guard tv.shouldChangeText(inRanges: ranges.map { NSValue(range: $0) }, replacementStrings: strings) else { return false }
-        let undo = tv.undoManager
-        undo?.beginUndoGrouping()
+        tv.history.close()
         storage.beginEditing()
         for (range, string) in zip(ranges, strings).reversed() {
             storage.replaceCharacters(in: range, with: NSAttributedString(string: string, attributes: tv.typingAttributes))
         }
         storage.endEditing()
         tv.didChangeText()
-        undo?.endUndoGrouping()
         // Colours come a moment after typing, so as not to hold it up. A whole new text without them would blink.
         if strings.contains(where: { $0.utf16.count > 200 && $0.utf16.count < 200_000 }) { tv.coordinator?.highlightNow() }
         var delta = 0

@@ -11,13 +11,39 @@ public final class ToolSession: Identifiable {
 
     public var inputText = "" { didSet {
         guard inputText != oldValue else { return }
+        inputHistory.changed(from: oldValue, to: inputText)
         inputPayloadOverride = nil
         textArrived()
         guard !isBatching else { return }
         followText(from: oldValue)
         scheduleRun()
     } }
-    public var secondaryText = "" { didSet { if secondaryText != oldValue { scheduleRun() } } }
+    public var secondaryText = "" { didSet {
+        guard secondaryText != oldValue else { return }
+        secondaryHistory.changed(from: oldValue, to: secondaryText)
+        scheduleRun()
+    } }
+    /// Every change of the two texts, on one trail. They stay for as long as the session does, whatever is on screen.
+    @ObservationIgnored public let inputHistory = TextHistory()
+    @ObservationIgnored public private(set) lazy var secondaryHistory = TextHistory(sharing: inputHistory.steps)
+
+    /// Takes back the last change of its texts, also with the screen gone. False when there is none.
+    public func undo() -> Bool {
+        guard inputHistory.steps.canUndo else { return false }
+        inputHistory.steps.undo()
+        return true
+    }
+    public func redo() -> Bool {
+        guard inputHistory.steps.canRedo else { return false }
+        inputHistory.steps.redo()
+        return true
+    }
+    /// Several changes that are one to the person who made them.
+    public func asOneStep(_ change: () -> Void) {
+        inputHistory.steps.beginUndoGrouping()
+        change()
+        inputHistory.steps.endUndoGrouping()
+    }
     /// Non-text input (image, binary, file). Set by drops/opens; cleared when text is edited.
     public var inputPayloadOverride: ToolPayload? { didSet { if inputPayloadOverride != oldValue { textArrived(); scheduleRun(immediate: true) } } }
     public var inputFileName: String?
@@ -52,11 +78,9 @@ public final class ToolSession: Identifiable {
     /// What Clear does on a screen that has a way back from it, and what the turn-round command does where there are two texts.
     public var clearAction: (() -> Void)?
     public var swapAction: (() -> Void)?
-    /// Undoes the clear that emptied the screen, also once it has gone. False when there is nothing to bring back.
-    public var bringBack: (() -> Bool)?
     /// What else the screen can do, for ⌘K.
     public var commands: (() -> [ToolCommand])?
-    /// What the screen keeps for as long as the session lives, such as its undo history.
+    /// What the screen keeps for as long as the session lives, such as who shows it now.
     public var screenMemory: AnyObject?
 
     /// Hook for the app shell: "use output in another tool".
@@ -83,6 +107,10 @@ public final class ToolSession: Identifiable {
 
     public init(tool: AnyTool, input: String = "", options: OptionValues = [:]) {
         self.tool = tool
+        defer {
+            inputHistory.write = { [weak self] in self?.inputText = $0 }
+            secondaryHistory.write = { [weak self] in self?.secondaryText = $0 }
+        }
         self.options = tool.optionFields.defaults.merging(options) { _, new in new }
         self.followsText = input.isEmpty && options.isEmpty
         self.orientation = Settings.shared.storedSplitOrientation(for: tool.id) ?? (Self.isWrittenHere(tool) ? .horizontal : .vertical)
@@ -399,8 +427,11 @@ public final class ToolSession: Identifiable {
     public func clear() {
         if let clearAction { clearAction(); return }
         inputNotice = nil
+        let hasTwo = !inputText.isEmpty && !secondaryText.isEmpty
+        if hasTwo { inputHistory.steps.beginUndoGrouping() }
         inputText = ""
         secondaryText = ""
+        if hasTwo { inputHistory.steps.endUndoGrouping() }
         inputPayloadOverride = nil
         inputFileName = nil
         output = nil

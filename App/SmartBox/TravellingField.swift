@@ -142,7 +142,7 @@ struct TravellingField: View {
 
     private func editor(_ layout: SourceLayout, in place: CGRect) -> some View {
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
-                   error: layout.isDocument ? model.mistake : nil, annotations: marks, config: layout.config, onDrop: { app.openInBox($0) }, controller: controller)
+                   error: layout.isDocument ? model.mistake : nil, annotations: marks, config: layout.config, onDrop: { app.openInBox($0) }, controller: controller, history: model.history)
             .accessibilityLabel("Smart Box text")
             .placed(place)
     }

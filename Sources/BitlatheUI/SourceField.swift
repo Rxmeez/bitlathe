@@ -107,7 +107,7 @@ struct SourceField: View {
                        language: isFolded ? .plain : session.inputLanguage, isEditable: true, placeholder: shape == .line ? example : placeholder ?? "",
                        error: session.mistake, annotations: session.error == nil && !isFolded ? session.output?.annotations.filter { $0.target == .input } ?? [] : [],
                        config: config, selection: $session.selection, onPaste: { _ in willPaste() }, onDrop: { session.load(urls: $0) },
-                       controller: editor, onHeight: onHeight)
+                       controller: editor, history: session.inputHistory, onHeight: onHeight)
                 // Exactly the first line of a folded text: the space under it would show the top of the second.
                 .frame(height: isFolded ? config.lineHeight + config.verticalInset : shape == .line ? config.lineHeight + config.verticalInset * 2 : nil)
                 .frame(maxHeight: shape == .line && session.inputText.utf8.count > 60 ? .infinity : nil)

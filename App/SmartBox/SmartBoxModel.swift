@@ -31,6 +31,7 @@ final class SmartBoxModel {
     var text = "" {
         didSet {
             guard text != oldValue else { return }
+            history.changed(from: oldValue, to: text)
             textChanged(from: oldValue)
         }
     }
@@ -99,8 +100,8 @@ final class SmartBoxModel {
     @ObservationIgnored let document = EditorController()
     /// Whose closures these are.
     @ObservationIgnored weak var editorOnScreen: EditorController?
-    /// The editor is undoing or redoing the change it is reporting.
-    @ObservationIgnored var isUndoing: (() -> Bool)?
+    /// The steps of the text, which outlast a visit to a tool.
+    @ObservationIgnored let history = TextHistory()
 
     weak var app: AppModel?
     @ObservationIgnored private var analyseTask: Task<Void, Never>?
@@ -219,6 +220,7 @@ final class SmartBoxModel {
     }()
 
     init() {
+        history.write = { [weak self] in self?.text = $0 }
         _ = Self.warmUp
         Task { await reloadMemory() }
         // Asking starts a process, so find out before it is needed: the "not sure" screen then knows from its first
@@ -240,8 +242,8 @@ final class SmartBoxModel {
         let change = abs(text.utf8.count - old.utf8.count)
         let wasEmpty = !old.contains { !$0.isWhitespace }
         if change > 4 || isEmpty { keep(old) }
-        if isUndoing?() == true { app?.textUndone(text) } else if !old.isEmpty, !wasEmpty, !isCompleting, pasted || isEmpty && change > 4 { app?.textLeft(old) }
-        if isUndoing?() == true || isReturning, restore() { return }
+        if history.isUndoing { app?.textUndone(text) } else if !old.isEmpty, !wasEmpty, !isCompleting, pasted || isEmpty && change > 4 { app?.textLeft(old) }
+        if history.isUndoing || isReturning, restore() { return }
         // Text that appears all at once in an empty box (a paste from the menu, a drop, undoing a clear) is a paste.
         let arrived = pasted || (wasEmpty && change > 4)
         if arrived {

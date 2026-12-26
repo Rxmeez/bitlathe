@@ -10,7 +10,6 @@ final class DiffHistory {
     struct Snapshot { var a: String; var b: String; var nameA: String?; var nameB: String? }
     /// The screen that is showing the session now. A screen on its way out must not take the session's actions with it.
     weak var owner: DiffState?
-    private var steps: [(before: Snapshot, after: Snapshot)] = []
 
     static func of(_ session: ToolSession) -> DiffHistory {
         if let known = session.screenMemory as? DiffHistory { return known }
@@ -19,24 +18,21 @@ final class DiffHistory {
         return new
     }
 
+    /// One step on the session's own trail, where what is typed is too: both texts, and the names of the files they came from.
     static func write(_ s: Snapshot, to session: ToolSession) {
-        session.inputText = s.a
-        session.inputFileName = s.nameA
-        session.secondaryText = s.b
-        if session.option("secondName").stringValue != (s.nameB ?? "") { session.setOption("secondName", .string(s.nameB ?? "")) }
+        session.asOneStep {
+            session.inputText = s.a
+            session.secondaryText = s.b
+            setNames(s.nameA, s.nameB, in: session)
+        }
     }
 
-    func add(_ before: Snapshot, _ after: Snapshot) {
-        steps.append((before, after))
-        if steps.count > 20 { steps.removeFirst() }
-    }
-
-    /// Only undoes while the texts are still what the last whole-text change left; typing has its own undo in the editor.
-    func undo(in session: ToolSession) -> Bool {
-        guard let last = steps.last, last.after.a == session.inputText, last.after.b == session.secondaryText else { return false }
-        steps.removeLast()
-        Self.write(last.before, to: session)
-        return true
+    private static func setNames(_ a: String?, _ b: String?, in session: ToolSession) {
+        let oldA = session.inputFileName, oldB = session.option("secondName").stringValue
+        guard oldA != a || oldB != b ?? "" else { return }
+        session.inputHistory.steps.registerUndo(withTarget: session) { s in MainActor.assumeIsolated { setNames(oldA, oldB, in: s) } }
+        session.inputFileName = a
+        if oldB != b ?? "" { session.setOption("secondName", .string(b ?? "")) }
     }
 }
 
@@ -180,19 +176,21 @@ final class DiffState {
         pending = nil
         guard after.a != before.a || after.b != before.b else { return }
         DiffHistory.write(after, to: session)
-        history.add(before, after)
-        // An empty comparison goes home, and ⌘Z has to work from there too.
-        session.bringBack = { [history, weak session] in session.map { history.undo(in: $0) } ?? false }
         notice = [:]
         currentBlock = nil
         if after.a.isEmpty || after.b.isEmpty { report = nil; isEditing = false }
         if let toast { ToastCenter.shared.show("\(toast). ⌘Z brings it back", symbol: "arrow.uturn.backward.circle.fill") }
     }
 
-    func undo() -> Bool {
-        guard history.undo(in: session) else { return false }
+    func undo() -> Bool { travel(session.undo) }
+    func redo() -> Bool { travel(session.redo) }
+
+    private func travel(_ step: () -> Bool) -> Bool {
+        guard step() else { return false }
         currentBlock = nil
         if nextSide != nil { report = nil }
+        // The side that had the keyboard may have come or gone, or there is a comparison again.
+        if mode == .comparing { canvas.focus() } else if let next = nextSide, !isEditing { focus(next) }
         return true
     }
 
@@ -219,7 +217,8 @@ final class DiffState {
     /// Text typed in one of the editors.
     func typed(_ s: DiffSide, _ text: String) {
         guard text != self.text(s) else { return }
-        isEditing = true
+        // A text that comes back whole is not being written.
+        if !session.inputHistory.isUndoing { isEditing = true }
         notice[s] = nil
         if s == .original { session.inputText = text } else {
             session.secondaryText = text
@@ -354,7 +353,8 @@ final class DiffState {
             if mode == .editing, responder != nil { return false }
             paste(); return true
         case (.command, "o"): open(); return true
-        case (.command, "z"): return mode == .editing || (responder != nil && isEditing) ? false : undo()
+        case (.command, "z"): return undo() || nextSide != nil
+        case ([.command, .shift], "z"): return redo() || nextSide != nil
         case (.command, "\u{7f}") where responder == nil:   // the menu's Clear, but with a way back
             guard nextSide == nil || !text(.original).isEmpty || !text(.changed).isEmpty else { return false }
             clearBoth(); return true

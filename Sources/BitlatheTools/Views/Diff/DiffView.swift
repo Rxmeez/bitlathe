@@ -88,7 +88,7 @@ private struct DiffEditors: View {
         // One editor for both the empty and the filled side, so typing the first character does not lose the focus.
         return ZStack {
             CodeEditor(text: Binding(get: { state.text(s) }, set: { state.typed(s, $0) }), language: state.report?.syntax?.language ?? .plain, isEditable: true,
-                       annotations: marks(s, text), config: .current, onDrop: { state.load($0, into: $0.count > 1 ? nil : s) }, controller: state.editors[s])
+                       annotations: marks(s, text), config: .current, onDrop: { state.load($0, into: $0.count > 1 ? nil : s) }, controller: state.editors[s], history: s == .original ? state.session.inputHistory : state.session.secondaryHistory)
                 .accessibilityLabel("\(s.title) text")
             if text.isEmpty { DiffEmptySide(state: state, side: s) }
         }

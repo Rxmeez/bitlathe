@@ -308,14 +308,14 @@ final class AppModel {
         guard selectedToolID == session.tool.id else { return }
         if openedFromBox.remove(session.tool.id) != nil { smartBox.clear() }
         goHome()
-        if session.bringBack != nil { emptied = session }
+        emptied = session
     }
 
     /// ⌘Z on the home page right after a tool was cleared: back to the tool, with what was in it.
     func returnToEmptied() -> Bool {
         guard let session = emptied else { return false }
         emptied = nil
-        guard session.bringBack?() == true else { return false }
+        guard session.undo() else { return false }
         selectedToolID = session.tool.id
         return true
     }

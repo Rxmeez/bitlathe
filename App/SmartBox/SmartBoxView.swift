@@ -56,7 +56,6 @@ struct SmartBoxView: View {
         .focusedSceneValue(\.smartBox, model)
         .onAppear {
             model.editorOnScreen = editor
-            model.isUndoing = { [editor] in editor.isUndoing }
             model.replaceInEditor = { [editor] new in
                 let length = (editor.string as NSString).length
                 guard editor.replace(ranges: [NSRange(location: 0, length: length)], with: [new]) else { return false }
@@ -70,7 +69,7 @@ struct SmartBoxView: View {
         .onDisappear {
             model.tabStops.drop()
             guard model.editorOnScreen === editor else { return }
-            model.replaceInEditor = nil; model.isUndoing = nil
+            model.replaceInEditor = nil
         }
         .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } else { app.emptied = nil } }
     }

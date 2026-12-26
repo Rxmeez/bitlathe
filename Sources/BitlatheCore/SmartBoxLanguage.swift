@@ -22,7 +22,8 @@ extension SmartBox {
             }
         }
         let answer = understood(text, tools: tools)
-        return leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) ? (nil, nil) : answer
+        if leavesSomethingOut(text, answer, reading: { understood($0, tools: tools) }) { return (nil, nil) }
+        return (answer.command.map { withBothDates($0, for: text) { understood($0, tools: tools).command } }, answer.intent)
     }
 
     private static func understood(_ text: String, tools: [String: AnyTool]) -> Understood {

@@ -17,6 +17,10 @@ Tool screens that look like the home page, and wrong results put right.
 - **A key that stands twice in a JSON object is named**, with the value most programs will read. Both stay in the text.
 - **Pick from data in plain words.** With a CSV or JSON: `only rows where age > 30 as json`, `keys only`, `just name and email`. With lines: `lines containing error`, `replace foo with bar`. The title says what was picked: "2 of 3 rows, age over 30, as JSON".
 - **Lists on one line are lists.** `userId, createdAt, isActive to snake case` gives three names.
+- **Several answers to one question.** `5 miles in km and metres`, `4pm in tokyo and sydney`, `2 gb in mb and kb`, `#ff8800 in rgb and hsl`, `md5 and sha256 of hello`: each is shown in your order, and Copy takes them all. `180 cm in feet and inches` is one length, 5 ft 10.87 in.
+- **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
+- **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
+- **`03/04/2026` can be two dates.** Your Mac's region decides which comes first, the answer says how the date was read, and the other reading is the next choice (`⌘2`).
 
 ### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
@@ -34,6 +38,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **A colour shows its swatch** on the home page as well.
 - **One field.** What you type on the home page slides to the top and stays the same field. Screens change without lying on top of each other, and Copy tints only what was copied.
 - **The answer comes first.** A title that only repeated your request is gone.
+- **An answer has to match its title.** If the number a tool worked with is not the one in your question, the box says it is not sure.
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.

@@ -160,6 +160,12 @@ public enum SmartBox {
                       learned: Learned, limit: Int, depth: Int = 0) -> Analysis? {
         let trimmed = trimmed.utf8.contains(0x0D) ? trimmed.replacingOccurrences(of: "\r\n", with: "\n") : trimmed
 
+        // "3/4/2026" and "03-04-2026" can be two dates, so how one was read is said, and the other is offered.
+        if depth == 0, trimmed.utf8.count <= 24, !trimmed.contains("."), !ignoring.contains("time.unix"), let tool = byID["time.unix"], case let dates = slashed(trimmed, tool, confidence: 0.75), !dates.isEmpty {
+            let learned = (learned[tool.id] ?? [:]).filter { $0.key.hasSuffix("&other") }
+            return Analysis(kind: .data, formatKey: tool.id, formatName: "Date", confidence: 0.75, actions: rank(dates, learned: learned, tools: byID, limit: limit), isSensitive: false)
+        }
+
         // The Base64 image tool takes pictures, but reads one from text as well.
         let usable = tools.filter { ($0.io.input == .text || $0.id == "base64.image") && !$0.sideEffects && $0.kind != .pipeline }
         var report = DetectionEngine.detect(text, tools: usable, ignoring: ignoring)
@@ -257,7 +263,8 @@ public enum SmartBox {
             let key = best.tool.id
             // Part of a log is never what a paste opens with, however often it was chosen: the rest would be missing unseen.
             // An .env file's answer was JSON once, and is remembered so.
-            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") && $0.key != "env.inspect" }
+            // Neither is the other reading of a date, which only a date with slashes has.
+            let learned = (learned[key] ?? [:]).filter { !$0.key.contains("|level=") && !$0.key.hasSuffix("&other") && $0.key != "env.inspect" }
             let sensitive = !best.tool.historyEnabledByDefault || looksSecret(trimmed)
             return Analysis(kind: .data, formatKey: key, formatName: name, confidence: best.score.confidence,
                             actions: headlined(rank(actions, learned: learned, tools: byID, limit: limit)), isSensitive: sensitive)
@@ -265,6 +272,12 @@ public enum SmartBox {
 
         // Not data. Say what it looks like, and offer what helps with that kind of text.
         let shape = Detect.shape(trimmed)
+        if shape == .number, let number = NumberFacts.plain(trimmed), !ignoring.contains("math.calc"), let tool = byID["math.calc"] {
+            var about = Action(key: "math.calc", tool: tool, options: [:], then: nil, inputOverride: trimmed, opensTool: false, title: "About this number", detail: nil, reason: "A number by itself", confidence: 0.75, learned: 0, headline: trimmed)
+            about.answerFact = NumberFacts.names(for: number)
+            let others = textActions(for: trimmed, shape: shape, isList: false, tools: byID).filter { !ignoring.contains($0.tool.id) }
+            return Analysis(kind: .data, formatKey: "number", formatName: "Number", confidence: 0.75, actions: headlined(rank([about] + others, learned: learned["number"] ?? [:], tools: byID, limit: limit)), isSensitive: false)
+        }
         let list = shape == nil || shape == .urlList || shape == .emailList ? listFacts(trimmed) : nil
         var actions: [Action] = []
         // A sentence that happens to mention a format is not looking for its tool.

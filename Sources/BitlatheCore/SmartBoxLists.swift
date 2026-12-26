@@ -21,6 +21,21 @@ extension SmartBox {
     }
 }
 
+extension SmartBox {
+    /// "md5, sha1 and crc32": the hash tool makes them all in one run, and these are its names for those that were asked for.
+    static func hashes(_ algorithms: [String], isKeyed: Bool = false, tools: [String: AnyTool]) -> (fact: String, names: String)? {
+        guard algorithms.count > 1, case .picker(let choices)? = tools["hash.generate"]?.optionFields.first(where: { $0.key == "algorithm" })?.kind else { return nil }
+        let labels = algorithms.compactMap { a in choices.first { $0.value == a }?.label }
+        guard labels.count == algorithms.count, let fact = several(labels.map { $0 + (isKeyed ? " (HMAC)" : "") }) else { return nil }
+        return (fact, list(algorithms.compactMap { Intent.algorithms[$0] }))
+    }
+}
+
+extension SmartBox.Intent {
+    /// The hashes by their usual names.
+    static let algorithms: [String: String] = ["md5": "MD5", "sha1": "SHA-1", "sha256": "SHA-256", "sha384": "SHA-384", "sha512": "SHA-512", "sha3_256": "SHA3-256", "sha3_512": "SHA3-512", "keccak256": "Keccak-256", "blake3": "BLAKE3", "blake2b": "BLAKE2b", "blake2s": "BLAKE2s", "crc32": "CRC-32", "adler32": "Adler-32"]
+}
+
 extension SmartBox.Action {
     /// "255 in binary and hex": more than one of the facts is the answer.
     public var asksForSeveral: Bool { answerFact?.contains("\n") == true }

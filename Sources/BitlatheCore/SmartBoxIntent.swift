@@ -287,11 +287,11 @@ extension SmartBox {
 
             // MARK: Hashes
 
-            private static let algorithms: [String: String] = ["md5": "MD5", "sha1": "SHA-1", "sha256": "SHA-256", "sha384": "SHA-384", "sha512": "SHA-512", "sha3_256": "SHA3-256", "sha3_512": "SHA3-512", "keccak256": "Keccak-256", "blake3": "BLAKE3",
-                                                               "blake2b": "BLAKE2b", "blake2s": "BLAKE2s", "crc32": "CRC-32", "adler32": "Adler-32"]
             private func hash() -> Answer? {
                 // "ECDSA with SHA-256" names two things; "hash hello with sha256" says to.
                 guard words, !order.algorithmApart || order.verb == .hash, order.verb != .validate else { return nil }
+                // "bcrypt and md5": two tools, and only one of them would answer.
+                guard order.algorithms.count < 2 || order.algorithms.allSatisfy({ SmartBox.Intent.algorithms[$0] != nil }) else { return nil }
                 if let slow = ["bcrypt": "bcrypt", "scrypt": "scrypt", "argon2id": "Argon2id"][order.algorithm ?? ""], let algorithm = order.algorithm {
                     var options: OptionValues = ["algorithm": .string(algorithm)]
                     if algorithm == "bcrypt", let cost = order.cost { guard (4...16).contains(cost) else { return nil }; options["cost"] = .int(cost) }
@@ -300,6 +300,12 @@ extension SmartBox {
                                                               act("password.hash", ["algorithm": .string(other)], other == "bcrypt" ? "bcrypt instead" : "Argon2id instead", "\(other == "bcrypt" ? "bcrypt" : "Argon2id") hash of \(quoted)", confidence: 0.9)])
                 }
                 var options: OptionValues = [:]
+                // "sha256 and base64 of hello" are two answers from two tools; "base64 sha256 of hello" is one, in Base64.
+                let other = order.mentioned.filter { $0 != "hex" && $0 != "text" }
+                if !other.isEmpty, order.target == nil {
+                    guard other == ["base64"], !sentence.words.contains(where: { $0.text == "and" }) else { return nil }
+                    options["encoding"] = .string("base64")
+                }
                 if order.target == "base64" || order.target == "base64url" { options["encoding"] = .string(order.target ?? "") }
                 if order.style == "upper" { options["uppercase"] = .bool(true) }
                 if order.hmac || order.secret != nil {
@@ -307,10 +313,16 @@ extension SmartBox {
                     guard let mark = order.secret, let at = Int(mark.dropFirst()), sentence.words.indices.contains(at) else { return nil }
                     options["hmac"] = .bool(true); options["key"] = .string(sentence.typed(at))
                 }
-                guard let algorithm = order.algorithm ?? (order.hmac ? "sha256" : nil), let name = Self.algorithms[algorithm] else {
+                guard let algorithm = order.algorithm ?? (order.hmac ? "sha256" : nil), let name = SmartBox.Intent.algorithms[algorithm] else {
                     // "hash browns for breakfast": the bare word needs one token, or data that is marked.
                     guard clear || origin == .below(points: false) || order.linked || !data.contains(" ") else { return nil }
                     return Answer(name: "hash", actions: [act("hash.generate", options, "All hashes", "Hashes of \(quoted)"), act("hash.generate", options.merging(["algorithm": .string("sha256")]) { $1 }, "SHA-256 only", "SHA-256 of \(quoted)", confidence: 0.9)], exact: false)
+                }
+                let isKeyed = options["hmac"] != nil
+                if let both = SmartBox.hashes(order.algorithms, isKeyed: isKeyed, tools: tools) {
+                    var made = act("hash.generate", options, "Hashes", "\(isKeyed ? "HMAC " : "")\(both.names) of \(quoted)")
+                    made?.answerFact = both.fact
+                    return Answer(name: "hash", actions: [made])
                 }
                 options["algorithm"] = .string(algorithm)
                 let kind = options["hmac"] == nil ? name : "HMAC-\(name)"
@@ -416,6 +428,9 @@ extension SmartBox {
                 // "hex of 101 in binary" is about a number and its bases. Where the rule for those cannot tell what is meant, the
                 // letters "hex of 101" are not it either.
                 if name == "hex" || name == "binary", mode == "encode", !clear, data.contains(where: \.isNumber), data.range(of: "\\b(hex|binary|octal|decimal|base)\\b", options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+                // "25 and 30 in hex", "red and blue in hex": the numbers and the colours are meant, not their letters.
+                if name == "hex" || name == "binary", mode == "encode", !clear, case let parts = data.split(whereSeparator: { $0 == " " || $0 == "," }).map(String.init).filter({ $0.lowercased() != "and" && $0 != "&" }), parts.count > 1,
+                   parts.allSatisfy({ UInt64($0) != nil }) || parts.allSatisfy({ SmartBox.Kit.isColour($0, tools: tools) }) { return nil }
                 if name == "msgpack" || name == "cbor" || name == "protobuf", mode == "encode", !bracketed { return nil }
                 let title = "\(c.name) \(mode)"
                 let headline = mode == "decode" ? "Decoded \(c.name)" : name == "url" ? "URL encoded" : name == "entities" ? "Escaped as HTML entities" : name == "unicode" ? "Unicode escapes" : "\(quoted) in \(name == "hex" || name == "binary" ? c.name.lowercased() : c.name)"
@@ -845,6 +860,8 @@ extension SmartBox {
         var verb: Verb?
         var source: String?, target: String?, mentioned: [String] = []
         var style: String?, algorithm: String?, line: String?
+        /// "md5 and sha256": every one that was named.
+        var algorithms: [String] = []
         var options: OptionValues = [:]
         var sortKeys = false, hmac = false, secret: String?, cost: Int?, delimiter: String?
         /// "this", "these", "the following": there is data somewhere, and this is about it.
@@ -940,7 +957,11 @@ extension SmartBox {
                 }
                 role = nil; last = .format
             case .style(let s, let sure): guard style == nil || style == s else { return nil }; meanings += 1; style = s; isSure = isSure || sure || before == .to; role = nil; last = .other
-            case .algorithm(let a): guard algorithm == nil || algorithm == a, verb != .validate else { return nil }; algorithmApart = before == .with; meanings += 1; algorithm = a; isSure = true; role = nil; last = .other
+            case .algorithm(let a):
+                let goesOn = i > 0 && (["and", "&", "plus"].contains(w[i - 1].text) || Self.parts.match(w, at: i - 1).map { if case .algorithm = $0.meaning { $0.length == 1 } else { false } } == true)
+                guard algorithm == nil || algorithms.contains(a) || goesOn, verb != .validate else { return nil }
+                if !algorithms.contains(a) { algorithms.append(a) }
+                algorithmApart = before == .with || algorithmApart; meanings += 1; algorithm = algorithm ?? a; isSure = true; role = nil; last = .other
             case .line(let l, let sure):
                 // "sort" then "unique": two jobs, one tool run. Leave it.
                 guard line == nil || line == l else { return nil }

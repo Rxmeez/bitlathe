@@ -164,7 +164,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `convert.json-xml` | JSON ⇄ XML | Convert between JSON and XML (attributes as @keys, text as #text) |
 | `convert.markdown-html` | Markdown ⇄ HTML | Render GitHub-flavoured Markdown to HTML, or turn HTML back into Markdown |
 | `convert.units` | Unit Converter | Time, length, weight, temperature, volume, area and speed, plus data rates and CSS px/pt/rem/em |
-| `math.calc` | Calculator | Sums, percentages, tips, VAT, averages and totals, powers and roots, hex and binary operands, leap years and ages |
+| `math.calc` | Calculator | Sums, percentages, tips, VAT, averages and totals, powers and roots, hex and binary operands, primes and factors, days in a month, leap years and ages |
 | `convert.yaml-json` | YAML ⇄ JSON | Convert between YAML and JSON in either direction |
 | `csv.viewer` | CSV Viewer | View CSV/TSV as a sortable, filterable table with column statistics |
 | `curl.to-code` | cURL → Code | Turn a curl command into Swift, Python, JavaScript, Node, Go, Rust, PHP or Ruby |

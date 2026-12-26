@@ -46,7 +46,7 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | hex.text | Hex ⇄ ASCII / ★ UTF-8 bytes / ★ binary | ✅ | |
 | convert.bytesize | ★ Byte-size converter | ✅ | |
 | convert.units | ★ Unit converter | ✅ | durations, length, weight, temperature, volume, area, speed, data rates, px/pt/rem/em |
-| math.calc | ★ Calculator | ✅ | percentages, tips, VAT, averages, a CSV column, powers, roots, hex/binary operands, leap years, age |
+| math.calc | ★ Calculator | ✅ | percentages, tips, VAT, averages, a CSV column, powers, roots, hex/binary operands, primes, factors, days in a month, leap years, age |
 | csv.viewer | ★ CSV table viewer | ✅ | sort, filter, column stats |
 | convert.markdown-html | ★ Markdown ⇄ HTML | ✅ | |
 

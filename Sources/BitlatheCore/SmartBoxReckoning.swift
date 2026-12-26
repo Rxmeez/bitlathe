@@ -177,7 +177,10 @@ extension SmartBox {
     private static func alternatives(to i: Int, in words: [Word]) -> [String] {
         let t = words[i].text
         if let c = t.wholeMatch(of: /(\d{1,2}):(\d{2})(.*)/), let m = Int(c.2) { return ["\(c.1):\(String(format: "%02d", (m + 1) % 60))\(c.3)"] }
-        if let d = t.wholeMatch(of: /(\d{4}-\d{2}-)(\d{2})(.*)/), let n = Int(d.2) { return ["\(d.1)\(String(format: "%02d", n == 1 ? 2 : n - 1))\(d.3)"] }
+        if let d = t.wholeMatch(of: /(\d{4}-\d{2}-)(\d{2})(.*)/), let n = Int(d.2) {
+            // The day beside it, and one well away: a Friday and the Saturday after it have the same next working day.
+            return [n == 1 ? 2 : n - 1, (n + 12) % 28 + 1].map { "\(d.1)\(String(format: "%02d", $0))\(d.3)" }
+        }
         if let p = t.wholeMatch(of: /(\d+(?:\.\d+)?)(am|pm|%|st|nd|rd|th)/), let n = Double(p.1) { return n == 1 ? ["2\(p.2 == "st" ? "nd" : p.2)"] : ["\(p.2 == "am" || p.2 == "pm" ? "\(Int(nearest: n) == 3 ? 4 : 3)\(p.2)" : p.2 == "%" ? "\(Int(nearest: n) &+ 1)%" : Int(nearest: n) == 4 ? "5th" : "4th")"] }
         // A cap may hide one more ("100001 uuids"), so a small number is tried as well.
         if let n = words[i].number { return ["\(n == .max ? n - 1 : n + 1)", n == 2 ? "3" : "2"] }

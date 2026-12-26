@@ -125,8 +125,8 @@ struct AnswerHeader: View {
     private var status: some View {
         HStack(spacing: Space.md) {
             // A misspelt request was answered as if it had been spelled right: say as what.
-            if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("The request had a spelling mistake. This is how it was read.") }
-            if verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
+            if let correction = shown.action.correction { Text(correction).foregroundStyle(.secondary).help("This is how the request was read.") }
+            if error == nil, verdict == nil, !model.showsEdited, shown.result?.output?.isValid == false {
                 Label("Invalid", systemImage: "exclamationmark.circle.fill").foregroundStyle(Palette.danger)
             }
             if let line = MetadataSummary.line(detail) { line }

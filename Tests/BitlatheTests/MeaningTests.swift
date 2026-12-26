@@ -305,4 +305,27 @@ final class MeaningTests: XCTestCase {
         XCTAssertTrue(out.contains(#"<text>{"a < {b}"} <tspan>c</tspan> d</text>"#), out)
         XCTAssertEqual(out.components(separatedBy: "{...props}").count, 2, "only the outer <svg> takes them: \(out)")
     }
+
+    // MARK: SQL
+
+    func testFormattingSQLKeepsNames() async throws {
+        func line(_ s: String, _ dialect: String) async throws -> String { try await T.text(SQLFormatTool.self, s, ["dialect": .string(dialect)]).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        for dialect in ["sql", "mysql", "bigquery", "sqlite"] {
+            // GROUPS is another table on MySQL, and a column asked for as `value` has to come back as `value`.
+            try await AEq(try await line("select a.name as value, date from groups a where language = 'x' order by date", dialect), "SELECT a.name AS value, date FROM groups a WHERE language = 'x' ORDER BY date", dialect)
+        }
+        try await AEq(try await line("insert into data (key, value) values (1, null)", "mysql"), "INSERT INTO data (key, value) VALUES (1, NULL)")
+    }
+
+    func testStandardSQLIsReadWithTheDatabaseItIsFor() async throws {
+        let escaped = try await T.text(SQLFormatTool.self, #"select E'a\nb'"#)
+        XCTAssertTrue(escaped.contains(#"E'a\nb'"#), "apart, E would be a column: \(escaped)")
+        let body = "$$\n  begin  return 1;\n end; $$"
+        let function = try await T.text(SQLFormatTool.self, "create function f() returns int as \(body) language plpgsql")
+        XCTAssertTrue(function.contains(body), function)
+        for sql in ["select * from t where id = $1", "select a::text, b[1] from t", "select [a b] from [t]", "select `a` from `t`", "select * from {{ ref('x') }} where a = ${A}"] {
+            let out = try await T.text(SQLFormatTool.self, sql)
+            XCTAssertTrue(out.hasPrefix("SELECT"), out)
+        }
+    }
 }

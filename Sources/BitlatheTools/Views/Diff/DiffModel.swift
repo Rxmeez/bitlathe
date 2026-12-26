@@ -4,9 +4,18 @@ import BitlatheCore
 /// One line on one side of the comparison. `segs` marks the words that changed, when the line was edited rather than replaced.
 struct DiffCell: Sendable, Equatable {
     struct Seg: Sendable, Equatable { var text: String; var changed: Bool }
+    /// This line is part of a block that stands somewhere else on the other side.
+    struct Move: Sendable, Equatable {
+        /// Where the block starts over there, from 1.
+        var line: Int
+        /// This line's place in the block, and how long that is.
+        var index: Int
+        var count: Int
+    }
     var no: Int
     var text: String
     var segs: [Seg]?
+    var move: Move?
 }
 
 /// One row: the same line on both sides, or what stands opposite it.
@@ -28,7 +37,9 @@ struct DiffModel: Sendable {
     var added = 0
     var removed = 0
     var edited = 0
-    var changed: Int { added + removed + edited }
+    /// Lines that only stand somewhere else, counted once for the two places.
+    var moved = 0
+    var changed: Int { added + removed + edited + moved }
     var leftCount = 0
     var rightCount = 0
     var isIdentical: Bool { blockCount == 0 }
@@ -99,13 +110,14 @@ enum DiffComputer {
         }
         let la = DiffEngine.rawLines(r.left), lb = DiffEngine.rawLines(r.right)
         let ta = la.map(\.text), tb = lb.map(\.text)
-        r.model = model(ta, tb, rules: rules, highlight: r.basis == .json ? "word" : s.granularity)
+        r.model = model(ta, tb, rules: rules, highlight: r.basis == .json ? "word" : s.granularity, findsMoves: r.basis == .text)
         if r.basis == .text { r.footnote = footnote(la, lb) }
         if !r.model.isIdentical {
             let seen = DiffEngine.LineRules(ignoreWhitespace: s.ignoreWhitespace)
-            r.unseen = UnseenDifferences.note(r.model.parts.flatMap { part -> [(String, String)] in
+            let isShort = max(la.count, lb.count) == 1
+            r.unseen = UnseenDifferences.note(r.model.parts.flatMap { part -> [UnseenDifferences.Pair] in
                 guard case .change(_, let pairs) = part else { return [] }
-                return pairs.compactMap { p in p.left.flatMap { l in p.right.map { (seen.key(l.text), seen.key($0.text)) } } }
+                return pairs.compactMap { p in p.left.flatMap { l in p.right.map { .init(seen.key(l.text), seen.key($0.text), lines: isShort ? nil : (l.no, $0.no)) } } }
             })
             let notes = [r.unseen, r.footnote].compactMap { $0 }
             r.footnote = notes.isEmpty ? nil : notes.joined(separator: ". ")
@@ -136,7 +148,9 @@ enum DiffComputer {
     /// Characters worth of word-by-word comparison per report, so a huge rewrite still appears promptly.
     private static let highlightBudget = 3_000_000
 
-    static func model(_ la: [String], _ lb: [String], rules: DiffEngine.LineRules, highlight: String) -> DiffModel {
+    static func model(_ la: [String], _ lb: [String], rules: DiffEngine.LineRules, highlight: String, findsMoves: Bool = true) -> DiffModel {
+        let edits = DiffEngine.lineEdits(la, lb, rules: rules)
+        let moves = self.moves(findsMoves ? edits : [])
         var model = DiffModel()
         model.leftCount = la.count
         model.rightCount = lb.count
@@ -148,21 +162,31 @@ enum DiffComputer {
         func flushEqual() {
             if !equalRun.isEmpty { model.parts.append(.equal(equalRun)); equalRun = [] }
         }
+        /// A line that moved is not an edit of whatever stands where it was.
+        func aligned() -> [(Int?, Int?)] {
+            var out: [(Int?, Int?)] = [], gone = dels.filter { moves.gone[$0] != nil }[...], came = inss.filter { moves.came[$0] != nil }[...]
+            for (d, i) in align(dels.filter { moves.gone[$0] == nil }, inss.filter { moves.came[$0] == nil }, la, lb) {
+                while let d, let g = gone.first, g < d { out.append((g, nil)); gone.removeFirst() }
+                while let i, let c = came.first, c < i { out.append((nil, c)); came.removeFirst() }
+                out.append((d, i))
+            }
+            return out + gone.map { ($0, nil) } + came.map { (nil, $0) }
+        }
         func flushBlock() {
             guard !dels.isEmpty || !inss.isEmpty else { return }
             var pairs: [DiffPair] = []
-            for (d, i) in align(dels, inss, la, lb) {
+            for (d, i) in aligned() {
                 switch (d, i) {
                 case (let d?, let i?):
                     budget -= la[d].utf8.count + lb[i].utf8.count
                     let (l, r) = highlight == "line" || budget < 0 ? (nil, nil) : intraLine(la[d], lb[i], rules: rules, characters: highlight == "char")
                     pairs.append(DiffPair(kind: .edited, left: DiffCell(no: d + 1, text: la[d], segs: l), right: DiffCell(no: i + 1, text: lb[i], segs: r)))
                 case (let d?, nil):
-                    pairs.append(DiffPair(kind: .removed, left: DiffCell(no: d + 1, text: la[d])))
+                    pairs.append(DiffPair(kind: .removed, left: DiffCell(no: d + 1, text: la[d], move: moves.gone[d])))
                 case (nil, let i?):
                     // A line that went and an unrelated one that came share a row, which keeps the two sides level.
-                    let cell = DiffCell(no: i + 1, text: lb[i])
-                    if let k = freeRow(pairs) { pairs[k].kind = .replaced; pairs[k].right = cell }
+                    let cell = DiffCell(no: i + 1, text: lb[i], move: moves.came[i])
+                    if cell.move == nil, let k = freeRow(pairs) { pairs[k].kind = .replaced; pairs[k].right = cell }
                     else { pairs.append(DiffPair(kind: .added, right: cell)) }
                 default: break
                 }
@@ -170,8 +194,8 @@ enum DiffComputer {
             for p in pairs {
                 switch p.kind {
                 case .edited, .replaced: model.edited += 1       // on screen both are one line facing another
-                case .removed: model.removed += 1
-                case .added: model.added += 1
+                case .removed: if p.left?.move == nil { model.removed += 1 }
+                case .added: if p.right?.move == nil { model.added += 1 } else { model.moved += 1 }
                 case .equal: break
                 }
             }
@@ -180,7 +204,7 @@ enum DiffComputer {
             dels = []; inss = []
         }
 
-        for e in DiffEngine.lineEdits(la, lb, rules: rules) {
+        for e in edits {
             switch e.op {
             case .equal:
                 flushBlock()
@@ -203,8 +227,51 @@ enum DiffComputer {
     /// The first row of the trailing run of removed-only rows: where an unrelated new line can stand opposite an old one.
     private static func freeRow(_ pairs: [DiffPair]) -> Int? {
         var k = pairs.count
-        while k > 0, pairs[k - 1].kind == .removed { k -= 1 }
+        while k > 0, pairs[k - 1].kind == .removed, pairs[k - 1].left?.move == nil { k -= 1 }
         return k < pairs.count ? k : nil
+    }
+
+    // MARK: What only moved
+
+    /// Fewer lines or letters than this are too likely to be alike by chance: a closing bracket, `return nil`.
+    private static let smallestMove = (lines: 3, letters: 30)
+
+    /// Blocks that went from one place and came in another, by line on each side. Each hangs on a line that is there once in the old
+    /// text and once in the new one, and reaches as far up and down from it as both places agree.
+    static func moves(_ edits: [DiffEngine.Edit<String>]) -> (gone: [Int: DiffCell.Move], came: [Int: DiffCell.Move]) {
+        typealias Exact = DiffEngine.Exact
+        var gone: [Int: Exact] = [:], came: [Int: Exact] = [:]
+        for e in edits {
+            if e.op == .delete, let o = e.oldIndex { gone[o] = Exact(e.token) } else if e.op == .insert, let n = e.newIndex { came[n] = Exact(e.token) }
+        }
+        guard gone.count >= smallestMove.lines, came.count >= smallestMove.lines else { return ([:], [:]) }
+        func letters(_ s: String) -> Int { s.unicodeScalars.reduce(0) { $0 + ($1.properties.isAlphabetic || $1.properties.numericType != nil ? 1 : 0) } }
+        func places(_ lines: [Int: Exact]) -> [Exact: Int] {
+            var out: [Exact: Int] = [:]
+            for (i, t) in lines { out[t] = out[t] == nil ? i : -1 }
+            return out
+        }
+        let new = places(came)
+        var anchors = places(gone).filter { $0.value >= 0 && new[$0.key] ?? -1 >= 0 && letters($0.key.text) > 0 }
+        guard !anchors.isEmpty else { return ([:], [:]) }
+        // One that also stands in what stayed the same says little about where it went.
+        for e in edits where e.op == .equal { anchors[Exact(e.token)] = nil }
+
+        var out: (gone: [Int: DiffCell.Move], came: [Int: DiffCell.Move]) = ([:], [:])
+        for (text, i) in anchors.sorted(by: { $0.value < $1.value }) {
+            guard out.gone[i] == nil, let j = new[text], out.came[j] == nil else { continue }
+            func agree(_ k: Int) -> Bool { gone[i + k].map { $0 == came[j + k] } ?? false && out.gone[i + k] == nil && out.came[j + k] == nil }
+            var up = 0, down = 0
+            while agree(-up - 1) { up += 1 }
+            while agree(down + 1) { down += 1 }
+            let sizes = (-up...down).map { letters(gone[i + $0]?.text ?? "") }
+            guard sizes.count(where: { $0 > 0 }) >= smallestMove.lines, sizes.reduce(0, +) >= smallestMove.letters else { continue }
+            for k in -up...down {
+                out.gone[i + k] = .init(line: j - up + 1, index: k + up, count: sizes.count)
+                out.came[j + k] = .init(line: i - up + 1, index: k + up, count: sizes.count)
+            }
+        }
+        return out
     }
 
     // MARK: Which old line became which new line
@@ -329,7 +396,7 @@ enum DiffWording {
     /// "3 lines changed: 2 added, 1 edited", or just "1 line edited". For JSON it counts values, as lines there are only layout.
     static func summary(_ r: DiffReport, brief: Bool = false) -> String {
         guard !r.model.isIdentical else { return identicalTitle(r) }
-        var counts = [(r.model.added, "added"), (r.model.edited, "edited"), (r.model.removed, "removed")]
+        var counts = [(r.model.added, "added"), (r.model.edited, "edited"), (r.model.removed, "removed"), (r.model.moved, "moved")]
         var noun = ("line", "lines")
         if r.basis == .json, !r.jsonChanges.isEmpty {
             noun = ("value", "values")

@@ -10,6 +10,7 @@ and versions follow [Semantic Versioning](https://semver.org).
 Tool screens that look like the home page, and wrong results put right.
 
 ### Added
+- **Text Diff knows what only moved.** A block that stands somewhere else is marked "Moved from line 7" in a quiet colour of its own and counted as moved, not as removed and added. The patch you copy is the same as before.
 - **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
 - **Tools are found by what they are for**, and past a typing mistake: `compare two texts`, `shrink svg`, `regx`, `jsn`, in `⌘K` and in the sidebar. A guess stands under "Perhaps you mean" and never above what you typed.
 - **`compare two texts` in the box** opens the Text Diff, ready for two pastes. The first `⌘V` can come straight away.
@@ -27,6 +28,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **Increase Contrast** gives darker text, and borders to fields and to what is chosen.
 
 ### Changed
+- **Differences you cannot see are named in a sentence:** "Changed has 2 more spaces at the start of line 2 and a space at the end of line 3".
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
 - **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
 - **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.

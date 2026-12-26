@@ -5,7 +5,7 @@ import BitlatheUI
 
 /// Draws the rows of a comparison and handles the mouse and keyboard in them.
 final class DiffDocumentView: NSView, DrawnTextSelection {
-    struct Mark { var rect: NSRect; var removes: Bool; var adds: Bool }
+    struct Mark { var rect: NSRect; var removes: Bool; var adds: Bool; var moves: Bool }
     private struct Spot: Equatable { var row: Int; var offset: Int }
 
     var actions = DiffCanvasActions()
@@ -35,6 +35,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
     private var tops: [CGFloat] = [0]
     private var laidOutWidth: CGFloat = 0
     private var shown: [Int: DiffShownLine] = [:]
+    /// Which row says where its block moved, by row and side, as `line` counts them. `isBelow`: no line of the block leaves room for it.
+    private var moveNotes: [Int: (text: String, isBelow: Bool)] = [:]
     private(set) var blockMarks: [Mark] = []
     private(set) var contentHeight: CGFloat = 0
 
@@ -78,22 +80,25 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             measure = DiffMeasure(font: font, width: textWidth, tabWidth: config.tabWidth)
             lineHeight = (font.ascender - font.descender + font.leading).rounded(.up) + Space.xs
             shown = [:]
+            moveNotes = [:]
             var y = Space.sm
             tops = []
             tops.reserveCapacity(rows.rows.count + 1)
-            for r in rows.rows {
+            for (i, r) in rows.rows.enumerated() {
                 tops.append(y)
                 if r.isFold { y += foldHeight; continue }
+                let below = r.block == nil ? 0 : placeMoveNotes(i, r)
                 var n = 1
                 if let c = r.left { n = max(n, DiffShownLine.height(of: c, measure)) }
                 if let c = r.right, !(unified && r.kind == .equal && c.text == r.left?.text) { n = max(n, DiffShownLine.height(of: c, measure)) }
-                y += CGFloat(n) * lineHeight
+                y += CGFloat(n + below) * lineHeight
             }
             tops.append(y)
             contentHeight = y + Space.sm + (report.footnote == nil ? 0 : foldHeight)
             blockMarks = rows.blocks.map { b in
                 Mark(rect: NSRect(x: 0, y: tops[b.lowerBound], width: size.width - mapWidth, height: tops[b.upperBound] - tops[b.lowerBound]),
-                     removes: rows.rows[b].contains { $0.left != nil }, adds: rows.rows[b].contains { $0.right != nil })
+                     removes: rows.rows[b].contains { $0.left != nil && $0.left?.move == nil }, adds: rows.rows[b].contains { $0.right != nil && $0.right?.move == nil },
+                     moves: rows.rows[b].contains { $0.left?.move != nil || $0.right?.move != nil })
             }
             rowElements = nil
             setFrameSize(NSSize(width: size.width, height: max(contentHeight, size.height)))
@@ -104,6 +109,26 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         needsDisplay = true
         changed()
     }
+
+    /// Finds the row for "Moved from line 7": the first of the block with room after its text. Returns the lines to add to this row.
+    private func placeMoveNotes(_ i: Int, _ r: DiffRow) -> Int {
+        var below = 0
+        for (cell, side) in [(r.left, DiffSide.original), (r.right, .changed)] {
+            guard let move = cell?.move, move.index == 0 else { continue }
+            let text = side == .original ? "Moved to line \(move.line)" : "Moved from line \(move.line)"
+            let width = (text as NSString).size(withAttributes: [.font: noteFont]).width + Space.xl
+            func key(_ row: Int) -> Int { row * 2 + (unified ? 0 : side.rawValue) }
+            let free = (i..<min(i + move.count, rows.rows.count)).first { k in
+                guard let c = side == .original ? rows.rows[k].left : rows.rows[k].right, c.move?.line == move.line else { return false }
+                let line = DiffShownLine(c, measure)
+                return line.length > 0 && line.starts.count == 1 && line.x(of: line.length, visual: 0, measure) + width <= textWidth
+            }
+            moveNotes[key(free ?? i)] = (text, free == nil)
+            if free == nil { below = 1 }
+        }
+        return below
+    }
+    private var noteFont: NSFont { .preferredFont(forTextStyle: .caption1) }
 
     // MARK: Geometry
 
@@ -181,11 +206,15 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
     // MARK: Drawing
 
     private struct Colours {
+        enum Tone: Int, CaseIterable {
+            case plain, old, new, moved
+            /// Strong at low strength, behind text.
+            var wash: NSColor { switch self { case .plain: .clear; case .old: .systemRed; case .new: .systemGreen; case .moved: .systemIndigo } }
+        }
         let background, text, quiet, danger, success, accent, filler, separator, fold, selection: NSColor
-        /// Token colours on a plain, a removed and an added line, each made to be readable there.
+        /// Token colours on a line of each tone, made to be readable there.
         let tokens: [[UInt8: NSColor]]
         static let line = 0.12, mark = 0.32
-        static func wash(_ isOld: Bool) -> NSColor { isOld ? .systemRed : .systemGreen }
         @MainActor init(_ config: EditorConfig, dark: Bool, active: Bool) {
             let c = dark ? config.theme.dark : config.theme.light
             background = NSColor(hex: c.background); text = NSColor(hex: c.text)
@@ -196,8 +225,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             fold = NSColor.labelColor.withAlphaComponent(dark ? 0.05 : 0.04)
             selection = active ? .selectedTextBackgroundColor : .unemphasizedSelectedTextBackgroundColor
             let (background, text) = (background, text)
-            tokens = [nil, true, false].map { (isOld: Bool?) in
-                let behind = isOld.flatMap { background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: Self.wash($0).usingColorSpace(.sRGB) ?? .gray) } ?? background
+            tokens = Tone.allCases.map { tone in
+                let behind = tone == .plain ? background : background.usingColorSpace(.sRGB)?.blended(withFraction: Self.line, of: tone.wash.usingColorSpace(.sRGB) ?? .gray) ?? background
                 return Dictionary(uniqueKeysWithValues: Highlighter.Token.allCases.map { t in
                     let own = NSColor(hex: Highlighter.color(for: t, c))
                     // Towards the text colour just as far as reading it takes, so a keyword stays recognisable.
@@ -277,8 +306,9 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         let isOld = unified ? r.kind == .removed : side == .original
         let isChange = r.block != nil
         // Signs are text and use the text-safe colours; behind text the clearer system hues stay fresh at low strength.
-        let tint = isOld ? c.danger : c.success
-        let wash = Colours.wash(isOld)
+        let tone: Colours.Tone = !isChange ? .plain : cell.move != nil ? .moved : isOld ? .old : .new
+        let tint = tone == .moved ? c.quiet : isOld ? c.danger : c.success
+        let wash = tone.wash
         if isChange {
             wash.withAlphaComponent(Colours.line).setFill(); box.fill()
             tint.withAlphaComponent(0.85).setFill(); NSRect(x: box.minX, y: box.minY, width: barWidth, height: box.height).fill()
@@ -294,9 +324,16 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         if !showsNumbers { x = box.minX + barWidth } else if unified { number(r.left?.no, right: x); x += Space.sm + numberWidth; number(r.right?.no, right: x) } else { number(cell.no, right: x) }
         let textTop = Space.xxs
         if isChange {
-            NSAttributedString(string: isOld ? "−" : "+", attributes: [.font: measure.font, .foregroundColor: tint]).draw(at: NSPoint(x: x + Space.sm, y: box.minY + textTop))
+            // An arrow to where the block is on the other side.
+            let sign = cell.move.map { $0.line + $0.index > cell.no ? "↓" : "↑" } ?? (isOld ? "−" : "+")
+            NSAttributedString(string: sign, attributes: [.font: measure.font, .foregroundColor: tint]).draw(at: NSPoint(x: x + Space.sm, y: box.minY + textTop))
         }
         let left = box.minX + gutter
+        if let note = moveNotes[i * 2 + (unified ? 0 : side.rawValue)] {
+            let s = NSAttributedString(string: note.text, attributes: [.font: noteFont, .foregroundColor: c.quiet]), last = line.starts.count - 1
+            let x = note.isBelow ? 0 : line.x(of: line.length, visual: last, measure) + Space.xl
+            s.draw(at: NSPoint(x: left + x, y: box.minY + CGFloat(note.isBelow ? last + 1 : last) * lineHeight + (lineHeight - s.size().height) / 2))
+        }
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         let picked = selection(in: i, side: side, line)
         let firstVisual = max(0, Int((dirty.minY - box.minY) / lineHeight))
@@ -325,7 +362,7 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
             guard range.length > 0 else { continue }
             let s = NSMutableAttributedString(string: line.text.substring(with: range), attributes: [.font: measure.font, .foregroundColor: c.text])
             if let syntax = report?.syntax {
-                let onLine = c.tokens[!isChange ? 0 : isOld ? 1 : 2], from = unified && r.right != nil ? DiffSide.changed : unified ? .original : side
+                let onLine = c.tokens[tone.rawValue], from = unified && r.right != nil ? DiffSide.changed : unified ? .original : side
                 colour(s, line, range, onLine) { syntax.token(from, line: cell.no - 1, at: $0) }
             }
             for g in line.ghosts {
@@ -588,8 +625,8 @@ final class DiffDocumentView: NSView, DrawnTextSelection {
         case .fold(_, let n): return "Show \(n) unchanged lines"
         case .equal: return "Line \(r.right?.no ?? 0): \(say(r.right))"
         case .edited, .replaced: return "Changed, line \(r.left?.no ?? 0): \(say(r.left)). Now line \(r.right?.no ?? 0): \(say(r.right))"
-        case .removed: return "Removed, line \(r.left?.no ?? 0): \(say(r.left))"
-        case .added: return "Added, line \(r.right?.no ?? 0): \(say(r.right))"
+        case .removed: return "\(r.left?.move.map { "Moved to line \($0.line + $0.index)" } ?? "Removed"), line \(r.left?.no ?? 0): \(say(r.left))"
+        case .added: return "\(r.right?.move.map { "Moved from line \($0.line + $0.index)" } ?? "Added"), line \(r.right?.no ?? 0): \(say(r.right))"
         }
     }
 }

@@ -429,15 +429,53 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(DiffWording.identical(r), "The same JSON, ignoring key order, spacing and array order")
     }
 
+    /// The function went below `main`: that is one change, and not eight.
+    func testABlockThatMovedIsSaidToHaveMoved() {
+        let head = "import os\nimport sys\n\n", load = "def load(path):\n    with open(path) as f:\n        return f.read()\n\n", main = "def main():\n    data = load(sys.argv[1])\n    print(len(data))\n    return 0\n\n"
+        let end = "if __name__ == '__main__':\n    main()\n"
+        let r = report(head + load + main + end, head + main + load + end)
+        XCTAssertEqual(DiffWording.summary(r), "4 lines moved")
+        let pairs = r.model.parts.flatMap { part -> [DiffPair] in if case .change(_, let p) = part { p } else { [] } }
+        XCTAssertEqual(pairs.compactMap(\.left?.move), (0..<4).map { .init(line: 9, index: $0, count: 4) })
+        XCTAssertEqual(pairs.compactMap(\.right?.move), (0..<4).map { .init(line: 4, index: $0, count: 4) })
+        XCTAssertFalse(pairs.contains { $0.left != nil && $0.right != nil }, "a moved line faces nothing")
+
+        // Something else changed as well, right where the block was.
+        let more = report(head + load + main + end, head + "VERSION = 3\n\n" + main.replacingOccurrences(of: "return 0", with: "return 1") + load + end)
+        XCTAssertEqual(DiffWording.summary(more), "6 lines changed: 2 added, 1 edited, 3 moved")
+
+        // Too short, or there more than once.
+        XCTAssertEqual(report("a\nb\n}\n}\nx\ny\nz\nw", "x\ny\nz\nw\na\nb\n}\n}").model.moved, 0)
+        XCTAssertEqual(report(load + load + "x\ny\nz\nu\nv\nw\nq\nr\n1\n2", "x\ny\nz\nu\nv\nw\nq\nr\n1\n2\n" + load + load).model.moved, 0)
+    }
+
+    func testRowsRebuildBothTextsWhenBlocksMove() {
+        var g = SystemRandomNumberGenerator()
+        for _ in 0..<200 {
+            let blocks = (0..<Int.random(in: 2...7, using: &g)).map { b in (0..<Int.random(in: 1...6, using: &g)).map { "block \(b) has a line called number \($0)" } + (Bool.random(using: &g) ? [""] : []) }
+            let a = blocks.flatMap { $0 }, b = blocks.shuffled(using: &g).flatMap { $0 }.filter { _ in Int.random(in: 0..<12, using: &g) > 0 }
+            let m = DiffComputer.model(a, b, rules: .init(), highlight: "word")
+            let pairs = m.parts.flatMap { part -> [DiffPair] in switch part { case .equal(let p): p; case .change(_, let p): p } }
+            XCTAssertEqual(pairs.compactMap(\.left?.text), a); XCTAssertEqual(pairs.compactMap(\.right?.text), b)
+            for c in pairs.compactMap(\.left) { if let v = c.move { XCTAssertEqual(b[v.line - 1 + v.index], c.text) } }
+            for c in pairs.compactMap(\.right) { if let v = c.move { XCTAssertEqual(a[v.line - 1 + v.index], c.text) } }
+            XCTAssertEqual(pairs.count { $0.left?.move != nil }, m.moved)
+        }
+    }
+
     /// "é" and "e" with an accent after it are the same to Swift and not to a file: `patch` refused what the tool wrote.
     func testDifferencesNobodyCanSeeAreFoundAndNamed() async throws {
         let cases: [(String, String, String)] = [
             ("caf\u{E9}\nx", "cafe\u{301}\nx", "“\u{E9}” (U+00E9) in Original is “e\u{301}” (U+0065 + U+0301) in Changed"),
-            ("a\u{200B}b", "ab", "a zero-width space (U+200B) is only in Original"),
-            ("a b", "a\u{A0}b", "a space in Original is a no-break space (U+00A0) in Changed"),
-            ("\tif", "    if", "a tab in Original is 4 spaces in Changed"),
+            ("a\u{200B}b", "ab", "Original has a zero-width space (U+200B)"),
+            ("a b", "a\u{A0}b", "A space in Original is a no-break space (U+00A0) in Changed"),
+            ("\tif", "    if", "A tab in Original is 4 spaces in Changed"),
             ("p\u{430}y", "pay", "“\u{430}” (U+0430) in Original is “a” (U+0061) in Changed"),
-            ("a ", "a", "a space is only in Original"),
+            ("a ", "a", "Original has a space at the end"),
+            ("a\n  b\nc", "a\n    b\nc ", "Changed has 2 more spaces at the start of line 2 and a space at the end of line 3"),
+            ("if x\n\tgo\n\tgo on", "if x\n\t\tgo\n\t\tgo on", "Changed has one more tab at the start of lines 2 and 3"),
+            ("a b\nx", "a  b\nx ", "Changed has one more space in line 1 and a space at the end of line 2"),
+            ("a \nx", "a\n x", "Original has a space at the end of line 1. Changed has a space at the start of line 2"),
         ]
         for (a, b, note) in cases {
             let r = report(a, b)

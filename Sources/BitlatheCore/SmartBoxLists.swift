@@ -12,7 +12,7 @@ extension SmartBox {
 
     /// The facts that were asked for by name, one line each for Copy. With their labels: two bare numbers do not say which is which.
     static func several(_ wants: String, in output: ToolOutput) -> Answer? {
-        let names = wants.split(separator: "\n").map(String.init)
+        let names = wants.split(whereSeparator: \.isLineBreak).map(String.init)
         let rows = names.compactMap { fact($0, in: output) }
         guard names.count > 1, rows.count == names.count else { return nil }
         let labels = Set(rows.map(\.label))
@@ -38,7 +38,7 @@ extension SmartBox.Intent {
 
 extension SmartBox.Action {
     /// "255 in binary and hex": more than one of the facts is the answer.
-    public var asksForSeveral: Bool { answerFact?.contains("\n") == true }
+    public var asksForSeveral: Bool { answerFact?.hasNewline == true }
 }
 
 extension SmartBox.Sentence {

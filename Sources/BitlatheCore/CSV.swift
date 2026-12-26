@@ -10,7 +10,7 @@ public enum CSV {
 
     public static func sniffDelimiter(_ text: String) -> Character {
         let sample = text.prefix(4096)
-        let firstLine = sample.split(separator: "\n").first.map(String.init) ?? String(sample)
+        let firstLine = sample.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? String(sample)
         let candidates: [Character] = [",", "\t", ";", "|"]
         var best: Character = ","
         var bestCount = -1
@@ -39,7 +39,7 @@ public enum CSV {
                     else { inQuotes = false }
                 } else {
                     field.append(c)
-                    if c == "\n" { line += 1 }
+                    if c.isLineBreak { line += 1 }
                 }
             } else {
                 if c == "\"" {
@@ -78,16 +78,23 @@ public enum CSV {
     }
 
     public static func quote(_ s: String, delimiter: Character) -> String {
-        if s.contains(delimiter) || s.contains("\"") || s.contains("\n") || s.contains("\r") || s.hasPrefix(" ") || s.hasSuffix(" ") {
+        if s.contains(delimiter) || s.contains("\"") || s.hasNewline || s.hasPrefix(" ") || s.hasSuffix(" ") {
             return "\"" + s.replacingOccurrences(of: "\"", with: "\"\"") + "\""
         }
         return s
     }
 
-    public static func write(header: [String], rows: [[String]], delimiter: Character = ",") -> String {
+    /// How the rows of a table end, to write them the same way. A line break inside a cell stays as it is.
+    public static func newline(of text: String) -> String {
+        guard let end = text.utf8.firstIndex(where: { $0 == 0x0A || $0 == 0x0D }) else { return "\n" }
+        let next = text.utf8.index(after: end)
+        return text.utf8[end] == 0x0A ? "\n" : next < text.endIndex && text.utf8[next] == 0x0A ? "\r\n" : "\r"
+    }
+
+    public static func write(header: [String], rows: [[String]], delimiter: Character = ",", newline: String = "\n") -> String {
         let d = String(delimiter)
         var out = header.map { quote($0, delimiter: delimiter) }.joined(separator: d)
-        for r in rows { out += "\n" + r.map { quote($0, delimiter: delimiter) }.joined(separator: d) }
+        for r in rows { out += newline + r.map { quote($0, delimiter: delimiter) }.joined(separator: d) }
         return out
     }
 

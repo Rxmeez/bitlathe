@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct PasswordHashTool: DevTool {
     public static let id = "password.hash"
+    public static let seesLineEndings = true
     public static let name = "Password Hashing"
     public static let summary = "Hash and verify passwords with bcrypt, scrypt and Argon2id"
     public static let category = ToolCategory.generate
@@ -35,7 +36,7 @@ public struct PasswordHashTool: DevTool {
     public init() {}
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        let password = input.text.hasSuffix("\n") ? String(input.text.dropLast()) : input.text
+        let password = input.text.last?.isLineBreak == true ? String(input.text.dropLast()) : input.text
         guard !password.isEmpty else { throw ToolError("Enter a password") }
         let clock = ContinuousClock()
         if options.mode == "verify" {

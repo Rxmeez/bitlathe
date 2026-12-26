@@ -4,6 +4,7 @@ import BitlatheCore
 /// Engine: parses CSV and reports column statistics. The custom view renders a sortable, filterable table.
 public struct CSVViewerTool: DevTool {
     public static let id = "csv.viewer"
+    public static let seesLineEndings = true
     public static let name = "CSV Viewer"
     public static let summary = "View CSV/TSV as a sortable, filterable table with column statistics"
     public static let category = ToolCategory.convert
@@ -114,7 +115,7 @@ public struct CSVViewerTool: DevTool {
         for r in table.rows.prefix(500) { out += "\n" + line(r) }
         if table.rows.count > 500 { out += "\n… \(table.rows.count - 500) more rows" }
         var result = ToolOutput(text: out, metadata: rows)
-        result.whole = .text(options.sort.trimmed().isEmpty ? text : CSV.write(header: table.header, rows: table.rows, delimiter: table.delimiter))
+        result.whole = .text(options.sort.trimmed().isEmpty ? text : CSV.write(header: table.header, rows: table.rows, delimiter: table.delimiter, newline: CSV.newline(of: text)))
         result.suggestedFileName = "table.\(table.delimiter == "\t" ? "tsv" : "csv")"
         return result
     }

@@ -95,6 +95,18 @@ final class SmartBoxLooseTests: XCTestCase {
                        "count and check the money", "sort, fold and iron: shirts", "upper and lower: both decks"])
     }
 
+    /// What is to be kept is never taken out, and a condition is not a word to look for.
+    func testKeepIsNotDrop() {
+        for (text, options) in [("sort and keep the blank lines\nb\n\na", "removeEmpty"), ("keep the blank lines and sort\nb\n\na", "removeEmpty"), ("sort and dedupe but keep the blank lines\nb\n\na\nb", "removeEmpty"),
+                                ("sort these and leave the duplicates in\nb\na\nb", "dedupe"), ("sort but keep the repeats\nb\na\nb", "dedupe"), ("sort the lines except the first\nh\nb\na", "keep")] {
+            let key = SmartBox.analyse(text, tools: language.tools).flatMap { $0.kind == .command ? $0.actions.first?.key : nil } ?? ""
+            XCTAssertFalse(key.contains(options), "\(text): \(key)")
+        }
+        for (text, option) in [("sort these but remove the blank lines\nb\n\na", "removeEmpty"), ("sort and drop the duplicates\nb\na\nb", "dedupe")] {
+            XCTAssertTrue(SmartBox.analyse(text, tools: language.tools)?.actions.first?.key.contains(option) == true, text)
+        }
+    }
+
     /// A condition that no rule reads must stop the answer: done without it, the answer is wrong and looks right.
     func testEveryWordOfARequestCounts() async {
         patterns.noneOrNamed(["sort the lines except the first\nh\nb\na", "dedupe ignoring the date column\n1,a\n2,a", "base64 encode only the first word: hello world", "uppercase everything after the comma: a,b", "uppercase only the vowels: hello", "uppercase hello but only the first letter", "cron every weekday at 9 except bank holidays",

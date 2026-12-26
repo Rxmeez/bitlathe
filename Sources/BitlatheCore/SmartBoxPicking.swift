@@ -773,7 +773,9 @@ extension SmartBox {
                 case "ends": return t.lowercased().hasSuffix(match.lowercased())
                 case "longer": return Double(l.count) > Double(match) ?? 0
                 case "shorter": return Double(l.count) < Double(match) ?? 0
-                case "over", "under": return DataPick.number(t).map { kind == "over" ? $0 > DataPick.number(match) ?? 0 : $0 < DataPick.number(match) ?? 0 } ?? false
+                case "over", "under":
+                    guard let x = DataPick.number(t), let limit = DataPick.number(match) else { return false }
+                    return kind == "over" ? x > limit : x < limit
                 default: return l.range(of: match, options: .caseInsensitive) != nil
                 }
             }.count, kept = steps.contains("drop") ? total - hits : hits

@@ -6,6 +6,7 @@ import BitlatheCore
 
 public struct QRCodeTool: DevTool {
     public static let id = "qr.code"
+    public static let seesLineEndings = true
     public static let name = "QR Code"
     public static let summary = "Make QR codes, with colours and a logo if you like, and read them from images"
     public static let category = ToolCategory.generate

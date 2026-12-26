@@ -129,7 +129,9 @@ extension SmartBox {
             guard beside != nil || r.command != nil || (r.intent?.data ?? "").contains(where: { !$0.isLetter && !$0.isWhitespace }) else { continue }
             let clause = rest.replacing(/(?i)^(?:(?:but|and|then|also|plus)\s+)+/, with: "")
             // "but sort the keys": the same thing said with "and" is known.
-            for link in ["and", "with"] where beside != nil {
+            // Not where it holds something back: "with except the first" would look for those words, and "and keep the blank
+            // lines" is the opposite of what the rules know about blank lines.
+            for link in ["and", "with"] where beside != nil && !holdsBack(clause) {
                 if case let r = reading(whole("\(main) \(link) \(clause)")), let b = r.command?.actions.first ?? r.intent?.actions.first, b.unmet == nil, !b.opensTool, b.key != a.key { return r }
             }
             return saying(isSeenTo(clause, by: a) ? nil : clause, r)
@@ -141,6 +143,10 @@ extension SmartBox {
     private static func inline(_ text: String) -> (words: String, data: String)? {
         guard text.utf8.count <= 20_000, text.contains(": "), let m = text.trimmingCharacters(in: .whitespacesAndNewlines).wholeMatch(of: /([A-Za-z][^:{}<>=\n]{8,160}):\s+(\S.*)/), !m.1.contains("://") else { return nil }
         return (String(m.1), String(m.2))
+    }
+
+    private static func holdsBack(_ clause: String) -> Bool {
+        clause.contains(/(?i)^(?:except|excluding|unless|ignoring|ignore|apart from|other than|only|not|no|never|don't|dont|do not|without|keep|keeping|leave|leaving|preserve|preserving|skip|skipping)\b/)
     }
 
     private static func isSeenTo(_ clause: String, by a: Action) -> Bool {

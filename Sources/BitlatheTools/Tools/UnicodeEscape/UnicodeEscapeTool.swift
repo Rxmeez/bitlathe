@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct UnicodeEscapeTool: DevTool {
     public static let id = "unicode.escape"
+    public static let seesLineEndings = true
     public static let name = "Unicode Escape"
     public static let summary = "Convert between é, \\u00e9, \\u{e9}, &#233;, &#xE9;, %C3%A9, U+00E9 and \\xC3\\xA9"
     public static let category = ToolCategory.encode

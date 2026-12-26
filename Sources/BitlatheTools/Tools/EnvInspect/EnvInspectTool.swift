@@ -61,7 +61,7 @@ public struct EnvInspectTool: DevTool {
     static func parseAll(_ text: String) -> (entries: [Entry], warnings: [(line: Int, message: String)]) {
         var entries: [Entry] = []
         var warnings: [(Int, String)] = []
-        let lines = text.components(separatedBy: "\n")
+        let lines = text.lines
         var i = 0
         while i < lines.count {
             var line = lines[i].removingSuffix("\r")
@@ -273,7 +273,7 @@ public struct EnvInspectTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        let lines = s.split(separator: "\n").map { $0.trimmed() }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
+        let lines = s.split(whereSeparator: \.isLineBreak).map { $0.trimmed() }.filter { !$0.isEmpty && !$0.hasPrefix("#") }
         // One assignment counts when the name cannot be anything else: DATABASE_URL=…, export NODE_ENV=…
         if lines.count == 1 { return lines[0].range(of: "^(export [A-Za-z_][A-Za-z0-9_]*|[A-Z][A-Z0-9]*_[A-Z0-9_]+|[A-Z]{4,})=\\S", options: .regularExpression) != nil ? DetectionScore(0.8, ".env variables", options: ["output": .string("values")]) : nil }
         guard lines.count >= 2 else { return nil }

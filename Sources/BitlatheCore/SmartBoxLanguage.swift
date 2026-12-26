@@ -17,7 +17,7 @@ extension SmartBox {
         if let first = text.prefix(8).split(separator: " ").first, let word = questions[first.lowercased()] { return request(in: word + text.dropFirst(first.count), tools: tools) }
         // Said on their own these are data: "sha256:ba78…" is a digest with its label and "SHA256:nThb…" a key's
         // fingerprint, not text to hash; "10:30" may be a time, a duration or a score.
-        if text.utf8.count <= 200, text.contains(":"), !text.contains("\n") {
+        if text.utf8.count <= 200, text.contains(":"), !text.hasNewline {
             switch Detect.shape(text) {
             case .digest, .keyFingerprint: return (nil, nil)
             default: if text.wholeMatch(of: /\d{1,2}:\d{2}/) != nil { return (nil, nil) }
@@ -35,7 +35,7 @@ extension SmartBox {
         }
         if let i = answer.intent, i.actions.first?.unmet == nil {
             // "sha256 of hello, as base64": the comma belongs to the sentence.
-            if i.data.count > 1, i.data.hasSuffix(","), !i.data.contains("\n"), let r = text.range(of: i.data), text[r.upperBound...].contains(where: \.isLetter) {
+            if i.data.count > 1, i.data.hasSuffix(","), !i.data.hasNewline, let r = text.range(of: i.data), text[r.upperBound...].contains(where: \.isLetter) {
                 let again = understood(text.replacingCharacters(in: r, with: i.data.dropLast()), tools: tools)
                 if again.intent?.data == String(i.data.dropLast()) { return again }
             }
@@ -179,7 +179,7 @@ extension SmartBox {
         var joined: Sentence? {
             guard let body, !truncated else { return nil }
             let rest = source[body].trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !rest.isEmpty, rest.utf8.count <= 100, !rest.contains("\n") else { return nil }
+            guard !rest.isEmpty, rest.utf8.count <= 100, !rest.hasNewline else { return nil }
             return Sentence(source[..<body.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines) + " " + rest)
         }
 

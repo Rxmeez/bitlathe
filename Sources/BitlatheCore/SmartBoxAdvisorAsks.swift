@@ -84,7 +84,7 @@ extension SmartBox.Advisor {
 
     /// "buy milk / fix the bike / clean the kitchen": orders, one per line, and none of them for us.
     private static func isTaskList(_ s: String) -> Bool {
-        let lines = s.split(separator: "\n").prefix(20)
+        let lines = s.split(whereSeparator: \.isLineBreak).prefix(20)
         return lines.filter { orders.contains(plainWords(String($0)).first ?? "") && $0.split(separator: " ").count > 1 }.count * 4 >= max(lines.count, 1)
     }
 

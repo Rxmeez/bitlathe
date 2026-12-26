@@ -14,7 +14,7 @@ enum EachItem {
         let items = list?.items ?? lines
         guard items.count > 1 else { return nil }
         // "in binary and hex": both for every item, with the item in front.
-        let names = wanted.split(separator: "\n").map(String.init)
+        let names = wanted.split(whereSeparator: \.isLineBreak).map(String.init)
         var results: [String] = []
         for item in items {
             try Task.checkpoint()

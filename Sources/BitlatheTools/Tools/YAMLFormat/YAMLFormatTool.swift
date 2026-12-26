@@ -52,10 +52,10 @@ public struct YAMLFormatTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.contains("\n") || s.hasPrefix("---"), !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<"), !s.hasPrefix("\""), !s.hasPrefix("--- ") else { return nil }
+        guard s.hasNewline || s.hasPrefix("---"), !s.hasPrefix("{"), !s.hasPrefix("["), !s.hasPrefix("<"), !s.hasPrefix("\""), !s.hasPrefix("--- ") else { return nil }
         // Headers, stack traces, logs and Python all have lines ending in or split by a colon.
         guard !Detect.looksLikeHeaders(s), !Detect.looksLikeStackTrace(s), !Detect.looksLikeLog(s), Detect.otherLanguage(s) == nil else { return nil }
-        let lines = s.split(separator: "\n").prefix(60).filter { line in
+        let lines = s.split(whereSeparator: \.isLineBreak).prefix(60).filter { line in
             let t = line.drop { $0 == " " }
             return !t.isEmpty && !t.hasPrefix("#") && !t.hasPrefix("---") && !t.hasPrefix("...")
         }

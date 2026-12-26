@@ -4,6 +4,7 @@ import BitlatheCore
 
 public struct AESGCMTool: DevTool {
     public static let id = "aes.gcm"
+    public static let seesLineEndings = true
     public static let name = "AES-GCM Encrypt / Decrypt"
     public static let summary = "Encrypt text with a passphrase or a key, and decrypt it again"
     public static let category = ToolCategory.generate

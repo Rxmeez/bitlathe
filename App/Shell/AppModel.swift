@@ -167,7 +167,7 @@ final class AppModel {
             let base = tool.samples.map { ($0.input, $0.options) }
             var seeds = base
             if let first = base.first {
-                let lines = first.0.split(separator: "\n").map(String.init)
+                let lines = first.0.split(whereSeparator: \.isLineBreak).map(String.init)
                 if lines.count > 2 { seeds.append((lines.dropLast().joined(separator: "\n"), first.1)) }
                 seeds.append((String(first.0.prefix(max(8, first.0.count / 2))), first.1))
             }

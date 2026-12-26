@@ -34,7 +34,7 @@ enum PipelinePreview {
     }
 
     static func height(for text: String) -> CGFloat {
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false).count
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).count
         return min(PipelineMetrics.previewMax, max(PipelineMetrics.previewMin, CGFloat(lines) * Space.lg + Space.md))
     }
 }

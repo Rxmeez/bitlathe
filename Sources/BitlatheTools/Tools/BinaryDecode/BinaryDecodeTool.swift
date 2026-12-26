@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct BinaryDecodeTool: DevTool {
     public static let id = "binary.decode"
+    public static let seesLineEndings = true
     public static let name = "MessagePack / CBOR / Protobuf"
     public static let summary = "Decode MessagePack, CBOR or schemaless Protobuf (hex, Base64 or raw bytes) to JSON, and encode JSON back"
     public static let category = ToolCategory.encode

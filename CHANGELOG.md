@@ -104,6 +104,10 @@ Tool screens that look like the home page, and wrong results put right.
 - **cURL to code and back sends the same request**, with uploads and logins, or says what it leaves out.
 - **SVG, JSX and Markdown keep what they are given:** small numbers and transforms in drawings, pages that look the same as JSX, and HTML that reads the same as Markdown.
 - **SQL formatting keeps the case of names** and reads each database's own spellings. **PHP** arrays, serialized data and query strings are read by PHP's own rules.
+- **Text from Windows is read line by line.** With `\r\n` at the ends of its lines, a list was one line to Line Tools and others: sorting and removing duplicates changed nothing. Results keep the line endings of the text.
+- **Long numbers are compared to the last digit** when you pick rows, sort a table or lines, or query JSON. `id = 1234567890123456789` also found …788 and …790.
+- **A pattern that never finishes is stopped** after five seconds and says why. An old result no longer stands beside new text while a tool works, and leaving the screen stops the work. A script with an endless loop lets go of the processor.
+- **Version ranges are read as npm reads them**, with spaces after the operator (`>= 1.2.0 < 2.0.0`) and in every other form. Lines that are not versions are named instead of left out without a word.
 
 ## [0.2.0] - 2026-12-25
 

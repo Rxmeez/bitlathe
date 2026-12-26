@@ -59,7 +59,7 @@ public struct LineToolsTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard !text.isEmpty else { throw ToolError.emptyInput }
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: false).map { String($0).removingSuffix("\r") }
+        var lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak).map { String($0).removingSuffix("\r") }
         if lines.last == "" && text.hasSuffix("\n") { lines.removeLast() }
         // "pear, apple, fig" is three things to sort, and goes back on one line.
         let names = [options.operation] + options.also.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
@@ -89,7 +89,7 @@ public struct LineToolsTool: DevTool {
             let whole = lines.joined(separator: "\n"), find = escaped(options.match), how: String.CompareOptions = options.caseInsensitive ? .caseInsensitive : []
             var places = 0, at = whole.startIndex
             while at < whole.endIndex, let r = whole.range(of: find, options: how, range: at..<whole.endIndex) { places += 1; at = r.upperBound }
-            lines = whole.replacingOccurrences(of: find, with: escaped(options.with), options: how).components(separatedBy: "\n")
+            lines = whole.replacingOccurrences(of: find, with: escaped(options.with), options: how).lines
             meta.append(MetaRow("Replaced", "\(places)"))
         case "array":
             let items = lines.filter { !$0.trimmed().isEmpty }.map { $0.trimmed() }, numbers = !options.quoted && !items.isEmpty && items.allSatisfy { $0.wholeMatch(of: /-?(0|[1-9]\d{0,15})(\.\d+)?/) != nil }
@@ -106,18 +106,15 @@ public struct LineToolsTool: DevTool {
                 if options.sortMode == "alphaDesc" { items.reverse() }
             case "natural":
                 items.sort { a, b in a.compare(b, options: [.numeric, options.caseInsensitive ? .caseInsensitive : []]) == .orderedAscending }
-            case "numeric":
-                items.sort { a, b in
-                    let x = Self.leadingNumber(a) ?? .greatestFiniteMagnitude
-                    let y = Self.leadingNumber(b) ?? .greatestFiniteMagnitude
-                    return x == y ? a < b : x < y
-                }
-            case "numericDesc":
-                items.sort { a, b in
-                    let x = Self.leadingNumber(a) ?? -.greatestFiniteMagnitude
-                    let y = Self.leadingNumber(b) ?? -.greatestFiniteMagnitude
-                    return x == y ? a < b : x > y
-                }
+            case "numeric", "numericDesc":
+                let falls = options.sortMode == "numericDesc"
+                items = items.map { ($0, Self.leadingNumber($0)) }.sorted { a, b in
+                    switch (a.1, b.1) {
+                    case let (x?, y?): x == y ? a.0 < b.0 : falls ? x > y : x < y
+                    case (nil, nil): a.0 < b.0
+                    default: b.1 == nil       // no number goes last
+                    }
+                }.map(\.0)
             case "length": items.sort { $0.count == $1.count ? $0 < $1 : $0.count < $1.count }
             case "lengthDesc": items.sort { $0.count == $1.count ? $0 < $1 : $0.count > $1.count }
             default: break
@@ -165,7 +162,7 @@ public struct LineToolsTool: DevTool {
             let unique = Set(lines).count
             let longest = lines.map(\.count).max() ?? 0
             let rows = [MetaRow("Lines", "\(names.first == "stats" ? original : lines.count)"), MetaRow("Non-empty lines", "\(nonEmpty)"), MetaRow("Unique lines", "\(unique)"),
-                        MetaRow("Words", "\(words)"), MetaRow("Characters", "\(chars)"), MetaRow("Bytes (UTF-8)", "\(text.utf8.count)"),
+                        MetaRow("Words", "\(words)"), MetaRow("Characters", "\(chars)"), MetaRow("Bytes (UTF-8)", "\(names.first == "stats" ? input.byteCount : text.utf8.count)"),
                         MetaRow("Longest line", "\(longest) chars")]
             return ToolOutput(text: "", metadata: rows)
         default: break
@@ -190,8 +187,8 @@ public struct LineToolsTool: DevTool {
             switch o.how {
             case "over": return { leadingNumber($0).map { $0 > limit } ?? false }
             case "under": return { leadingNumber($0).map { $0 < limit } ?? false }
-            case "longer": return { Double($0.count) > limit }
-            default: return { Double($0.count) < limit }
+            case "longer": return { ExactNumber("\($0.count)")! > limit }
+            default: return { ExactNumber("\($0.count)")! < limit }
             }
         default: return { $0.range(of: match, options: how) != nil }
         }
@@ -218,8 +215,8 @@ public struct LineToolsTool: DevTool {
         return out
     }
 
-    static func leadingNumber(_ s: String) -> Double? {
-        guard let r = s.range(of: "-?\\d+(\\.\\d+)?", options: .regularExpression) else { return nil }
-        return Double(s[r])
+    static func leadingNumber(_ s: String) -> ExactNumber? {
+        guard let r = s.range(of: "-?(\\d{1,3}(,\\d{3})+(?![\\d,])|\\d+)(\\.\\d+)?", options: .regularExpression) else { return nil }
+        return ExactNumber(s[r].replacingOccurrences(of: ",", with: ""))
     }
 }

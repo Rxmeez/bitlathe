@@ -11,7 +11,7 @@ enum TOMLBridge {
         } catch let e as ToolError {
             throw e
         } catch let e as TOMLParseError {
-            throw PlainErrors.toml(e.debugDescription.split(separator: "\n").first.map(String.init) ?? "", line: Int(e.source.begin.line), column: Int(e.source.begin.column))
+            throw PlainErrors.toml(e.debugDescription.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? "", line: Int(e.source.begin.line), column: Int(e.source.begin.column))
         } catch {
             throw ToolError("This is not valid TOML", hint: error.localizedDescription)
         }

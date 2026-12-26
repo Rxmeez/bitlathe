@@ -9,7 +9,7 @@ extension SmartBox {
         guard action.then == nil, !action.opensTool else { return false }
         if let wants = action.answerFact, wants != allRuns, !output.metadata.contains(where: { $0.label == "── \(wants)" }) {
             // A text on its own (a chart, a list) has no facts to look for.
-            let named = wants.split(separator: "\n").map(String.init)
+            let named = wants.split(whereSeparator: \.isLineBreak).map(String.init)
             if !output.metadata.isEmpty, output.text.isEmpty || named.count > 1, named.contains(where: { fact($0, in: output) == nil }) { return true }
         }
         guard let title = action.headline?.lowercased(), let input = action.inputOverride, input.utf8.count <= 100 else { return false }

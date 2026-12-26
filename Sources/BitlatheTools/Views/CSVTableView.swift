@@ -142,13 +142,10 @@ final class CSVTableModel {
             let kind = c < kinds.count ? kinds[c] : "text"
             func cell(_ i: Int) -> String { c < table.rows[i].count ? table.rows[i][c] : "" }
             if kind == "integer" || kind == "number" {
-                let keys: [Double?] = table.rows.indices.map { Double(cell($0).replacingOccurrences(of: ",", with: "")) }
+                let keys: [ExactNumber?] = table.rows.indices.map { ExactNumber(cell($0).replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespaces)) }
                 idx.sort { a, b in
                     switch (keys[a], keys[b]) {
-                    case let (x?, y?) where x == y:
-                        // Two long ids can be one Double.
-                        let o = JSONNumber.order(cell(a).replacingOccurrences(of: ",", with: ""), cell(b).replacingOccurrences(of: ",", with: "")) ?? .orderedSame
-                        return o == .orderedSame ? a < b : (o == .orderedAscending) == asc
+                    case let (x?, y?) where x == y: return a < b
                     case let (x?, y?): return asc ? x < y : x > y
                     case (nil, nil): return a < b
                     case (nil, _): return false   // empties always last

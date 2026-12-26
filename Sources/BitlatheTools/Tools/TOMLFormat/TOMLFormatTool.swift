@@ -39,7 +39,7 @@ public struct TOMLFormatTool: DevTool {
             return quoted ? DetectionScore(0.5, "TOML with a mistake") : nil
         }
         // No table: `title = "x"` lines, spaced as TOML writes them, with at least one quoted string, and it parses.
-        let lines = s.split(separator: "\n").filter { !$0.allSatisfy(\.isWhitespace) && !$0.hasPrefix("#") }
+        let lines = s.split(whereSeparator: \.isLineBreak).filter { !$0.allSatisfy(\.isWhitespace) && !$0.hasPrefix("#") }
         guard lines.count >= 2, s.contains("\""), lines.first?.contains(" = ") == true, !s.contains(";"), (try? TOMLBridge.parse(s)) != nil else { return nil }
         return DetectionScore(0.85, "TOML tables")
     }

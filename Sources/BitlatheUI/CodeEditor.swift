@@ -819,7 +819,7 @@ public final class EditorTextView: NSTextView {
         let text = string as NSString, selected = selectedRange()
         var range = text.lineRange(for: selected)
         if range.length > 0, text.character(at: NSMaxRange(range) - 1) == 10 { range.length -= 1 }
-        let old = text.substring(with: range), new = old.components(separatedBy: "\n").map(change).joined(separator: "\n")
+        let old = text.substring(with: range), changed = old.lines.map(change).joined(separator: "\n"), new = LineEnding(of: old)?.restored(to: changed) ?? changed
         guard new != old, shouldChangeText(in: range, replacementString: new) else { return }
         textStorage?.replaceCharacters(in: range, with: NSAttributedString(string: new, attributes: typingAttributes))
         didChangeText()

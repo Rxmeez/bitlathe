@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct Base64TextTool: DevTool {
     public static let id = "base64.text"
+    public static let seesLineEndings = true
     public static let name = "Base64 String"
     public static let summary = "Encode and decode Base64, including URL-safe and unpadded variants"
     public static let category = ToolCategory.encode

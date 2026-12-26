@@ -111,7 +111,7 @@ public struct OutputContent: View {
             }
         case .textAndFacts:
             // What is already in the text beside it is not said again.
-            TextWithFacts(output.metadata.filter { !$0.value.contains("\n") || payload.text?.contains($0.value) != true }) { editor }
+            TextWithFacts(output.metadata.filter { !$0.value.hasNewline || payload.text?.contains($0.value) != true }) { editor }
         case .data:
             if case .data(let data) = payload { BinaryOutputCard(data: data, output: output, session: session, config: config) }
         case .file:
@@ -228,7 +228,7 @@ public struct MetadataStrip: View {
     public init(rows: [MetaRow], column: CGFloat? = nil) { self.rows = rows; self.column = column }
 
     public nonisolated static func fits(_ rows: [MetaRow]) -> Bool {
-        rows.count <= 6 && rows.allSatisfy { $0.value.count <= 40 && !$0.value.contains("\n") && $0.label.count <= 24 }
+        rows.count <= 6 && rows.allSatisfy { $0.value.count <= 40 && !$0.value.hasNewline && $0.label.count <= 24 }
     }
 
     public var body: some View {

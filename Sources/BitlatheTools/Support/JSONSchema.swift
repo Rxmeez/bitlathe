@@ -8,13 +8,13 @@ public enum JSONSchemaValidator {
         public var message: String
     }
 
-    public static func validate(_ instance: JSONValue, against schema: JSONValue) -> [Issue] {
+    public static func validate(_ instance: JSONValue, against schema: JSONValue) throws -> [Issue] {
         var issues: [Issue] = []
-        validate(instance, schema, path: "$", root: schema, issues: &issues, depth: 0)
+        try validate(instance, schema, path: "$", root: schema, issues: &issues, depth: 0)
         return issues
     }
 
-    private static func validate(_ v: JSONValue, _ schema: JSONValue, path: String, root: JSONValue, issues: inout [Issue], depth: Int) {
+    private static func validate(_ v: JSONValue, _ schema: JSONValue, path: String, root: JSONValue, issues: inout [Issue], depth: Int) throws {
         guard depth < 64 else { return }
         if case .bool(let b) = schema {
             if !b { issues.append(Issue(path: path, message: "Schema forbids any value here")) }
@@ -24,7 +24,7 @@ public enum JSONSchemaValidator {
 
         if let ref = schema["$ref"]?.stringValue {
             if let target = resolve(ref, root: root) {
-                validate(v, target, path: path, root: root, issues: &issues, depth: depth + 1)
+                try validate(v, target, path: path, root: root, issues: &issues, depth: depth + 1)
             } else {
                 issues.append(Issue(path: path, message: "Unresolvable $ref \(ref)"))
             }
@@ -62,7 +62,7 @@ public enum JSONSchemaValidator {
         if let s = v.stringValue {
             if let m = schema["minLength"]?.intValue, s.count < m { issues.append(Issue(path: path, message: "String is shorter than \(m) characters")) }
             if let m = schema["maxLength"]?.intValue, s.count > m { issues.append(Issue(path: path, message: "String is longer than \(m) characters")) }
-            if let p = schema["pattern"]?.stringValue, s.range(of: p, options: .regularExpression) == nil {
+            if let p = schema["pattern"]?.stringValue, try !s.has(pattern: p) {
                 issues.append(Issue(path: path, message: "String does not match pattern \(p)"))
             }
             if let f = schema["format"]?.stringValue, let msg = checkFormat(s, f) { issues.append(Issue(path: path, message: msg)) }
@@ -81,18 +81,18 @@ public enum JSONSchemaValidator {
             let prefix = schema["prefixItems"]?.arrayValue ?? (schema["items"]?.arrayValue ?? [])
             for (i, item) in a.enumerated() {
                 if i < prefix.count {
-                    validate(item, prefix[i], path: "\(path)[\(i)]", root: root, issues: &issues, depth: depth + 1)
+                    try validate(item, prefix[i], path: "\(path)[\(i)]", root: root, issues: &issues, depth: depth + 1)
                 } else if let items = schema["items"], items.arrayValue == nil {
-                    validate(item, items, path: "\(path)[\(i)]", root: root, issues: &issues, depth: depth + 1)
+                    try validate(item, items, path: "\(path)[\(i)]", root: root, issues: &issues, depth: depth + 1)
                 } else if let add = schema["additionalItems"], !prefix.isEmpty {
-                    validate(item, add, path: "\(path)[\(i)]", root: root, issues: &issues, depth: depth + 1)
+                    try validate(item, add, path: "\(path)[\(i)]", root: root, issues: &issues, depth: depth + 1)
                 }
             }
             if let contains = schema["contains"] {
                 var scratch: [Issue] = []
-                let any = a.contains { item in
+                let any = try a.contains { item in
                     scratch.removeAll()
-                    validate(item, contains, path: path, root: root, issues: &scratch, depth: depth + 1)
+                    try validate(item, contains, path: path, root: root, issues: &scratch, depth: depth + 1)
                     return scratch.isEmpty
                 }
                 if !any { issues.append(Issue(path: path, message: "Array does not contain a required item")) }
@@ -113,19 +113,19 @@ public enum JSONSchemaValidator {
                 var matched = false
                 if let p = props.first(where: { $0.key == k }) {
                     matched = true
-                    validate(val, p.value, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1)
+                    try validate(val, p.value, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1)
                 }
-                for pp in patternProps where k.range(of: pp.key, options: .regularExpression) != nil {
+                for pp in patternProps where try k.has(pattern: pp.key) {
                     matched = true
-                    validate(val, pp.value, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1)
+                    try validate(val, pp.value, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1)
                 }
                 if !matched, let add = schema["additionalProperties"] {
                     if case .bool(false) = add { issues.append(Issue(path: childPath(path, k), message: "Unexpected property \"\(k)\"")) }
-                    else { validate(val, add, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1) }
+                    else { try validate(val, add, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1) }
                 }
             }
             if let names = schema["propertyNames"] {
-                for k in keys { validate(.string(k), names, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1) }
+                for k in keys { try validate(.string(k), names, path: childPath(path, k), root: root, issues: &issues, depth: depth + 1) }
             }
             if let deps = schema["dependentRequired"]?.objectValue ?? schema["dependencies"]?.objectValue {
                 for (k, needed) in deps where keys.contains(k) {
@@ -138,13 +138,13 @@ public enum JSONSchemaValidator {
 
         // combinators
         if let all = schema["allOf"]?.arrayValue {
-            for s in all { validate(v, s, path: path, root: root, issues: &issues, depth: depth + 1) }
+            for s in all { try validate(v, s, path: path, root: root, issues: &issues, depth: depth + 1) }
         }
         if let any = schema["anyOf"]?.arrayValue {
             var ok = false
             for s in any {
                 var scratch: [Issue] = []
-                validate(v, s, path: path, root: root, issues: &scratch, depth: depth + 1)
+                try validate(v, s, path: path, root: root, issues: &scratch, depth: depth + 1)
                 if scratch.isEmpty { ok = true; break }
             }
             if !ok { issues.append(Issue(path: path, message: "Value does not match any of the anyOf schemas")) }
@@ -153,21 +153,21 @@ public enum JSONSchemaValidator {
             var matches = 0
             for s in one {
                 var scratch: [Issue] = []
-                validate(v, s, path: path, root: root, issues: &scratch, depth: depth + 1)
+                try validate(v, s, path: path, root: root, issues: &scratch, depth: depth + 1)
                 if scratch.isEmpty { matches += 1 }
             }
             if matches != 1 { issues.append(Issue(path: path, message: "Value matches \(matches) of the oneOf schemas; exactly one required")) }
         }
         if let not = schema["not"] {
             var scratch: [Issue] = []
-            validate(v, not, path: path, root: root, issues: &scratch, depth: depth + 1)
+            try validate(v, not, path: path, root: root, issues: &scratch, depth: depth + 1)
             if scratch.isEmpty { issues.append(Issue(path: path, message: "Value must not match the \"not\" schema")) }
         }
         if let ifS = schema["if"] {
             var scratch: [Issue] = []
-            validate(v, ifS, path: path, root: root, issues: &scratch, depth: depth + 1)
-            if scratch.isEmpty, let then = schema["then"] { validate(v, then, path: path, root: root, issues: &issues, depth: depth + 1) }
-            if !scratch.isEmpty, let els = schema["else"] { validate(v, els, path: path, root: root, issues: &issues, depth: depth + 1) }
+            try validate(v, ifS, path: path, root: root, issues: &scratch, depth: depth + 1)
+            if scratch.isEmpty, let then = schema["then"] { try validate(v, then, path: path, root: root, issues: &issues, depth: depth + 1) }
+            if !scratch.isEmpty, let els = schema["else"] { try validate(v, els, path: path, root: root, issues: &issues, depth: depth + 1) }
         }
     }
 

@@ -123,7 +123,7 @@ extension SmartBox {
 
         /// Lines such as `key: value` or `- item`: a YAML document whose first key happens to be an instruction word.
         private static func looksLikeKeys(_ body: Substring) -> Bool {
-            let lines = body.prefix(2000).split(separator: "\n").prefix(8)
+            let lines = body.prefix(2000).split(whereSeparator: \.isLineBreak).prefix(8)
             return lines.contains { line in
                 let t = line.trimmingCharacters(in: .whitespaces)
                 if t.hasPrefix("- ") || line.first == " " { return true }
@@ -181,7 +181,7 @@ extension SmartBox {
             var words: Bool {
                 if clear { return true }
                 if origin == .below(points: false) { return true }
-                guard !data.contains("\n"), !readsOn else { return false }
+                guard !data.hasNewline, !readsOn else { return false }
                 let parts = data.split(whereSeparator: \.isWhitespace)
                 guard let first = parts.first?.lowercased(), let last = parts.last?.lowercased() else { return false }
                 // "Argon2 memory above 1 GiB is not supported here": a statement, not something to hash. "md5 of …" says what is meant.
@@ -355,7 +355,7 @@ extension SmartBox {
 
             private func lines() -> Answer? {
                 // "Merge the window code", a blank line, a paragraph: a commit message. The lines are below, not beside.
-                guard let line = order.line, origin != .inline || !data.contains("\n") || order.points else { return nil }
+                guard let line = order.line, origin != .inline || !data.hasNewline || order.points else { return nil }
                 var options = order.options
                 options["indent"] = nil
                 options["operation"] = .string(line)
@@ -367,12 +367,12 @@ extension SmartBox {
                     return Answer(name: "lines", actions: [act("text.lines", options, "Split", "Split into lines")])
                 }
                 if line == "join" {
-                    guard data.contains("\n") else { return nil }
+                    guard data.hasNewline else { return nil }
                     let d = order.delimiter ?? ","
                     options["delimiter"] = .string(separators[d] ?? d)
                 } else {
                     // The tool works on lines. A list on one line ("sort: pear, apple") becomes one first.
-                    if !data.contains("\n") {
+                    if !data.hasNewline {
                         let items = data.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
                         guard clear || order.isSure || order.points, items.count > 1 else { return line == "trim" && clear ? Answer(name: "lines", actions: [act("text.lines", options, "Trim lines", "Trimmed")]) : nil }
                         text = items.joined(separator: "\n")
@@ -496,7 +496,7 @@ extension SmartBox {
                 if let f = (order.mentioned.first ?? order.source).flatMap({ Self.formatters[$0] }) {
                     (id, name) = f
                     // "format json: the plan" has no JSON in it. A mistake in the JSON is another matter: its formatter shows where.
-                    guard detected(id) != nil || (["json.format", "xml.format", "html.format", "svg.optimize"].contains(id) ? bracketed : false) || clear && origin != .block && (data.contains("\n") || data.contains { ":={}<>;(".contains($0) } || mode == "validate")
+                    guard detected(id) != nil || (["json.format", "xml.format", "html.format", "svg.optimize"].contains(id) ? bracketed : false) || clear && origin != .block && (data.hasNewline || data.contains { ":={}<>;(".contains($0) } || mode == "validate")
                         // Asked whether it is valid YAML, "no, and here is why" is an answer: it need not look like YAML.
                         || mode == "validate" && origin == .below(points: false) else { return nil }
                 } else {
@@ -603,7 +603,7 @@ extension SmartBox {
                     } else {
                         guard source == nil, let found = converter(for: data, to: t.suffix, tools: tools) else { return nil }
                         let read = String(found.1.dropLast(suffix.count))
-                        guard recognised(as: read) || clear && !["json", "csv"].contains(read) || clear && data.contains("\n") && read == "csv" else { return nil }
+                        guard recognised(as: read) || clear && !["json", "csv"].contains(read) || clear && data.hasNewline && read == "csv" else { return nil }
                         // A lone word "is" YAML and Markdown. It takes more than that, unless it was marked as data.
                         pick = found
                     }
@@ -637,9 +637,9 @@ extension SmartBox {
             private func recognised(as format: String) -> Bool {
                 switch format {
                 case "json": return detected("json.format") != nil && bracketed
-                case "yaml": return detected("yaml.format") != nil || data.contains(": ") && data.contains("\n")
-                case "csv": return data.contains("\n") && data.contains(where: { ",;\t|".contains($0) })
-                case "toml": return detected("toml.format") != nil || data.contains(" = ") || data.contains("\n") && data.contains("=")
+                case "yaml": return detected("yaml.format") != nil || data.contains(": ") && data.hasNewline
+                case "csv": return data.hasNewline && data.contains(where: { ",;\t|".contains($0) })
+                case "toml": return detected("toml.format") != nil || data.contains(" = ") || data.hasNewline && data.contains("=")
                 case "xml", "plist", "html": return data.hasPrefix("<")
                 case "md": return detected("markdown.preview") != nil || data.hasPrefix("#") || data.hasPrefix("- ") || data.contains("**") || data.contains("](")
                 case "query": return data.contains("=") && !data.contains(" ")
@@ -699,7 +699,7 @@ extension SmartBox {
             let json = [pair.0, pair.1].allSatisfy { t in ["{", "["].contains(t.first) && (try? JSONSerialization.jsonObject(with: Data(t.utf8))) != nil }
             // "Text diff: folds and navigation", a blank line, a paragraph: a commit message.
             if i < s.words.count, s.bodyIsApart, !json { return nil }
-            let short = !pair.0.contains("\n") && !pair.1.contains("\n")
+            let short = !pair.0.hasNewline && !pair.1.hasNewline
             let options: OptionValues = json ? ["granularity": .string("json")] : short ? ["granularity": .string("word")] : [:]
             let headline = json ? "Two JSON documents compared" : short && pair.0.count + pair.1.count < 24 ? "\(quote(pair.0)) and \(quote(pair.1)) compared" : "Two texts compared"
             guard let a = requested(tools["text.diff"], options, input: pair.0, title: "Compare", headline: headline, reason: "Side by side, with the differences marked", confidence: 0.97, opens: true, second: pair.1) else { return nil }
@@ -725,7 +725,7 @@ extension SmartBox {
         static func halves(_ text: String) -> (String, String)? {
             guard text.utf8.count <= 2_000_000 else { return nil }
             let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let lines = t.split(separator: "\n", omittingEmptySubsequences: false)
+            let lines = t.split(omittingEmptySubsequences: false, whereSeparator: \.isLineBreak)
             let dividers = lines.indices.filter { i in
                 let l = lines[i].trimmingCharacters(in: .whitespaces).lowercased()
                 return i > 0 && i < lines.count - 1 && (["vs", "vs.", "and", "with", "to", "versus"].contains(l) || l.count >= 3 && Set(l).count == 1 && "-=*_~#".contains(l.first ?? " "))

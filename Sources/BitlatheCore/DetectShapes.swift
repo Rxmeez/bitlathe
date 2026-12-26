@@ -28,7 +28,7 @@ public extension Detect {
     private static let languageCache = OSAllocatedUnfairLock<(text: String, answer: String?)?>(initialState: nil)
 
     private static func findOtherLanguage(_ text: String) -> String? {
-        guard text.contains("\n") || text.contains("{") || text.contains("(") || text.hasPrefix("#") else { return nil }
+        guard text.hasNewline || text.contains("{") || text.contains("(") || text.hasPrefix("#") else { return nil }
         let s = String(text.prefix(shapeSample))
         func has(_ p: String) -> Bool { matches(p, s) }
         if s.hasPrefix("#!") { return has("^#![^\\n]*python") ? "Python" : has("^#![^\\n]*(node|deno|bun)") ? nil : has("^#![^\\n]*ruby") ? "Ruby" : "Shell script" }
@@ -78,7 +78,7 @@ public extension Detect {
     static let logPrefix = "(?:\\[?\\d{4}[-/]\\d{2}[-/]\\d{2}[T ]\\d{2}:\\d{2}(?::\\d{2})?\\S*[ \\t]+\\S|[A-Z][a-z]{2} [ \\d]\\d \\d{2}:\\d{2}:\\d{2} \\S|\\[?(?:TRACE|DEBUG|INFO|NOTICE|WARN|WARNING|ERROR|FATAL|CRITICAL)\\]?[: \\t]\\s*\\S|\\S+ \\S+ \\S+ \\[\\d{2}/[A-Z][a-z]{2}/\\d{4}:|(?:level|ts|time|lvl)=\\S+ \\w+=)"
 
     static func looksLikeLog(_ text: String) -> Bool {
-        let lines = text.prefix(shapeSample).split(separator: "\n").prefix(12)
+        let lines = text.prefix(shapeSample).split(whereSeparator: \.isLineBreak).prefix(12)
         let hits = lines.filter { String($0.prefix(200)).range(of: "^" + logPrefix, options: .regularExpression) != nil }.count
         return hits > 0 && hits * 2 >= lines.count
     }
@@ -92,7 +92,7 @@ public extension Detect {
     /// nobody wants headers reformatted as YAML.
     static func looksLikeHeaders(_ text: String) -> Bool {
         let head = text.prefix(shapeSample).replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n\n")[0]
-        var lines = head.split(separator: "\n").map(String.init)
+        var lines = head.split(whereSeparator: \.isLineBreak).map(String.init)
         let hasStatus = lines.first?.hasPrefix("HTTP/") == true
         if hasStatus { lines.removeFirst() }
         guard lines.count >= (hasStatus ? 1 : 2) else { return false }
@@ -252,7 +252,7 @@ public extension Detect {
         let s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !s.isEmpty else { return nil }
         let head = String(s.prefix(shapeSample))
-        if !head.contains("\n"), head.count <= 300 {
+        if !head.hasNewline, head.count <= 300 {
             if wholeMatch("-?(\\d+|\\d{1,3}([, ]\\d{3})+)(\\.\\d+)?|-?\\.\\d+", head) { return .number }
             if wholeMatch("[-+]?[$€£¥₹]\\s?\\d[\\d,.]*\\s?[kKmMbB]?|\\d[\\d,.]*\\s?([$€£¥₹]|USD|EUR|GBP|JPY)", head) { return .money }
             if wholeMatch("-?\\d+([.,]\\d+)?\\s?%", head) { return .percentage }

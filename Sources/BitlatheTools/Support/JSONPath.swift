@@ -45,7 +45,7 @@ public enum JSONPath {
             case "add":
                 current = current.map { v in
                     let items = v.arrayValue ?? []
-                    if items.allSatisfy({ $0.doubleValue != nil }) { return .number(items.compactMap(\.doubleValue).reduce(0, +)) }
+                    if items.allSatisfy({ $0.doubleValue != nil }) { return Self.sum(items) }
                     if items.allSatisfy({ $0.stringValue != nil }) { return .string(items.compactMap(\.stringValue).joined()) }
                     return .array(items.flatMap { $0.arrayValue ?? [$0] })
                 }
@@ -208,8 +208,20 @@ public enum JSONPath {
         return out
     }
 
+    /// Added in tens, as on paper: 0.1 and 0.2 are 0.3, and long numbers keep their last digit.
+    private static func sum(_ items: [JSONValue]) -> JSONValue {
+        let written = items.compactMap { v -> String? in if case .number(let n) = v { n } else { nil } }
+        var total = Decimal()
+        for n in written {
+            // A Decimal has 38 digits. Past those only the size is right, as with any other program.
+            guard let d = Decimal(string: n), JSONNumber.same("\(d)", n) else { return .number(items.compactMap(\.doubleValue).reduce(0, +)) }
+            total += d
+        }
+        return .number("\(total)")
+    }
+
     static func compare(_ a: JSONValue, _ b: JSONValue) -> Int {
-        if let x = a.doubleValue, let y = b.doubleValue { return x < y ? -1 : (x > y ? 1 : 0) }
+        if case .number(let x) = a, case .number(let y) = b, let order = JSONNumber.order(x, y) { return order.rawValue }
         if let x = a.stringValue, let y = b.stringValue { return x < y ? -1 : (x > y ? 1 : 0) }
         let x = JSONSerializer.string(a, options: .minified)
         let y = JSONSerializer.string(b, options: .minified)
@@ -230,14 +242,14 @@ public enum JSONPath {
                     let rhsText = String(e[r.upperBound...]).trimmingCharacters(in: .whitespaces)
                     if op == "=~" {
                         var pattern = rhsText
-                        var opts: String.CompareOptions = [.regularExpression]
+                        var ignoresCase = false
                         if pattern.hasPrefix("/"), let last = pattern.lastIndex(of: "/"), last != pattern.startIndex {
                             let flags = pattern[pattern.index(after: last)...]
-                            if flags.contains("i") { opts.insert(.caseInsensitive) }
+                            ignoresCase = flags.contains("i")
                             pattern = String(pattern[pattern.index(after: pattern.startIndex)..<last])
                         }
                         guard let s = lhs?.stringValue else { return false }
-                        return s.range(of: pattern, options: opts) != nil
+                        return try s.has(pattern: pattern, ignoringCase: ignoresCase)
                     }
                     let rhs = try operand(rhsText, item: item, root: root)
                     switch op.trimmingCharacters(in: .whitespaces) {

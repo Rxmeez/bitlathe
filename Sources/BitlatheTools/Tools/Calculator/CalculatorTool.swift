@@ -77,7 +77,7 @@ public struct CalculatorTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
-        guard s.utf8.count <= 200, !s.contains("\n") else { return nil }
+        guard s.utf8.count <= 200, !s.hasNewline else { return nil }
         switch Calculator.looksLikeSum(s) {
         case .surely: return DetectionScore(0.9, "Sum")
         case .probably: return DetectionScore(0.6, "Sum")

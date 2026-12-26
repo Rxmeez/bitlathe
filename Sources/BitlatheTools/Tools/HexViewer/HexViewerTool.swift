@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct HexViewerTool: DevTool {
     public static let id = "hex.viewer"
+    public static let seesLineEndings = true
     public static let name = "Hex Viewer"
     public static let summary = "Inspect any file or text as a hex dump with offsets, ASCII column and file-type detection"
     public static let category = ToolCategory.inspect

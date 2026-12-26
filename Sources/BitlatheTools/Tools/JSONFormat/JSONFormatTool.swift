@@ -92,7 +92,7 @@ public struct JSONFormatTool: DevTool {
             do { schema = try JSONParser.parse(options.schema, options: .json5) } catch let e as ToolError {
                 throw ToolError("Schema: " + e.message, hint: "The JSON Schema itself does not parse")
             }
-            let issues = JSONSchemaValidator.validate(value, against: schema)
+            let issues = try JSONSchemaValidator.validate(value, against: schema)
             isValid = issues.isEmpty
             for i in issues.prefix(50) { warnings.append("\(i.path): \(i.message)") }
             metadata.append(MetaRow("Schema", issues.isEmpty ? "Valid" : "\(issues.count) issue\(issues.count == 1 ? "" : "s")", style: issues.isEmpty ? .success : .danger))

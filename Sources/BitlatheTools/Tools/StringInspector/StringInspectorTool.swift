@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct StringInspectorTool: DevTool {
     public static let id = "string.inspect"
+    public static let seesLineEndings = true
     public static let name = "String Inspector"
     public static let summary = "Count characters, bytes, words and lines, and find what the eye misses: invisible characters, look-alikes, mixed line endings"
     public static let category = ToolCategory.inspect

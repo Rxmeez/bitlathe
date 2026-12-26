@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct QuotedPrintableTool: DevTool {
     public static let id = "quoted.printable"
+    public static let seesLineEndings = true
     public static let name = "Quoted-Printable"
     public static let summary = "Encode and decode MIME quoted-printable text (and =?UTF-8?Q?…?= headers)"
     public static let category = ToolCategory.encode

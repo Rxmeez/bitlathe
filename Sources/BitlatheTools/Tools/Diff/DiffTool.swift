@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct DiffTool: DevTool {
     public static let id = "text.diff"
+    public static let seesLineEndings = true
     public static let name = "Text Diff"
     public static let summary = "See what changed between two texts, or two JSON documents"
     public static let category = ToolCategory.inspect
@@ -54,8 +55,8 @@ public struct DiffTool: DevTool {
                     MetaRow(f.name, [f.note, "+\(f.added) −\(f.removed)"].compactMap { $0 }.joined(separator: ", "))
                 } : []))
             }
-            let changed = a.split(separator: "\n").filter { ($0.hasPrefix("+") && !$0.hasPrefix("+++ ")) || ($0.hasPrefix("-") && !$0.hasPrefix("--- ")) }
-            let files = a.components(separatedBy: "\n").count { $0.hasPrefix("+++ ") }, added = changed.count { $0.hasPrefix("+") }
+            let changed = a.split(whereSeparator: \.isLineBreak).filter { ($0.hasPrefix("+") && !$0.hasPrefix("+++ ")) || ($0.hasPrefix("-") && !$0.hasPrefix("--- ")) }
+            let files = a.lines.count { $0.hasPrefix("+++ ") }, added = changed.count { $0.hasPrefix("+") }
             return ToolOutput(text: a, language: .diff, metadata: [MetaRow("Files", "\(files)"), MetaRow("Added", "\(added)", style: .success), MetaRow("Removed", "\(changed.count - added)", style: .danger)])
         }
         if options.surface || options.granularity == "auto" { return patch(input, a, b, options) }

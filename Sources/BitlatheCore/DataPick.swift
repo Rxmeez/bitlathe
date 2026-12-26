@@ -108,12 +108,12 @@ public struct DataPick: Sendable, Equatable {
     }
 
     /// "£1,250.00", "12%", "-3.5". Text with a number in it is text.
-    public static func number(_ s: String) -> Double? {
+    public static func number(_ s: String) -> ExactNumber? {
         var t = s.trimmingCharacters(in: .whitespaces)
         if let c = t.first, "$£€".contains(c) { t.removeFirst() }
         if t.hasSuffix("%") { t.removeLast() }
         guard t.wholeMatch(of: /-?(\d+|\d{1,3}(,\d{3})+)(\.\d+)?([eE][+-]?\d+)?/) != nil else { return nil }
-        return Double(t.replacingOccurrences(of: ",", with: ""))
+        return ExactNumber(t.replacingOccurrences(of: ",", with: ""))
     }
     /// Nil when the two have no order: a name is neither over nor under 30.
     static func compare(_ a: String, _ b: String) -> Int? {
@@ -195,12 +195,13 @@ public struct DataPick: Sendable, Equatable {
         if let sortBy {
             let keys = source.values(of: sortBy)
             // Numbers by value; whatever has none goes last, whichever way it is sorted.
-            let isNumeric = kept.contains { DataPick.number(keys[$0]) != nil } && kept.allSatisfy { keys[$0].isEmpty || DataPick.number(keys[$0]) != nil }
+            let numbers = keys.map(DataPick.number)
+            let isNumeric = kept.contains { numbers[$0] != nil } && kept.allSatisfy { keys[$0].isEmpty || numbers[$0] != nil }
             kept = kept.enumerated().sorted { a, b in
                 let x = keys[a.element], y = keys[b.element]
                 if x.isEmpty != y.isEmpty { return y.isEmpty }
                 let order: Int
-                if isNumeric, let m = DataPick.number(x), let n = DataPick.number(y) { order = m < n ? -1 : m > n ? 1 : 0 }
+                if isNumeric, let m = numbers[a.element], let n = numbers[b.element] { order = m < n ? -1 : m > n ? 1 : 0 }
                 else { order = x.localizedStandardCompare(y).rawValue }
                 return order == 0 ? a.offset < b.offset : (order < 0) != descending
             }.map(\.element)
@@ -215,17 +216,17 @@ public struct DataPick: Sendable, Equatable {
     }
 
     /// The part that was asked for, in the format it came in; keys and values one per line.
-    public func run(on source: Source) throws -> (text: String, isJSON: Bool) {
+    public func run(on source: Source, newline: String = "\n") throws -> (text: String, isJSON: Bool) {
         let names = try keptColumns(of: source)
-        if show == .keys { return (names.joined(separator: "\n"), false) }
+        if show == .keys { return (names.joined(separator: newline), false) }
         guard !names.isEmpty else { throw Problem(message: "That leaves no columns", hint: "Columns: " + source.columns.prefix(12).joined(separator: ", ")) }
         let all = columns.isEmpty && leftOut.isEmpty
         switch source {
         case .table(let t):
             let kept = try rows(of: source), places = names.compactMap { t.header.firstIndex(of: $0) }
             let rows = kept.map { r in places.map { t.rows[r][$0] } }
-            if show == .values { return (rows.map { names.count == 1 ? $0[0] : $0.joined(separator: String(t.delimiter)) }.joined(separator: "\n"), false) }
-            let text = CSV.write(header: names, rows: rows, delimiter: t.delimiter)
+            if show == .values { return (rows.map { names.count == 1 ? $0[0] : $0.joined(separator: String(t.delimiter)) }.joined(separator: newline), false) }
+            let text = CSV.write(header: names, rows: rows, delimiter: t.delimiter, newline: newline)
             return (header ? text : String(text.drop { !$0.isNewline }.dropFirst()), false)
         case .records(let records):
             func part(_ r: JSONValue) -> JSONValue { all ? r : .object(names.compactMap { n in r[n].map { (key: n, value: $0) } }) }

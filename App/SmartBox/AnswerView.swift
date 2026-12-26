@@ -111,7 +111,7 @@ private struct AnswerBody: View {
         } else if shown.error != nil {
             Color.clear
         } else if let session = shown.result, session.isRunning || session.runCount == 0 {
-            ProgressView().controlSize(.small).padding(.top, Space.xxl).frame(maxHeight: .infinity, alignment: .top)
+            if session.isSlow { StillWorking() } else { ProgressView().controlSize(.small).padding(.top, Space.xxl).frame(maxHeight: .infinity, alignment: .top) }
         } else {
             Text("Nothing came out of this").foregroundStyle(Palette.subtle).padding(.top, Space.xxl).frame(maxHeight: .infinity, alignment: .top)
         }

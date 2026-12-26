@@ -62,6 +62,7 @@ struct SmartBoxView: View {
                 editor.setSelectedRanges([NSRange(location: (new as NSString).length, length: 0)])
                 return true
             }
+            model.resume()
             Task { await model.reloadMemory() }
             DispatchQueue.main.async { editor.focus() }
         }
@@ -69,6 +70,7 @@ struct SmartBoxView: View {
         .onDisappear {
             model.tabStops.drop()
             guard model.editorOnScreen === editor else { return }
+            model.pause()
             model.replaceInEditor = nil
         }
         .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } else { app.emptied = nil } }

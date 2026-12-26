@@ -3,6 +3,7 @@ import BitlatheCore
 
 public struct URLEncodeTool: DevTool {
     public static let id = "url.encode"
+    public static let seesLineEndings = true
     public static let name = "URL Encode / Decode"
     public static let summary = "Percent-encode a component or a full URL, and decode back"
     public static let category = ToolCategory.encode
@@ -36,9 +37,9 @@ public struct URLEncodeTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard !text.isEmpty else { throw ToolError.emptyInput }
-        let pieces = options.perLine ? text.components(separatedBy: "\n") : [text]
+        let pieces = options.perLine ? text.lines : [text]
         var broken: [String] = []
-        let out = pieces.map { piece -> String in
+        var out = pieces.map { piece -> String in
             if options.mode == "encode" {
                 switch options.scope {
                 case "full": return piece.addingPercentEncoding(withAllowedCharacters: Self.fullURLAllowed) ?? piece
@@ -52,6 +53,7 @@ public struct URLEncodeTool: DevTool {
             broken += d.broken.filter { !broken.contains($0) }
             return d.text
         }.joined(separator: "\n")
+        if options.perLine, let ending = LineEnding(of: text) { out = ending.restored(to: out) }
         if out == text, let first = broken.first { throw ToolError("Nothing here can be decoded: \(first) is not a percent code for text", hint: "% must be followed by two hex digits, and the bytes must be UTF-8") }
         var meta: [MetaRow] = []
         if options.mode == "decode", let host = WebAddress(text)?.host, !host.isEmpty { meta.append(MetaRow("Host", host)) }

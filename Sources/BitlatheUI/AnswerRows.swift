@@ -107,7 +107,7 @@ public struct AnswerRows: View {
     /// The rows a result is best shown as, or nil when it is a text, a document or a single value.
     public static func rows(for output: ToolOutput, tool: AnyTool) -> [MetaRow]? {
         guard case .text(let text) = output.payload, text.utf8.count <= 64 * 1024 else { return nil }
-        let lines = text.components(separatedBy: "\n")
+        let lines = text.lines
         guard lines.count > 1 else { return nil }
         // "camelCase   userId" with a facet for each: the facets hold the same answers without the padding.
         if output.facets.count == lines.count, zip(lines, output.facets).allSatisfy({ $0.hasPrefix($1.title) }) {

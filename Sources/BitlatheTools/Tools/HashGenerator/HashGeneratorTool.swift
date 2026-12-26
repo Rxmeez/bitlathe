@@ -4,6 +4,7 @@ import BitlatheCore
 
 public struct HashGeneratorTool: DevTool {
     public static let id = "hash.generate"
+    public static let seesLineEndings = true
     public static let name = "Hash Generator"
     public static let summary = "MD5, SHA-1, SHA-2, SHA-3, Keccak, BLAKE2, BLAKE3, CRC32 and HMAC for text or files"
     public static let category = ToolCategory.generate
@@ -101,9 +102,10 @@ public struct HashGeneratorTool: DevTool {
             }
         }
         if options.perLine, options.algorithm != "all", case .text(let t) = input.payload {
-            let lines = t.components(separatedBy: "\n")
+            let lines = t.lines
             let out = lines.map { l in Self.digest(options.algorithm, Data(l.utf8), key: key).map(encode) ?? "" }
-            return ToolOutput(text: out.joined(separator: "\n"), metadata: [MetaRow("Lines", "\(lines.count)")])
+            let hashes = out.joined(separator: "\n")
+            return ToolOutput(text: LineEnding(of: t)?.restored(to: hashes) ?? hashes, metadata: [MetaRow("Lines", "\(lines.count)")])
         }
         let algos = options.algorithm == "all" ? Self.algorithms.dropFirst().filter { !["sha512_256"].contains($0.0) || true } : Self.algorithms.filter { $0.0 == options.algorithm }
         var rows: [MetaRow] = [MetaRow("Source", "\(ByteFormatter.string(data.count))" + (input.fileName.map { " · \($0)" } ?? "") + (key != nil ? " · HMAC" : ""))]

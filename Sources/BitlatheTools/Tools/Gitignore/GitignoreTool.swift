@@ -95,14 +95,14 @@ public struct GitignoreTool: DevTool {
             seen.insert(id)
             used.append(id)
             if options.comments { out += "\n# ── \(id)\n" }
-            for line in body.split(separator: "\n") where !seen.contains("line:" + line) {
+            for line in body.split(whereSeparator: \.isLineBreak) where !seen.contains("line:" + line) {
                 seen.insert("line:" + line)
                 out += line + "\n"
             }
         }
         var warnings: [String] = []
         if !unknown.isEmpty { warnings.append("Unknown templates: \(unknown.joined(separator: ", "))") }
-        let ruleCount = out.split(separator: "\n").filter { !$0.hasPrefix("#") && !$0.isEmpty }.count
+        let ruleCount = out.split(whereSeparator: \.isLineBreak).filter { !$0.hasPrefix("#") && !$0.isEmpty }.count
         return ToolOutput(.text(out), language: .properties, metadata: [MetaRow("Templates used", used.joined(separator: ", ")), MetaRow("Rules", "\(ruleCount)")], warnings: warnings, suggestedFileName: "gitignore.txt")
     }
 }

@@ -74,7 +74,7 @@ struct SourceLayout {
         let sample = String(text.prefix(8000)) as NSString
         let bounds = sample.boundingRect(with: CGSize(width: max(width - (config.horizontalInset + 5) * 2, 80), height: .greatestFiniteMagnitude),
                                          options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: config.font, .paragraphStyle: paragraph])
-        return (max(1, (bounds.height / line).rounded(.up)) + (text.hasSuffix("\n") ? 1 : 0)) * line + config.verticalInset * 2
+        return (max(1, (bounds.height / line).rounded(.up)) + (text.last?.isNewline == true ? 1 : 0)) * line + config.verticalInset * 2
     }
 }
 

@@ -33,7 +33,7 @@ public struct CaseConverterTool: DevTool {
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
-        let lines = options.perLine ? text.components(separatedBy: "\n") : [text]
+        let lines = options.perLine ? text.lines : [text]
         func convert(_ s: String, _ v: String) -> String { v == "slug" ? Self.slug(s, keepsAccents: options.accents) : Self.convert(s, to: v) }
         func apply(_ v: String) -> String {
             lines.map { line in

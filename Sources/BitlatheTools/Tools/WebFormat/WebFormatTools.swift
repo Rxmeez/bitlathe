@@ -3,7 +3,7 @@ import BitlatheCore
 
 /// Shared implementation for the Prettier-backed formatters.
 enum WebFormatting {
-    static func format(_ text: String, parser: String, mode: String, indent: Int, printWidth: Int, singleQuote: Bool = false,
+    static func format(_ text: String, size: Int, parser: String, mode: String, indent: Int, printWidth: Int, singleQuote: Bool = false,
                        semi: Bool = true, language: CodeLanguage) async throws -> ToolOutput {
         guard !text.trimmed().isEmpty else { throw ToolError.emptyInput }
         do {
@@ -28,8 +28,8 @@ enum WebFormatting {
                 """, in: JSBundles.terser, arguments: ["__source": text])
                 short = (out, max(comments(text) - comments(out), 0))
             }
-            let size = MetaRow("Size", "\(ByteFormatter.string(text.utf8.count)) → \(ByteFormatter.string(short.text.utf8.count))")
-            return ToolOutput(text: short.text, language: language, metadata: [size], warnings: Minify.commentsLeftOut(short.comments))
+            let row = MetaRow("Size", "\(ByteFormatter.string(size)) → \(ByteFormatter.string(short.text.utf8.count))")
+            return ToolOutput(text: short.text, language: language, metadata: [row], warnings: Minify.commentsLeftOut(short.comments))
         } catch let e as ToolError { throw PlainErrors.web(e, language: language) }
     }
 
@@ -60,7 +60,7 @@ public struct HTMLFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "html", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .html)
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "html", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .html)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         let l = s.lowercased()
@@ -88,7 +88,7 @@ public struct CSSFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "css", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "css", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         guard !s.hasPrefix("<"), !s.hasPrefix("{"), let sheet = Detect.styleSheet(s), sheet.kind == .css else { return nil }
@@ -109,7 +109,7 @@ public struct SCSSFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "scss", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "scss", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         guard !s.hasPrefix("<"), !s.hasPrefix("{"), let sheet = Detect.styleSheet(s), sheet.kind == .scss else { return nil }
@@ -130,7 +130,7 @@ public struct LESSFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "less", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "less", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .css)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         guard !s.hasPrefix("<"), !s.hasPrefix("{"), let sheet = Detect.styleSheet(s), sheet.kind == .less else { return nil }
@@ -153,7 +153,7 @@ public struct JavaScriptFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "babel", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth,
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "babel", mode: options.mode, indent: Int(options.indent) ?? 2, printWidth: options.printWidth,
                                        singleQuote: options.singleQuote, semi: options.semi, language: .javascript)
     }
     public static func detect(_ s: String) -> DetectionScore? {
@@ -190,7 +190,7 @@ public struct TypeScriptFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "typescript", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth,
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "typescript", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth,
                                        singleQuote: options.singleQuote, semi: options.semi, language: .typescript)
     }
     public static func detect(_ s: String) -> DetectionScore? {
@@ -221,7 +221,7 @@ public struct GraphQLFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "graphql", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .graphql)
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "graphql", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .graphql)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         guard s.contains("{"), !s.contains(";"), Detect.otherLanguage(s) == nil else { return nil }
@@ -249,7 +249,7 @@ public struct ERBFormatTool: DevTool {
     public typealias Options = WebFormatOptions
     public init() {}
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
-        try await WebFormatting.format(input.text, parser: "html", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .html)
+        try await WebFormatting.format(input.text, size: input.byteCount, parser: "html", mode: "format", indent: Int(options.indent) ?? 2, printWidth: options.printWidth, language: .html)
     }
     public static func detect(_ s: String) -> DetectionScore? {
         s.contains("<%") && s.contains("%>") && s.contains("<") ? DetectionScore(0.85, "ERB template") : nil

@@ -55,7 +55,8 @@ struct RegexView: View {
                 .opacity(shownError == nil || tab == .cheat ? 1 : 0.35)
             }
         }
-        .task(id: session.runCount) { recompute() }
+        .task(id: session.runCount) { await recompute() }
+        .onChange(of: session.isSlow) { _, isSlow in if isSlow { result = nil } }
         .task {
             // The palette that opened the tool gives the keyboard back first, and the window then offers it to the
             // editor, so this asks again until the pattern has it.
@@ -68,13 +69,18 @@ struct RegexView: View {
         }
     }
 
-    private func recompute() {
+    /// Away from the main thread: the window is not to wait for a pattern. What the tool could not finish is not tried again.
+    private func recompute() async {
+        guard session.error == nil else { result = nil; return }
         var o = RegexTool.Options()
         o.pattern = session.option("pattern").stringValue
         o.flags = flags
         o.engine = session.option("engine").stringValue
         o.replacement = session.option("replacement").stringValue
-        result = try? RegexTool.test(session.inputText, options: o)
+        let text = session.inputText, count = session.runCount
+        let work = Task.detached { [o] in try? RegexTool.test(text, options: o) }
+        let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        if session.runCount == count { result = found }
     }
 
     // MARK: Pattern bar
@@ -165,7 +171,7 @@ struct RegexView: View {
         switch tab {
         case .matches:
             guard let r = result, session.settledError == nil, !session.option("pattern").stringValue.isEmpty else { return "Matches" }
-            return r.matches.isEmpty ? "No matches" : "\(r.matches.count.formatted()) match\(r.matches.count == 1 ? "" : "es")"
+            return r.matches.isEmpty ? "No matches" : "\(r.count.formatted()) match\(r.count == 1 ? "" : "es")"
         case .replace: return "Replaced"
         case .explain: return "Explained"
         case .cheat: return "Syntax"

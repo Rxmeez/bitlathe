@@ -914,6 +914,10 @@ final class SmartBoxModel {
                  options: action.screenOptions, answer: isShown && isCurrent && !action.isComparison ? session : nil)
     }
 
+    /// Away from home, and back: an answer nobody waits for is not worked on.
+    func pause() { session?.pause(); chainSession?.pause() }
+    func resume() { session?.resume(); chainSession?.resume() }
+
     func clear() {
         // Straight into the history, so the home page has it from its first frame and its list does not jump later.
         let done = isCurrent ? session : nil

@@ -61,7 +61,7 @@ extension SmartBox.Advisor {
         var before: Character = " "
         // The data is no part of the wish: a web address has words, colons and numbers of its own.
         var masked = request
-        for piece in ([action.inputOverride, action.secondaryInput].compactMap { $0 } + Finder.pieces(in: request).map(\.text)).sorted(by: { $0.count > $1.count }) where piece.count > 1 && !piece.contains("\n") && piece.contains(where: { !$0.isNumber && $0 != "." }) {
+        for piece in ([action.inputOverride, action.secondaryInput].compactMap { $0 } + Finder.pieces(in: request).map(\.text)).sorted(by: { $0.count > $1.count }) where piece.count > 1 && !piece.hasNewline && piece.contains(where: { !$0.isNumber && $0 != "." }) {
             masked = masked.replacingOccurrences(of: piece, with: String(repeating: "\u{2022}", count: piece.count))
         }
         guard masked.count == request.count else { return nil }

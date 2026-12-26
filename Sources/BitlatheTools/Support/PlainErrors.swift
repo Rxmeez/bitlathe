@@ -43,7 +43,7 @@ enum PlainErrors {
     // MARK: XML
 
     static func xml(_ raw: String, text: String) -> ToolError {
-        let first = raw.split(separator: "\n").first.map(String.init) ?? ""
+        let first = raw.split(whereSeparator: \.isLineBreak).first.map(String.init) ?? ""
         let line = numbers("^Line (\\d+):", in: first)?.first
         let cutOff = first.contains("Extra content at the end") || first.contains("expected '>'")
         if cutOff, let open = unclosedTag(in: text) {

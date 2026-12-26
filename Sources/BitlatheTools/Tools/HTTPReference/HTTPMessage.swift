@@ -118,7 +118,7 @@ struct HTTPMessage {
 
     /// What the box calls it, or nil when it is no such thing.
     static func kind(of s: String) -> String? {
-        guard s.contains("\n") else { return isHeader(s) ? "HTTP header" : nil }
+        guard s.hasNewline else { return isHeader(s) ? "HTTP header" : nil }
         // Only the start of a long response is looked at.
         let isVerbose = s.range(of: "(?m)^< HTTP/[\\d.]+ \\d{3}", options: .regularExpression) != nil && (s.hasPrefix("*") || s.hasPrefix(">") || s.hasPrefix("<"))
         guard isVerbose || Detect.looksLikeHeaders(s), let message = HTTPMessage(s) else { return nil }

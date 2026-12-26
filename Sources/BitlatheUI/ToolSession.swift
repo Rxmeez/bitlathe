@@ -96,7 +96,16 @@ public final class ToolSession: Identifiable {
     private var choseDirection = false
     /// Off when a session is made for a text, along with the options it needs.
     private let followsText: Bool
-    private var runTask: Task<Void, Never>?
+    @ObservationIgnored private var runTask: Task<Void, Never>?
+    deinit { runTask?.cancel() }
+    /// The run is taking long enough to say so. The result of the text before has gone by then: beside the new text it
+    /// would pass for the answer to it.
+    public private(set) var isSlow = false
+    public static let slowDelay: Duration = .milliseconds(600)
+    /// Stopped because the screen went, with work left to do.
+    private var wasPaused = false
+    /// From the start of a run to its end; `isRunning` follows a moment later.
+    @ObservationIgnored private var isWorking = false
     /// Bumped by every run and every cancel so a stale "slow run" timer can never show the indicator again.
     private var runGeneration = 0
     /// How long a run may take before the "running" indicator appears.
@@ -130,7 +139,7 @@ public final class ToolSession: Identifiable {
     /// above a tall output instead of a half-empty side-by-side split.
     public nonisolated static func prefersCompactInput(_ tool: AnyTool) -> Bool {
         guard tool.io.input == .text, !tool.io.dualInput, !tool.samples.isEmpty else { return false }
-        return tool.samples.allSatisfy { !$0.input.contains("\n") && $0.input.count <= 120 }
+        return tool.samples.allSatisfy { !$0.input.hasNewline && $0.input.count <= 120 }
     }
 
     public var inputPayload: ToolPayload {
@@ -245,6 +254,7 @@ public final class ToolSession: Identifiable {
 
     public func run() {
         runTask?.cancel()
+        wasPaused = false
         runGeneration += 1
         let generation = runGeneration
         readGivenID()
@@ -253,6 +263,8 @@ public final class ToolSession: Identifiable {
             output = nil
             setError(nil)
             isRunning = false
+            isWorking = false
+            isSlow = false
             return
         }
         let input = ToolInput(payload, secondary: tool.io.dualInput ? .text(secondaryText) : nil, fileName: inputFileName,
@@ -260,10 +272,15 @@ public final class ToolSession: Identifiable {
         let tool = self.tool
         let options = self.options
         let clock = ContinuousClock()
+        isWorking = true
         runTask = Task { [weak self] in
             let slowIndicator = Task { @MainActor [weak self] in
                 try? await Task.sleep(for: ToolSession.progressDelay)
-                if !Task.isCancelled, let self, self.runGeneration == generation { self.isRunning = true }
+                guard !Task.isCancelled, let self, self.runGeneration == generation else { return }
+                self.isRunning = true
+                try? await Task.sleep(for: ToolSession.slowDelay - ToolSession.progressDelay)
+                guard !Task.isCancelled, self.runGeneration == generation else { return }
+                withAnimation(Motion.animation()) { self.isSlow = true; self.output = nil; self.setError(nil) }
             }
             let start = clock.now
             let result: Result<ToolOutput, ToolError>
@@ -282,6 +299,8 @@ public final class ToolSession: Identifiable {
             guard !Task.isCancelled, let self, self.runGeneration == generation else { return }
             self.lastDuration = clock.now - start
             self.isRunning = false
+            self.isWorking = false
+            self.isSlow = false
             // Counted last: whoever watches the count finds the result already in place.
             defer { self.runCount += 1 }
             switch result {
@@ -352,7 +371,19 @@ public final class ToolSession: Identifiable {
         runGeneration += 1
         runTask?.cancel()
         isRunning = false
+        isWorking = false
+        isSlow = false
     }
+
+    /// The screen has gone: nobody waits for the answer, so nothing works on it.
+    public func pause() {
+        guard isWorking else { return }
+        cancel()
+        wasPaused = true
+    }
+
+    /// The screen is back.
+    public func resume() { if wasPaused { run() } }
 
     /// Off for intermediate sessions (the second step of a Smart Box chain), whose input is not something the person typed.
     public var recordsHistory = true

@@ -116,6 +116,20 @@ public enum SmartBox {
 
     public static func analyse(_ text: String, tools: [AnyTool], ignoring: Set<String> = [], learned: Learned = [:],
                                limit: Int = 6) -> Analysis? {
+        // The rules look for "\n". What they take out of the text to run a tool on gets its own line endings back.
+        guard let ending = LineEnding(of: text) else { return read(text, tools: tools, ignoring: ignoring, learned: learned, limit: limit) }
+        var a = read(ending.removed(from: text), tools: tools, ignoring: ignoring, learned: learned, limit: limit)
+        let actions = a?.actions ?? []
+        a?.actions = actions.map { action in
+            var action = action
+            action.inputOverride = action.inputOverride.map(ending.restored(to:))
+            action.secondaryInput = action.secondaryInput.map(ending.restored(to:))
+            return action
+        }
+        return a
+    }
+
+    private static func read(_ text: String, tools: [AnyTool], ignoring: Set<String>, learned: Learned, limit: Int) -> Analysis? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
         let byID = Dictionary(tools.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -523,7 +537,7 @@ public enum SmartBox {
 
     /// For text that is a list (three or more short lines): how many lines repeat an earlier one, and whether it is in order.
     static func listFacts(_ s: String) -> (count: Int, repeated: Int, sorted: Bool)? {
-        let lines = s.split(separator: "\n", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        let lines = s.split(whereSeparator: \.isLineBreak).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         guard lines.count >= 3, lines.count <= 50_000, lines.allSatisfy({ $0.count <= 200 }) else { return nil }
         // Prose wrapped over lines is not a list: most list items are a few words.
         let wordy = lines.filter { $0.split(separator: " ").count > 6 }.count
@@ -540,7 +554,7 @@ public enum SmartBox {
 
     /// A few words, as a person would type a request. An address, a path or an assignment is one token of data.
     static func isShortPhrase(_ s: String) -> Bool {
-        !s.contains("\n") && s.count <= 80 && s.split(separator: " ").count <= 8 && s.contains(where: \.isLetter)
+        !s.hasNewline && s.count <= 80 && s.split(separator: " ").count <= 8 && s.contains(where: \.isLetter)
             && !s.contains(where: { "@/\\=<>{}[]|&%$#;~^".contains($0) })
     }
 

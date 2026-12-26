@@ -255,7 +255,7 @@ private struct HistoryRow: View {
     }
 
     private var preview: String {
-        entry.input.split(separator: "\n", omittingEmptySubsequences: true).prefix(2)
+        entry.input.split(whereSeparator: \.isLineBreak).prefix(2)
             .map { String($0.prefix(140)) }.joined(separator: "\n")
     }
 

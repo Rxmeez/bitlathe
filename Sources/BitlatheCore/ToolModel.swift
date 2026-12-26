@@ -189,6 +189,11 @@ public struct ToolInput: Sendable {
     /// Selection inside the primary text (used by Scratchpad and scripts).
     public var selection: Range<Int>?
 
+    /// The text with the line endings it came with, where the tool gets another ("\n") to work on.
+    var written: String?
+    /// How large the text is as it was given.
+    public var byteCount: Int { (written ?? text).utf8.count }
+
     public init(_ payload: ToolPayload, secondary: ToolPayload? = nil, fileName: String? = nil, selection: Range<Int>? = nil) {
         self.payload = payload
         self.secondary = secondary
@@ -647,6 +652,9 @@ public protocol DevTool: Sendable {
     static var optionFields: [OptionField] { get }
     static var sideEffects: Bool { get }
     static var historyEnabledByDefault: Bool { get }
+    /// The tool is about the characters themselves (a hash, an escape, a comparison) and gets line endings as they are.
+    /// Any other gets "\n", and its result ends its lines as the input did.
+    static var seesLineEndings: Bool { get }
 
     associatedtype Options: ToolOptions
 
@@ -662,6 +670,7 @@ public extension DevTool {
     static var optionFields: [OptionField] { [] }
     static var sideEffects: Bool { false }
     static var historyEnabledByDefault: Bool { true }
+    static var seesLineEndings: Bool { false }
     static func detect(_ sample: String) -> DetectionScore? { nil }
 }
 

@@ -34,7 +34,7 @@ public struct PlaceholderImageTool: DevTool {
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let spec = input.text.trimmed().isEmpty ? "600x400" : input.text.trimmed()
-        let first = spec.components(separatedBy: "\n")[0]
+        let first = spec.lines[0]
         guard let m = first.captures("^(\\d{1,5})\\s*[x×*]\\s*(\\d{1,5})(?:\\s+(.*))?$"), let w = Int(m[1]), let h = Int(m[2]), w > 0, h > 0, w * h <= 50_000_000 else {
             throw ToolError("Enter a size like 1200x630, optionally followed by a label", hint: "Each line can be a separate size; the first one is rendered")
         }

@@ -48,7 +48,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
                 PageBar(session: session, style: style, extras: extras, hasTitle: hasTitle, isOriginal: swapsInPlace && showsSource && !session.isReadInPlace,
                         showsError: !swapsInPlace && !hasResult && !style.showsOwnErrors, onJump: { editor.reveal($0) })
                 ZStack(alignment: .top) {
-                    if hasResult { result(frame, reader).opacity(swapsInPlace && showsSource ? 0 : session.mistake == nil ? 1 : 0.35) }
+                    if session.isSlow { StillWorking().frame(width: frame.column) } else if hasResult { result(frame, reader).opacity(swapsInPlace && showsSource ? 0 : session.mistake == nil ? 1 : 0.35) }
                     if !swapsInPlace, hasResult, let error = session.mistake, !style.showsOwnErrors {
                         ErrorNote(error: error, session: session, onJump: { session.showMistake(); editor.reveal($0) }).frame(width: frame.column)
                     }
@@ -81,7 +81,7 @@ public struct ToolPage<Extras: View, Result: View>: View {
 
     private var isInPlace: Bool { session.layout == .document }
     /// Nothing to show is not worth any room.
-    private var hasResult: Bool { session.output != nil || style.alwaysShowsResult }
+    private var hasResult: Bool { session.output != nil || style.alwaysShowsResult || session.isSlow }
     private var hasTitle: Bool { hasResult || (isInPlace && !session.inputPayload.isEmpty) }
 
     private func arrangement(_ shape: SourceShape) -> PageLayout.Arrangement {
@@ -355,7 +355,7 @@ private struct PageBar<Extras: View>: View {
             if showsError, session.mistake != nil, !session.inputPayload.isEmpty, session.option("query").stringValue.isEmpty { return "\(session.labels.source) with a mistake" }
             if isOriginal { return session.tool.isViewer ? "Original \(session.tool.id == "log.view" ? "log" : "code")" : "Original \(session.labels.source)" }
         }
-        return style.title ?? session.labels.title
+        return session.isSlow ? "Working" : style.title ?? session.labels.title
     }
 
     private var form: ResultForm? {
@@ -486,6 +486,20 @@ public extension EditorConfig {
             c.horizontalInset = isWide ? Space.xl - 5 : 0
         }
         return c
+    }
+}
+
+/// In the place of a result that is taking its time.
+public struct StillWorking: View {
+    public init() {}
+    public var body: some View {
+        HStack(spacing: Space.sm) {
+            ProgressView().controlSize(.small)
+            Text("Still working on this text").foregroundStyle(Palette.subtle)
+        }
+        .padding(.top, Space.xxl)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .accessibilityElement(children: .combine)
     }
 }
 

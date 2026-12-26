@@ -279,6 +279,15 @@ public struct WarningNote: View {
     }
 }
 
+/// Something worth knowing about an answer that is no warning.
+public struct QuietNote: View {
+    let text: String
+    public init(_ text: String) { self.text = text }
+    public var body: some View {
+        Text(text).font(.callout).foregroundStyle(Palette.secondary).lineLimit(3).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// A symbol, what there is to say, and a tint behind both.
 private struct NoteBox<Content: View>: View {
     let symbol: String

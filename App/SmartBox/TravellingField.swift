@@ -46,7 +46,10 @@ struct TravellingField: View {
     let window: CGSize
     /// The body of a document that is formatted in place, which is then where the text is.
     let document: CGRect?
+    /// A file is held over the page.
+    let isTargeted: Bool
     let paste: () -> Void
+    @Environment(AppModel.self) private var app
 
     /// The screen before this one. It differs only while the change to this one is being drawn.
     @State private var previous = SmartBoxModel.Screen.home
@@ -56,7 +59,6 @@ struct TravellingField: View {
     /// The screen has only just come up.
     @State private var arrives = false
     @State private var endWidth: CGFloat = 0
-    @State private var examples: [HomeExample] = []
     @State private var hovering = false
 
     private struct Stage: Equatable { let screen: SmartBoxModel.Screen, isOpen: Bool, width: CGFloat }
@@ -77,8 +79,8 @@ struct TravellingField: View {
             shape.fill(Surface.plain.color)
                 .overlay(Color.clear.fieldSurface(line: !isHome))
                 // Only what is said here moves at a pace of its own: where these stand, they share with the field.
-                .overlay(shape.strokeBorder(Palette.accent.opacity(hovering ? 0.8 : 0.55), lineWidth: Layout.focusRing)
-                    .animation(isHome ? Motion.arrive : Motion.animation(Motion.leave)) { $0.opacity(isHome ? 1 : 0) })
+                .overlay(shape.strokeBorder(Palette.accent.opacity(hovering || isTargeted ? 0.8 : 0.55), lineWidth: Layout.focusRing)
+                    .animation(isHome ? Motion.arrive : Motion.animation(Motion.leave)) { $0.opacity(isHome || isTargeted ? 1 : 0) })
                 .contrastEdge(Radius.large)
                 .contentShape(shape)
                 .onTapGesture { controller.focus() }
@@ -99,7 +101,8 @@ struct TravellingField: View {
                     .accessibilityLabel("Source, with its secrets hidden")
                     .placed(textPlace(layout, in: field, isLong: isLong))
             }
-            placeholder(layout).placed(field)
+            // It stays where it belongs and comes when the field is back there, so it never crosses the field's edge.
+            placeholder(layout).placed(FieldPlace.home(window))
             if !isHome, !isDocument, !model.text.isEmpty {
                 HStack(spacing: Space.xs) {
                     if isLong {
@@ -121,7 +124,6 @@ struct TravellingField: View {
                    value: Stage(screen: model.screen, isOpen: model.isEditingSource && isLong, width: isHome ? 0 : field.width - window.width))
         .onChange(of: model.screen, initial: true) { settle() }
         .onChange(of: isDocument) { settle() }
-        .task { examples = HomeExample.understood() }
         .task(id: arrives) {
             guard arrives else { return }
             try? await Task.sleep(for: .seconds(Motion.leave + Motion.fast))
@@ -149,7 +151,7 @@ struct TravellingField: View {
 
     private func editor(_ layout: SourceLayout, in place: CGRect) -> some View {
         CodeEditor(text: $model.text, language: layout.isDocument ? model.inputLanguage : .plain, placeholder: "",
-                   error: layout.isDocument ? model.mistake : nil, annotations: marks, config: layout.config, controller: controller)
+                   error: layout.isDocument ? model.mistake : nil, annotations: marks, config: layout.config, onDrop: { app.openInBox($0) }, controller: controller, history: model.history)
             .accessibilityLabel("Smart Box text")
             .placed(place)
     }
@@ -160,11 +162,13 @@ struct TravellingField: View {
         return session.output?.annotations.filter { $0.target == .input } ?? []
     }
 
-    /// An example, set as what is typed will be and where the first letter goes. It is gone with the first key.
+    /// What can go in, set as what is typed will be and where the first letter goes. It is gone with the first key.
     private func placeholder(_ layout: SourceLayout) -> some View {
         let isEmpty = model.text.isEmpty
         return HStack(spacing: Space.md) {
-            HomePlaceholder(examples: examples, font: Font(layout.config.font), isRunning: isEmpty)
+            Text("Or drop a file here, or two to compare")
+                .font(Font(layout.config.font)).foregroundStyle(Palette.subtle).lineLimit(1)
+                .accessibilityHidden(true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .allowsHitTesting(false)
             Button(action: paste) {
@@ -182,7 +186,7 @@ struct TravellingField: View {
         .padding(.trailing, Space.lg)
         .frame(maxHeight: .infinity)
         .onHover { hovering = $0 }
-        .animation(isEmpty ? Motion.arrive : nil) { $0.opacity(isEmpty ? 1 : 0) }
+        .animation(isEmpty ? Motion.animation(Motion.fast, after: Motion.travel) : nil) { $0.opacity(isEmpty ? 1 : 0) }
         .allowsHitTesting(isEmpty)
         .accessibilityHidden(!isEmpty)
     }
@@ -191,34 +195,5 @@ struct TravellingField: View {
 private extension View {
     func placed(_ rect: CGRect) -> some View {
         frame(width: max(rect.width, 1), height: max(rect.height, 1)).offset(x: rect.minX, y: rect.minY)
-    }
-}
-
-/// Teaches what can be said, one example at a time. With Reduce Motion it stays on the first.
-private struct HomePlaceholder: View {
-    let examples: [HomeExample]
-    let font: Font
-    let isRunning: Bool
-    @State private var index = 0
-    private static let exampleTime: Duration = .milliseconds(3600)
-
-    var body: some View {
-        ZStack(alignment: .leading) {
-            if examples.indices.contains(index) {
-                Text("Try “\(examples[index].phrase)”").id(index).transition(Motion.swap())
-            }
-        }
-        .font(font)
-        .foregroundStyle(Palette.subtle)
-        .lineLimit(1)
-        .accessibilityHidden(true)
-        .task(id: isRunning && !examples.isEmpty) {
-            index = 0
-            while isRunning, !Task.isCancelled, examples.count > 1 {
-                try? await Task.sleep(for: Self.exampleTime)
-                guard !Task.isCancelled, let animation = Motion.animation(Motion.leave) else { return }
-                withAnimation(animation) { index = (index + 1) % examples.count }
-            }
-        }
     }
 }

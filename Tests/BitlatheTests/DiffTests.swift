@@ -557,7 +557,7 @@ final class DiffTests: XCTestCase {
         XCTAssertEqual(session.inputText + session.secondaryText, "")
         state?.leave()
         state = nil
-        XCTAssertEqual(session.bringBack?(), true)
+        XCTAssertTrue(session.undo())
         XCTAssertEqual([session.inputText, session.secondaryText], ["one", "two"])
         XCTAssertNil(session.clearAction)
     }
@@ -677,7 +677,6 @@ final class DiffTests: XCTestCase {
         s.set(.original, "abc")
         s.typed(.changed, "a")
         XCTAssertEqual(s.mode, .editing)
-        XCTAssertFalse(s.undo(), "typing is undone by the editor")
         s.isEditing = false
         XCTAssertEqual(s.mode, .comparing)
         s.edit(.original)

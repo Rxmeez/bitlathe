@@ -59,7 +59,6 @@ struct AppCommand: Identifiable {
             AppCommand(id: id, title: model.inspectorIsShown ? "Hide Options and History" : "Show Options and History", symbol: "sidebar.trailing", keys: Keys(key: "i", modifiers: [.command, .option]),
                        words: "inspector toggle", isEnabled: model.inspectable) { model.toggleInspector() }
         case .sidebar:
-            // The View menu has this from the system, with the same key.
             AppCommand(id: id, title: "Toggle Sidebar", symbol: "sidebar.leading", keys: Keys(key: "s", modifiers: [.command, .control]), words: "show hide tools list") {
                 NSApp.sendAction(#selector(NSSplitViewController.toggleSidebar(_:)), to: nil, from: nil)
             }

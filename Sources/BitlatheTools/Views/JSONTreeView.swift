@@ -222,7 +222,7 @@ struct JSONFormatterView: View {
         ToolPage(session: session) {
             // While the original is shown there is nothing to choose between.
             if !session.sourceIsOpen, session.output != nil {
-                ChoiceSegments("Show as", [.init(false, "Text"), .init(true, "Tree")], selection: $showsTree)
+                ChoiceSegments("Show as", [.init(false, "Text"), .init(true, "Tree")], selection: $showsTree).tabStops(order: 2)
                     .padding(.trailing, Space.xs)
                     .help("Show the JSON as text or as a tree")
             }

@@ -161,7 +161,10 @@ public struct JSONCSVTool: DevTool {
         }) else { return nil }
         // Count columns the way the parser does, so a comma inside quotes is not a column.
         // "Dear Ada, thank you for your letter" has commas too: long cells after ", " are clauses.
-        let longest = delim == "," && sample.contains(", ") ? 4 : 6
+        // Under a short header, "Lamp, a small light for the desk" is a cell all the same.
+        let header = sample.prefix { !$0.isNewline }
+        let isHeader = header.last.map { !".!?:,".contains($0) } == true && header.split(separator: delim).allSatisfy { $0.split(separator: " ").count <= 2 }
+        let longest = delim == "," && sample.contains(", ") ? (isHeader ? 10 : 4) : 6
         var widths: [Int] = [], width = 1, quoted = false, cells = 0, wordy = 0, words = 1
         for c in sample {
             if quoted { if c == "\"" { quoted = false }; continue }
@@ -184,6 +187,7 @@ public struct JSONCSVTool: DevTool {
             if rows < 3, sample.contains(", ") { return nil }
             if first == 2, sample.contains(": ") { return nil }
             if sample.contains("{") || sample.contains(";\n") { return nil }
+            if Detect.isWriting(sample) { return nil }
         }
         return DetectionScore(rows >= 3 ? 0.8 : 0.65, "CSV rows → JSON", options: ["direction": .string("csv2json")])
     }

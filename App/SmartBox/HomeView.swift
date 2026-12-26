@@ -105,11 +105,11 @@ struct HomeEmptyState: View {
                            preview: hidden ? TextPreview.hidden : TextPreview.line(entry.input), isHidden: hidden,
                            trailing: Self.when(entry.createdAt), use: use)
         }
-        // Someone who has been here before has recent things to go back to; the field still shows examples in passing.
+        // Someone who has been here before has recent things to go back to; the field says what it takes.
         if recent.count < 2 {
             rows += examples.prefix(4).map {
                 HomeRow(id: "example:\($0.phrase)", group: .examples, symbol: $0.symbol, title: $0.phrase, preview: nil, isHidden: false,
-                        trailing: $0.gives, use: .paste($0.text))
+                        trailing: $0.gives, use: $0.toolID.map(HomeRow.Use.screen) ?? .paste($0.text))
             }
         }
         return rows
@@ -155,6 +155,7 @@ struct HomeEmptyState: View {
     private func open(_ row: HomeRow) {
         switch row.use {
         case .paste(let text): model.paste(text); focus()
+        case .screen(let id): app.open(toolID: id, input: "", secondary: "")
         case .tool(let entry): app.open(toolID: entry.toolID, input: entry.input, options: entry.options)
         }
     }
@@ -173,7 +174,7 @@ private struct HomeRow: Identifiable {
             }
         }
     }
-    enum Use { case paste(String), tool(HistoryEntry) }
+    enum Use { case paste(String), tool(HistoryEntry), screen(String) }
 
     let id: String
     let group: Group
@@ -236,7 +237,7 @@ private struct HomeRowView: View {
 
 // MARK: - Examples
 
-/// Things to say, for the field's placeholder and for someone who has nothing recent yet.
+/// Things to say, for someone who has nothing recent yet.
 struct HomeExample: Equatable {
     /// As shown.
     let phrase: String
@@ -244,12 +245,15 @@ struct HomeExample: Equatable {
     let text: String
     let symbol: String
     let gives: String
+    /// Saying it only leads to this screen, so choosing it goes straight there.
+    let toolID: String?
 
-    init(_ phrase: String, data: String? = nil, symbol: String, gives: String) {
+    init(_ phrase: String, data: String? = nil, symbol: String, gives: String, toolID: String? = nil) {
         self.phrase = phrase
         self.text = data.map { phrase + "\n" + $0 } ?? phrase
         self.symbol = symbol
         self.gives = gives
+        self.toolID = toolID
     }
 
     /// Only what the box really understands, best wording first in each group: the page never teaches something that fails.
@@ -272,6 +276,7 @@ struct HomeExample: Equatable {
          .init("tomorrow 9am", symbol: "clock", gives: "Every date format")],
         [.init("convert this csv to json", data: "name,qty\nwidget,2\ngear,5", symbol: "tablecells", gives: "Rows as JSON"),
          .init("to yaml", data: #"{"name":"widget","qty":2}"#, symbol: "tablecells", gives: "JSON as YAML")],
+        [.init("compare two texts", symbol: "rectangle.split.2x1", gives: "Side by side", toolID: "text.diff")],
         [.init("sha256 of hello", symbol: "number", gives: "Its hash")],
         [.init("make me a strong password", symbol: "dice", gives: "A random one"),
          .init("password 24", symbol: "dice", gives: "24 random characters")],

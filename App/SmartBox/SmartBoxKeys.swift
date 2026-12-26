@@ -93,9 +93,9 @@ struct SmartBoxKeys {
         // Blank space in an empty box is nothing: it would only push the caret into the example shown there.
         if model.text.isEmpty, !inField, flags.subtracting(.shift).isEmpty, event.keyCode == 49 || event.keyCode == 48 { return true }
         if event.keyCode == 53, flags.isEmpty {
+            if TextFinding.close(in: window) { return true }
             if inField { closeFilterIfEmpty(); return false }
             guard !model.text.isEmpty else { return false }
-            if TextFinding.close(in: window) { return true }
             model.clear()
             editor.focus()
             return true
@@ -217,14 +217,16 @@ struct SmartBoxKeys {
         if new.contains(where: { !$0.isWhitespace }), model.pasteToCompare(new) { return true }
         // Into the formatted document: over what is selected there, or a word or a value at the caret. A whole document is
         // new material there too.
-        if inDocument, model.document.hasSelection || (!new.hasNewline && !(new.first.map { "{[<".contains($0) } ?? true)), model.editInPlace() {
+        let isWhole = model.document.selectedRanges.contains { $0.length > 0 && $0.length == (model.document.string as NSString).length }
+        if inDocument, !isWhole, model.document.hasSelection || (!new.hasNewline && !(new.first.map { "{[<".contains($0) } ?? true)), model.editInPlace() {
             self.insert(new)
             return true
         }
         let selection = editor.selectedRanges
         let isComposing = model.text.last.map { $0.isWhitespace || $0 == ":" } ?? false
         let isOpen = model.isEditingSource && !SourceLayout(model: model).isOneLine
-        let insert = inSource && !model.isEmpty && (selection.contains { $0.length > 0 } || isComposing || isOpen || model.screen != .answer)
+        let isEverything = selection.contains { $0.length == (editor.string as NSString).length }
+        let insert = inSource && !model.isEmpty && !isEverything && (selection.contains { $0.length > 0 } || isComposing || isOpen || model.screen != .answer)
         if insert {
             self.insert(new)
         } else {

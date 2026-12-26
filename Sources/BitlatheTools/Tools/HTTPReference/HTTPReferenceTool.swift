@@ -4,12 +4,13 @@ import BitlatheCore
 public struct HTTPReferenceTool: DevTool {
     public static let id = "http.reference"
     public static let name = "HTTP Reference"
-    public static let summary = "Look up HTTP status codes, headers and methods"
+    public static let summary = "Look up HTTP status codes, headers and methods, and read a whole response or its headers"
     public static let category = ToolCategory.inspect
     public static let symbol = "network"
     public static let keywords = ["http", "status", "code", "header", "404", "500", "reference", "cors", "cache-control", "method", "port"]
     public static let io = ToolIO(input: .text, output: .text, acceptsFiles: false)
-    public static let samples = [ToolSample("Status", "418"), ToolSample("Header", "Cache-Control"), ToolSample("Search", "redirect")]
+    public static let samples = [ToolSample("Status", "418"), ToolSample("Header", "Cache-Control"), ToolSample("Search", "redirect"),
+                                 ToolSample("A response", "HTTP/1.1 301 Moved Permanently\nLocation: https://example.com/\nServer: nginx\nCache-Control: max-age=3600\nContent-Length: 0")]
     public static let optionFields: [OptionField] = [.segmented("scope", "Show", [.init("all", "All"), .init("status", "Status codes"), .init("headers", "Headers"), .init("methods", "Methods"), .init("ports", "Ports")], default: "all")]
     public struct Options: ToolOptions {
         public var scope = "all"
@@ -146,6 +147,7 @@ public struct HTTPReferenceTool: DevTool {
 
     public func run(_ input: ToolInput, options: Options) async throws -> ToolOutput {
         let text = input.text.trimmed()
+        if let message = HTTPMessage(text) { return await message.output() }
         // One code, header or method was named: say what it is, and nothing about its neighbours.
         if let e = Self.exact(text, scope: options.scope) { return Self.answer(e) }
         let results = Self.search(text, scope: options.scope)
@@ -175,6 +177,8 @@ public struct HTTPReferenceTool: DevTool {
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
+        if s.range(of: "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) \\S+ HTTP/[\\d.]+\\r?\\n\\S", options: .regularExpression) != nil { return DetectionScore(0.7, "HTTP request") }
+        if let kind = HTTPMessage.kind(of: s) { return DetectionScore(kind == "HTTP header" ? 0.65 : kind == "HTTP headers" ? 0.9 : 0.97, kind) }
         // Status codes and header names are short single tokens; bail out before any per-header work on long input.
         guard s.utf8.count <= 64 else { return nil }
         let lowered = s.lowercased()

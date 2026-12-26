@@ -12,14 +12,13 @@ struct AnswerView: View {
     var body: some View {
         if let shown = model.shown {
             let width = AnswerColumn.width(model: model, available: available.width)
-            let lead = Lead(model, shown, width: width)
             VStack(spacing: 0) {
                 if !model.showsInPlace { SourceSlot(model: model, available: available) }
-                AnswerHeader(model: model, shown: shown, lead: lead)
+                AnswerHeader(model: model, shown: shown)
                     .frame(width: width, height: SmartMetrics.headerHeight)
                     .padding(.top, model.showsInPlace ? Space.xs : Space.sm)
                 if let tool = app.sharedAnswer { LeavingOptions(tool: tool).frame(width: width) }
-                AnswerBody(model: model, shown: shown, lead: lead, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
+                AnswerBody(model: model, shown: shown, width: width, isWide: AnswerColumn.isWide(model), jumpToError: jumpToError)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 AnswerFooter(model: model, shown: shown)
                     .frame(width: width, height: SmartMetrics.footerHeight)
@@ -50,8 +49,6 @@ private struct LeavingOptions: View {
 private struct AnswerBody: View {
     let model: SmartBoxModel
     let shown: SmartBoxModel.Shown
-    /// The answer that already stands above, in the title's place.
-    let lead: Lead?
     let width: CGFloat
     let isWide: Bool
     let jumpToError: () -> Void
@@ -73,8 +70,13 @@ private struct AnswerBody: View {
     @ViewBuilder
     private var content: some View {
         let mistake = model.mistake
+        if mistake == nil, !model.showsText, let rest = shown.action.leftOut { QuietNote(rest).frame(width: width).padding(.bottom, Space.md) }
         if let mistake, !model.showsEdited { note(mistake).padding(.bottom, Space.md) }
-        if mistake == nil, !model.showsEdited, let changes = shown.result?.output?.repairs { WarningNote([changes]).frame(width: width).padding(.bottom, Space.md) }
+        if mistake == nil, !model.showsEdited, let changes = shown.result?.output?.repairs {
+            // One value on each line is a format of its own, and nothing was wrong with it.
+            Group { if shown.action.title == "Join into an array" { QuietNote("JSON Lines: one value after another, here as the items of one array.") } else { WarningNote([changes]) } }.frame(width: width).padding(.bottom, Space.md)
+        }
+        if mistake == nil, !model.showsText, shown.action.tool.id == "regex.test", shown.action.inputOverride == "", let session = shown.session { TryStrip(session: session).frame(width: width).padding(.bottom, Space.md) }
         if model.showsText {
             original
             // Below, where it moves nothing that is being written.
@@ -88,11 +90,10 @@ private struct AnswerBody: View {
                 switch AnswerShape.of(output, tool: session.tool, input: session.inputText, facet: session.selectedFacet, wants: shown.action.answerFact) {
                 case .values(let values):
                     // One value stands on its own: the button above copies it.
-                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 && lead == nil ? values[0] : nil,
+                    AnswerRows(values.count > 1 ? values.map { MetaRow("", $0, style: .mono) } : [], headline: values.count == 1 ? values[0] : nil,
                                notes: notes(output.metadata, besides: values), column: width, copy: model.copyValue)
                 case .facts(let headline, let rows, let more):
-                    AnswerRows(lead == nil ? rows : rows.beside(headline, request: shown.request), more: more, headline: lead == nil ? headline : nil, column: width, copy: model.copyValue)
-                        .environment(\.copies, lead == nil ? model.copies : 0)
+                    AnswerRows(rows.beside(AnswerText.title(shown.action), headline: headline, request: shown.request), more: more, headline: headline, column: width, copy: model.copyValue)
                 case .pairs(let rows):
                     AnswerRows(rows, column: width, copy: model.copyValue)
                 case .document:
@@ -125,16 +126,14 @@ private struct AnswerBody: View {
     /// A few facts worth knowing (a password's strength); a lone "Generated 2" is not.
     private func notes(_ facts: [MetaRow], besides values: [String]) -> [MetaRow] {
         let extra = facts.filter { !values.contains($0.value) }
-        return extra.count > 1 ? Array(extra.prefix(3)) : []
+        return extra.count > 1 || extra.first?.label == "Note" ? Array(extra.prefix(3)) : []
     }
 }
 
 private extension [MetaRow] {
-    /// Under an answer in the title's place: not that fact again, nor the request ("Sum: 3 + 4 × 2").
-    func beside(_ lead: String?, request: String) -> [MetaRow] {
-        var rows = self
-        if let i = rows.firstIndex(where: { $0.value == lead }) { rows.remove(at: i) }
-        return rows.filter { !($0.style == .plain && $0.value.contains(" ") && SmartBox.repeats(title: $0.value, request: request)) }
+    /// Without the fact that only says the heading or the request again ("Sum: 3 + 4 × 2").
+    func beside(_ title: String, headline: String?, request: String) -> [MetaRow] {
+        filter { $0.value == headline || !($0.style == .plain && $0.value.contains(" ") && ($0.value == title || SmartBox.repeats(title: $0.value, request: request))) }
     }
 }
 
@@ -166,7 +165,7 @@ private struct DocumentView: View {
             .overlay(alignment: .top) { if case .text? = session.currentOutputPayload, ResultViewRegistry.builder(for: session.tool.id) == nil { CopiedText(text: session.outputText, config: config, isWide: isWide) } }
         if hasFacts {
             // Facts this answer cannot do without, and a text in the column it was asked in, stay in that column.
-            TextWithFacts(output.metadata, copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
+            TextWithFacts(PageColumn.besides(output), copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
         } else {
             // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
             content.padding(.leading, isWide || !isTextView ? 0 : -5)
@@ -235,6 +234,33 @@ private struct FilterStrip: View {
             .allowsHitTesting(open)
             .accessibilityHidden(!open)
             .animation(Motion.animation(), value: open)
+    }
+}
+
+/// Under a pattern pasted by itself: a line of text to try it on.
+private struct TryStrip: View {
+    @Bindable var session: ToolSession
+    @FocusState private var focused: Bool
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "text.cursor").foregroundStyle(Palette.subtle).accessibilityHidden(true)
+            TextField("", text: $session.inputText)
+                .textFieldStyle(.plain)
+                .placeholder("Type or paste a text to try it on", isShown: session.inputText.isEmpty)
+                .font(.system(.callout, design: .monospaced))
+                .autocorrectionDisabled()
+                .focused($focused)
+                .onExitCommand { if session.inputText.isEmpty { focused = false } else { session.inputText = "" } }
+                .accessibilityLabel("Text to try the pattern on")
+            if !session.inputText.isEmpty, session.error == nil, let matches = session.output?.metadata.first(where: { $0.label == "Matches" }) {
+                Text(matches.value == "1" ? "1 match" : "\(matches.value) matches").font(.callout).foregroundStyle(Palette.secondary).monospacedDigit()
+            }
+        }
+        .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.medium, style: .continuous))
+        .contentShape(Rectangle())
+        .onTapGesture { focused = true }
+        .tabStop("try", order: 10, label: "Text to try it on") { focused = true }
     }
 }
 

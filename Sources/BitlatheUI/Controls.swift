@@ -135,10 +135,15 @@ public struct ChoiceSegments<Value: Hashable>: View {
         self.title = title; self.segments = segments; _selection = selection
     }
 
+    /// Makes each of them a stop for Tab, on a screen that has those.
+    public func tabStops(order: Int) -> Self { var copy = self; copy.order = order; return copy }
+    private var order: Int?
+
     public var body: some View {
         HStack(spacing: 0) {
             ForEach(segments) { segment in
                 SegmentButton(segment: segment, isChosen: segment.value == selection) { selection = segment.value }
+                    .modifier(SegmentStop(id: "\(title) \(segment.label)", order: order, label: segment.label) { selection = segment.value })
             }
         }
         .padding(Space.xxs)
@@ -183,6 +188,16 @@ public struct ChoiceSegments<Value: Hashable>: View {
             .onHover { hovering = $0 }
             .help(segment.symbol == nil ? "" : segment.label)
         }
+    }
+}
+
+private struct SegmentStop: ViewModifier {
+    let id: String
+    let order: Int?
+    let label: String
+    let press: () -> Void
+    func body(content: Content) -> some View {
+        if let order { content.tabStop(id, order: order, label: label, press: press) } else { content }
     }
 }
 

@@ -9,6 +9,8 @@ struct SmartBoxView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.colorScheme) private var scheme
     @State private var editor = EditorController()
+    /// A file is held over the page.
+    @State private var isTargeted = false
     /// The screen being left has nothing on it but the field, so what comes next has only to wait until this moment: by then
     /// the screen before that has gone, and the field, on its way up from home, has cleared the first line.
     @State private var clearAt: ContinuousClock.Instant?
@@ -34,7 +36,7 @@ struct SmartBoxView: View {
             .animation(Motion.animation(Motion.leave), value: model.screen)
             .overlayPreferenceValue(DocumentFrameKey.self) { anchor in
                 GeometryReader { proxy in
-                    TravellingField(model: model, controller: editor, window: proxy.size, document: anchor.map { proxy[$0] }) { app.openClipboardInBox() }
+                    TravellingField(model: model, controller: editor, window: proxy.size, document: anchor.map { proxy[$0] }, isTargeted: isTargeted) { app.openClipboardInBox() }
                 }
             }
             .onChange(of: model.screen, initial: true) { old, _ in
@@ -43,6 +45,10 @@ struct SmartBoxView: View {
             }
         }
         .environment(\.tabStops, model.tabStops)
+        .dropDestination(for: URL.self) { files, _ in
+            app.openInBox(files.filter(\.isFileURL))
+            return files.contains(where: \.isFileURL)
+        } isTargeted: { isTargeted = $0 }
         .background(surface)
         .background(SpokenAnswer(model: model))
         .background(SmartBoxEvents(handler: SmartBoxKeys(model: model, app: app, editor: editor)))
@@ -50,7 +56,6 @@ struct SmartBoxView: View {
         .focusedSceneValue(\.smartBox, model)
         .onAppear {
             model.editorOnScreen = editor
-            model.isUndoing = { [editor] in editor.isUndoing }
             model.replaceInEditor = { [editor] new in
                 let length = (editor.string as NSString).length
                 guard editor.replace(ranges: [NSRange(location: 0, length: length)], with: [new]) else { return false }
@@ -64,7 +69,7 @@ struct SmartBoxView: View {
         .onDisappear {
             model.tabStops.drop()
             guard model.editorOnScreen === editor else { return }
-            model.replaceInEditor = nil; model.isUndoing = nil
+            model.replaceInEditor = nil
         }
         .onChange(of: model.isEmpty) { _, empty in if empty { editor.focus() } else { app.emptied = nil } }
     }

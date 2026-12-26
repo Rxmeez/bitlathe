@@ -27,8 +27,29 @@ struct WaitingView: View {
                 }
                 .frame(width: width, height: SmartMetrics.headerHeight)
                 .padding(.top, Space.sm)
+            } else {
+                WorkingNote(size: SourceToggle.size(of: model.text)).frame(width: width, height: SmartMetrics.headerHeight, alignment: .leading).padding(.top, Space.sm)
             }
             Spacer(minLength: 0)
+        }
+    }
+}
+
+/// Said only of a text that is so long that the page would stand empty for a while.
+private struct WorkingNote: View {
+    let size: String
+    @State private var isShown = false
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            ProgressView().controlSize(.small)
+            Text("Reading \(size)…").font(.callout).foregroundStyle(Palette.subtle)
+        }
+        .opacity(isShown ? 1 : 0)
+        .accessibilityElement(children: .combine)
+        .task {
+            try? await Task.sleep(for: ToolSession.progressDelay)
+            withAnimation(Motion.animation(Motion.fast)) { isShown = true }
         }
     }
 }

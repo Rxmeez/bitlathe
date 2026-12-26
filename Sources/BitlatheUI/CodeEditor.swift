@@ -65,6 +65,8 @@ public struct CodeEditor: NSViewRepresentable {
     public var onDrop: (([URL]) -> Void)?
     /// scratchpad: optional handle for multi-selection access and grouped in-place edits.
     public var controller: EditorController?
+    /// The steps of the text, where it outlives the editor.
+    public var history: TextHistory?
     /// The text can be clicked into and has a caret, but is not changed here: whoever gave it is told what was to be
     /// replaced with what, and makes the change where the text belongs.
     public var onEdit: ((NSRange, String) -> Void)?
@@ -73,7 +75,7 @@ public struct CodeEditor: NSViewRepresentable {
 
     public init(text: Binding<String>, language: CodeLanguage = .plain, isEditable: Bool = true, placeholder: String = "",
                 error: ToolError? = nil, annotations: [Annotation] = [], config: EditorConfig, selection: Binding<NSRange>? = nil,
-                onPaste: ((String) -> Void)? = nil, onDrop: (([URL]) -> Void)? = nil, controller: EditorController? = nil,
+                onPaste: ((String) -> Void)? = nil, onDrop: (([URL]) -> Void)? = nil, controller: EditorController? = nil, history: TextHistory? = nil,
                 onEdit: ((NSRange, String) -> Void)? = nil, onHeight: ((CGFloat) -> Void)? = nil) {
         _text = text
         self.language = language
@@ -86,6 +88,7 @@ public struct CodeEditor: NSViewRepresentable {
         self.onPaste = onPaste
         self.onDrop = onDrop
         self.controller = controller
+        self.history = history
         self.onEdit = onEdit
         self.onHeight = onHeight
     }
@@ -115,7 +118,10 @@ public struct CodeEditor: NSViewRepresentable {
         tv.coordinator = context.coordinator
         tv.delegate = context.coordinator
         tv.isRichText = false
-        tv.allowsUndo = true
+        // `TextHistory` does that.
+        tv.allowsUndo = false
+        if let history { tv.history = history }
+        tv.history.view = tv
         tv.isAutomaticQuoteSubstitutionEnabled = false
         tv.isAutomaticDashSubstitutionEnabled = false
         tv.isAutomaticTextReplacementEnabled = false
@@ -246,7 +252,7 @@ public struct CodeEditor: NSViewRepresentable {
                 let wasAtEnd = old.location >= oldLen || abs((p.text as NSString).length - oldLen) > 1
                 tv.isBeingWritten = false
                 tv.searchedTextWillChange()
-                if p.isEditable, !initial { tv.rememberForUndo() }
+                if p.isEditable, p.onEdit == nil, !initial { tv.history.changed(from: held, to: p.text) }
                 tv.textStorage?.setAttributedString(NSAttributedString(string: p.text, attributes: tv.typingAttributes))
                 held = p.text
                 isPlain = true
@@ -539,6 +545,7 @@ public struct CodeEditor: NSViewRepresentable {
             // A text view's string is AppKit's, and everything that looks at one of those goes through it a unit at a time.
             var text = tv.longPaste.flatMap { $0.utf16.count == tv.length ? $0 : nil } ?? tv.string
             text.makeContiguousUTF8()
+            tv.history.changed(from: held, to: text)
             held = text
             parent.text = text
             scheduleHighlight()
@@ -624,26 +631,22 @@ public final class EditorTextView: NSTextView {
 
     override public var acceptsFirstResponder: Bool { true }
 
-    /// A text of its own has steps of its own. The window's are shared: steps of an editor that had left the screen stayed
-    /// there, and undoing one of them brought the app down.
-    private let steps = UndoManager()
-    override public var undoManager: UndoManager? { steps }
+    /// The steps belong to the text. The window's are shared: steps of an editor that had left the screen stayed there, and
+    /// undoing one of them brought the app down.
+    var history = TextHistory()
+    /// AppKit asks for it to add steps of its own, whatever `allowsUndo` says.
+    override public var undoManager: UndoManager? { isAsking ? nil : history.steps }
+    private var isAsking = false
 
-    /// Before the text is replaced from outside (cleared, a sample, a result put back in): the text view does not see
-    /// that happen, so its own steps would no longer fit the text. This one brings back the text they belong to.
-    func rememberForUndo() {
-        breakUndoCoalescing()
-        let before = string
-        steps.registerUndo(withTarget: self) { tv in MainActor.assumeIsolated { tv.putBack(before) } }
-    }
-
-    /// The other way round is remembered first, for redo; the text view is not to add a step of its own.
-    private func putBack(_ text: String) {
-        rememberForUndo()
-        steps.disableUndoRegistration()
-        insertText(text, replacementRange: NSRange(location: 0, length: length))
-        breakUndoCoalescing()
-        steps.enableUndoRegistration()
+    /// Undoes or makes again a step, with the caret after what came back.
+    func put(_ new: String, in range: NSRange) {
+        guard let storage = textStorage, shouldChangeText(in: range, replacementString: new) else { return }
+        storage.replaceCharacters(in: range, with: NSAttributedString(string: new, attributes: typingAttributes))
+        didChangeText()
+        // The end of a very long text would have all of it laid out first.
+        let end = NSRange(location: new.utf16.count > Highlighter.sizeLimit ? range.location : range.location + new.utf16.count, length: 0)
+        setSelectedRange(end)
+        scrollRangeToVisible(end)
     }
 
     /// Return with ⌘ belongs to the screen (copy, use as the source). A text that is only read would keep it for itself.
@@ -695,7 +698,9 @@ public final class EditorTextView: NSTextView {
     }
 
     override public func shouldChangeText(inRanges ranges: [NSValue], replacementStrings: [String]?) -> Bool {
+        isAsking = true
         let may = super.shouldChangeText(inRanges: ranges, replacementStrings: replacementStrings)
+        isAsking = false
         if may { searchedTextWillChange() }
         return may
     }

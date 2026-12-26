@@ -528,6 +528,8 @@ struct CSVNSTable: NSViewRepresentable {
         scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
+        scroll.contentView.postsBoundsChangedNotifications = true
+        context.coordinator.watch(scroll)
         return scroll
     }
 
@@ -551,6 +553,66 @@ struct CSVNSTable: NSViewRepresentable {
         private var shownOrderID: UUID?
         private var suppressSort = false
         private var menuColumn = 0
+
+        private var watching: [NSObjectProtocol] = []
+        private let more = NSButton()
+
+        /// Columns past the edge fade out there, and an arrow over them leads on. Without that, a table that happens to end
+        /// between two columns looks whole.
+        func watch(_ scroll: NSScrollView) {
+            more.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)
+            more.isBordered = false
+            more.contentTintColor = .secondaryLabelColor
+            more.toolTip = "More columns"
+            more.setAccessibilityLabel("Show more columns")
+            more.target = self
+            more.action = #selector(showMore)
+            more.isHidden = true
+            scroll.addSubview(more)
+            scroll.postsFrameChangedNotifications = true
+            tableView?.postsFrameChangedNotifications = true
+            for (name, object) in [(NSView.boundsDidChangeNotification, scroll.contentView), (NSView.frameDidChangeNotification, scroll), (NSView.frameDidChangeNotification, tableView)] as [(Notification.Name, NSView?)] {
+                watching.append(NotificationCenter.default.addObserver(forName: name, object: object, queue: nil) { [weak self, weak scroll] _ in
+                    MainActor.assumeIsolated { if let self, let scroll { self.fadeEdges(of: scroll) } }
+                })
+            }
+        }
+
+        @objc private func showMore() {
+            guard let tv = tableView, let clip = tv.enclosingScrollView?.contentView else { return }
+            // The first column that is not whole becomes the first one there is.
+            let next = (0..<tv.numberOfColumns).first { tv.rect(ofColumn: $0).maxX > clip.bounds.maxX + 1 } ?? tv.numberOfColumns - 1
+            let x = min(tv.rect(ofColumn: max(next, 0)).minX, tv.frame.width - clip.bounds.width)
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = Motion.animation() == nil ? 0 : Motion.normal
+                clip.animator().setBoundsOrigin(NSPoint(x: max(x, 0), y: clip.bounds.minY))
+            }
+            tv.enclosingScrollView?.reflectScrolledClipView(clip)
+        }
+
+        private func fadeEdges(of scroll: NSScrollView) {
+            guard let tv = tableView, scroll.bounds.width > 0 else { return }
+            let seen = scroll.contentView.bounds, last = tv.numberOfColumns > 0 ? tv.rect(ofColumn: tv.numberOfColumns - 1).maxX : 0
+            let before = seen.minX > 1, after = last - seen.maxX > Space.md
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            defer { CATransaction.commit() }
+            let header = tv.headerView?.superview, side = header?.frame.height ?? Layout.iconButton
+            more.isHidden = !after
+            more.frame = NSRect(x: scroll.bounds.maxX - side, y: header?.frame.minY ?? 0, width: side, height: side)
+            let part = NSNumber(value: Double(min(Space.xxl * 2 / seen.width, 0.4))), rest = NSNumber(value: 1 - part.doubleValue)
+            for clip in [scroll.contentView, header].compactMap({ $0 }) {
+                guard before || after else { clip.layer?.mask = nil; continue }
+                clip.wantsLayer = true
+                let fade = clip.layer?.mask as? CAGradientLayer ?? CAGradientLayer()
+                fade.startPoint = CGPoint(x: 0, y: 0.5)
+                fade.endPoint = CGPoint(x: 1, y: 0.5)
+                fade.colors = [NSColor.clear, .black, .black, .clear].map(\.cgColor)
+                fade.locations = [0, before ? part : 0, after ? rest : 1, 1]
+                fade.frame = clip.bounds
+                clip.layer?.mask = fade
+            }
+        }
 
         static let rowNumberID = NSUserInterfaceItemIdentifier("#")
         func isNumeric(_ c: Int) -> Bool {

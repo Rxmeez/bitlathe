@@ -19,7 +19,7 @@ public struct FakeDataTool: DevTool {
     public static let optionFields: [OptionField] = [
         .text("fields", "Fields", placeholder: "id, fullName, email, city, iban", default: "id, fullName, email, phone, city, country, iban, createdAt:dateTime", help: "With commas between them. Give one a name of its own with name:type, for example created:dateTime.\n\nTypes: " + fieldChoices.map(\.0).joined(separator: ", ")),
         .stepper("count", "Rows", min: 1, max: 10000, default: 10),
-        .segmented("format", "Format", [.init("json", "JSON"), .init("csv", "CSV"), .init("sql", "SQL INSERT"), .init("ndjson", "NDJSON")], default: "json"),
+        .segmented("format", "Format", [.init("json", "JSON"), .init("csv", "CSV"), .init("sql", "SQL INSERT"), .init("ndjson", "NDJSON"), .init("list", "List")], default: "json"),
         .stepper("seed", "Seed", min: 0, max: 999_999, default: 42, help: "Same seed → same data"),
         .text("table", "Table", placeholder: "users", default: "users", visibleWhen: ("format", ["sql"])),
         .picker("locale", "Locale", [.init("en", "English (mixed)"), .init("de", "German"), .init("fr", "French"), .init("es", "Spanish"), .init("jp", "Japanese (romanised)")], default: "en"),
@@ -233,6 +233,10 @@ public struct FakeDataTool: DevTool {
                 }
             }.joined(separator: ", ") + ")" }
             return ToolOutput(text: "INSERT INTO \(table) (\(cols)) VALUES\n" + values.joined(separator: ",\n") + ";", language: .sql, metadata: meta)
+        case "list":
+            // Only what goes with the values: how many there are can be seen.
+            let isChecked = specs.contains { ["iban", "creditCard"].contains($0.1) }
+            return ToolOutput(text: rows.map { $0.map { XMLJSON.scalar($0.value) }.joined(separator: ", ") }.joined(separator: "\n"), metadata: isChecked ? meta.filter { $0.label == "Note" } : [])
         case "ndjson":
             return ToolOutput(text: rows.map { JSONSerializer.string(.object($0), options: .minified) }.joined(separator: "\n"), language: .json, metadata: meta)
         default:

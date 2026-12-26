@@ -84,7 +84,7 @@ Tool IDs are stable and used by the CLI (`bl <id>`), URL scheme and Shortcuts.
 | ssh.fingerprint | ★ SSH key fingerprint | ✅ | |
 | url.parse | URL parser | ✅ | live-rebuilding query table |
 | useragent.parse | ★ User-agent parser | ✅ | |
-| http.reference | ★ HTTP status / header reference | ✅ | |
+| http.reference | ★ HTTP status / header reference | ✅ | ★ whole responses |
 | mime.lookup | ★ MIME type lookup | ✅ | |
 | chmod.calc | ★ chmod calculator | ✅ | |
 | cidr.calc | ★ CIDR / subnet calculator | ✅ | IPv4 + IPv6 |

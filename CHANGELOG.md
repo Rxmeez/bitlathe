@@ -22,7 +22,12 @@ Tool screens that look like the home page, and wrong results put right.
 - **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
 - **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
 - **`03/04/2026` can be two dates.** Your Mac's region decides which comes first, the answer says how the date was read, and the other reading is the next choice (`⌘2`).
+- **HTTP responses are read.** Status with its meaning, headers as rows, and the body in its own format, also from `curl -i`, `-L` and `-v`. Headers alone are rows, and a raw request can be read or turned into cURL.
+- **A regular expression by itself is explained**, with a line for a text to try it on.
+- **Half a token or half a Base64 text** shows what can be read and says where it breaks off.
+- **Emoji have names**, with their code points. Errors of npm, Git, the shell, curl and compilers are named, and the commonest explained.
 - **Find.** `⌘F`, `⌘G` and `⇧⌘G` search the text on screen, in answers, sources, tools, comparisons and pages, however large.
+- **Drop files on the home page.** A text file goes in the box, two are compared side by side, and an image opens in the image converter.
 - **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
 - **VoiceOver says the answer** once you pause: its title and first line, or only that it holds a secret. It also says the row the arrows move to, in `⌘K` and among the choices.
 - **Increase Contrast** gives darker text, and borders to fields and to what is chosen.
@@ -47,7 +52,14 @@ Tool screens that look like the home page, and wrong results put right.
 - **A diff in one column has one line over it**, "Original 8 lines → Changed 9 lines".
 - **Times are written to the millisecond at most**, and without a point when there is nothing after it. The rows of micro- and nanoseconds have the rest.
 - **One field.** What you type on the home page slides to the top and stays the same field. Screens change without lying on top of each other, and Copy tints only what was copied.
-- **The answer comes first.** A title that only repeated your request is gone.
+- **Every answer says what was understood.** "Password, 3 digits" stands small above the value, always in the same place.
+- **Compare with another** opens the comparison at once, with the first text in place and room for the second.
+- **`⌘[` goes back to the text before**, not only to the screen before.
+- **A tool chosen in `⌘K` takes the text in the box along**, when it can read it.
+- **A finished comparison answers to the keyboard:** `Tab` goes to Copy and the layouts, `⌘E` or typing edits the changed text. "Where should this text go?" keeps the keys to itself.
+- **A mistake is shown below the text you are writing** in the formatters, so the line stays where it is.
+- **A wide table shows that it goes on:** its edge fades, and an arrow leads to the next columns.
+- **New ones** (`⌘R`) for dice, random numbers and placeholder text too.
 - **An answer has to match its title.** If the number a tool worked with is not the one in your question, the box says it is not sure.
 - **A condition is not dropped.** Any part of a request that a tool passes over ("only rows where age > 30", "comma separated", "and sum them") is named: the row says "Not done:" with those words before you choose it, and the result keeps the note. A QR code for an address holds only the address.
 - **It says what it can't do.** `is github down` gets "Bitlathe works offline", `translate this into french` "Bitlathe can't translate languages", and other requests that no tool fits "No tool here does that". A hash can't be reversed, so the box offers to check a password against it.
@@ -61,7 +73,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **Settings:** light or dark, the accent colour and "Reduce motion" are in General, beside the themes. "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
-- **`⌘Z` no longer crashes the app** after changing from one screen to another. A text that was replaced as a whole, by Clear or a sample, comes back with it.
+
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **The colours of code.** Built-in types such as `string` and `number` look like every other type, and a raw string or one over several lines is one piece, whatever is in it.
 - **The RegExp Tester's pattern, text and table share their edges**, and matches and groups have the same colours in the text as in the table.

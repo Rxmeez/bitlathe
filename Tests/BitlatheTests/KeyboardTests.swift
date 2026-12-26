@@ -70,6 +70,30 @@ final class KeyboardTests: XCTestCase {
 
     // MARK: Undo
 
+    /// Accents typed with a dead key, Japanese and emoji: what an input method is still composing is no step, and nothing
+    /// is ever cut through the middle of a character.
+    func testUndoKeepsWholeCharacters() {
+        let (view, _) = editor("")
+        func end() -> NSRange { NSRange(location: view.length, length: 0) }
+        view.insertText("caf", replacementRange: end())
+        view.setMarkedText("´", selectedRange: NSRange(location: 1, length: 0), replacementRange: end())
+        view.insertText("é", replacementRange: view.markedRange())
+        XCTAssertEqual(view.string, "café")
+        view.setMarkedText("に", selectedRange: NSRange(location: 1, length: 0), replacementRange: end())
+        view.setMarkedText("にほ", selectedRange: NSRange(location: 2, length: 0), replacementRange: view.markedRange())
+        view.insertText("日本", replacementRange: view.markedRange())
+        view.insertText("👩‍👩‍👧", replacementRange: end())
+        view.insertText("e\u{301}", replacementRange: end())
+        let whole = view.string
+        XCTAssertEqual(whole, "café日本👩‍👩‍👧e\u{301}")
+        var seen: [String] = []
+        while view.undoManager?.canUndo == true, seen.count < 20 { view.undoManager?.undo(); seen.append(view.string) }
+        XCTAssertEqual(seen.last, "")
+        for s in seen { XCTAssertTrue(whole.hasPrefix(s), s); XCTAssertFalse(s.contains("´") || s.contains("に"), s) }
+        while view.undoManager?.canRedo == true { view.undoManager?.redo() }
+        XCTAssertEqual(view.string, whole)
+    }
+
     /// Steps used to go to the window, which outlives its editors: ⌘Z after one had left the screen crashed the app.
     func testEachEditorHasStepsOfItsOwn() {
         let (one, window) = editor("a"), (two, _) = editor("b")

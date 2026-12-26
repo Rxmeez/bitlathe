@@ -559,7 +559,7 @@ extension SmartBox {
             func isOut(_ f: String) -> Bool { s.noFields.contains(f) || f == "fullName" && s.noFields.contains("fullName") }
             fields.removeAll(where: isOut)
             guard !fields.isEmpty else { return nil }
-            var o: OptionValues = ["count": .int(k), "format": .string(s.format ?? "json"), "seed": .int(0)]
+            var o: OptionValues = ["count": .int(k), "format": .string(s.format ?? (fields.count == 1 ? "list" : "json")), "seed": .int(0)]
             if fields != usual { o["fields"] = .string(fields.joined(separator: ", ")) }
             if let l = s.locale { o["locale"] = .string(l) }
             func name(_ f: String) -> String { Self.fieldNames[f] ?? f }

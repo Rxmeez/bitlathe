@@ -70,7 +70,8 @@ struct BitlatheCommands: Commands {
             Button("Source Beside Result") { session?.turnLayout() }
                 .keyboardShortcut("l", modifiers: [.command, .option]).disabled(session?.layout != .convert || atHome)
         }
-        CommandGroup(after: .sidebar) {
+        CommandGroup(replacing: .sidebar) {
+            item(.sidebar)
             item(.inspector)
             Divider()
             item(.zoomIn)
@@ -97,12 +98,7 @@ struct BitlatheCommands: Commands {
 
     /// At home the file goes in the box, which works out what it is.
     private func openFile() {
-        guard let smartBox else { session?.openFile(); return }
-        guard let url = FilePanels.open().first else { return }
-        if let text = try? String(contentsOf: url, encoding: .utf8) {
-            smartBox.paste(text)
-        } else {
-            ToastCenter.shared.show("\(url.lastPathComponent) is not a text file", symbol: "doc.questionmark")
-        }
+        guard smartBox != nil else { session?.openFile(); return }
+        model.openInBox(FilePanels.open(multiple: true))
     }
 }

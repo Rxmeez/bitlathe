@@ -58,8 +58,7 @@ final class AppModel {
     private(set) var toolSuggestion: ClipboardOffer?
 
     // Where the person has been, as in a browser. The screen in front is in neither list.
-    private var backStack: [String] = []
-    private var forwardStack: [String] = []
+    private var trail = Trail()
     private var isTravelling = false
     /// Tools opened with what was in the box: emptying one of those empties the box too, so home is the home page.
     private var openedFromBox: Set<String> = []
@@ -222,6 +221,38 @@ final class AppModel {
         selectedToolID = toolID
     }
 
+    /// A tool chosen by name gets the text in the box along, when it can read it. A request in the box is not a text for it.
+    func openWithBoxText(_ tool: AnyTool) {
+        let text = smartBox.text
+        guard isHome, tool.io.input == .text, !smartBox.isEmpty, smartBox.analysis?.kind != .command else { return open(toolID: tool.id) }
+        let isKnown = smartBox.analysis?.actions.contains { $0.tool.id == tool.id } == true
+        Task {
+            // One that is known but has a mistake goes along too: that is what the tool is wanted for. Waiting ends soon.
+            let canRead = isKnown || tool.io.dualInput || text.utf8.count > 200_000 ? true : await Task.detached { (try? await tool.run(text: text)) != nil }.value
+            guard isHome, smartBox.text == text else { return }
+            if canRead { open(toolID: tool.id, input: text, secondary: tool.io.dualInput ? "" : nil) } else { open(toolID: tool.id) }
+        }
+    }
+
+    /// A file goes in the box, and two are compared. An image has a screen of its own.
+    func openInBox(_ files: [URL]) {
+        guard let first = files.first else { return }
+        let texts = files.prefix(2).map(TextFile.read)
+        if let at = texts.firstIndex(where: { $0?.contains { !$0.isWhitespace } != true }) {
+            if at == 0, let image = registry.tool("image.convert"), NSImage(contentsOf: first) != nil {
+                open(toolID: image.id)
+                return session(for: image).load(urls: [first])
+            }
+            let isEmpty = texts[at] != nil
+            ToastCenter.shared.show("\(files[at].lastPathComponent) is \(isEmpty ? "empty" : "not a text file")", symbol: "doc.questionmark")
+        } else if texts.count == 2, let a = texts[0], let b = texts[1] {
+            open(toolID: "text.diff", input: a, secondary: b)
+        } else if let text = texts[0] {
+            smartBox.paste(text)
+            focusEditor()
+        }
+    }
+
     // MARK: Going back and forward
 
     /// The Home command. Already there, it does what Esc does: an empty box is the home page.
@@ -229,31 +260,42 @@ final class AppModel {
         if isHome { smartBox.clear(); focusEditor() } else { goHome() }
     }
 
-    var canGoBack: Bool { !isHome || backStack.contains(where: isReachable) }
-    var canGoForward: Bool { forwardStack.contains(where: isReachable) }
+    var canGoBack: Bool { !isHome || trail.back.contains(where: isElsewhere) }
+    var canGoForward: Bool { trail.forward.contains(where: isElsewhere) }
 
-    /// The previous screen. A tool that was opened first (from a link, say) still has a way out: home.
+    /// The previous screen, or at home the text before this one. A tool that was opened first (from a link, say) still has a
+    /// way out: home.
     func goBack() {
-        if !travel(from: \.backStack, to: \.forwardStack), !isHome { goHome() }
+        if let place = trail.goBack(from: place(of: selectedToolID), where: isElsewhere) { go(to: place) } else if !isHome { goHome() }
     }
 
-    func goForward() { _ = travel(from: \.forwardStack, to: \.backStack) }
+    func goForward() {
+        if let place = trail.goForward(from: place(of: selectedToolID), where: isElsewhere) { go(to: place) }
+    }
 
-    private func travel(from source: ReferenceWritableKeyPath<AppModel, [String]>, to destination: ReferenceWritableKeyPath<AppModel, [String]>) -> Bool {
-        while let id = self[keyPath: source].popLast() {
-            guard id != selectedToolID, isReachable(id) else { continue }   // a pipeline deleted since
-            if let here = selectedToolID { self[keyPath: destination].append(here) }
-            isTravelling = true
-            selectedToolID = id
-            isTravelling = false
-            return true
+    private func go(to place: Trail.Place) {
+        isTravelling = true
+        defer { isTravelling = false }
+        switch place {
+        case .screen(let id): selectedToolID = id
+        case .text(let text):
+            goHome()
+            smartBox.bringBack(text)
         }
-        return false
     }
 
-    private func isReachable(_ id: String) -> Bool {
-        id == Self.homeID || registry.tool(id) != nil || (id == ClipboardMonitor.sidebarID && settings.clipboardHistoryEnabled)
+    private func place(of id: String?) -> Trail.Place {
+        id == nil || id == Self.homeID ? (smartBox.isEmpty ? .screen(Self.homeID) : .text(smartBox.text)) : .screen(id ?? "")
     }
+
+    private func isElsewhere(_ place: Trail.Place) -> Bool {
+        guard case .screen(let id) = place else { return true }
+        return id != selectedToolID && (id == Self.homeID || registry.tool(id) != nil || (id == ClipboardMonitor.sidebarID && settings.clipboardHistoryEnabled))
+    }
+
+    /// A whole text went from the box: cleared, or another one pasted in its place.
+    func textLeft(_ text: String) { if !isTravelling { trail.left(.text(text)) } }
+    func textUndone(_ text: String) { trail.undid(to: text) }
 
     /// The same answer is on both screens, home and the tool, as we go from one to the other: it stays where it is, and
     /// only the tool's options come or go. This is the tool's session.
@@ -271,9 +313,7 @@ final class AppModel {
         sharedAnswer = answerShared(between: old, and: selectedToolID)
         rememberOutgoingEditors()
         guard !isTravelling, let old else { return }
-        backStack.append(old)
-        if backStack.count > 50 { backStack.removeFirst() }
-        forwardStack = []
+        trail.left(place(of: old))
     }
 
     /// The person emptied the tool in front: there is nothing left to show, so back to the box, ready to type.
@@ -281,22 +321,21 @@ final class AppModel {
         guard selectedToolID == session.tool.id else { return }
         if openedFromBox.remove(session.tool.id) != nil { smartBox.clear() }
         goHome()
-        if session.bringBack != nil { emptied = session }
+        emptied = session
     }
 
     /// ⌘Z on the home page right after a tool was cleared: back to the tool, with what was in it.
     func returnToEmptied() -> Bool {
         guard let session = emptied else { return false }
         emptied = nil
-        guard session.bringBack?() == true else { return false }
+        guard session.undo() else { return false }
         selectedToolID = session.tool.id
         return true
     }
 
     func windowClosed() {
         goHome()
-        backStack = []
-        forwardStack = []
+        trail = Trail()
     }
 
     func refreshUsage() async {

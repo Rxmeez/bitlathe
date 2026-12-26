@@ -21,17 +21,24 @@ extension AppModel {
     /// any window was open. Every window after that starts with an empty box.
     static func forNewWindow() -> AppModel {
         let model = inWindows.contains(shared) ? AppModel() : shared
+        if let text = leftBehind, model.smartBox.isEmpty { model.smartBox.takeUp(text, isShown: open.isEmpty) }
+        leftBehind = nil
         inWindows.add(model)
         return model
     }
+
+    /// What was in the last window that was closed. Kept in memory only.
+    private static var leftBehind: String?
 
     func entered(_ window: NSWindow) {
         self.window = window
         Self.inWindows.add(self)
     }
 
-    /// The window was closed: the next one opens at home, with nowhere to go back to.
+    /// The window was closed: the next one opens at home, with nowhere to go back to. Its text is not lost: with no window
+    /// left the next one has it, and otherwise ⌘Z brings it there.
     func left() {
+        if let text = isHome ? smartBox.text : currentSession?.inputText, text.contains(where: { !$0.isWhitespace }) { Self.leftBehind = text }
         window = nil
         Self.inWindows.remove(self)
         if self === Self.shared { windowClosed() }

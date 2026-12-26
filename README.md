@@ -218,7 +218,7 @@ The Go and Tool menus list the commands that work everywhere. These are the ones
 | `gha.visualize` | GitHub Actions Visualizer | See a workflow as a graph: triggers, jobs in dependency order, runners, matrices and steps |
 | `hex.viewer` | Hex Viewer | Inspect any file or text as a hex dump with offsets, ASCII column and file-type detection |
 | `html.preview` | HTML Preview | Render HTML in a sandboxed, offline web view (JavaScript off by default) |
-| `http.reference` | HTTP Reference | Look up HTTP status codes, headers and methods |
+| `http.reference` | HTTP Reference | Look up HTTP status codes, headers and methods, and read a whole response or its headers |
 | `image.exif` | Image Metadata | EXIF, GPS, TIFF, IPTC and colour profile data from any image, and a copy without it |
 | `jwt.debug` | JWT Debugger | Decode, explain, verify and sign JSON Web Tokens (HS, RS, PS, ES and EdDSA) |
 | `k8s.visualize` | Kubernetes Visualizer | See manifests as a graph: Ingress → Service → workloads → ConfigMaps, Secrets, volumes and accounts |

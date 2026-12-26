@@ -21,7 +21,7 @@ struct DiffToolView: View {
                     case .collecting, .editing: DiffEditors(state: state).transition(.opacity)
                     case .comparing: DiffResultView(state: state).transition(.opacity)
                     }
-                    if let pending = state.pending { DiffPastedCard(state: state, pending: pending).transition(.opacity) }
+                    if let pending = state.pending { DiffPastedCard(state: state, pending: pending).environment(\.tabStops, state.cardStops).transition(.opacity) }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -33,7 +33,10 @@ struct DiffToolView: View {
         .animation(Motion.animation(Motion.fast), value: state.pending)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { state.width = $0 }
         .onAppear { state.adoptSession() }
-        .onDisappear { state.leave() }
+        .onDisappear { state.leave(); state.tabStops.drop(); state.cardStops.drop() }
+        .onChange(of: state.pending) { state.tabStops.drop(); state.cardStops.drop() }
+        .onChange(of: state.mode) { state.tabStops.drop() }
+        .environment(\.tabStops, state.tabStops)
         // Restoring from history replaces every option, including the one that says this screen is showing.
         .onChange(of: state.session.options) { state.adoptSession() }
         .task(id: state.settings) { await compare() }
@@ -88,7 +91,7 @@ private struct DiffEditors: View {
         // One editor for both the empty and the filled side, so typing the first character does not lose the focus.
         return ZStack {
             CodeEditor(text: Binding(get: { state.text(s) }, set: { state.typed(s, $0) }), language: state.report?.syntax?.language ?? .plain, isEditable: true,
-                       annotations: marks(s, text), config: .current, onDrop: { state.load($0, into: $0.count > 1 ? nil : s) }, controller: state.editors[s])
+                       annotations: marks(s, text), config: .current, onDrop: { state.load($0, into: $0.count > 1 ? nil : s) }, controller: state.editors[s], history: s == .original ? state.session.inputHistory : state.session.secondaryHistory)
                 .accessibilityLabel("\(s.title) text")
             if text.isEmpty { DiffEmptySide(state: state, side: s) }
         }

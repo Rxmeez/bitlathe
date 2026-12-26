@@ -10,7 +10,6 @@ final class DiffHistory {
     struct Snapshot { var a: String; var b: String; var nameA: String?; var nameB: String? }
     /// The screen that is showing the session now. A screen on its way out must not take the session's actions with it.
     weak var owner: DiffState?
-    private var steps: [(before: Snapshot, after: Snapshot)] = []
 
     static func of(_ session: ToolSession) -> DiffHistory {
         if let known = session.screenMemory as? DiffHistory { return known }
@@ -19,24 +18,21 @@ final class DiffHistory {
         return new
     }
 
+    /// One step on the session's own trail, where what is typed is too: both texts, and the names of the files they came from.
     static func write(_ s: Snapshot, to session: ToolSession) {
-        session.inputText = s.a
-        session.inputFileName = s.nameA
-        session.secondaryText = s.b
-        if session.option("secondName").stringValue != (s.nameB ?? "") { session.setOption("secondName", .string(s.nameB ?? "")) }
+        session.asOneStep {
+            session.inputText = s.a
+            session.secondaryText = s.b
+            setNames(s.nameA, s.nameB, in: session)
+        }
     }
 
-    func add(_ before: Snapshot, _ after: Snapshot) {
-        steps.append((before, after))
-        if steps.count > 20 { steps.removeFirst() }
-    }
-
-    /// Only undoes while the texts are still what the last whole-text change left; typing has its own undo in the editor.
-    func undo(in session: ToolSession) -> Bool {
-        guard let last = steps.last, last.after.a == session.inputText, last.after.b == session.secondaryText else { return false }
-        steps.removeLast()
-        Self.write(last.before, to: session)
-        return true
+    private static func setNames(_ a: String?, _ b: String?, in session: ToolSession) {
+        let oldA = session.inputFileName, oldB = session.option("secondName").stringValue
+        guard oldA != a || oldB != b ?? "" else { return }
+        session.inputHistory.steps.registerUndo(withTarget: session) { s in MainActor.assumeIsolated { setNames(oldA, oldB, in: s) } }
+        session.inputFileName = a
+        if oldB != b ?? "" { session.setOption("secondName", .string(b ?? "")) }
     }
 }
 
@@ -72,6 +68,11 @@ final class DiffState {
     /// The view that has the focus while a side is empty, set by that side.
     @ObservationIgnored var emptyFocus: [DiffSide: () -> Void] = [:]
     private let history: DiffHistory
+    /// Where Tab goes over a comparison, and in the question about a pasted text.
+    let tabStops = TabStops()
+    let cardStops = TabStops()
+    /// What is typed while the editor it is for is still on its way.
+    @ObservationIgnored private var earlyKeys: [NSEvent]?
 
     static let unifiedKey = "diff.prefersUnified"
     /// Below this, two columns leave too few characters each to read code.
@@ -180,19 +181,21 @@ final class DiffState {
         pending = nil
         guard after.a != before.a || after.b != before.b else { return }
         DiffHistory.write(after, to: session)
-        history.add(before, after)
-        // An empty comparison goes home, and ⌘Z has to work from there too.
-        session.bringBack = { [history, weak session] in session.map { history.undo(in: $0) } ?? false }
         notice = [:]
         currentBlock = nil
         if after.a.isEmpty || after.b.isEmpty { report = nil; isEditing = false }
         if let toast { ToastCenter.shared.show("\(toast). ⌘Z brings it back", symbol: "arrow.uturn.backward.circle.fill") }
     }
 
-    func undo() -> Bool {
-        guard history.undo(in: session) else { return false }
+    func undo() -> Bool { travel(session.undo) }
+    func redo() -> Bool { travel(session.redo) }
+
+    private func travel(_ step: () -> Bool) -> Bool {
+        guard step() else { return false }
         currentBlock = nil
         if nextSide != nil { report = nil }
+        // The side that had the keyboard may have come or gone, or there is a comparison again.
+        if mode == .comparing { canvas.focus() } else if let next = nextSide, !isEditing { focus(next) }
         return true
     }
 
@@ -219,7 +222,8 @@ final class DiffState {
     /// Text typed in one of the editors.
     func typed(_ s: DiffSide, _ text: String) {
         guard text != self.text(s) else { return }
-        isEditing = true
+        // A text that comes back whole is not being written.
+        if !session.inputHistory.isUndoing { isEditing = true }
         notice[s] = nil
         if s == .original { session.inputText = text } else {
             session.secondaryText = text
@@ -272,24 +276,16 @@ final class DiffState {
         if text(side).isEmpty { notice[side] = message } else { ToastCenter.shared.show(message, symbol: "exclamationmark.triangle.fill") }
     }
 
-    /// UTF-8, or UTF-16 with its mark. Anything else with a zero byte in it is not text.
-    static func read(_ url: URL) -> String? {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer { if accessing { url.stopAccessingSecurityScopedResource() } }
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return String(data: data, encoding: .utf16) }
-        if let s = String(data: data, encoding: .utf8) { return s.contains("\0") ? nil : s }
-        return data.contains(0) ? nil : String(data: data, encoding: .windowsCP1252)
-    }
+    static func read(_ url: URL) -> String? { TextFile.read(url) }
 
     // MARK: Editing
 
-    func edit(_ s: DiffSide, line: Int? = nil) {
+    func edit(_ s: DiffSide, line: Int? = nil, then: (() -> Void)? = nil) {
         // Formatted JSON has other line numbers than the text the person pasted, unless it was formatted already.
         let shown = s == .original ? report?.left : report?.right
         let start = shown == text(s) || isJSON == false ? (line ?? canvas.topLine(s)) : 1
         isEditing = true
-        focus(s, line: start)
+        focus(s, line: start, then: then)
     }
 
     func finishEditing() {
@@ -298,14 +294,15 @@ final class DiffState {
     }
 
     /// Puts the caret in a side once its editor is on screen.
-    func focus(_ s: DiffSide, line: Int = 1) {
+    func focus(_ s: DiffSide, line: Int = 1, then: (() -> Void)? = nil) {
         let text = text(s)
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(30))
-            if text.isEmpty, let empty = emptyFocus[s] { return empty() }
-            guard let e = editors[s] else { return }
+            if text.isEmpty, let empty = emptyFocus[s] { then?(); return empty() }
+            guard let e = editors[s] else { then?(); return }
             e.focus()
-            guard line > 1 else { return }
+            defer { then?() }
+            guard line > 1 else { return e.setSelectedRanges([NSRange(location: 0, length: 0)]) }
             e.setSelectedRanges([NSRange(location: min(text.utf16Offset(line: line), text.utf16.count), length: 0)])
             guard let tv = NSApp.keyWindow?.firstResponder as? NSTextView, let lm = tv.layoutManager, let clip = tv.enclosingScrollView?.contentView else { return }
             // In the upper part of the window, where the line was in the comparison.
@@ -350,30 +347,61 @@ final class DiffState {
         let responder = window?.firstResponder as? NSText
         if responder?.isFieldEditor == true { return false }
         let flags = e.modifierFlags.intersection([.command, .option, .shift, .control])
-        // The question about a pasted text: the arrows point at the side it goes to.
-        if pending != nil, flags.isEmpty, let arrow = e.specialKey, arrow == .leftArrow || arrow == .rightArrow {
-            resolvePending(arrow == .leftArrow ? .original : .changed)
-            return true
-        }
+        if earlyKeys != nil { earlyKeys?.append(e); return true }
+        if tabStops.current != nil || cardStops.current != nil { return false }
         let key = e.charactersIgnoringModifiers?.lowercased()
+        if pending != nil { return answerCard(e, flags, key, in: window) }
+        if mode == .comparing, let window, compare(e, flags, in: window) { return true }
         switch (flags, key) {
         case (.command, "v"):
             // In an editor with both sides filled, paste is ordinary editing.
             if mode == .editing, responder != nil { return false }
             paste(); return true
         case (.command, "o"): open(); return true
-        case (.command, "z"): return mode == .editing || (responder != nil && isEditing) ? false : undo()
+        case (.command, "z"): return undo() || nextSide != nil
+        case ([.command, .shift], "z"): return redo() || nextSide != nil
         case (.command, "\u{7f}") where responder == nil:   // the menu's Clear, but with a way back
             guard nextSide == nil || !text(.original).isEmpty || !text(.changed).isEmpty else { return false }
             clearBoth(); return true
+        case (.command, "e") where nextSide == nil:
+            if mode == .editing { finishEditing() } else { edit(.changed) }
+            return true
         case (.option, _) where e.specialKey == .upArrow && mode == .comparing: step(-1); return true
         case (.option, _) where e.specialKey == .downArrow && mode == .comparing: step(1); return true
         case ([], "\u{1b}"):
-            if pending != nil { pending = nil; return true }
             if mode == .editing { finishEditing(); return true }
             return false
         default: return false
         }
+    }
+
+    /// The question about a pasted text has the keyboard to itself: the texts behind it are not to change unseen. The arrows
+    /// point at the side it goes to. What belongs to the window or the app still works.
+    private func answerCard(_ e: NSEvent, _ flags: NSEvent.ModifierFlags, _ key: String?, in window: NSWindow?) -> Bool {
+        switch (flags, key) {
+        case ([], _) where e.specialKey == .leftArrow: resolvePending(.original)
+        case ([], _) where e.specialKey == .rightArrow: resolvePending(.changed)
+        case ([], "\u{1b}"), (.command, "z"): pending = nil
+        case (.command, "v"): paste()
+        case (_, _) where e.keyCode == 48 && flags.subtracting([.shift, .control]).isEmpty:
+            if let window { cardStops.move(flags.contains(.shift) ? -1 : 1, in: window) }
+        case (_, let key?) where flags.contains(.command): return "zaxceofg\u{7f}\r".contains(key)
+        default: break
+        }
+        return true
+    }
+
+    /// Over a finished comparison Tab goes to Copy and the controls, and typing goes on in the changed text.
+    private func compare(_ e: NSEvent, _ flags: NSEvent.ModifierFlags, in window: NSWindow) -> Bool {
+        if e.keyCode == 48, flags.subtracting([.shift, .control]).isEmpty { return tabStops.move(flags.contains(.shift) ? -1 : 1, in: window) }
+        guard flags.subtracting([.shift, .option]).isEmpty, e.specialKey == nil, let c = e.characters?.unicodeScalars.first?.value, c > 32, c != 127, c < 0xF700 else { return false }
+        earlyKeys = [e]
+        edit(.changed) { [self] in
+            let keys = earlyKeys ?? []
+            earlyKeys = nil
+            for key in keys { NSApp.postEvent(key, atStart: false) }
+        }
+        return true
     }
 }
 

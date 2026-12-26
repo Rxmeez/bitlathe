@@ -98,6 +98,13 @@ Editor lines are 1.54 times the type size, with the text centred in the line.
 At most one hairline between two regions, and none where a surface already
 separates them. Line numbers have no divider; they are quieter than the text.
 
+## Titles, Copy and undo
+* An answer always says what it answers. Over a document that is a `title`; over a value or a few facts it is a quiet
+  `.callout` in `subtle`, in the same place.
+* `ToolOutput.isNotice`: an answer that only says there is none. It has no Copy button.
+* The steps of a text live in a `TextHistory` that belongs to the text (`ToolSession.inputHistory`, `SmartBoxModel.history`),
+  not to its editor. Give it to every `CodeEditor` whose text outlives the view.
+
 ## Materials
 Sidebar and toolbar use native vibrancy (`.sidebar`, `.bar`). Palette and Quick
 Panel use `.regularMaterial` and, on macOS 26, `glassEffect`. Content areas

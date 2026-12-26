@@ -245,6 +245,7 @@ public struct CodeEditor: NSViewRepresentable {
                 let wasAtEnd = old.location >= oldLen || abs((p.text as NSString).length - oldLen) > 1
                 tv.isBeingWritten = false
                 tv.searchedTextWillChange()
+                if p.isEditable, !initial { tv.rememberForUndo() }
                 tv.textStorage?.setAttributedString(NSAttributedString(string: p.text, attributes: tv.typingAttributes))
                 held = p.text
                 isPlain = true
@@ -622,6 +623,28 @@ public final class EditorTextView: NSTextView {
     var searchClient: EditorSearchClient?
 
     override public var acceptsFirstResponder: Bool { true }
+
+    /// A text of its own has steps of its own. The window's are shared: steps of an editor that had left the screen stayed
+    /// there, and undoing one of them brought the app down.
+    private let steps = UndoManager()
+    override public var undoManager: UndoManager? { steps }
+
+    /// Before the text is replaced from outside (cleared, a sample, a result put back in): the text view does not see
+    /// that happen, so its own steps would no longer fit the text. This one brings back the text they belong to.
+    func rememberForUndo() {
+        breakUndoCoalescing()
+        let before = string
+        steps.registerUndo(withTarget: self) { tv in MainActor.assumeIsolated { tv.putBack(before) } }
+    }
+
+    /// The other way round is remembered first, for redo; the text view is not to add a step of its own.
+    private func putBack(_ text: String) {
+        rememberForUndo()
+        steps.disableUndoRegistration()
+        insertText(text, replacementRange: NSRange(location: 0, length: length))
+        breakUndoCoalescing()
+        steps.enableUndoRegistration()
+    }
 
     /// Return with ⌘ belongs to the screen (copy, use as the source). A text that is only read would keep it for itself.
     override public func performKeyEquivalent(with event: NSEvent) -> Bool {

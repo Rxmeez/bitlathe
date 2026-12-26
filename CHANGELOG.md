@@ -59,6 +59,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
+- **`⌘Z` no longer crashes the app** after changing from one screen to another. A text that was replaced as a whole, by Clear or a sample, comes back with it.
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **The colours of code.** Built-in types such as `string` and `number` look like every other type, and a raw string or one over several lines is one piece, whatever is in it.
 - **The RegExp Tester's pattern, text and table share their edges**, and matches and groups have the same colours in the text as in the table.

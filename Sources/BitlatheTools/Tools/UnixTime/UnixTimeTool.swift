@@ -90,6 +90,8 @@ public struct UnixTimeTool: DevTool {
         else if minutes < 1440 { said = many((minutes / 60).rounded(.down), "hour") + (minutes.truncatingRemainder(dividingBy: 60) > 0 ? " " + many(minutes.truncatingRemainder(dividingBy: 60), "minute") : "") }
         else if days < 60 { said = days >= 14 && days.truncatingRemainder(dividingBy: 7) == 0 ? many(days / 7, "week") : many(days, "day") }
         else if months < 24 { said = many(months, "month") }
+        // Two years and seven months are neither two years nor three.
+        else if months < 240 { said = many((months / 12).rounded(.down), "year") + (months.truncatingRemainder(dividingBy: 12) > 0 ? " " + many(months.truncatingRemainder(dividingBy: 12), "month") : "") }
         else { said = many((size / 31_556_952).rounded(), "year") }
         return delta < 0 ? said + " ago" : "in " + said
     }

@@ -30,8 +30,8 @@ enum CSVExport {
             let fields = header.indices.map { c -> String in
                 let v = c < row.count ? row[c] : ""
                 let value: String
-                if numeric[c], !v.isEmpty, let d = Double(v.replacingOccurrences(of: ",", with: "")), d.isFinite {
-                    value = d == d.rounded() && abs(d) < 1e15 ? String(Int(d)) : String(d)
+                if numeric[c], let number = JSONNumber.plain(v) {
+                    value = number
                 } else if numeric[c], v.isEmpty {
                     value = "null"
                 } else {
@@ -145,7 +145,11 @@ final class CSVTableModel {
                 let keys: [Double?] = table.rows.indices.map { Double(cell($0).replacingOccurrences(of: ",", with: "")) }
                 idx.sort { a, b in
                     switch (keys[a], keys[b]) {
-                    case let (x?, y?): return x == y ? a < b : (asc ? x < y : x > y)
+                    case let (x?, y?) where x == y:
+                        // Two long ids can be one Double.
+                        let o = JSONNumber.order(cell(a).replacingOccurrences(of: ",", with: ""), cell(b).replacingOccurrences(of: ",", with: "")) ?? .orderedSame
+                        return o == .orderedSame ? a < b : (o == .orderedAscending) == asc
+                    case let (x?, y?): return asc ? x < y : x > y
                     case (nil, nil): return a < b
                     case (nil, _): return false   // empties always last
                     case (_, nil): return true
@@ -359,8 +363,6 @@ private struct StatCard: View {
         }
     }
 
-    func fmt(_ d: Double) -> String { CSVViewerTool.format(d) }
-
     var body: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: Space.sm) {
@@ -388,8 +390,8 @@ private struct StatCard: View {
             VStack(spacing: Space.xxs) {
                 row("Min", stats.min)
                 row("Max", stats.max)
-                row("Mean", stats.mean.map(fmt))
-                row("Sum", stats.sum.map(fmt))
+                row("Mean", stats.mean)
+                row("Sum", stats.sum)
             }
         }
         .padding(Space.md)

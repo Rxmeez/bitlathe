@@ -6,7 +6,6 @@ and versions follow [Semantic Versioning](https://semver.org).
 ## [Unreleased]
 
 ### Added
-- **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
 - **Several answers to one question.** `5 miles in km and metres`, `4pm in tokyo and sydney`, `2 gb in mb and kb`, `#ff8800 in rgb and hsl`, `md5 and sha256 of hello`: each is shown in your order, and Copy takes them all. `180 cm in feet and inches` is one length, 5 ft 10.87 in.
 - **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
 - **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
@@ -14,6 +13,15 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Changed
 - **An answer has to match its title.** If the number a tool worked with is not the one in your question, the box says it is not sure.
+
+## [0.3.0] - 2026-12-25
+
+Tool screens that look like the home page, and wrong results put right.
+
+### Added
+- **Logs and code are recognised.** A log has its levels coloured and shows only its errors, its warnings or what contains a text; code has its language named. Both can be edited where they stand, and have tools of their own: Log Viewer and Code Viewer.
+
+### Changed
 - **A condition is not dropped.** When a tool cannot do part of a request ("but not the header", "except the nested part"), it is only suggested, and the row and the result say "Not done:" with those words. Data you paste is still formatted, with the same note.
 - **Suggestions follow your words.** When the box is not sure, the tools your request speaks of come first, before the ones that work on any text, with or without the on-device model.
 - **Choices stay where they are.** A pick from the model that takes longer than two seconds has its own place above the list (`↑`, `↩`). No row or number moves.
@@ -25,7 +33,15 @@ and versions follow [Semantic Versioning](https://semver.org).
 
 ### Fixed
 - **Two number bases in one question.** `255 in binary and hex` answered 597: the second base was taken for the one the number is written in. Every base you name is now shown, in your order, and Copy takes them all. `255 in base 7` shows base 7.
+- **Dates keep their time.** `2023-11-14 22:13:20` came out as midnight. A date without a zone is read in your own zone, and the result says so. A day that does not exist, such as 30 February, is refused.
+- **The ERB, Blade and other template formatters** keep all of your code. Some of it could be replaced by a made-up tag.
+- **Minifying keeps the meaning.** `.card :hover` became `.card:hover`, `calc(1px + 2px)` lost its spaces, and HTML could join two words.
+- **No more crashes on the largest numbers**, in Number Base, MessagePack and CBOR, and in the box.
 - The Writing Tools button of macOS no longer floats over your text, and over the tool you open next.
+
+### Good to know
+
+- Known and being fixed: Sort JSON Keys rounds very long numbers. Text Diff calls two texts identical when an accented letter is stored in two ways. Argon2id and scrypt hashes may be refused by other programs. cURL to code can leave out file uploads and logins. Converting unusual values between YAML, TOML, XML and JSON can change them.
 
 ## [0.2.0] - 2026-12-25
 
@@ -108,7 +124,8 @@ what you pasted and what you probably want done with it.
 - Bitlathe is not notarised by Apple. The first time you open it, allow it in System Settings › Privacy & Security › Open Anyway. Updates install themselves after that.
 - Everything runs locally. Bitlathe sends nothing anywhere.
 
-[Unreleased]: https://github.com/Rxmeez/bitlathe/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Rxmeez/bitlathe/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Rxmeez/bitlathe/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Rxmeez/bitlathe/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/Rxmeez/bitlathe/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/Rxmeez/bitlathe/releases/tag/v0.1.0

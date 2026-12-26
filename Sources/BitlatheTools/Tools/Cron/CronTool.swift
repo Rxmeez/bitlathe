@@ -134,7 +134,7 @@ public struct CronExpression: Sendable {
         func value(_ s: String) throws -> Int {
             var t = s
             if let idx = names.firstIndex(of: t.uppercased()) { return idx + (isDayOfWeek ? 0 : 1) }
-            if isDayOfWeek, quartzDays, let n = Int(t) { t = String(n - 1) }   // Quartz 1-7 → 0-6
+            if isDayOfWeek, quartzDays, let n = Int(t), n > 0 { t = String(n - 1) }   // Quartz 1-7 → 0-6
             guard let n = Int(t) else { throw ToolError("Invalid \(name) value \"\(s)\"") }
             let v = isDayOfWeek && n == 7 ? 0 : n
             guard v >= min, v <= (isDayOfWeek ? 6 : max) else { throw ToolError("\(name.capitalizedFirst()) \(s) is out of range \(min)–\(isDayOfWeek ? 6 : max)") }
@@ -142,9 +142,9 @@ public struct CronExpression: Sendable {
         }
         for part in upper.split(separator: ",").map(String.init) {
             if isDayOfMonth, part == "L" { f.lastDay = true; continue }
-            if isDayOfMonth, part.hasPrefix("L-"), let n = Int(part.dropFirst(2)) { f.lastDay = true; f.lastDayOffset = n; continue }
+            if isDayOfMonth, part.hasPrefix("L-"), let n = Int(part.dropFirst(2)), (0...30).contains(n) { f.lastDay = true; f.lastDayOffset = n; continue }
             if isDayOfMonth, part == "LW" { f.lastDay = true; f.nearestWeekday = -1; continue }
-            if isDayOfMonth, part.hasSuffix("W"), let n = Int(part.dropLast()) { f.nearestWeekday = n; continue }
+            if isDayOfMonth, part.hasSuffix("W"), let n = Int(part.dropLast()), (1...31).contains(n) { f.nearestWeekday = n; continue }
             if isDayOfWeek, part == "L" { f.values.insert(6); continue }
             if isDayOfWeek, part.hasSuffix("L"), let d = try? value(String(part.dropLast())) { f.lastWeekday = d; continue }
             if isDayOfWeek, part.contains("#") {
@@ -172,7 +172,7 @@ public struct CronExpression: Sendable {
                 hi = part.contains("/") ? (isDayOfWeek ? 6 : max) : lo
             }
             var v = lo
-            while v <= hi { f.values.insert(v); v += step }
+            while v <= hi { f.values.insert(v); v += Swift.min(step, max + 1) }
         }
         if f.values.isEmpty, !f.lastDay, f.nearestWeekday == nil, f.lastWeekday == nil, f.nth == nil { throw ToolError("Empty \(name) field") }
         return f

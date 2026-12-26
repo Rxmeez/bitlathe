@@ -114,6 +114,8 @@ public enum Punycode {
             while true {
                 guard idx < rest.count, let d = value(rest[idx]) else { throw ToolError("Invalid Punycode digit") }
                 idx += 1
+                // As RFC 3492 asks: past what fits there is no code point anyway.
+                guard w <= 0xFFFF_FFFF, i <= 0xFFFF_FFFF else { throw ToolError("Invalid code point in Punycode") }
                 i += d * w
                 let t = k <= bias ? tMin : (k >= bias + tMax ? tMax : k - bias)
                 if d < t { break }
@@ -123,7 +125,7 @@ public enum Punycode {
             bias = adapt(i - oldI, output.count + 1, oldI == 0)
             n += i / (output.count + 1)
             i %= output.count + 1
-            guard let _ = UnicodeScalar(UInt32(n)) else { throw ToolError("Invalid code point in Punycode") }
+            guard n <= 0x10FFFF, UnicodeScalar(UInt32(n)) != nil else { throw ToolError("Invalid code point in Punycode") }
             output.insert(n, at: i)
             i += 1
         }

@@ -52,7 +52,7 @@ public struct ImageMetadataTool: DevTool {
             for (k, label) in keys {
                 if let v = exif[k] {
                     var s = Self.describe(v)
-                    if k == kCGImagePropertyExifExposureTime as String, let d = v as? Double, d < 1, d > 0 { s = "1/\(Int((1 / d).rounded())) s" }
+                    if k == kCGImagePropertyExifExposureTime as String, let d = v as? Double, d < 1, d > 0 { s = "1/\(Int(nearest: (1 / d).rounded())) s" }
                     rows.append(MetaRow(label, s))
                 }
             }
@@ -122,7 +122,7 @@ public struct ImageMetadataTool: DevTool {
 
     static func describe(_ v: Any) -> String {
         switch v {
-        case let d as Double: return d == d.rounded() ? String(Int(d)) : String(format: "%.3g", d)
+        case let d as Double: return d == d.rounded() && abs(d) < 1e15 ? String(Int(d)) : String(format: "%.3g", d)
         case let a as [Any]: return a.map(describe).joined(separator: ", ")
         case let n as NSNumber: return n.stringValue
         default: return String(describing: v)

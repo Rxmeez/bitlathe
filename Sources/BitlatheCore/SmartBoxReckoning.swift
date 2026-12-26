@@ -181,9 +181,9 @@ extension SmartBox {
             // The day beside it, and one well away: a Friday and the Saturday after it have the same next working day.
             return [n == 1 ? 2 : n - 1, (n + 12) % 28 + 1].map { "\(d.1)\(String(format: "%02d", $0))\(d.3)" }
         }
-        if let p = t.wholeMatch(of: /(\d+(?:\.\d+)?)(am|pm|%|st|nd|rd|th)/), let n = Double(p.1) { return n == 1 ? ["2\(p.2 == "st" ? "nd" : p.2)"] : ["\(p.2 == "am" || p.2 == "pm" ? "\(Int(n) == 3 ? 4 : 3)\(p.2)" : p.2 == "%" ? "\(Int(n) + 1)%" : Int(n) == 4 ? "5th" : "4th")"] }
+        if let p = t.wholeMatch(of: /(\d+(?:\.\d+)?)(am|pm|%|st|nd|rd|th)/), let n = Double(p.1) { return n == 1 ? ["2\(p.2 == "st" ? "nd" : p.2)"] : ["\(p.2 == "am" || p.2 == "pm" ? "\(Int(nearest: n) == 3 ? 4 : 3)\(p.2)" : p.2 == "%" ? "\(Int(nearest: n) &+ 1)%" : Int(nearest: n) == 4 ? "5th" : "4th")"] }
         // A cap may hide one more ("100001 uuids"), so a small number is tried as well.
-        if let n = words[i].number { return ["\(n + 1)", n == 2 ? "3" : "2"] }
+        if let n = words[i].number { return ["\(n == .max ? n - 1 : n + 1)", n == 2 ? "3" : "2"] }
         if let n = Double(t), t.contains(".") { return ["\(n + 1)"] }
         if let other = swaps[t] { return [other] }
         if let p = Places.match(words, at: i), p.length == 1 { return ["oslo", "utc"].filter { $0 != t } }

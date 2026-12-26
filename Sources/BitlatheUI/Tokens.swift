@@ -61,6 +61,8 @@ public enum Layout {
     public static let iconButton: CGFloat = 28
     /// The sample beside a colour that is the answer.
     public static let swatch: CGFloat = 56
+    /// The most a QR code, a barcode or an SVG takes, each way.
+    public static let drawing: CGFloat = 280
 }
 
 public enum Motion {

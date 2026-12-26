@@ -419,57 +419,70 @@ public enum FilePanels {
 
 // MARK: - Image view
 
+/// How large a picture is drawn. What was made here or has no pixels (a QR code, an SVG) is looked at, or pointed a
+/// phone at, and past a certain size only pushes the rest away. A photo is as large as there is room for, and never
+/// larger than it is.
+public enum PictureSize {
+    public static func fitted(_ own: CGSize, in room: CGSize, isDrawing: Bool) -> CGSize {
+        let most = isDrawing ? CGSize(width: min(room.width, Layout.drawing), height: min(room.height, Layout.drawing)) : room
+        let fits = min(max(most.width, 1) / max(own.width, 1), max(most.height, 1) / max(own.height, 1))
+        let scale = isDrawing ? fits : min(fits, 1)
+        return CGSize(width: own.width * scale, height: own.height * scale)
+    }
+}
+
 public struct PayloadImageView: View {
     let data: Data
-    @State private var actualSize = false
     let column: CGFloat?
-    /// `column`: what the line under the image lines up with, in the middle.
-    public init(_ data: Data, column: CGFloat? = nil) { self.data = data; self.column = column }
+    let isMade: Bool
+    @State private var actualSize = false
+    /// - `column`: the text above it, in the middle: the picture starts where that does. Without one it is in the middle itself.
+    /// - `isMade`: drawn from what was typed, so its size in pixels is only a setting.
+    public init(_ data: Data, column: CGFloat? = nil, isMade: Bool = false) { self.data = data; self.column = column; self.isMade = isMade }
 
     public var body: some View {
         if let img = NSImage(data: data), let rep = img.representations.first {
-            // A drawing has no pixels of its own, only a size.
-            let px = rep.pixelsWide > 0 ? CGSize(width: rep.pixelsWide, height: rep.pixelsHigh) : CGSize(width: max(img.size.width, 1), height: max(img.size.height, 1))
-            VStack(spacing: 0) {
-                GeometryReader { geo in
-                    let avail = CGSize(width: max(geo.size.width - Space.xl * 2, 1), height: max(geo.size.height - Space.xl * 2, 1))
-                    let fitScale = min(avail.width / px.width, avail.height / px.height)
-                    // Retina: one image pixel per screen point is "actual size" for pixel-exact output like QR codes.
-                    let scale = actualSize ? 1.0 : fitScale
-                    let size = CGSize(width: px.width * scale, height: px.height * scale)
-                    ScrollView([.horizontal, .vertical]) {
-                        Image(nsImage: img)
-                            .resizable()
-                            .interpolation(scale >= 1 ? .none : .high)
-                            .frame(width: size.width, height: size.height)
-                            .background(CheckerboardBackground())
-                            .shadow(color: .black.opacity(0.12), radius: 6, y: 2)
-                            .padding(Space.xl)
-                            .frame(minWidth: geo.size.width, minHeight: geo.size.height)
+            // An SVG has no pixels of its own, only a size.
+            let isVector = rep.pixelsWide <= 0
+            let own = isVector ? CGSize(width: max(img.size.width, 1), height: max(img.size.height, 1)) : CGSize(width: rep.pixelsWide, height: rep.pixelsHigh)
+            GeometryReader { geo in
+                let margin = column.map { max((geo.size.width - $0) / 2, 0) } ?? Space.xl
+                let room = CGSize(width: geo.size.width - margin * 2, height: geo.size.height - Space.sm * 3 - Layout.iconButton)
+                let fitted = PictureSize.fitted(own, in: room, isDrawing: isVector || isMade)
+                VStack(alignment: column == nil ? .center : .leading, spacing: Space.sm) {
+                    if actualSize {
+                        ScrollView([.horizontal, .vertical]) { picture(img, own, isEnlarged: true) }
+                            .frame(maxWidth: min(own.width, room.width), maxHeight: min(own.height, room.height))
+                    } else {
+                        picture(img, fitted, isEnlarged: fitted.width >= own.width)
                     }
-                    .scrollDisabled(!actualSize)
-                }
-                HStack(spacing: Space.sm) {
-                    Text("\(Int(px.width)) × \(Int(px.height)) px")
-                        .lineLimit(1)
-                        .fixedSize()
-                    Spacer(minLength: Space.sm)
-                    Button { actualSize.toggle() } label: {
-                        Image(systemName: actualSize ? "arrow.down.right.and.arrow.up.left" : "1.magnifyingglass")
+                    HStack(spacing: Space.xs) {
+                        Text("\(Int(own.width)) × \(Int(own.height)) px").lineLimit(1).fixedSize()
+                        if fitted != own {
+                            QuietIconButton(actualSize ? "Fit" : "Actual size", symbol: actualSize ? "arrow.down.right.and.arrow.up.left" : "1.magnifyingglass",
+                                            help: actualSize ? "Fit to the window" : "Actual size (one pixel of the image to a point)") { actualSize.toggle() }
+                        }
                     }
-                    .buttonStyle(.borderless)
-                    .help(actualSize ? "Fit to pane" : "Actual size (1 image pixel per point)")
-                    .accessibilityLabel(actualSize ? "Fit to pane" : "Show actual size")
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(Palette.subtle)
+                    .frame(height: Layout.iconButton)
                 }
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(Palette.subtle)
-                .frame(maxWidth: column ?? .infinity)
-                .padding(.horizontal, column == nil ? Space.lg : 0)
-                .padding(.vertical, Space.sm)
+                .padding(.top, Space.sm)
+                .padding(.horizontal, margin)
+                .frame(width: geo.size.width, height: geo.size.height, alignment: column == nil ? .center : .topLeading)
             }
         } else {
             ContentUnavailableView("Unsupported image", systemImage: "photo.badge.exclamationmark")
         }
+    }
+
+    private func picture(_ image: NSImage, _ size: CGSize, isEnlarged: Bool) -> some View {
+        Image(nsImage: image)
+            .resizable()
+            .interpolation(isEnlarged ? .none : .high)
+            .frame(width: size.width, height: size.height)
+            .background(CheckerboardBackground())
+            .overlay(Rectangle().strokeBorder(Palette.edge))
     }
 }
 

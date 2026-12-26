@@ -87,7 +87,7 @@ public struct OutputContent: View {
         case .image:
             if case .image(let data, _) = payload {
                 VStack(spacing: 0) {
-                    PayloadImageView(data, column: column)
+                    PayloadImageView(data, column: column, isMade: ["qr.code", "barcode"].contains(session.tool.id))
                     facts
                 }
             }

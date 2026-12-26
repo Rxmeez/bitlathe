@@ -328,4 +328,30 @@ final class MeaningTests: XCTestCase {
             XCTAssertTrue(out.hasPrefix("SELECT"), out)
         }
     }
+
+    // MARK: PHP
+    // The values are what PHP 8 makes of the same text with json_encode, var_export and unserialize.
+
+    func testPHPArraysAreReadAsPHPReadsThem() async throws {
+        func json(_ php: String) async throws -> String { try await T.text(PHPArrayJSONTool.self, php, ["direction": .string("php2json")]).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.joined() }
+        for (php, want) in [
+            ("array (\n  0 => 'a',\n  1 => \n  array (\n  ),\n)", #"["a",[]]"#), // var_export
+            ("return [\n  'a' => 0x1F, 'b' => 017, 'c' => .5, 'd' => 1_000, 'e' => -5,\n];", #"{"a": 31,"b": 15,"c": 0.5,"d": 1000,"e": -5}"#),
+            (#"["\x41\u{e9}\$x\e" => 'it\'s \n', 5 => 'five', 'six']"#, #"{"AÃ©$x\u001b": "it's \\n","5": "five","6": "six"}"#.replacingOccurrences(of: "Ã©", with: "é")),
+            ("['a' => 1, 'a' => 2, '1' => 'x', 1 => 'y', true => 'z']", #"{"a": 2,"1": "z"}"#),
+            ("['a' => 'b' . 'c' . 1]", #"{"a": "bc1"}"#),
+            ("[1 => 'a', 0 => 'b']", #"{"1": "a","0": "b"}"#),
+        ] { try await AEq(try await json(php), want) }
+        let env = try await T.run(PHPArrayJSONTool.self, "<?php return ['key' => env('APP_KEY', 'x'), 'c' => User::class];")
+        XCTAssertEqual(env.warnings.count, 2, "\(env.warnings)")
+        try await AEq(try await T.text(PHPArrayJSONTool.self, #"{"a\\":"\\n"}"#), #"["# + "\n    'a\\\\' => '\\\\n',\n];")
+    }
+
+    func testPHPSerializeKeepsKeysAndKinds() async throws {
+        try await AEq(try await T.text(PHPSerializeTool.self, #"{"5":1,"05":2,"-0":3,"é":1.5}"#, ["mode": .string("serialize")]), #"a:4:{i:5;i:1;s:2:"05";i:2;s:2:"-0";i:3;s:2:"é";d:1.5;}"#)
+        let out = try await T.run(PHPSerializeTool.self, #"a:3:{i:0;a:1:{i:0;d:1;}i:1;R:2;i:2;E:11:"Suit:Hearts";}"#)
+        XCTAssertEqual(out.text.filter { !$0.isWhitespace }, #"[[1.0],[1.0],"Suit::Hearts"]"#)
+        let e = await T.error(PHPSerializeTool.self, "i:5;i:6;")
+        XCTAssertNotNil(e, "what follows the value is not dropped without a word")
+    }
 }

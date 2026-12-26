@@ -68,6 +68,45 @@ final class KeyboardTests: XCTestCase {
         XCTAssertEqual(view.string, "one\n\ntwo\nthree")
     }
 
+    // MARK: Undo
+
+    /// Steps used to go to the window, which outlives its editors: ⌘Z after one had left the screen crashed the app.
+    func testEachEditorHasStepsOfItsOwn() {
+        let (one, window) = editor("a"), (two, _) = editor("b")
+        type("c", 8, in: one, window)
+        XCTAssertTrue(one.undoManager?.canUndo == true)
+        XCTAssertFalse(two.undoManager?.canUndo == true)
+        XCTAssertFalse(window.undoManager?.canUndo == true, "nothing is left behind in the window")
+    }
+
+    /// A text replaced from outside (Clear, a sample) can be had back, and the steps before it still fit.
+    func testATextReplacedFromOutsideComesBack() {
+        final class Held: ObservableObject { @Published var text = "one" }
+        struct Screen: View { @ObservedObject var held: Held; var body: some View { CodeEditor(text: $held.text, config: .current) } }
+        let held = Held(), window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: Screen(held: held))
+        window.contentView = host
+        func settle() { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05)); host.layoutSubtreeIfNeeded() }
+        func find(_ v: NSView) -> EditorTextView? { (v as? EditorTextView) ?? v.subviews.lazy.compactMap(find).first }
+        settle()
+        guard let view = find(host) else { return XCTFail("no editor") }
+        view.setSelectedRange(NSRange(location: 3, length: 0))
+        view.insertText(" two", replacementRange: view.selectedRange())
+        settle()
+        XCTAssertEqual(held.text, "one two")
+        held.text = ""
+        settle()
+        XCTAssertEqual(view.string, "")
+        view.undoManager?.undo(); settle()
+        XCTAssertEqual(held.text, "one two")
+        view.undoManager?.undo(); settle()
+        XCTAssertEqual(held.text, "one")
+        view.undoManager?.redo(); settle()
+        view.undoManager?.redo(); settle()
+        XCTAssertEqual(held.text, "")
+    }
+
     // MARK: Find
 
     func testFindLooksInTheTextThatIsOnScreen() throws {

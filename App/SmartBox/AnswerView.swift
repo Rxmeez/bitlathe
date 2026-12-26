@@ -164,9 +164,6 @@ private struct DocumentView: View {
             }
         }
             .overlay(alignment: .top) { if case .text? = session.currentOutputPayload, ResultViewRegistry.builder(for: session.tool.id) == nil { CopiedText(text: session.outputText, config: config, isWide: isWide) } }
-            // The text view keeps 5 points of its own to the left of the text; a column lines up without them.
-            .padding(.leading, isWide || ResultViewRegistry.builder(for: session.tool.id) != nil ? 0 : -5)
-            .padding(.horizontal, isWide && ResultViewRegistry.keepsMargins(session.tool.id) ? Space.xl : 0)
         if hasFacts {
             // Facts this answer cannot do without, and a text in the column it was asked in, stay in that column.
             TextWithFacts(output.metadata, copy: model.copyValue) { content }.padding(.horizontal, isWide ? 0 : -Space.xl)
@@ -255,7 +252,7 @@ private struct OpenToolInvitation: View {
                 if action.awaitsTwoTexts {
                     HStack(spacing: Space.sm) {
                         Keycap("⌘V")
-                        Text("Paste the first text").font(.callout).foregroundStyle(Palette.secondary)
+                        Text("Paste the first text").font(.callout).foregroundStyle(Palette.subtle)
                     }
                     .padding(.leading, Space.md)
                     .accessibilityElement(children: .combine)

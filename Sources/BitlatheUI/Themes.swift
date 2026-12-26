@@ -132,6 +132,7 @@ struct ResolvedSide: Sendable {
 
     /// A field is this much text colour over whatever it lies on.
     static func field(dark: Bool) -> Double { dark ? 0.07 : 0.045 }
+    static func inUse(dark: Bool) -> Double { dark ? 0.12 : 0.09 }
     /// The strongest tint of a status colour or the accent that text in it stands on.
     static let tint = 0.14
 
@@ -142,9 +143,9 @@ struct ResolvedSide: Sendable {
         chosen = dark ? s.page.mixed(with: s.text, 0.2) : s.page.mixed(with: 0xFFFFFF, 0.75)
         let bases = [s.page, s.chrome, paneTitle]
         // Fields are tints of the text, so that comes first.
-        let text = s.text.readable(on: bases + bases.map { $0.mixed(with: s.text, field) } + [s.page, s.chrome].map { $0.mixed(with: s.accent, Self.tint) } + [chosen], contrast ? 10 : goal)
+        let text = s.text.readable(on: bases + bases.map { $0.mixed(with: s.text, field) } + [s.page, s.chrome].map { $0.mixed(with: s.accent, Self.tint) } + [chosen, s.page.mixed(with: s.text, Self.inUse(dark: dark))], contrast ? 10 : goal)
         self.text = text
-        let surfaces = bases + bases.map { $0.mixed(with: text, field) }
+        let surfaces = bases + bases.map { $0.mixed(with: text, field) } + [s.page.mixed(with: text, Self.inUse(dark: dark))]
         /// Also on a tint of itself, as in a warning's strip.
         func ink(_ c: UInt32) -> UInt32 { c.readable(on: surfaces, goal, tinting: [s.page, s.chrome]) }
 
@@ -276,7 +277,7 @@ extension Theme {
 public struct ThemeColors {
     public let text, secondary, subtle, placeholder: Color
     public let success, warning, danger: Color
-    public let chosen, raised, separator, chrome, paneTitle, edge, contrastEdge, shadow: Color
+    public let chosen, raised, field, inUse, separator, chrome, paneTitle, edge, contrastEdge, shadow: Color
     /// Nil where the person's own accent colour is to be used.
     let themeAccent: Color?
     public let onAccent: Color
@@ -293,7 +294,7 @@ public struct ThemeColors {
         typealias S = StandardPalette
         text = .primary; secondary = .secondary; subtle = S.subtle; placeholder = S.placeholder
         success = S.success; warning = S.warning; danger = S.danger
-        chosen = S.chosen; raised = S.raised; separator = S.separator; chrome = S.chrome; paneTitle = S.paneTitle
+        chosen = S.chosen; raised = S.raised; field = S.field; inUse = S.inUse; separator = S.separator; chrome = S.chrome; paneTitle = S.paneTitle
         edge = S.edge; contrastEdge = S.contrastEdge; shadow = S.shadow
         themeAccent = nil; onAccent = .white; shade = .black; page = nil
         hues = [.red: .red, .orange: .orange, .yellow: .yellow, .green: .green, .teal: .teal, .blue: .blue, .indigo: .indigo, .purple: .purple,
@@ -319,7 +320,8 @@ public struct ThemeColors {
         text = color { $0.text }; secondary = color { $0.secondary }; subtle = color { $0.subtle }; placeholder = color { $0.placeholder }
         success = color { $0.success }; warning = color { $0.warning }; danger = color { $0.danger }
         chosen = color { $0.chosen }; chrome = color { $0.chrome }; paneTitle = color { $0.paneTitle }
-        raised = tint { dark, _ in ResolvedSide.field(dark: dark) }
+        raised = tint { dark, _ in ResolvedSide.field(dark: dark) }; field = raised
+        inUse = tint { dark, _ in ResolvedSide.inUse(dark: dark) }
         separator = tint { _, contrast in contrast ? 0.5 : 0.15 }
         edge = tint { _, contrast in contrast ? 0.6 : 0.12 }
         contrastEdge = tint { _, contrast in contrast ? 0.6 : 0 }
@@ -370,7 +372,14 @@ public enum Palette {
     public static var danger: Color { shown.danger }
     /// The chosen part of a control with several. With Increase Contrast it has a border too.
     public static var chosen: Color { shown.chosen }
-    /// A field, or a quiet button: a tint of what it lies on.
+    /// What was put in stands on this, with a line round it: see `fieldSurface`.
+    public static var field: Color { shown.field }
+    /// The one in use, in a row of words with nothing else drawn behind them.
+    public static var inUse: Color { shown.inUse }
+    /// What a pattern found, and the groups inside it: the same in the text and in the table of matches.
+    public static var matchMark: NSColor { shown.mark(.match) }
+    public static var groupMark: NSColor { shown.mark(.group) }
+    /// A menu of choices, or a quiet button: a tint of what it lies on.
     public static var raised: Color { shown.raised }
     public static var separator: Color { shown.separator }
     /// Solid chrome for header, option bar and status strip (no translucency over content).

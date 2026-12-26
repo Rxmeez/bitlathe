@@ -98,7 +98,7 @@ struct RegexView: View {
         .padding(.leading, Space.lg)
         .padding(.trailing, Space.sm)
         .frame(height: Layout.fieldHeight)
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .fieldSurface()
         .overlay(alignment: .bottom) {
             if let error = shownError {
                 ErrorNote(error: error, session: session)
@@ -211,10 +211,10 @@ struct RegexView: View {
                             ForEach(r.matches.prefix(500)) { m in
                                 GridRow {
                                     Text("\(m.index + 1)").foregroundStyle(Palette.subtle)
-                                    cell(m.text, color: Palette.hue(.yellow))
+                                    cell(m.text, mark: Palette.matchMark)
                                     Text("\(m.range.lowerBound)–\(m.range.upperBound)").foregroundStyle(Palette.subtle)
                                     ForEach(0..<groupCount, id: \.self) { i in
-                                        if i < m.groups.count, let t = m.groups[i].text { cell(t, color: Palette.hue(.green)) }
+                                        if i < m.groups.count, let t = m.groups[i].text { cell(t, mark: Palette.groupMark) }
                                         else { Text("none").foregroundStyle(Palette.subtle) }
                                     }
                                     Button { Clipboard.copy(m.text) } label: { Image(systemName: "doc.on.doc") }
@@ -246,11 +246,11 @@ struct RegexView: View {
         Text(s).font(.callout).foregroundStyle(Palette.subtle)
     }
 
-    private func cell(_ s: String, color: Color) -> some View {
+    private func cell(_ s: String, mark: NSColor) -> some View {
         Text(s.isEmpty ? "(empty)" : s)
             .textSelection(.enabled)
             .padding(.horizontal, Space.xs)
-            .background(color.opacity(0.22), in: RoundedRectangle(cornerRadius: Space.xs))
+            .background(Color(nsColor: mark), in: RoundedRectangle(cornerRadius: Space.xs))
     }
 
     private var replaceTab: some View {

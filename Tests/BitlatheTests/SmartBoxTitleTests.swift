@@ -15,7 +15,7 @@ final class SmartBoxTitleTests: XCTestCase {
 
     func testTitlesThatSayMoreThanTheRequestStay() {
         for (request, title) in [
-            ("2 uuids", "2 UUIDs, version 4"), ("tokyo", "Time in Tokyo"), ("roll 2d6", "2 dice"), ("now", "Current time"), ("chmod 755", "File permissions"),
+            ("2 uuids", "2 UUIDs, version 4"), ("tokyo", "Time in Tokyo"), ("roll 2d6", "2 dice"), ("now", "Current time"), ("chmod 755", "Permissions"),
             ("10 km in miles", "10 miles in km"), ("3+4*2", "3 + 4 − 2"), ("15% of 240", "15% of 2400"), ("240", ""), ("", "Text details"),
         ] { XCTAssertFalse(SmartBox.repeats(title: title, request: request), "\(title) for \(request)") }
     }

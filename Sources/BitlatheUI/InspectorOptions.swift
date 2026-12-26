@@ -80,7 +80,7 @@ struct OptionsColumn: View {
             list
             ScrollView { list }.scrollBounceBehavior(.basedOnSize)
         }
-        .background(Palette.raised, in: RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
+        .fieldSurface()
         .clipShape(RoundedRectangle(cornerRadius: Radius.large, style: .continuous))
         .contrastEdge(Radius.large)
         .frame(maxHeight: .infinity, alignment: .top)
@@ -114,6 +114,10 @@ private struct OptionRow: View {
     let field: OptionField
     @Bindable var session: ToolSession
     @FocusState private var hasFocus: Bool
+    @State private var showsHelp = false
+
+    /// A sentence fits under its field. A list to look things up in opens from a question mark.
+    private func isLong(_ help: String) -> Bool { help.count > 120 }
 
     var body: some View {
         let value = session.binding(field.key)
@@ -154,7 +158,7 @@ private struct OptionRow: View {
             }
         }
         .font(.callout)
-        .help(field.help ?? field.label)
+        .help(field.help.flatMap { isLong($0) ? nil : $0 } ?? field.label)
     }
 
     private func beside<C: View>(width: CGFloat? = Layout.optionControl, @ViewBuilder _ control: () -> C) -> some View {
@@ -168,9 +172,18 @@ private struct OptionRow: View {
     /// Text needs the whole width.
     private func below<C: View>(@ViewBuilder _ control: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Text(field.label)
+            HStack(spacing: Space.xs) {
+                Text(field.label)
+                if let help = field.help, isLong(help) {
+                    QuietIconButton("About \(field.label.lowercased())", symbol: "questionmark.circle") { showsHelp = true }
+                        .popover(isPresented: $showsHelp, arrowEdge: .trailing) {
+                            Text(help).font(.callout).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                .padding(Space.lg).frame(width: Layout.inspectorIdeal)
+                        }
+                }
+            }
             control().labelsHidden()
-            if let help = field.help { Text(help).font(.caption).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true) }
+            if let help = field.help, !isLong(help) { Text(help).font(.caption).foregroundStyle(Palette.subtle).fixedSize(horizontal: false, vertical: true) }
         }
         .padding(.vertical, Space.sm)
         .frame(maxWidth: .infinity, alignment: .leading)

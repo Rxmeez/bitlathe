@@ -8,8 +8,9 @@ The one thing a screen has to get across: what went in, and what came out. The
 home page and the tools do it in the same way.
 
 * While there is nothing to work on, the **source** is what the screen is for: a
-  field on a quiet tone (`Palette.raised`), with what to paste and something to
-  try.
+  field on a quiet tone with a hairline round it (`fieldSurface`), with what to
+  paste and something to try. It is the same at home, over an answer and in a
+  tool, with Clear at its end once there is something in it.
 * Once there is a **result** it has the room. The source folds to one line on
   top, and a click or ⌘E opens it. The result has a name in large type, **Copy**
   at the end of the same line, and nothing drawn round it.
@@ -17,6 +18,10 @@ home page and the tools do it in the same way.
   works both ways, a quiet button beside the name turns it round.
 * Both sides are called what they are ("YAML", "Base64", "Every hash"), from
   the tool and its options. `PaneLabels` is the only place that decides.
+* A result has the same title in a tool as at home: `SmartBox.headline` is the
+  one table ("Date and time", "Permissions"), and `PaneLabels.title` asks it.
+* The large value answers and never repeats the question: `755` leads with
+  `rwxr-xr-x`, a hex colour with `rgb()`. `SmartBox.picks` decides for both.
 
 One control per screen is filled with the accent: Copy. In an empty tool, where
 there is nothing to copy, it is Paste.
@@ -52,8 +57,14 @@ Editor lines are 1.54 times the type size, with the text centred in the line.
   / `#5B93FF` (dark).
 * Semantic: `success` green, `warning` orange, `danger` red, always paired with
   an icon or text, never colour-only signals.
-* A screen has one background, the theme's own (`Surface.plain`), and one
-  tone on it, `raised`, for the source field, menus of choices and chips.
+* A screen has one background, the theme's own (`Surface.plain`), and two
+  tones on it: `field` for what was put in and `raised` for menus of choices.
+  `inUse` is behind the one that is on screen, in a row of words. Over the
+  original of a document none of them is.
+* What a pattern matched and its groups have one colour each (`matchMark`,
+  `groupMark`), in the text and in the table.
+* In code every type has the colour of types, built in or not, and a string is
+  one piece however it is written (raw, or over several lines).
 * `edge` is for hairlines, and round anything you can type in.
 * Greys for text are `subtle` (labels, counts, row numbers) and `placeholder`
   (what an empty field asks for, drawn with `.placeholder(_:isShown:)`, as macOS
@@ -154,7 +165,9 @@ The page is as wide as the home page (`PageColumn`): a column in the middle, or
 the whole window for long texts, tables and drawings. Two parts side by side (a
 text and its facts, options and their result) stay together in the middle, at
 most `Layout.pairWidth` wide. Everything starts at the edge of the source field:
-the title, the options, lines and numbers of a table, the line under an image.
+the title, the options, lines and numbers of a table, an image and the line under
+it. A QR code, a barcode or an SVG takes `Layout.drawing` (280) at most, and a
+photo is never drawn larger than it is (`PictureSize`).
 A tool with a view of its
 own gives `ToolPage` its result, its extra controls and a `ToolPageStyle`.
 
@@ -173,8 +186,10 @@ tone, no bezel, and a 2 pt ring (`controlRing`) round the one with the keyboard.
 ## Text Diff
 The same 56 pt title line and margins as a tool, with what changed as the title.
 The map of changes on the right shows only when the texts do not fit the window.
+One column of text has one line over it: "Original 8 lines → Changed 9 lines".
 
 ## Components (BitlatheUI)
+* A menu shows a key as macOS does (`.keyboardShortcut`), never in brackets.
 * `QuietIconButton`, `QuietMenu`, `QuietButtonStyle`: secondary actions, without
   a box until the pointer is over them.
 * `ChoiceMenu`: one of several, on a quiet tone. Not the system's pop-up button,

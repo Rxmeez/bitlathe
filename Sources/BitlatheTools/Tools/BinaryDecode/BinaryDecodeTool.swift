@@ -254,7 +254,7 @@ enum MessagePack {
             }
             // Past what a calendar can name, the number itself is all there is to say.
             guard (-62_135_596_800...253_402_300_799).contains(seconds), nanos < 1_000_000_000 else { return .object([(key: "$timestamp", value: .object([(key: "seconds", value: .number(String(seconds))), (key: "nanoseconds", value: .number(String(nanos)))]))]) }
-            return .object([(key: "$timestamp", value: .string(UnixTimeTool.iso(.init(seconds: seconds, nanos: Int(nanos)), .gmt, least: 0)))])
+            return .object([(key: "$timestamp", value: .string(UnixTimeTool.iso(.init(seconds: seconds, nanos: Int(nanos)), .gmt, isWhole: true)))])
         }
         return .object([(key: "$ext", value: .number(Int(type))), (key: "data", value: .string(Data(payload).hexString))])
     }
@@ -417,7 +417,7 @@ enum CBOR {
             guard case .number(let s) = inner, let t = try? UnixTimeTool.read(s, unit: "s", zone: .gmt), (-62_135_596_800...253_402_300_799).contains(t.instant.seconds) else {
                 return .object([(key: "$date", value: inner)])
             }
-            return .object([(key: "$date", value: .string(UnixTimeTool.iso(t.instant, .gmt, least: 0)))])
+            return .object([(key: "$date", value: .string(UnixTimeTool.iso(t.instant, .gmt, isWhole: true)))])
         case 2, 3:
             guard case .object(let o) = inner, o.count == 1, o[0].key == "$bytes", let hex = o[0].value.stringValue, let bytes = Data(hex: hex) ?? (hex.isEmpty ? Data() : nil) else { return inner }
             // A negative one is counted from -1, as short ones are.

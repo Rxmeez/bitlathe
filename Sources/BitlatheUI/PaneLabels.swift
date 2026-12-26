@@ -1,12 +1,14 @@
 import Foundation
 import BitlatheCore
 
-/// What a tool's two sides are called: "YAML" to "JSON", "Text" to "SHA-256", "Token" to "Decoded". One place, so the
-/// tool screen, its copy button and VoiceOver all say the same thing. When nothing better is known the sides are
+/// What a tool's two sides are called: "YAML" to "JSON", "Text" to "SHA-256". One place, so the tool screen, its copy
+/// button and VoiceOver all say the same thing. When nothing better is known the sides are
 /// "Source" and "Result".
 public struct PaneLabels: Equatable, Sendable {
     public var source: String
     public var result: String
+    /// What the screen calls the result, in the words of the home page: "Decoded Base64" where the side is just "Text".
+    public var title: String
     /// The option changes that turn the conversion round, for tools that work both ways. Empty when putting the
     /// result back in is all it takes (the direction is worked out from the text). Nil for one-way tools.
     public var reversal: OptionValues?
@@ -14,6 +16,7 @@ public struct PaneLabels: Equatable, Sendable {
     public init(source: String, result: String, reversal: OptionValues? = nil) {
         self.source = source
         self.result = result
+        title = result
         self.reversal = reversal
     }
 
@@ -34,6 +37,7 @@ public struct PaneLabels: Equatable, Sendable {
     public init(tool: AnyTool, options: OptionValues, input: String = "", output: ToolOutput? = nil) {
         let context = Context(tool: tool, options: options, input: input, output: output)
         self = context.formatter ?? context.direction ?? context.special ?? context.twoWay ?? context.fallback
+        title = context.title(for: self)
     }
 }
 
@@ -51,6 +55,23 @@ private struct Context {
         switch field.kind { case .segmented(let c), .picker(let c): return c; default: return [] }
     }
     private func label(_ key: String) -> String { choices(key).first { $0.value == value(key) }?.label ?? "" }
+
+    // MARK: Titles
+
+    /// The home page's name for this result. There is one table of them, `SmartBox.headline`.
+    private var home: String {
+        var filled = Dictionary(uniqueKeysWithValues: tool.optionFields.map { ($0.key, $0.defaultValue) })
+        filled.merge(options) { _, new in new }
+        return SmartBox.headline(tool, options: filled) ?? "Result"
+    }
+
+    func title(for labels: PaneLabels) -> String {
+        if tool.id == "text.lines" { return home == "Result" ? labels.result : home }
+        // Nothing has gone in, so there is no saying which way it went.
+        guard labels.reversal != nil, labels.result != "Result" else { return labels.result }
+        if tool.category == .convert || ["php.serialize", "binary.decode"].contains(tool.id) { return SmartBox.converted(to: labels.result) }
+        return home == "Result" ? labels.result : home
+    }
 
     // MARK: Formatters
 
@@ -150,40 +171,40 @@ private struct Context {
         case "svg.optimize": return pair("SVG", "Optimised SVG")
         case "text.case": return pair("Text", value("target") == "all" ? "Every case" : label("target"))
         case "math.calc": return pair("Sum", "Answer")
-        case "number.base": return pair("Number", "Every base")
-        case "convert.bytesize": return pair("Size", "Every unit")
-        case "convert.units": return pair("Measurement", "Every unit")
+        case "number.base": return pair("Number", home)
+        case "convert.bytesize": return pair("Size", home)
+        case "convert.units": return pair("Measurement", home)
         case "csv.viewer": return pair("CSV", "Table")
         case "data.pick": return pair("Data", ["keys": "Names", "values": "Values"][value("show")] ?? "Picked rows")
         case "log.view": return pair("Log text", ["errors": "Errors", "warnings": "Warnings"][value("level")] ?? "Log")
         case "code.view": return pair("Code", output?.metadata.first.map { $0.value == "Not recognised" ? "Coloured code" : Detect.codeName(language: $0.value) } ?? "Coloured code")
         case "base64.image": return output?.payload.kindName.hasPrefix("image") == true ? pair("Base64", "Image") : pair("Image", ["datauri": "Data URI", "raw": "Base64", "img": "HTML image", "css": "CSS"][value("output")] ?? "Base64")
-        case "time.unix": return pair("Time", "Every format")
-        case "cron.parse": return pair("Cron expression", "Next runs")
+        case "time.unix": return pair("Time", home)
+        case "cron.parse": return pair("Cron expression", home)
         case "gha.visualize": return pair("Workflow", "Diagram")
-        case "k8s.visualize": return pair("Manifests", "Diagram")
-        case "url.parse": return pair("URL", "Parts")
-        case "useragent.parse": return pair("User agent", "Details")
+        case "k8s.visualize": return pair("Manifests", home)
+        case "url.parse": return pair("URL", home)
+        case "useragent.parse": return pair("User agent", home)
         case "http.reference": return pair("Look up", "Matches")
-        case "mime.lookup": return pair("Type or extension", "MIME type")
-        case "chmod.calc": return pair("Permissions", "Mode")
-        case "cidr.calc": return pair("Address block", "Subnet")
+        case "mime.lookup": return pair("Type or extension", home)
+        case "chmod.calc": return pair("Mode", home)
+        case "cidr.calc": return pair("Address block", home)
         case "semver.compare": return mode == "range" ? pair("Versions", "In range") : pair("Versions", "Sorted versions")
-        case "env.inspect": return pair(".env", ["json": "JSON", "values": "Names and values", "docker": "Docker flags", "compose": "Compose", "shell": "Shell exports", "k8s": "Kubernetes Secret", "k8sconfig": "Kubernetes ConfigMap"][value("output")] ?? label("output"))
-        case "jwt.debug": return mode == "sign" ? PaneLabels(source: "Claims", result: "Signed token") : pair("Token", "Decoded")
-        case "cert.x509": return pair("Certificate", "Decoded")
-        case "ssh.fingerprint": return pair("Public key", "Fingerprint")
+        case "env.inspect": return pair(".env", ["json": home, "values": home, "docker": "Docker flags", "compose": "Compose", "shell": "Shell exports", "k8s": "Kubernetes Secret", "k8sconfig": "Kubernetes ConfigMap"][value("output")] ?? label("output"))
+        case "jwt.debug": return mode == "sign" ? PaneLabels(source: "Claims", result: "Signed token") : pair("Token", home)
+        case "cert.x509": return pair("PEM certificate", home)
+        case "ssh.fingerprint": return pair("Public key", home)
         case "regex.test": return pair("Test text", "Matches")
-        case "string.inspect": return pair("Text", ["chars": "Characters", "issues": "Issues"][value("view")] ?? "Details")
-        case "color.convert": return pair("Colour", "Every format")
-        case "html.preview": return pair("HTML", "Preview")
+        case "string.inspect": return pair("Text", ["chars": "Characters", "issues": "Issues"][value("view")] ?? home)
+        case "color.convert": return pair("Colour code", home)
+        case "html.preview": return pair("HTML", home)
         case "markdown.preview": return pair("Markdown", "Rendered Markdown")
         case "hex.viewer": return pair("File or text", "Bytes")
         case "file.checksum": return pair("File", "Checksums")
         case "image.exif": return pair("Image", value("output") == "strip" ? "Image without metadata" : "Metadata")
         case "text.diff": return pair("Original", "Changed")
         case "id.generate":
-            if mode == "decode" { return pair("ID", "Details") }
+            if mode == "decode" { return pair("ID", home) }
             return pair("Options", label("kind").components(separatedBy: " (")[0])
         case "hash.generate":
             let name = value("algorithm") == "all" ? "Every hash" : label("algorithm")
@@ -199,7 +220,7 @@ private struct Context {
         case "oauth.pkce": return pair("Verifier", "PKCE values")
         case "qr.code": return mode == "read" ? pair("QR image", "Contents") : pair("Text", "QR code")
         case "barcode": return mode == "read" ? pair("Barcode image", "Contents") : pair("Text", "\(label("symbology")) barcode")
-        case "image.placeholder": return pair("Size", "Image")
+        case "image.placeholder": return pair("Size", home)
         case "icon.set": return pair("Image", "Icon set")
         case "gitignore.build": return pair("Templates", ".gitignore")
         case "image.convert": return pair("Image", value("format") == "same" ? "Converted image" : "\(label("format")) image")

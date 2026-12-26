@@ -33,7 +33,7 @@ struct PipelineEditorView: View {
             }
             .background(Palette.chrome)
         }
-        .background(Palette.editorBackground)
+        .background(Surface.plain.color)
         .confirmationDialog("Delete “\(editor.saved.name)”?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Pipeline", role: .destructive) { model.pipelines.delete(editor) }
         } message: { Text("This removes the saved pipeline and its entry in the palette and CLI. It cannot be undone.") }
@@ -177,7 +177,7 @@ struct PipelineEditorView: View {
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Space.sm, content: content)
             .padding(Space.md)
-            .background(Palette.editorBackground, in: RoundedRectangle(cornerRadius: Radius.medium))
+            .background(Surface.plain.color, in: RoundedRectangle(cornerRadius: Radius.medium))
             .overlay(RoundedRectangle(cornerRadius: Radius.medium).strokeBorder(Palette.separator, lineWidth: PipelineMetrics.borderWidth))
     }
 }

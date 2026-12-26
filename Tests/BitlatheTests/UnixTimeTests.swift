@@ -73,7 +73,7 @@ final class UnixTimeTests: XCTestCase {
     func testRowsForKnownInstant() async throws {
         let out = try await TT.run("time.unix", "1700000000", ["timeZone": .string("UTC")])
         XCTAssertEqual(TT.meta(out, "Interpreted as"), "Unix seconds")
-        XCTAssertEqual(TT.meta(out, "ISO 8601 (UTC)"), "2023-11-14T22:13:20.000Z")
+        XCTAssertEqual(TT.meta(out, "ISO 8601 (UTC)"), "2023-11-14T22:13:20Z")
         XCTAssertEqual(TT.meta(out, "RFC 2822"), "Tue, 14 Nov 2023 22:13:20 +0000")
         XCTAssertEqual(TT.meta(out, "Unix seconds"), "1700000000")
         XCTAssertEqual(TT.meta(out, "Unix milliseconds"), "1700000000000")
@@ -90,7 +90,7 @@ final class UnixTimeTests: XCTestCase {
 
     func testTimeZonesAndCities() async throws {
         let ny = try await TT.run("time.unix", "1700000000", ["timeZone": .string("America/New_York")])
-        XCTAssertEqual(TT.meta(ny, "ISO 8601 (local)"), "2023-11-14T17:13:20.000-05:00")
+        XCTAssertEqual(TT.meta(ny, "ISO 8601 (local)"), "2023-11-14T17:13:20-05:00")
         XCTAssertEqual(TT.meta(ny, "UTC offset"), "UTC-05:00")
         let summer = try await TT.run("time.unix", "1720000000", ["timeZone": .string("Europe/Berlin")])   // 2024-07-03T09:46:40Z
         XCTAssertEqual(TT.meta(summer, "UTC offset"), "UTC+02:00 (DST)")
@@ -178,7 +178,7 @@ final class UnixTimeTests: XCTestCase {
         let out = try await TT.run("time.unix", "1700000000123456789", ["timeZone": .string("UTC")])
         XCTAssertEqual(TT.meta(out, "Unix nanoseconds"), "1700000000123456789")
         XCTAssertEqual(TT.meta(out, "Unix microseconds"), "1700000000123456")
-        XCTAssertEqual(TT.meta(out, "ISO 8601 (UTC)"), "2023-11-14T22:13:20.123456789Z")
+        XCTAssertEqual(TT.meta(out, "ISO 8601 (UTC)"), "2023-11-14T22:13:20.123Z", "to the millisecond; the nanoseconds have a row of their own")
         let ms = try await TT.run("time.unix", "1700000000123", ["timeZone": .string("Asia/Tokyo")])
         XCTAssertEqual(TT.facet(ms, "ISO 8601"), "2023-11-15T07:13:20.123+09:00")
         let before = try await TT.run("time.unix", "-1.5", ["timeZone": .string("UTC")])

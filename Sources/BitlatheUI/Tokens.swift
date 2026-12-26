@@ -61,6 +61,8 @@ public enum Layout {
     public static let iconButton: CGFloat = 28
     /// The sample beside a colour that is the answer.
     public static let swatch: CGFloat = 56
+    /// The most a QR code, a barcode or an SVG takes, each way.
+    public static let drawing: CGFloat = 280
 }
 
 public enum Motion {
@@ -157,6 +159,17 @@ enum StandardPalette {
     }
     public static let editorBackground = Color(nsColor: .textBackgroundColor)
     public static let raised = Color(nsColor: .quaternarySystemFill)
+    /// What was put in stands on this, with a line round it (`fieldSurface`): the same at home, over an answer and in a
+    /// tool. A dark page needs more of it than the system's fill gives before it reads as a field.
+    public static let field = tint(light: 0.025, dark: 0.075)
+    /// The one in use, in a row of words with nothing else drawn behind them.
+    public static let inUse = tint(light: 0.08, dark: 0.10)
+    private static func tint(light: CGFloat, dark: CGFloat) -> Color {
+        Color(nsColor: NSColor(name: nil) { a in a.isDark ? NSColor(white: 1, alpha: dark) : NSColor(white: 0, alpha: light) })
+    }
+    /// What a pattern found, and the groups inside it: the same in the text and in the table of matches.
+    public static let matchMark = NSColor.systemYellow.withAlphaComponent(0.28)
+    public static let groupMark = NSColor.systemBlue.withAlphaComponent(0.20)
     /// The border of a field or of the chosen one of several, where a tone alone tells them apart. Only drawn with
     /// Increase Contrast: see `contrastEdge(_:if:)`.
     public static let contrastEdge = Color(nsColor: NSColor(name: nil) { a in
@@ -197,6 +210,14 @@ extension NSAppearance {
 }
 
 public extension View {
+    /// Where something was put in: a tone, and a line that says where it ends. The tone alone is all but the page's own.
+    func fieldSurface(_ radius: CGFloat = Radius.large, isTargeted: Bool = false, line: Bool = true) -> some View {
+        background {
+            let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
+            shape.fill(isTargeted ? Palette.accent.opacity(0.14) : Palette.field).overlay(shape.strokeBorder(line ? Palette.edge : .clear))
+        }
+    }
+
     /// A border that shows only with Increase Contrast.
     func contrastEdge(_ radius: CGFloat, if isDrawn: Bool = true) -> some View {
         overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).strokeBorder(isDrawn ? Palette.contrastEdge : .clear).allowsHitTesting(false))
@@ -206,7 +227,7 @@ public extension View {
 // MARK: - Surfaces
 
 /// What every screen stands on: the editor theme's own background, so that a text lies on the window rather than in a
-/// box on it. What went in is a field on that (`Palette.raised`), what came out needs nothing behind it.
+/// box on it. What went in is a field on that (`fieldSurface`), what came out needs nothing behind it.
 public enum Surface: Sendable, Hashable {
     case plain
 

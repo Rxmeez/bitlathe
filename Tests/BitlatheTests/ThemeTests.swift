@@ -55,7 +55,7 @@ final class ThemeTests: XCTestCase {
             let t = c.theme.colors, black = RGB(repeating: 0)
             let page = drawn(try XCTUnwrap(t.page), over: black, c.look)
             let bases = [("the page", page), ("the chrome", drawn(t.chrome, over: page, c.look)), ("a pane's title", drawn(t.paneTitle, over: page, c.look))]
-            let surfaces = bases + bases.map { ("a field on \($0.0)", drawn(t.raised, over: $0.1, c.look)) }
+            let surfaces = bases + bases.map { ("a field on \($0.0)", drawn(t.raised, over: $0.1, c.look)) } + [("the one in use, in a footer", drawn(t.inUse, over: page, c.look))]
             let inks = [("text", t.text), ("secondary", t.secondary), ("subtle", t.subtle), ("placeholder", t.placeholder), ("success", t.success),
                         ("warning", t.warning), ("danger", t.danger), ("the accent", t.accent)] + Hue.allCases.map { ("\($0)", t.hue($0)) }
             for (surface, back) in surfaces {
@@ -129,9 +129,9 @@ final class ThemeTests: XCTestCase {
 
     func testBitlathesOwnLookIsMadeOfTheSameColoursAsBefore() {
         let t = Theme.standard.colors
-        XCTAssertEqual([t.subtle, t.placeholder, t.success, t.warning, t.danger, t.chosen, t.raised, t.separator, t.chrome, t.paneTitle, t.edge],
+        XCTAssertEqual([t.subtle, t.placeholder, t.success, t.warning, t.danger, t.chosen, t.raised, t.field, t.inUse, t.separator, t.chrome, t.paneTitle, t.edge],
                        [StandardPalette.subtle, StandardPalette.placeholder, StandardPalette.success, StandardPalette.warning, StandardPalette.danger, StandardPalette.chosen,
-                        StandardPalette.raised, StandardPalette.separator, StandardPalette.chrome, StandardPalette.paneTitle, StandardPalette.edge])
+                        StandardPalette.raised, StandardPalette.field, StandardPalette.inUse, StandardPalette.separator, StandardPalette.chrome, StandardPalette.paneTitle, StandardPalette.edge])
         XCTAssertEqual(t.text, .primary)
         XCTAssertEqual(EditorTheme.colors(EditorTheme.sameAsTheme, with: .standard, contrast: false), EditorTheme.all[0])
         XCTAssertEqual(Theme.named("no such theme").id, Theme.standard.id)

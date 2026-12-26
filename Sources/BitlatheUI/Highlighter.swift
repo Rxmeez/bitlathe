@@ -30,7 +30,44 @@ public struct Highlighter: Sendable {
         return Rule(regex: re, token: token, group: group)
     }
 
-    private static let cKeywords = "\\b(?:abstract|as|async|await|break|case|catch|class|const|continue|def|default|defer|do|else|elif|enum|export|extends|extension|false|final|finally|fn|for|from|func|function|guard|if|impl|import|in|init|interface|internal|is|let|match|mut|new|nil|None|not|null|or|and|override|package|private|protected|protocol|pub|public|return|self|Self|static|struct|super|switch|this|throw|throws|trait|true|try|type|typealias|undefined|use|var|val|void|where|while|yield|int|string|bool|float|double|String|Int|Bool|Double)\\b"
+    private static let cKeywords = "\\b(?:abstract|as|async|await|break|case|catch|class|const|continue|def|default|defer|do|else|elif|enum|export|extends|extension|false|final|finally|fn|for|from|func|function|guard|if|impl|import|in|init|interface|internal|is|let|match|mut|new|nil|None|not|null|or|and|override|package|private|protected|protocol|pub|public|return|self|Self|static|struct|super|switch|this|throw|throws|trait|true|try|type|typealias|undefined|use|var|val|where|while|yield)\\b"
+
+    /// The types a language comes with and writes in small letters. They have the colour of every other type.
+    private static func builtInTypes(_ language: CodeLanguage) -> String? {
+        switch language {
+        // A name can be one of these too: "number: 1", "let object", "row.string".
+        case .typescript: "(?<!\\.|let |const |var )\\b(?:string|number|boolean|unknown|any|never|object|bigint|symbol|void)\\b(?!\\s*\\??:|\\s*[.(])"
+        case .go: "(?<!\\.)\\b(?:string|bool|byte|rune|error|any|u?int(?:8|16|32|64)?|uintptr|float(?:32|64)|complex(?:64|128))\\b(?!\\s*:)"
+        case .rust: "\\b(?:[iu](?:8|16|32|64|128|size)|f32|f64|bool|char|str)\\b(?!\\s*:(?!:))"
+        case .c: "\\b(?:void|int|long|short|char|float|double|bool|signed|unsigned|auto|\\w+_t)\\b"
+        case .csharp: "\\b(?:void|string|object|bool|char|decimal|double|float|s?byte|n?u?int|u?long|u?short|dynamic)\\b"
+        case .java: "\\b(?:void|int|long|short|byte|char|float|double|boolean)\\b"
+        case .php: "(?<![$>:\\w])(?:string|int|float|bool|array|mixed|void|object|iterable|callable)\\b(?!\\s*\\()"
+        case .python: "(?<!\\.)\\b(?:str|int|float|bool|bytes|complex|dict|list|tuple|set|frozenset|object)\\b"
+        default: nil
+        }
+    }
+
+    /// Strings that ordinary ones do not cover: raw ones, those over several lines, those with a word at each end. They
+    /// come first, so that a quote inside does not end them. A group that remembers how one began has a name.
+    private static func longStrings(_ language: CodeLanguage) -> [String] {
+        let three = "\"\"\"[\\s\\S]*?\"\"\""
+        switch language {
+        case .swift: return ["(?<many>#+)\"\"\"[\\s\\S]*?\"\"\"\\k<many>", "(?<one>#+)\"[^\\n]*?\"\\k<one>", three]
+        case .rust: return ["\\bb?r(?<raw>#*)\"[\\s\\S]*?\"\\k<raw>", "\\bb?\"(?:[^\"\\\\]|\\\\[\\s\\S])*\""]
+        case .python:
+            let prefix = "(?:\\b(?i:[rbfu]{1,2}))?"
+            return [prefix + three, prefix + "'''[\\s\\S]*?'''", "\\b(?i:[rbfu]{1,2})(?:\"(?:[^\"\\\\\\n]|\\\\.)*\"|'(?:[^'\\\\\\n]|\\\\.)*')"]
+        case .csharp: return ["\\$*" + three, "(?:\\$@|@\\$?)\"(?:[^\"]|\"\")*\"", "\\$\"(?:[^\"\\\\\\n]|\\\\.)*\""]
+        case .java, .kotlin: return [three]
+        case .c: return ["\\b(?:u8|[uUL])?R\"(?<end>[^()\\\\\\s]{0,16})\\([\\s\\S]*?\\)\\k<end>\""]
+        case .go: return ["`[^`]*`"]
+        case .javascript, .typescript: return ["`(?:[^`\\\\]|\\\\[\\s\\S])*`"]
+        case .php: return ["<<<[ \\t]*['\"]?(?<word>[A-Za-z_]\\w*)['\"]?\\n[\\s\\S]*?(?<=\\n)[ \\t]*\\k<word>\\b"]
+        case .ruby: return ["<<[~-]?['\"]?(?<word>[A-Z_]\\w*)['\"]?[^\\n]*\\n[\\s\\S]*?(?<=\\n)[ \\t]*\\k<word>\\b", "`(?:[^`\\\\]|\\\\.)*`"]
+        default: return []
+        }
+    }
 
     private static func buildRules(_ language: CodeLanguage) -> [Rule] {
         var out: [Rule?] = []
@@ -96,17 +133,21 @@ public struct Highlighter: Sendable {
             case .rust, .c, .java, .kotlin, .csharp, .go: "|'(?:[^'\\\\\\n]|\\\\[^\\n]{1,8})'"
             default: "|'(?:[^'\\\\\\n]|\\\\.)*'"
             }
-            let string = "\"\"\"[\\s\\S]*?\"\"\"|" + (language == .python ? "'''[\\s\\S]*?'''|" : "") + "\"(?:[^\"\\\\\\n]|\\\\.)*\"" + single + "|`(?:[^`\\\\]|\\\\.)*`"
+            let long = longStrings(language)
+            let string = (long + ["\"(?:[^\"\\\\\\n]|\\\\.)*\""]).joined(separator: "|") + single
+            // The named groups in there come before the one that is wanted.
+            let after = 1 + long.reduce(0) { $0 + $1.components(separatedBy: "(?<").dropFirst().filter { $0.first?.isLetter == true }.count }
             // One pass over comments and strings for each colour: a keyword in a comment is only a word, and "//" in a
             // string is an address.
             let skip = "(?:\(string)|\(comment))|"
             out = [
-                rule("(?:\(string))|(\(comment))", .comment, group: 1),
+                rule("(?:\(string))|(\(comment))", .comment, group: after),
                 rule("(?:\(comment))|(\(string))", .string, group: 1),
-                rule(skip + "(" + cKeywords + (language == .c || language == .swift ? "|#[a-z]+\\b" : "") + ")", .keyword, group: 1),
-                rule(skip + "(\\b0x[0-9a-fA-F_]+\\b|\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFLuUn]?\\b)", .number, group: 1),
-                rule(skip + "(@[A-Za-z_]\\w*|\\b(?!(?:String|Int|Bool|Double|None|Self|True|False)\\b)[A-Z][A-Za-z0-9_]*\\b)", .tag, group: 1),
-                rule(skip + "([{}()\\[\\];,])", .punctuation, group: 1),
+                rule(skip + "(" + cKeywords + (language == .c || language == .swift ? "|#[a-z]+\\b" : language == .javascript ? "|void\\b" : "") + ")", .keyword, group: after),
+                rule(skip + "(\\b0x[0-9a-fA-F_]+\\b|\\b\\d[\\d_]*(?:\\.\\d+)?(?:[eE][+-]?\\d+)?[fFLuUn]?\\b)", .number, group: after),
+                builtInTypes(language).flatMap { rule(skip + "(\($0))", .tag, group: after) },
+                rule(skip + "(@[A-Za-z_]\\w*|\\b(?!(?:None|Self|True|False)\\b)[A-Z][A-Za-z0-9_]*\\b)", .tag, group: after),
+                rule(skip + "([{}()\\[\\];,])", .punctuation, group: after),
             ]
         case .log:
             out = [

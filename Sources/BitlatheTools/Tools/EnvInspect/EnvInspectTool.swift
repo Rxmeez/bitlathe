@@ -55,6 +55,9 @@ public struct EnvInspectTool: DevTool {
         return (all.entries.filter { !$0.isReplaced }, all.warnings)
     }
 
+    /// Whether a line cannot be read as it was meant. A name in small letters or an empty value is only worth a word.
+    private static func isBroken(_ message: String) -> Bool { ["No '='", "Empty key", "Invalid key", "Unexpected text", "Unterminated"].contains { message.hasPrefix($0) } }
+
     static func parseAll(_ text: String) -> (entries: [Entry], warnings: [(line: Int, message: String)]) {
         var entries: [Entry] = []
         var warnings: [(Int, String)] = []
@@ -221,7 +224,7 @@ public struct EnvInspectTool: DevTool {
         if options.output == "values" {
             var result = ToolOutput(.none, metadata: display.map { e in
                 MetaRow(e.key, e.value.isEmpty ? "(empty)" : e.value, style: .mono, copy: entries.first { $0.key == e.key }?.value ?? e.value)
-            }, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
+            }, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: !warns.contains { Self.isBroken($0.message) })
             result.whole = .text(text)
             return result
         }
@@ -229,7 +232,7 @@ public struct EnvInspectTool: DevTool {
         let secrets = entries.filter(\.isSecret).count
         var rows = [MetaRow("Variables", "\(entries.count)"), MetaRow("Secrets detected", "\(secrets)", style: secrets > 0 ? .warning : .plain)]
         for (e, real) in zip(display, entries) { rows.append(MetaRow(e.key, e.value, style: .mono, copy: real.value)) }
-        var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: warns.isEmpty)
+        var result = ToolOutput(text: out, language: lang, metadata: rows, annotations: Self.annotations(warns, in: text), warnings: warns.map { "Line \($0.line): \($0.message)" }, isValid: !warns.contains { Self.isBroken($0.message) })
         if masks { result.whole = .text(Self.write(entries, as: options.output, name: options.secretName, masked: false, expanded: options.expand).text) }
         return result
     }

@@ -71,7 +71,8 @@ struct UnsureView: View {
         if isWaiting { return "Asking the model on this Mac" }
         if model.isReconsidering { return "Pick what you would like instead." }
         if model.late == .asking { return "Still asking the model on this Mac." }
-        if let label = model.modelLabel { return "Perhaps: \(label)" }
+        // A guess is for what has no name yet.
+        if let label = model.modelLabel, introduction.title.hasPrefix("Not sure") || introduction.title.hasPrefix("Text, ") { return "Perhaps: \(label)" }
         return introduction.detail
     }
 }

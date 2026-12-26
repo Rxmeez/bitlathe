@@ -35,8 +35,11 @@ public enum PageColumn {
     /// Whether the result is a text with a table of facts beside it (a decoded token).
     public static func isPair(_ session: ToolSession) -> Bool {
         guard session.error == nil, let output = session.output, case .text = output.payload, session.selectedFacet == nil else { return false }
-        return ResultViewRegistry.builder(for: session.tool.id) == nil && !MetadataStrip.fits(output.metadata)
+        return ResultViewRegistry.builder(for: session.tool.id) == nil && (!MetadataStrip.fits(besides(output)) || session.tool.id == "http.reference" && !output.text.isEmpty && output.metadata.first?.label == "Status")
     }
+
+    /// The facts that do not say the whole text again, as the explanation of a pattern does.
+    public static func besides(_ output: ToolOutput) -> [MetaRow] { output.metadata.filter { $0.value != output.text } }
 
     /// The same for a tool's own screen, where some results are values or an image rather than a document.
     static func isWide(_ session: ToolSession) -> Bool {

@@ -21,6 +21,10 @@ Tool screens that look like the home page, and wrong results put right.
 - **More small questions.** `is 7919 a prime number`, `factors of 360`, `last friday of march`, `how many days in february 2028`, `how many seconds in a leap year`, `quarter past 3 plus 2 hours`, `3 business days after 2026-12-30`. Working days leave out weekends and count public holidays, and the answer says so.
 - **A number by itself** (`7919`, `3.14159`) shows its factors, its hex and binary, or its rounded value and fraction.
 - **`03/04/2026` can be two dates.** Your Mac's region decides which comes first, the answer says how the date was read, and the other reading is the next choice (`⌘2`).
+- **HTTP responses are read.** Status with its meaning, headers as rows, and the body in its own format, also from `curl -i`, `-L` and `-v`. Headers alone are rows, and a raw request can be read or turned into cURL.
+- **A regular expression by itself is explained**, with a line for a text to try it on.
+- **Half a token or half a Base64 text** shows what can be read and says where it breaks off.
+- **Emoji have names**, with their code points. Errors of npm, Git, the shell, curl and compilers are named, and the commonest explained.
 - **Find.** `⌘F`, `⌘G` and `⇧⌘G` search the text on screen, in answers, sources, tools, comparisons and pages, however large.
 - **Drop files on the home page.** A text file goes in the box, two are compared side by side, and an image opens in the image converter.
 - **Every window is its own.** `⌘N` opens an empty box with its own text, way back and undo. The menus, `⌘K`, links and the Quick Panel act on the window in front.
@@ -67,10 +71,7 @@ Tool screens that look like the home page, and wrong results put right.
 - **Settings:** "Reset to defaults" asks first, and the tools that keep no history are grouped by kind.
 
 ### Fixed
-- **No text vanishes without a way back.** `⌘Z` and `⇧⌘Z` work after a visit to a tool, after a tool was cleared, and in a comparison. The text of a window closed with `⌘W` is in the next one, or one `⌘Z` away.
-- **Copy copies the thing itself.** A fake card number comes without its column's name, and answers such as "No matches" have no Copy button.
-- **`⌃⌘S` shows and hides the sidebar**, and is in the View menu. `Esc` closes Find with one press.
-- **`⌘Z` no longer crashes the app** after changing from one screen to another. A text that was replaced as a whole, by Clear or a sample, comes back with it.
+
 - **Text with a password or a key in it is no longer kept in the history**, nor in the clipboard history if you switched that on. Tools other than the JWT, AES and password ones used to store it like any other text. What is there already stays until you clear it in Settings › History & Privacy.
 - **The colours of code.** Built-in types such as `string` and `number` look like every other type, and a raw string or one over several lines is one piece, whatever is in it.
 - **The RegExp Tester's pattern, text and table share their edges**, and matches and groups have the same colours in the text as in the table.

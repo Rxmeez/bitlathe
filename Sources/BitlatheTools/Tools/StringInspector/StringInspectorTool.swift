@@ -41,7 +41,10 @@ public struct StringInspectorTool: DevTool {
         var text = input.text
         guard !text.isEmpty else { throw ToolError.emptyInput }
         var outputText = text
-        if options.stripInvisible { outputText = String(outputText.unicodeScalars.filter { !Self.invisibles.keys.contains($0.value) || $0 == "\t" }) }
+        if options.stripInvisible {
+            let all = Array(outputText.unicodeScalars)
+            outputText = String(String.UnicodeScalarView(all.enumerated().filter { !Self.invisibles.keys.contains($1.value) || $1 == "\t" || Emoji.isJoiner(all, at: $0) }.map(\.element)))
+        }
         switch options.normalize {
         case "nfc": outputText = outputText.precomposedStringWithCanonicalMapping
         case "nfd": outputText = outputText.decomposedStringWithCanonicalMapping
@@ -60,9 +63,9 @@ public struct StringInspectorTool: DevTool {
         var emojiCount = 0
         var combining = 0
         var scripts: Set<String> = []
-        for u in scalars {
+        for (i, u) in scalars.enumerated() {
             let len = u.utf16.count
-            if let name = Self.invisibles[u.value], u != "\t" { issues.append((utf16Offset..<(utf16Offset + len), "U+\(String(format: "%04X", u.value)) \(name)")) }
+            if let name = Self.invisibles[u.value], u != "\t", !Emoji.isJoiner(scalars, at: i) { issues.append((utf16Offset..<(utf16Offset + len), "U+\(String(format: "%04X", u.value)) \(name)")) }
             if u.properties.generalCategory == .control, u != "\n", u != "\r", u != "\t" { issues.append((utf16Offset..<(utf16Offset + len), "Control character U+\(String(format: "%04X", u.value))")) }
             if u.value == 0xFFFD { issues.append((utf16Offset..<(utf16Offset + len), "Replacement character (broken encoding)")) }
             if u.value > 0x7F { nonASCII += 1 }
@@ -79,15 +82,17 @@ public struct StringInspectorTool: DevTool {
         if text.hasSuffix(" ") || text.contains(" \n") { issues.append((0..<0, "Trailing whitespace present")) }
         let nfc = text.precomposedStringWithCanonicalMapping
         if nfc != text { issues.append((0..<0, "Text is not NFC-normalised (\(text.unicodeScalars.count - nfc.unicodeScalars.count) decomposed sequences)")) }
+        let emoji = Emoji.all(in: text)
         text = ""
 
-        let rows: [MetaRow] = [
+        var rows: [MetaRow] = [
             MetaRow("Characters (graphemes)", "\(graphemes)"), MetaRow("Code points", "\(scalars.count)"), MetaRow("UTF-8 bytes", "\(outputText.utf8.count)"), MetaRow("UTF-16 units", "\(outputText.utf16.count)"),
             MetaRow("Letters", "\(outputText.count(where: \.isLetter))"), MetaRow("Words", "\(words)"), MetaRow("Lines", "\(lines)"), MetaRow("Line endings", lineEndings.isEmpty ? "none" : lineEndings.sorted().joined(separator: " + "), style: lineEndings.count > 1 ? .warning : .plain),
             MetaRow("Non-ASCII", "\(nonASCII)"), MetaRow("Emoji", "\(emojiCount)"), MetaRow("Combining marks", "\(combining)"), MetaRow("Scripts", scripts.isEmpty ? "None" : scripts.sorted().joined(separator: ", ")),
             MetaRow("Issues", issues.isEmpty ? "None" : "\(issues.count)", style: issues.isEmpty ? .success : .warning),
             MetaRow("ASCII only", nonASCII == 0 ? "Yes" : "No"), MetaRow("Palindrome", Self.isPalindrome(outputText) ? "Yes" : "No"),
         ]
+        for e in emoji.prefix(12) { rows.append(MetaRow(String(e.character), "\(e.name), \(e.codePoints)", copy: e.codePoints)) }
         var annotations = issues.filter { !$0.0.isEmpty }.map { Annotation(.input, range: $0.0, style: .warning, tooltip: $0.1) }
         if annotations.count > 500 { annotations = Array(annotations.prefix(500)) }
         var body: String

@@ -27,6 +27,8 @@ public enum ToolLayout: Equatable, Sendable {
     public static func runsWithoutInput(_ tool: AnyTool, options: OptionValues = [:]) -> Bool {
         switch tool.id {
         case "id.generate": mode(tool, options) == "generate"
+        // A pattern is explained before there is a text to try it on.
+        case "regex.test": options["pattern"]?.stringValue.isEmpty == false
         case "oauth.pkce", "image.placeholder", "gitignore.build": true
         default: tool.io.input == .none
         }

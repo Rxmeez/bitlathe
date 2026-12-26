@@ -215,7 +215,7 @@ final class NetworkAndSystemInspectTests: XCTestCase {
         XCTAssertTrue(k8s.text.contains("A: " + Data("hello".utf8).base64EncodedString()))
         XCTAssertEqual(json.isValid, true)
         let bad = try await TT.run("env.inspect", "A=1\nA=2")
-        XCTAssertEqual(bad.isValid, false)
+        XCTAssertEqual(bad.warnings.count, 1); XCTAssertEqual(bad.isValid, true, "a name twice is worth a word, and every program reads it")
     }
 
     func testEnvDetect() {

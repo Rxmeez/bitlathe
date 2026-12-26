@@ -71,6 +71,8 @@ extension SmartBox {
         "cert.x509": .row("Valid until", "Key", "Subject"),
         "id.generate": .row("Timestamp", "Kind"),
         "password.hash": .row("Result"),
+        // A status is the answer to a response. Headers alone are a list, and what a lone code means is the tool's text.
+        "http.reference": .row("Status"),
         "url.parse": .all,
         "string.inspect": .all,
     ]
@@ -89,8 +91,9 @@ extension SmartBox {
             return wants == "Contrast vs " ? ["Normal text (AA 4.5, AAA 7)", "Large text (AA 3, AAA 4.5)", "UI components (3)", "Best text colour"] : ["HEX", "RGB", "HSL", "OKLCH", "SwiftUI", "Tailwind (nearest)"]
         case "cidr.calc": return ["Address range", "Netmask", "Host range", "Usable hosts", "Total addresses", "Type"]
         case "cron.parse": return ["Description", "Expression", "Next run", "After that", "Interval"]
+        case "string.inspect" where wants.map { $0.count == 1 && Emoji.isEmoji(Character($0)) } == true: return ["Code points", "UTF-8 bytes", "UTF-16 units"]
         case "string.inspect": return ["Characters (", "Letters", "Words", "Lines", "UTF-8 bytes", "Issues"]
-        case "cert.x509": return ["Subject", "Issuer", "Valid from", "Valid until", "Subject Alt Names", "Public key"]
+        case "cert.x509": return ["Subject", "Issuer", "Signed by", "Valid from", "Valid until", "Subject Alt Names", "Public key"]
         case "id.generate": return ["Kind", "Timestamp", "Unix milliseconds", "Hex"]
         case "mime.lookup": return ["MIME type", "Extensions", "Description", "UTI"]
         default: return []
@@ -113,6 +116,8 @@ extension SmartBox {
         guard wants != "Palette", var answer = answer?.keeping(keyRows(tool, output, wants: wants)) else { return answer }
         // The parts of a URL are what was asked for, whatever they have in common.
         if case .all? = picks[tool.id] { return answer }
+        // So are headers, two of which may well say the same.
+        if tool.id == "http.reference" { return answer }
         answer.rows = withoutRepeats(answer.rows, keepsFirst: answer.headline != nil)
         return answer
     }
@@ -140,10 +145,12 @@ extension SmartBox {
             if let row = fact(wants, in: output) { return found(row, in: output, tool: tool) }
         }
         guard let pick = picks[tool.id] else { return nil }
+        // With a body, that is the text, and the status and headers stand beside it.
+        if tool.id == "http.reference", !output.text.isEmpty { return nil }
         // Asked to clean a text up, the inspector answers with the text.
         if tool.id == "string.inspect", output.text.trimmingCharacters(in: .whitespacesAndNewlines) != input.trimmingCharacters(in: .whitespacesAndNewlines) { return nil }
         // Several at once (a list of IDs, of colours, of keys): each line is an answer.
-        if input.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n"), !["string.inspect", "cert.x509", "semver.compare"].contains(tool.id) { return nil }
+        if input.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n"), !["string.inspect", "cert.x509", "semver.compare", "http.reference"].contains(tool.id) { return nil }
         let names: [String]
         switch pick {
         case .first: return output.metadata.first.map { found($0, in: output, tool: tool) }

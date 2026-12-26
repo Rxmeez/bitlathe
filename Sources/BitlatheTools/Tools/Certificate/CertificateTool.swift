@@ -40,6 +40,7 @@ public struct CertificateTool: DevTool {
             if blocks.isEmpty {
                 if let d = Data(base64Encoded: t.filter { !$0.isWhitespace }), (try? ASN1.parse(d)) != nil { blocks = [PEM.Block(label: "CERTIFICATE", data: d, headers: [:])] }
                 else if let d = Data(hex: t.trimmed()), (try? ASN1.parse(d)) != nil { blocks = [PEM.Block(label: "CERTIFICATE", data: d, headers: [:])] }
+                else if t.contains("-----BEGIN") { throw ToolError("This breaks off: the line that begins with -----END is missing", hint: "Copy it again, down to the last line") }
                 else { throw ToolError("No PEM block found", hint: "Expected -----BEGIN CERTIFICATE-----, CERTIFICATE REQUEST, PUBLIC KEY or PRIVATE KEY") }
             }
         default:
@@ -51,6 +52,8 @@ public struct CertificateTool: DevTool {
         }
         var rows: [MetaRow] = []
         var warnings: [String] = []
+        // Only what makes one worthless today is a fault. That it is short of time, or signed by itself, is worth knowing.
+        var isGood = true
         var text = ""
         var json: [JSONValue] = []
         for (i, b) in blocks.enumerated() {
@@ -61,6 +64,7 @@ public struct CertificateTool: DevTool {
                     let c = try X509.parse(b.data)
                     rows += c.rows
                     warnings += c.warnings
+                    if !c.isUsable { isGood = false }
                     text += c.summary + "\n\n"
                     json.append(c.json)
                 case "CERTIFICATE REQUEST", "NEW CERTIFICATE REQUEST":
@@ -85,6 +89,7 @@ public struct CertificateTool: DevTool {
             } catch let e as ToolError {
                 rows.append(MetaRow("Error", e.message, style: .danger))
                 warnings.append("Block \(i + 1): \(e.message)")
+                isGood = false
             }
         }
         if blocks.count > 1 {
@@ -95,7 +100,7 @@ public struct CertificateTool: DevTool {
                 rows.insert(MetaRow("Chain", chainOK ? "\(certs.count) certificates, issuer links consistent" : "\(certs.count) certificates, inconsistent order/links", style: chainOK ? .success : .warning), at: 0)
             }
         }
-        return ToolOutput(text: JSONSerializer.string(json.count == 1 ? json[0] : .array(json)), language: .json, facets: [OutputFacet("Summary", text: text.trimmed())], metadata: rows, warnings: warnings, isValid: warnings.isEmpty)
+        return ToolOutput(text: JSONSerializer.string(json.count == 1 ? json[0] : .array(json)), language: .json, facets: [OutputFacet("Summary", text: text.trimmed())], metadata: rows, warnings: warnings, isValid: isGood)
     }
 
     public static func detect(_ s: String) -> DetectionScore? {
@@ -126,8 +131,42 @@ public enum X509 {
         public var extensions: [(String, String, Bool)]
         public var rows: [MetaRow]
         public var warnings: [String]
+        /// In its time, and with a signature that holds as far as it can be checked here.
+        public var isUsable: Bool
         public var summary: String
         public var json: JSONValue
+    }
+
+    /// Whether a certificate that says it signed itself did. Nil when the kind of signature cannot be checked here.
+    static func selfSignatureHolds(_ der: Data, signature: ASN1, algorithm: String?, publicKey: ASN1) -> Bool? {
+        guard case .bitString(_, let bits) = signature, let signed = firstElement(inside: der) else { return nil }
+        if algorithm == "1.3.101.112" {
+            guard let raw = publicKey[1]?.data, let key = try? Curve25519.Signing.PublicKey(rawRepresentation: raw) else { return nil }
+            return key.isValidSignature(bits, for: signed)
+        }
+        let kinds: [String: SecKeyAlgorithm] = [
+            "1.2.840.113549.1.1.5": .rsaSignatureMessagePKCS1v15SHA1, "1.2.840.113549.1.1.11": .rsaSignatureMessagePKCS1v15SHA256, "1.2.840.113549.1.1.12": .rsaSignatureMessagePKCS1v15SHA384,
+            "1.2.840.113549.1.1.13": .rsaSignatureMessagePKCS1v15SHA512, "1.2.840.10045.4.3.2": .ecdsaSignatureMessageX962SHA256, "1.2.840.10045.4.3.3": .ecdsaSignatureMessageX962SHA384, "1.2.840.10045.4.3.4": .ecdsaSignatureMessageX962SHA512,
+        ]
+        guard let algorithm, let kind = kinds[algorithm], let certificate = SecCertificateCreateWithData(nil, der as CFData), let key = SecCertificateCopyKey(certificate),
+              SecKeyIsAlgorithmSupported(key, .verify, kind) else { return nil }
+        return SecKeyVerifySignature(key, kind, signed as CFData, bits as CFData, nil)
+    }
+
+    /// The bytes that were signed: the first thing inside the outer sequence, with its own tag and length.
+    private static func firstElement(inside der: Data) -> Data? {
+        let b = [UInt8](der)
+        func content(at i: Int) -> (start: Int, end: Int)? {
+            guard i + 1 < b.count else { return nil }
+            let first = Int(b[i + 1])
+            if first < 0x80 { return (i + 2, i + 2 + first) }
+            let count = first & 0x7F
+            guard (1...4).contains(count), i + 2 + count <= b.count else { return nil }
+            let length = b[(i + 2)..<(i + 2 + count)].reduce(0) { $0 << 8 | Int($1) }
+            return (i + 2 + count, i + 2 + count + length)
+        }
+        guard let outer = content(at: 0), let inner = content(at: outer.start), inner.end <= b.count else { return nil }
+        return Data(b[outer.start..<inner.end])
     }
 
     static func dn(_ node: ASN1?) -> (String, [(String, String)]) {
@@ -269,8 +308,10 @@ public enum X509 {
         if sigAlg.contains("SHA-1") || sigAlg.contains("MD5") { warnings.append("Weak signature algorithm: \(sigAlg)") }
         if pkName.hasPrefix("RSA"), pkBits < 2048 { warnings.append("Weak RSA key: \(pkBits) bits") }
         if version == 3, ext.sans.isEmpty, !ext.isCA { warnings.append("There are no Subject Alternative Names, and browsers no longer read the common name") }
-        if subject == issuer { warnings.append("Self-signed certificate") }
-        if notAfter.timeIntervalSince(notBefore) > 398 * 86400, !ext.isCA { warnings.append("Validity longer than 398 days; public CAs no longer issue these") }
+        let isSelfSigned = subject == issuer
+        let holds = isSelfSigned ? selfSignatureHolds(der, signature: top[2], algorithm: tbs[idx + 1][0]?.oid, publicKey: spki) : nil
+        if holds == false { warnings.append("The signature does not match the certificate: it was changed after it was signed") }
+        if notAfter.timeIntervalSince(notBefore) > 398 * 86400, !ext.isCA, !isSelfSigned { warnings.append("Validity longer than 398 days; public CAs no longer issue these") }
         let spkiData = spki.encoded
         let fingerprints = [("SHA-256", Data(SHA256.hash(data: der))), ("SHA-1", Data(Insecure.SHA1.hash(data: der))), ("MD5", Data(Insecure.MD5.hash(data: der)))]
             .map { ($0.0, $0.1.hexString.chunked(2).joined(separator: ":").uppercased()) }
@@ -282,6 +323,7 @@ public enum X509 {
         var rows: [MetaRow] = [
             MetaRow("Subject", subject.isEmpty ? "(empty)" : subject),
             MetaRow("Issuer", issuer),
+        ] + (isSelfSigned ? [MetaRow("Signed by", holds == false ? "Itself, but the signature does not match" : "Itself (self-signed)", style: holds == false ? .danger : .plain)] : []) + [
             MetaRow("Valid from", df.string(from: notBefore) + " UTC"),
             MetaRow("Valid until", df.string(from: notAfter) + " UTC" + (notAfter < now ? " (expired)" : " (\(days) days left)"), style: notAfter < now ? .danger : (days < 30 ? .warning : .success)),
             MetaRow("Serial", serialData.hexString.chunked(2).joined(separator: ":").uppercased(), style: .mono),
@@ -324,7 +366,7 @@ public enum X509 {
         ])
         return Certificate(subject: cn, subjectDN: subject, issuer: issuerParts.first { $0.0 == "CN" }?.1 ?? issuer, issuerDN: issuer, serial: serialData.hexString, notBefore: notBefore, notAfter: notAfter,
                            version: version, signatureAlgorithm: sigAlg, publicKey: pkName, sans: ext.sans, isCA: ext.isCA, keyUsage: ext.keyUsage, extKeyUsage: ext.eku,
-                           fingerprints: fingerprints, extensions: ext.list, rows: rows, warnings: warnings, summary: summary, json: json)
+                           fingerprints: fingerprints, extensions: ext.list, rows: rows, warnings: warnings, isUsable: notAfter >= now && notBefore <= now && holds != false, summary: summary, json: json)
     }
 
     public struct CSR: Sendable {

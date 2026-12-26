@@ -108,6 +108,14 @@ public extension Detect {
         return hasStatus || named * 2 > lines.count
     }
 
+    /// What follows the headers of a response. With redirects followed there are several heads, one after another.
+    public static func httpBody(of s: String) -> String? {
+        var rest = s[...]
+        while rest.hasPrefix("HTTP/"), let gap = rest.range(of: "\n\n") { rest = rest[gap.upperBound...] }
+        let body = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        return rest.startIndex == s.startIndex || body.isEmpty || body.hasPrefix("HTTP/") ? nil : body
+    }
+
     // MARK: Style sheets
 
     enum StyleSheet: Sendable, Equatable { case css, scss, less }
@@ -264,6 +272,7 @@ public extension Detect {
                 || matches("^(\\$ |% )?(sudo )?(cd|ls|rm|mv|cp|cat|echo|grep|find|make|node|python3?|go|tar|mkdir|sed|awk|kill|ps) [^.!?]*(\\s-{1,2}\\w|/|\\|)", head) { return .command }
         }
         if looksLikeStackTrace(head) { return .stackTrace }
+        if let name = commandError(head) { return .commandError(name) }
         if looksLikeLog(head) { return .log }
         if let language = otherLanguage(s) {
             return .code(codeName(language: language))
@@ -275,11 +284,56 @@ public extension Detect {
             if parts.allSatisfy({ $0.count < 2048 && matches("^https?://\\S+$", $0) }) { return .urlList }
         }
         if matches("(?m)^[ \\t]*\\[[^\\]\\n]+\\][ \\t]*$", head), matches("(?m)^[ \\t]*[\\w.-]+[ \\t]*=", head) { return .ini }
+        if looksLikeCode(head) { return .code(somewhatLikeCode(head)) }
         return nil
+    }
+
+    /// Lines of a program in a language `otherLanguage` cannot name for sure: assignments, calls, statements. Two at least.
+    static func looksLikeCode(_ text: String) -> Bool {
+        let lines = text.prefix(shapeSample).split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.prefix(40)
+        guard lines.count >= 2 else { return false }
+        let line = "^(?:[$@\\w.\\[\\]'\":>-]+\\s*(?:[-+*/|]?=|:=)\\s*\\S?.*|(?:puts|echo|print|return|if|else|elsif|elif|for|foreach|while|def|func|fn|function|var|let|const|end|import|require|use|raise|throw|unless|local)\\b(?![^=(\\[{$'\"]*[.!?]$).*|[$@\\w.>:-]+\\(.*\\)?;?|[\\])}]+[;,)]*|(?://|#|<\\?|\\?>).*|.*;)$"
+        let isCertain = matches("[\\w\\])]\\[[^\\]\\n]*\\]|\\w\\(|;[ \\t]*(?:\\n|$)|(?m)^[ \\t]*(?:puts|echo|print|return|def|let|const|var)\\b[^\\n]*[=\"'$(]|^[ \\t]*end$", lines.joined(separator: "\n"))
+        return isCertain && lines.count(where: { wholeMatch(line, $0) }) * 10 >= lines.count * 7
+    }
+
+    private static func somewhatLikeCode(_ s: String) -> String {
+        if matches("\\?>|(?m)^[ \\t]*\\$\\w+[^=\\n]*=[^\\n]*;|\\$_[A-Z]+\\[|\\$this->", s) { return codeName(language: "PHP") }
+        if matches("(?m)^[ \\t]*(?:puts|require|attr_\\w+|unless|elsif) |\\w\\[:\\w+\\]|\\bdo \\|", s) { return codeName(language: "Ruby") }
+        if matches("(?m)^[ \\t]*(?:const|let|var) \\w|===|=> ", s) { return codeName(language: "JavaScript") }
+        return "Code"
     }
 
     /// "TypeError: Cannot read properties of undefined", "java.lang.NullPointerException: …": the first line of a trace.
     private static let errorLine = "^(?:Uncaught |Unhandled |Exception in thread \\S+ )?(?:[a-z_]\\w*\\.)*[A-Z]\\w*(?:Error|Exception|Warning)(?: \\[\\w+\\])?: \\S"
+
+    /// "npm ERR! code ERESOLVE", "fatal: not a git repository", "main.c:3:5: error: …", "zsh: command not found: foo".
+    static func commandError(_ s: String) -> String? {
+        let first = String(s.prefix { !$0.isNewline })
+        let lines = s.split(whereSeparator: \.isNewline)
+        for (start, name) in [("npm (?:ERR!|error\\b)", "npm error"), ("(?: ?ERR_PNPM_\\w+|\\s?ERROR?\\s+pnpm)", "pnpm error"), ("yarn error|error (?:An unexpected error|Command failed)", "Yarn error"),
+                              ("curl: \\(\\d+\\) ", "curl error"), ("E: \\S", "apt error"), ("CMake Error", "CMake error"), ("make(?:\\[\\d+\\])?: \\*\\*\\* ", "make error"),
+                              ("(?:fatal|error): .*\\b(?:git|repository|refs?|branch|pathspec|merge|commit|remote|rebase|checkout|index)\\b", "Git error"),
+                              ("(?:zsh|bash|sh|fish|-bash|-zsh|/bin/sh)(?:: line \\d+)?: .*(?:not found|denied|No such file|syntax error|unexpected|unbound)", "Shell error"),
+                              ("[\\w./-]+: .*(?:No such file or directory|Permission denied|Operation not permitted|command not found|Is a directory|Not a directory|Connection refused)$", "Shell error")] where matches("^(?:" + start + ")", first) { return name }
+        let compiler = "^\\S+\\.\\w{1,5}(?::\\d+(?::\\d+)?|\\(\\d+(?:,\\d+)?\\)): (?:fatal )?(?:error|warning)\\b"
+        if matches(compiler, first) || matches("^(?:error|warning)\\[\\w+\\]: ", first) { return lines.count(where: { matches(compiler, String($0)) }) > 1 ? "Compiler messages" : "Compiler message" }
+        if matches("^(?:error|fatal|fatal error): \\S", first) { return "Error message" }
+        return nil
+    }
+
+    /// What the best known of these errors mean, in a sentence. Only the ones whose own words do not say it.
+    static func meaning(ofError s: String) -> String? {
+        let known: [(String, String)] = [
+            ("ERESOLVE", "Two packages ask for different versions of the same package."), ("E404", "The registry has no package, or no version, by that name."),
+            ("EACCES", "The folder may not be written to by this user."), ("ENOENT", "A file or folder it needs is not there."), ("EADDRINUSE", "Another program already listens on that port."),
+            ("ECONNREFUSED", "Nothing answers at that address and port."), ("ETIMEDOUT", "The other side did not answer in time."), ("ENOTFOUND", "The host name could not be looked up."),
+            ("ECONNRESET", "The other side closed the connection."), ("EINTEGRITY", "What was downloaded is not what the lock file expects."), ("EBADENGINE", "The package wants another version of Node.js."),
+            ("ELIFECYCLE", "A script in package.json ended with an error of its own."), ("EPERM", "The system did not allow it. A file may be in use."), ("ENOSPC", "The disk is full, or too many files are watched."),
+            ("E401", "The registry wants you to log in."), ("E403", "The registry does not let this account do that."), ("EMFILE", "Too many files are open at once."),
+        ]
+        return known.first { matches("\\b" + $0.0 + "\\b", String(s.prefix(shapeSample))) }?.1
+    }
 
     /// Keys that say themselves whose they are.
     static func credential(_ s: String) -> String? {
@@ -320,6 +374,8 @@ public extension Detect {
     enum Shape: Sendable, Equatable {
         case number, money, percentage, phone, email, emailList, urlList, path, macAddress, gitRemote, keyFingerprint, secret, domain, emoji, command
         case stackTrace, log, headers, emailMessage, ini, errorMessage
+        /// What a program run in a terminal says went wrong, by the program's name where it gives one ("npm error").
+        case commandError(String)
         /// A key with a well-known shape, by the name its maker gives it.
         case credential(String)
         case code(String), digest(String)
@@ -348,7 +404,7 @@ public extension Detect {
             case .emailMessage: "Email message"
             case .ini: "INI settings"
             case .errorMessage: "Error message"
-            case .code(let n), .digest(let n), .credential(let n): n
+            case .code(let n), .digest(let n), .credential(let n), .commandError(let n): n
             }
         }
     }

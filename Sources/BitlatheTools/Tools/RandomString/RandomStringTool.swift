@@ -23,6 +23,7 @@ public struct RandomStringTool: DevTool {
         .toggle("digits", "Digits", default: true, visibleWhen: ("kind", ["password"])),
         .toggle("symbols", "Symbols", default: true, visibleWhen: ("kind", ["password"])),
         .toggle("excludeAmbiguous", "Leave out 0O1lI|", default: true, visibleWhen: ("kind", ["password", "alnum"])),
+        .text("without", "Leave out", placeholder: "aeiou", help: "Characters that are not used", visibleWhen: ("kind", ["password", "alnum", "pin"])),
         .text("alphabet", "Alphabet", placeholder: "characters to pick from", visibleWhen: ("kind", ["custom"])),
         .stepper("count", "Count", min: 1, max: 100, default: 5),
     ]
@@ -40,6 +41,7 @@ public struct RandomStringTool: DevTool {
         public var symbols = true
         public var excludeAmbiguous = true
         public var alphabet = ""
+        public var without = ""
         public var count = 5
         public init() {}
     }
@@ -117,8 +119,10 @@ public struct RandomStringTool: DevTool {
                 results.append(Self.randomBytes(options.bytes).base64URL)
                 bits = Double(options.bytes * 8); detail = "\(options.bytes) random bytes"
             case "pin":
-                results.append(String((0..<options.length).map { _ in Character(String(Self.randomIndex(10))) }))
-                bits = Self.entropyBits(poolSize: 10, length: options.length); detail = "digits only"
+                let digits = Array("0123456789".filter { !options.without.contains($0) })
+                guard !digits.isEmpty else { throw ToolError("Every digit is left out") }
+                results.append(String((0..<options.length).map { _ in digits[Self.randomIndex(digits.count)] }))
+                bits = Self.entropyBits(poolSize: digits.count, length: options.length); detail = "digits only"
             default:
                 var pool = ""
                 switch options.kind {
@@ -131,12 +135,13 @@ public struct RandomStringTool: DevTool {
                     if options.symbols { pool += "!@#$%^&*()-_=+[]{};:,.<>?/~" }
                 }
                 if options.excludeAmbiguous, options.kind != "custom" { pool = pool.filter { !"0O1lI|`'\"".contains($0) } }
+                if options.kind != "custom" { pool = pool.filter { !options.without.contains($0) } }
                 guard !pool.isEmpty else { throw ToolError("Choose at least one character set") }
                 let chars = Array(pool)
                 var s: String
                 repeat {
                     s = String((0..<options.length).map { _ in chars[Self.randomIndex(chars.count)] })
-                } while options.kind == "password" && options.length >= 4 && !Self.hasEachClass(s, options)
+                } while options.kind == "password" && options.length >= 4 && !Self.hasEachClass(s, options, pool)
                 results.append(s)
                 bits = Self.entropyBits(poolSize: chars.count, length: options.length)
                 detail = "\(chars.count)-character pool × \(options.length)"
@@ -147,7 +152,9 @@ public struct RandomStringTool: DevTool {
         return ToolOutput(text: results.joined(separator: "\n"), metadata: rows)
     }
 
-    static func hasEachClass(_ s: String, _ o: Options) -> Bool {
-        (!o.lower || s.contains { $0.isLowercase }) && (!o.upper || s.contains { $0.isUppercase }) && (!o.digits || s.contains { $0.isNumber }) && (!o.symbols || s.contains { !$0.isLetter && !$0.isNumber })
+    /// One of each kind that was chosen, as far as anything of that kind is left to pick from.
+    static func hasEachClass(_ s: String, _ o: Options, _ pool: String) -> Bool {
+        let kinds: [(Bool, (Character) -> Bool)] = [(o.lower, \.isLowercase), (o.upper, \.isUppercase), (o.digits, \.isNumber), (o.symbols, { !$0.isLetter && !$0.isNumber })]
+        return kinds.allSatisfy { wanted, isKind in !wanted || !pool.contains(where: isKind) || s.contains(where: isKind) }
     }
 }

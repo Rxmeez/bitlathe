@@ -184,6 +184,7 @@ extension SmartBox {
                 var headline = n == 1 ? noun : "\(n) \(noun)"
                 if k.hasPrefix("uuid") { headline += ", version \(k.dropFirst(4))" }
                 if o["uppercase"] == .bool(true) { headline += ", in uppercase" }
+                if let length { headline += ", \(length) characters" }
                 if o["hyphens"] == .bool(false) { headline += ", no hyphens" }
                 return action("id.generate", o, input: Self.nothing, title: instead ? "\(name) instead" : n == 1 ? name : "\(n) × \(name)", headline: headline,
                               reason: instead ? "Another kind" : "Generate \(n == 1 ? "an identifier" : "\(n) identifiers")", confidence: instead ? 0.9 : 0.95)

@@ -157,7 +157,7 @@ extension SmartBox {
     /// What an answer comes down to: the tools, their settings and what they work on.
     private static func mark(_ r: Understood) -> [String] {
         let actions = r.command?.actions ?? r.intent?.actions ?? []
-        return [r.intent?.data ?? ""] + actions.prefix(1).flatMap { [$0.key, $0.inputOverride ?? "", $0.secondaryInput ?? "", $0.answerFact ?? ""] }
+        return [r.intent?.data ?? ""] + actions.prefix(1).flatMap { [$0.key, $0.inputOverride ?? "", $0.secondaryInput ?? "", $0.answerFact ?? "", $0.unmet ?? ""] }
     }
 
     private static let circles: [[String]] = [

@@ -149,7 +149,7 @@ extension SmartBox.Advisor {
     public static func withSuggestions(_ analysis: SmartBox.Analysis, for text: String, tools: [AnyTool], limit: Int = 6) async -> SmartBox.Analysis {
         var analysis = withoutTheRequest(analysis, in: text.trimmingCharacters(in: .whitespacesAndNewlines), tools: tools)
         // "prettify this except the nested part": the order was understood, and a part of the request passed over.
-        if analysis.kind != .words, let answer = analysis.actions.first, let line = requestLine(of: text), let condition = condition(in: line),
+        if analysis.kind != .words, let answer = analysis.actions.first, !answer.isWhole, let line = requestLine(of: text), let condition = condition(in: line),
            condition.range(of: "(?i)^(?:but|except|excluding|apart from|other than|without touching|leav)", options: .regularExpression) != nil, !meets(answer, condition) {
             analysis.actions[0].unmet = condition
         }
